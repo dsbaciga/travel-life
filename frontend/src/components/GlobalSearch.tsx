@@ -22,7 +22,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import searchService, { type SearchResult } from '../services/search.service';
-import Icon from './ui/Icon';
+import Icon, { type IconName } from './ui/Icon';
+import { useNavigationStore } from '../store/navigationStore';
 
 interface GlobalSearchProps {
   /** Show as compact mode (for navbar) */
@@ -290,14 +291,91 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         </div>
       </div>
 
-      {/* Results Dropdown */}
-      {showResults && (query || recentSearches.length > 0) && (
+      {/* Results & Quick Actions Dropdown */}
+      {showResults && (
         <div
           ref={resultsRef}
           className={`${
             embedded ? 'relative' : 'absolute top-full left-0 right-0 max-h-96 overflow-y-auto z-[70]'
           } mt-2 bg-white dark:bg-dusk-800 border-2 border-gray-200 dark:border-dusk-700 rounded-xl shadow-2xl animate-slide-in`}
         >
+          {/* Quick Actions (⌘K Command Palette) */}
+          {(() => {
+            const { layout, setLayout } = useNavigationStore.getState();
+            const actions: Array<{ id: string; label: string; hint: string; icon: IconName; run: () => void }> = [
+              {
+                id: 'new-trip',
+                label: 'Plan a new trip',
+                hint: 'Create trip',
+                icon: 'add',
+                run: () => navigate('/trips/new'),
+              },
+              {
+                id: 'toggle-chronicle',
+                label: layout === 'chronicle' ? 'Switch trip layout to Tabs' : 'Switch trip layout to Chronicle',
+                hint: 'Layout',
+                icon: 'route',
+                run: () => setLayout(layout === 'chronicle' ? 'tabs' : 'chronicle'),
+              },
+              {
+                id: 'open-inbox',
+                label: 'Open Inbox (Saved links & PDFs)',
+                hint: 'Inbox',
+                icon: 'savedLink',
+                run: () => navigate('/saved-links'),
+              },
+              {
+                id: 'open-checklists',
+                label: 'Open Checklists',
+                hint: 'Toolkit',
+                icon: 'checklist',
+                run: () => navigate('/checklists'),
+              },
+              {
+                id: 'open-stats',
+                label: 'Open Travel Stats',
+                hint: 'Atlas',
+                icon: 'dashboard',
+                run: () => navigate('/travel-stats'),
+              },
+            ];
+            const q = query.trim().toLowerCase();
+            const matchedActions = q
+              ? actions.filter(
+                  (a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q)
+                )
+              : actions;
+            if (matchedActions.length === 0) return null;
+            return (
+              <div className="p-2 border-b border-gray-100 dark:border-dusk-700">
+                <div className="px-3 py-1.5">
+                  <span className="text-gray-500 dark:text-dusk-400 eyebrow">Quick actions</span>
+                </div>
+                {matchedActions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={() => {
+                      action.run();
+                      setShowResults(false);
+                      setQuery('');
+                      onClose?.();
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon name={action.icon} size={16} className="text-primary-600 dark:text-gold shrink-0" />
+                      <span className="text-sm font-medium text-gray-800 dark:text-dusk-200 truncate">
+                        {action.label}
+                      </span>
+                    </span>
+                    <span className="text-xs text-gray-400 dark:text-dusk-400 shrink-0">{action.hint}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Recent Searches */}
           {!query && recentSearches.length > 0 && (
             <div className="p-2">
@@ -332,12 +410,9 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
 
           {/* No Results */}
           {query && !isLoading && results.length === 0 && (
-            <div className="p-8 text-center">
-              <Icon name="search" size={48} className="mx-auto mb-3 text-gray-400 dark:text-dusk-400" />
-              <p className="text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;</p>
-              <p className="text-sm text-gray-500 dark:text-dusk-400 mt-1">
-                Try a different spelling or fewer words.
-              </p>
+            <div className="p-6 text-center">
+              <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
+              <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">No search results for &ldquo;{query}&rdquo;</p>
             </div>
           )}
         </div>

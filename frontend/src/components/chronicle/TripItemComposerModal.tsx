@@ -31,6 +31,8 @@ interface TripItemComposerModalProps {
   /** Pre-selected calendar day (YYYY-MM-DD), if adding to a specific day. */
   dayKey: string | null;
   initialType?: ComposerItemType;
+  initialTitle?: string;
+  initialNotes?: string;
   defaultCurrency?: string;
 }
 
@@ -56,13 +58,15 @@ export default function TripItemComposerModal({
   tripTimezone,
   dayKey,
   initialType = 'activity',
+  initialTitle = '',
+  initialNotes = '',
   defaultCurrency = 'USD',
 }: TripItemComposerModalProps) {
   const queryClient = useQueryClient();
   const [itemType, setItemType] = useState<ComposerItemType>(initialType);
   const [date, setDate] = useState<string>(dayKey ?? new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState<string>('10:00');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialTitle);
   const [secondary, setSecondary] = useState(''); // Dish, destination, or address
   const [cost, setCost] = useState('');
   const [currency, setCurrency] = useState(defaultCurrency);
@@ -70,15 +74,17 @@ export default function TripItemComposerModal({
   const [lodgingType, setLodgingType] = useState<LodgingType>('hotel');
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('food');
   const [rating, setRating] = useState<number>(5);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(initialNotes);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setItemType(initialType);
     if (dayKey) setDate(dayKey);
+    setTitle(initialTitle);
+    setNotes(initialNotes);
     setCurrency(defaultCurrency);
-  }, [isOpen, initialType, dayKey, defaultCurrency]);
+  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, defaultCurrency]);
 
   const resetFields = () => {
     setTitle('');

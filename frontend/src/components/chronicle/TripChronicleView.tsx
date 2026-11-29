@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { Trip } from '../../types/trip';
@@ -10,6 +10,9 @@ import type { JournalEntry } from '../../types/journalEntry';
 import type { Checklist } from '../../types/checklist';
 import type { Companion } from '../../types/companion';
 import type { TabId } from '../trip-detail/tripDetailTabs';
+import activityService from '../../services/activity.service';
+import transportationService from '../../services/transportation.service';
+import lodgingService from '../../services/lodging.service';
 import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import entityLinkService from '../../services/entityLink.service';
@@ -17,6 +20,7 @@ import savedLinkService from '../../services/savedLink.service';
 import journalEntryService, { type JournalDayDraft } from '../../services/journalEntry.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import {
   buildDayChronicle,
   chronicleBlocksToAgendaItems,
@@ -25,12 +29,25 @@ import {
   type ChronicleLens,
 } from '../../utils/dayChronicle';
 import { tripDayKeys } from '../../utils/dayAgenda';
-import { dayKeyInTimezone, formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
+import {
+  convertDateTimeLocalToISO,
+  dayKeyInTimezone,
+  formatDateOnly,
+  formatTimeInTimezone,
+} from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import AgendaMap from '../agenda/AgendaMap';
+import Modal from '../Modal';
+import PdfUploadModal from '../PdfUploadModal';
 import Icon from '../ui/Icon';
 import ChronicleLensFilter from './ChronicleLensFilter';
+import ChronicleInspector from './ChronicleInspector';
+import DayPhotoStrip from './DayPhotoStrip';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
+
+const TripMap = lazy(() => import('../TripMap'));
+const PhotosMapView = lazy(() => import('../PhotosMapView'));
+const RoutePlanner = lazy(() => import('../route-planner/RoutePlanner'));
 
 interface BudgetSummarySlice {
   budget: number | null;
@@ -57,6 +74,7 @@ interface TripChronicleViewProps {
 
 type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
 type MobileSurface = 'stream' | 'map' | 'budget' | 'essentials';
+type MapScope = 'day' | 'trip' | 'photos';
 
 const PHASE_OPTIONS: Array<{ id: TripPhase; label: string }> = [
   { id: 'plan', label: '1. Plan' },
@@ -92,13 +110,30 @@ export default function TripChronicleView({
   const resolveTz = useTimezoneResolver();
   const tripTimezone = resolveTz(trip.timezone);
   const { phase, setPhase } = useTripPhase(trip);
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
   const [lens, setLens] = useState<ChronicleLens>('all');
   const [rightTab, setRightTab] = useState<ContextTab>('map');
+  const [mapScope, setMapScope] = useState<MapScope>('day');
+  const [mapFullscreen, setMapFullscreen] = useState(false);
+  const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
+  const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  // Composer modal state (supports pre-fill from Saved Links)
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerType, setComposerType] = useState<ComposerItemType>('activity');
+  const [composerTitle, setComposerTitle] = useState('');
+  const [composerNotes, setComposerNotes] = useState('');
+
+  // Bulk select state in Plan mode
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedBulkKeys, setSelectedBulkKeys] = useState<Set<string>>(new Set());
+  const [bulkMoveDay, setBulkMoveDay] = useState<string>('');
+  const [isBulkBusy, setIsBulkBusy] = useState(false);
+
+  // AI day draft state
   const [aiDraft, setAiDraft] = useState<JournalDayDraft | null>(null);
   const [isDraftingAi, setIsDraftingAi] = useState(false);
 
@@ -159,7 +194,16 @@ export default function TripChronicleView({
 
   useEffect(() => {
     setAiDraft(null);
-  }, [selectedDay, trip.id]);
+    setSelectedBulkKeys(new Set());
+    setBulkMoveDay(days.find((d) => d !== selectedDay) ?? selectedDay);
+  }, [selectedDay, trip.id, days]);
+
+  useEffect(() => {
+    if (phase !== 'plan') {
+      setSelectMode(false);
+      setSelectedBulkKeys(new Set());
+    }
+  }, [phase]);
 
   // Precompute blocks for the active day
   const dayBlocks = useMemo(
@@ -200,10 +244,19 @@ export default function TripChronicleView({
 
   // Unscheduled items for the Plan Triage Tray
   const unscheduledItems = useMemo(() => {
-    const items: Array<{ id: number; key: string; title: string; kind: string; tab: TabId }> = [];
+    const items: Array<{
+      id: number;
+      key: string;
+      title: string;
+      kind: 'activity' | 'transportation' | 'lodging';
+      kindLabel: string;
+      tab: TabId;
+    }> = [];
     activities
       .filter((a) => !a.startTime)
-      .forEach((a) => items.push({ id: a.id, key: `u-act-${a.id}`, title: a.name, kind: 'Activity', tab: 'activities' }));
+      .forEach((a) =>
+        items.push({ id: a.id, key: `u-act-${a.id}`, title: a.name, kind: 'activity', kindLabel: 'Activity', tab: 'activities' })
+      );
     transportation
       .filter((t) => !t.departureTime)
       .forEach((t) =>
@@ -211,13 +264,16 @@ export default function TripChronicleView({
           id: t.id,
           key: `u-tr-${t.id}`,
           title: t.fromLocationName && t.toLocationName ? `${t.fromLocationName} → ${t.toLocationName}` : t.type,
-          kind: 'Transport',
+          kind: 'transportation',
+          kindLabel: 'Transport',
           tab: 'transportation',
         })
       );
     lodging
       .filter((l) => !l.checkInDate)
-      .forEach((l) => items.push({ id: l.id, key: `u-lo-${l.id}`, title: l.name, kind: 'Stay', tab: 'lodging' }));
+      .forEach((l) =>
+        items.push({ id: l.id, key: `u-lo-${l.id}`, title: l.name, kind: 'lodging', kindLabel: 'Stay', tab: 'lodging' })
+      );
     return items;
   }, [activities, transportation, lodging]);
 
@@ -227,14 +283,129 @@ export default function TripChronicleView({
     [dayBlocks]
   );
 
-  const openComposer = (type: ComposerItemType = 'activity') => {
+  const openComposer = (type: ComposerItemType = 'activity', prefill?: { title?: string; notes?: string }) => {
     setComposerType(type);
+    setComposerTitle(prefill?.title ?? '');
+    setComposerNotes(prefill?.notes ?? '');
     setComposerOpen(true);
   };
 
   const handleSelectBlock = (key: string) => {
+    if (selectMode) {
+      setSelectedBulkKeys((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      return;
+    }
     setSelectedKey(key);
     if (rightTab !== 'map') setRightTab('inspector');
+  };
+
+  // 1-click schedule an unscheduled item directly onto the active day
+  const handleQuickSchedule = async (item: (typeof unscheduledItems)[number]) => {
+    try {
+      const isoStart =
+        convertDateTimeLocalToISO(`${selectedDay}T10:00`, tripTimezone) ||
+        `${selectedDay}T10:00:00.000Z`;
+      if (item.kind === 'activity') {
+        await activityService.updateActivity(item.id, { startTime: isoStart, timezone: tripTimezone });
+        await queryClient.invalidateQueries({ queryKey: ['activities', trip.id] });
+      } else if (item.kind === 'transportation') {
+        await transportationService.updateTransportation(item.id, { departureTime: isoStart, startTimezone: tripTimezone });
+        await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
+      } else if (item.kind === 'lodging') {
+        await lodgingService.updateLodging(item.id, { checkInDate: isoStart, timezone: tripTimezone });
+        await queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] });
+      }
+      toast.success(`Scheduled "${item.title}" on Day ${activeDayIndex + 1}`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not schedule item'));
+    }
+  };
+
+  // Bulk reschedule selected stream blocks to another day
+  const handleBulkMove = async () => {
+    if (!bulkMoveDay || selectedBulkKeys.size === 0 || isBulkBusy) return;
+    setIsBulkBusy(true);
+    try {
+      const targets = visibleBlocks.filter((b) => selectedBulkKeys.has(b.key));
+      const isoTarget =
+        convertDateTimeLocalToISO(`${bulkMoveDay}T10:00`, tripTimezone) ||
+        `${bulkMoveDay}T10:00:00.000Z`;
+
+      for (const b of targets) {
+        if (b.entityType === 'activity') {
+          await activityService.updateActivity(b.entityId, { startTime: isoTarget });
+        } else if (b.entityType === 'transportation') {
+          await transportationService.updateTransportation(b.entityId, { departureTime: isoTarget });
+        } else if (b.entityType === 'lodging') {
+          await lodgingService.updateLodging(b.entityId, { checkInDate: isoTarget });
+        } else if (b.entityType === 'journal') {
+          await journalEntryService.updateJournalEntry(b.entityId, { entryDate: bulkMoveDay });
+        } else if (b.entityType === 'expense') {
+          await expenseService.updateExpense(trip.id, b.entityId, { date: bulkMoveDay });
+        }
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
+      ]);
+      toast.success(`Moved ${targets.length} item${targets.length === 1 ? '' : 's'} to ${formatDateOnly(bulkMoveDay)}`);
+      setSelectedBulkKeys(new Set());
+      setSelectMode(false);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not move selected items'));
+    } finally {
+      setIsBulkBusy(false);
+    }
+  };
+
+  // Bulk delete selected stream blocks
+  const handleBulkDelete = async () => {
+    if (selectedBulkKeys.size === 0 || isBulkBusy) return;
+    const count = selectedBulkKeys.size;
+    const confirmed = await confirm({
+      title: `Delete ${count} selected item${count === 1 ? '' : 's'}?`,
+      message: 'This permanently removes the selected items from this trip.',
+      confirmLabel: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    setIsBulkBusy(true);
+    try {
+      const targets = visibleBlocks.filter((b) => selectedBulkKeys.has(b.key));
+      for (const b of targets) {
+        if (b.entityType === 'activity') await activityService.deleteActivity(b.entityId);
+        else if (b.entityType === 'transportation') await transportationService.deleteTransportation(b.entityId);
+        else if (b.entityType === 'lodging') await lodgingService.deleteLodging(b.entityId);
+        else if (b.entityType === 'food') await foodLogService.deleteEntry(trip.id, b.entityId);
+        else if (b.entityType === 'journal') await journalEntryService.deleteJournalEntry(b.entityId);
+        else if (b.entityType === 'expense') await expenseService.deleteExpense(trip.id, b.entityId);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['foodLog', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['budget', trip.id] }),
+      ]);
+      toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
+      setSelectedBulkKeys(new Set());
+      setSelectMode(false);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not delete selected items'));
+    } finally {
+      setIsBulkBusy(false);
+    }
   };
 
   const handleGenerateAiDraft = async () => {
@@ -268,28 +439,101 @@ export default function TripChronicleView({
     }
   };
 
+  const renderActiveMap = (heightClass: string) => {
+    if (mapScope === 'trip') {
+      return (
+        <Suspense fallback={<div className={`${heightClass} flex items-center justify-center text-xs text-slate dark:text-dusk-400`}>Loading trip map…</div>}>
+          <TripMap transportations={transportation} height="100%" />
+        </Suspense>
+      );
+    }
+    if (mapScope === 'photos') {
+      return (
+        <Suspense fallback={<div className={`${heightClass} flex items-center justify-center text-xs text-slate dark:text-dusk-400`}>Loading photo map…</div>}>
+          <PhotosMapView tripId={trip.id} />
+        </Suspense>
+      );
+    }
+    return (
+      <AgendaMap
+        items={agendaItems}
+        activeKey={selectedBlock?.key ?? null}
+        onSelect={handleSelectBlock}
+        className="h-full"
+      />
+    );
+  };
+
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
       return (
         <div className="space-y-3">
-          <div className="h-[340px] lg:h-[420px] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
-            <AgendaMap
-              items={agendaItems}
-              activeKey={selectedBlock?.key ?? null}
-              onSelect={handleSelectBlock}
-              className="h-full"
-            />
+          {/* Map Scope Switcher + Route Planner + Expand */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="inline-flex p-0.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs">
+              {(
+                [
+                  { id: 'day', label: 'Day' },
+                  { id: 'trip', label: 'Trip' },
+                  { id: 'photos', label: 'Photos' },
+                ] as Array<{ id: MapScope; label: string }>
+              ).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setMapScope(s.id)}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                    mapScope === s.id
+                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
+                      : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRoutePlannerOpen(true)}
+                className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50"
+              >
+                Route Planner
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapFullscreen(true)}
+                className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50"
+                title="Expand map"
+              >
+                Expand
+              </button>
+            </div>
           </div>
-          {selectedBlock && (
-            <div className="p-3 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs">
-              <div className="font-semibold text-primary-600 dark:text-gold">
-                #{selectedBlock.number} · {selectedBlock.title}
+
+          <div className="h-[340px] lg:h-[400px] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
+            {renderActiveMap('h-full')}
+          </div>
+
+          {mapScope === 'day' && selectedBlock && (
+            <div className="p-3 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-primary-600 dark:text-gold truncate">
+                  #{selectedBlock.number} · {selectedBlock.title}
+                </div>
+                <p className="text-slate dark:text-dusk-400 mt-0.5">
+                  {selectedBlock.point
+                    ? 'Synced with numbered map pin.'
+                    : 'No coordinates linked to this item yet.'}
+                </p>
               </div>
-              <p className="text-slate dark:text-dusk-400 mt-0.5">
-                {selectedBlock.point
-                  ? 'Click any numbered pin or stream block to sync focus.'
-                  : 'No map coordinates linked to this item yet.'}
-              </p>
+              <button
+                type="button"
+                onClick={() => setRightTab('inspector')}
+                className="shrink-0 font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+              >
+                Inspect →
+              </button>
             </div>
           )}
         </div>
@@ -297,70 +541,15 @@ export default function TripChronicleView({
     }
 
     if (tab === 'inspector') {
-      if (!selectedBlock) {
-        return (
-          <div className="p-6 rounded-xl border border-dashed border-gray-300 dark:border-dusk-700 text-center text-xs text-slate dark:text-dusk-400">
-            Select any block in the stream to inspect details and edit.
-          </div>
-        );
-      }
       return (
-        <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-primary-600 dark:text-gold">
-              {TYPE_LABELS[selectedBlock.entityType]}
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenLegacyTab(selectedBlock.legacyTab, selectedBlock.entityId)}
-              className="text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-            >
-              Edit full details →
-            </button>
-          </div>
-          <div>
-            <h3 className="font-display font-bold text-base text-charcoal dark:text-white">
-              {selectedBlock.title}
-            </h3>
-            {selectedBlock.subtitle && (
-              <p className="text-xs text-slate dark:text-dusk-400 mt-0.5">{selectedBlock.subtitle}</p>
-            )}
-          </div>
-          <dl className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-gray-100 dark:border-dusk-700">
-            <div>
-              <dt className="text-slate dark:text-dusk-400">Time</dt>
-              <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
-                {selectedBlock.time
-                  ? formatTimeInTimezone(selectedBlock.time, selectedBlock.timezone)
-                  : 'All day'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate dark:text-dusk-400">Cost</dt>
-              <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
-                {selectedBlock.cost != null
-                  ? `${selectedBlock.currency ?? budgetData?.currency ?? ''} ${selectedBlock.cost.toLocaleString()}`.trim()
-                  : '—'}
-              </dd>
-            </div>
-            {selectedBlock.confirmationNumber && (
-              <div className="col-span-2">
-                <dt className="text-slate dark:text-dusk-400">Confirmation</dt>
-                <dd className="font-mono font-semibold text-charcoal dark:text-white mt-0.5">
-                  {selectedBlock.confirmationNumber}
-                </dd>
-              </div>
-            )}
-          </dl>
-          {selectedBlock.notes && (
-            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <div className="text-xs font-semibold text-slate dark:text-dusk-400 mb-1">Notes</div>
-              <p className="text-xs text-charcoal dark:text-warm-gray whitespace-pre-wrap leading-relaxed">
-                {selectedBlock.notes}
-              </p>
-            </div>
-          )}
-        </div>
+        <ChronicleInspector
+          tripId={trip.id}
+          block={selectedBlock}
+          dayKey={selectedDay}
+          defaultCurrency={budgetData?.currency ?? 'USD'}
+          onOpenLegacyTab={onOpenLegacyTab}
+          onDeleted={() => setSelectedKey(null)}
+        />
       );
     }
 
@@ -477,7 +666,7 @@ export default function TripChronicleView({
 
   return (
     <div className="space-y-4">
-      {/* Chronicle Top Bar: Phase Switcher + Photos + Add */}
+      {/* Chronicle Top Bar: Phase Switcher + Photos + Select + Add */}
       <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
         <div
           role="group"
@@ -505,6 +694,19 @@ export default function TripChronicleView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {phase === 'plan' && visibleBlocks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelectedBulkKeys(new Set());
+              }}
+              aria-pressed={selectMode}
+              className={`btn text-xs py-2 px-3 ${selectMode ? 'btn-primary' : 'btn-secondary'}`}
+            >
+              {selectMode ? 'Done' : 'Select'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenLegacyTab('photos')}
@@ -523,6 +725,49 @@ export default function TripChronicleView({
           </button>
         </div>
       </div>
+
+      {/* Bulk Action Bar (when Select mode is active in Plan) */}
+      {selectMode && selectedBulkKeys.size > 0 && (
+        <div className="rounded-xl border border-primary-500/40 dark:border-gold/40 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-semibold text-charcoal dark:text-white">
+            {selectedBulkKeys.size} selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {days.length > 1 && (
+              <>
+                <select
+                  aria-label="Move selected items to day"
+                  value={bulkMoveDay}
+                  onChange={(e) => setBulkMoveDay(e.target.value)}
+                  className="input py-1 text-xs"
+                >
+                  {days.map((d, idx) => (
+                    <option key={d} value={d}>
+                      Day {idx + 1} · {formatDateOnly(d)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleBulkMove}
+                  disabled={isBulkBusy}
+                  className="btn btn-primary text-xs py-1.5 px-3"
+                >
+                  Move
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleBulkDelete}
+              disabled={isBulkBusy}
+              className="px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-white dark:bg-navy-900 font-semibold text-red-700 dark:text-red-300"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Day Stepper + Surface Switcher */}
       <div className="lg:hidden space-y-2.5">
@@ -636,13 +881,17 @@ export default function TripChronicleView({
           {/* Phase-Specific Left Card */}
           {phase === 'plan' && (
             <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
                   Triage Tray
                 </h3>
-                <span className="text-xs text-slate dark:text-dusk-400">
-                  {unscheduledItems.length + savedLinks.length} waiting
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setPdfUploadOpen(true)}
+                  className="text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+                >
+                  + Import PDF
+                </button>
               </div>
               {unscheduledItems.length === 0 && savedLinks.length === 0 ? (
                 <p className="text-xs text-slate dark:text-dusk-400 py-2">
@@ -657,7 +906,7 @@ export default function TripChronicleView({
                     >
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-slate dark:text-dusk-400">
-                          {item.kind}
+                          {item.kindLabel}
                         </div>
                         <div className="text-xs font-semibold text-charcoal dark:text-white truncate">
                           {item.title}
@@ -665,10 +914,11 @@ export default function TripChronicleView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onOpenLegacyTab(item.tab, item.id)}
+                        onClick={() => handleQuickSchedule(item)}
                         className="shrink-0 px-2 py-1 rounded-lg text-xs font-semibold bg-primary-600 dark:bg-gold text-white dark:text-navy-900"
+                        title={`Schedule on Day ${activeDayIndex + 1}`}
                       >
-                        Schedule
+                        + Day {activeDayIndex + 1}
                       </button>
                     </div>
                   ))}
@@ -687,10 +937,15 @@ export default function TripChronicleView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onOpenLegacyTab('links')}
-                        className="shrink-0 text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+                        onClick={() =>
+                          openComposer('activity', {
+                            title: link.title || '',
+                            notes: [link.url, link.notes].filter(Boolean).join('\n'),
+                          })
+                        }
+                        className="shrink-0 px-2 py-1 rounded-lg text-xs font-semibold bg-primary-600 dark:bg-gold text-white dark:text-navy-900"
                       >
-                        Open
+                        + Day {activeDayIndex + 1}
                       </button>
                     </div>
                   ))}
@@ -793,51 +1048,60 @@ export default function TripChronicleView({
           )}
 
           {phase === 'relive' && (
-            <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4 space-y-2.5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
-                  Chapter {activeDayIndex + 1} · {formatDateOnly(selectedDay)}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleGenerateAiDraft}
-                  disabled={isDraftingAi}
-                  className="px-3 py-1.5 rounded-lg border border-primary-500/40 dark:border-gold/40 text-xs font-semibold text-primary-600 dark:text-gold hover:bg-primary-50 dark:hover:bg-gold/10 disabled:opacity-50"
-                >
-                  {isDraftingAi ? 'Drafting…' : 'AI Draft Day Story'}
-                </button>
-              </div>
-              {aiDraft ? (
-                <div className="p-3 rounded-xl bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 space-y-2">
-                  <div className="font-display font-bold text-charcoal dark:text-white">
-                    {aiDraft.title}
-                  </div>
-                  <p className="text-xs text-slate dark:text-warm-gray whitespace-pre-wrap leading-relaxed">
-                    {aiDraft.body}
-                  </p>
-                  <div className="flex justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setAiDraft(null)}
-                      className="btn btn-secondary text-xs py-1 px-2.5"
-                    >
-                      Discard
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveAiDraft}
-                      className="btn btn-primary text-xs py-1 px-3"
-                    >
-                      Save to Journal
-                    </button>
-                  </div>
+            <>
+              <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4 space-y-2.5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
+                    Chapter {activeDayIndex + 1} · {formatDateOnly(selectedDay)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGenerateAiDraft}
+                    disabled={isDraftingAi}
+                    className="px-3 py-1.5 rounded-lg border border-primary-500/40 dark:border-gold/40 text-xs font-semibold text-primary-600 dark:text-gold hover:bg-primary-50 dark:hover:bg-gold/10 disabled:opacity-50"
+                  >
+                    {isDraftingAi ? 'Drafting…' : 'AI Draft Day Story'}
+                  </button>
                 </div>
-              ) : (
-                <p className="text-xs text-slate dark:text-dusk-400">
-                  Review your day's timeline, meals, and notes in editorial order—or generate an AI first draft for this day.
-                </p>
-              )}
-            </div>
+                {aiDraft ? (
+                  <div className="p-3 rounded-xl bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 space-y-2">
+                    <div className="font-display font-bold text-charcoal dark:text-white">
+                      {aiDraft.title}
+                    </div>
+                    <p className="text-xs text-slate dark:text-warm-gray whitespace-pre-wrap leading-relaxed">
+                      {aiDraft.body}
+                    </p>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setAiDraft(null)}
+                        className="btn btn-secondary text-xs py-1 px-2.5"
+                      >
+                        Discard
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveAiDraft}
+                        className="btn btn-primary text-xs py-1 px-3"
+                      >
+                        Save to Journal
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate dark:text-dusk-400">
+                    Review your day's timeline, meals, photos, and notes in editorial order—or generate an AI first draft for this day.
+                  </p>
+                )}
+              </div>
+
+              <DayPhotoStrip
+                tripId={trip.id}
+                dayKey={selectedDay}
+                tripTimezone={tripTimezone}
+                onOpenPhotos={() => onOpenLegacyTab('photos')}
+              />
+            </>
           )}
 
           {/* Responsive Lens Filter */}
@@ -866,7 +1130,9 @@ export default function TripChronicleView({
           ) : (
             <div className="space-y-2.5">
               {visibleBlocks.map((block) => {
-                const isSelected = selectedBlock?.key === block.key;
+                const isSelected = selectMode
+                  ? selectedBulkKeys.has(block.key)
+                  : selectedBlock?.key === block.key;
                 return (
                   <button
                     key={block.key}
@@ -879,6 +1145,16 @@ export default function TripChronicleView({
                     }`}
                   >
                     <div className="flex items-start gap-3">
+                      {selectMode && (
+                        <input
+                          type="checkbox"
+                          readOnly
+                          checked={selectedBulkKeys.has(block.key)}
+                          className="mt-1 rounded accent-primary-600 dark:accent-gold"
+                          aria-label={`Select ${block.title}`}
+                        />
+                      )}
+
                       <div className="flex flex-col items-center shrink-0 w-12">
                         <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300">
                           {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
@@ -985,8 +1261,50 @@ export default function TripChronicleView({
         tripTimezone={tripTimezone}
         dayKey={selectedDay}
         initialType={composerType}
+        initialTitle={composerTitle}
+        initialNotes={composerNotes}
         defaultCurrency={budgetData?.currency ?? 'USD'}
       />
+
+      {/* Fullscreen Map Modal */}
+      <Modal
+        isOpen={mapFullscreen}
+        onClose={() => setMapFullscreen(false)}
+        title={mapScope === 'day' ? `Day ${activeDayIndex + 1} Map` : mapScope === 'trip' ? 'Whole Trip Map' : 'Photo Map'}
+        icon="map"
+        maxWidth="6xl"
+      >
+        <div className="h-[72vh] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
+          {renderActiveMap('h-full')}
+        </div>
+      </Modal>
+
+      {/* Route Planner Modal */}
+      <Modal
+        isOpen={routePlannerOpen}
+        onClose={() => setRoutePlannerOpen(false)}
+        title="Multi-City Route Planner"
+        icon="directions"
+        maxWidth="6xl"
+      >
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading Route Planner…</div>}>
+          <RoutePlanner
+            tripId={trip.id}
+            tripStartDate={trip.startDate}
+            tripEndDate={trip.endDate}
+            locations={locations}
+          />
+        </Suspense>
+      </Modal>
+
+      {/* PDF Booking Import Modal */}
+      <PdfUploadModal
+        isOpen={pdfUploadOpen}
+        onClose={() => setPdfUploadOpen(false)}
+        tripId={trip.id}
+      />
+
+      <ConfirmDialogComponent />
     </div>
   );
 }

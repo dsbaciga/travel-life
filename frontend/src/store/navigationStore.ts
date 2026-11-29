@@ -21,7 +21,7 @@ interface NavigationState {
 export const useNavigationStore = create<NavigationState>()(
   persist(
     (set) => ({
-      layout: 'tabs',
+      layout: 'chronicle',
       sidebarCollapsed: false,
       setLayout: (layout: NavigationLayout) => set({ layout }),
       toggleLayout: () =>

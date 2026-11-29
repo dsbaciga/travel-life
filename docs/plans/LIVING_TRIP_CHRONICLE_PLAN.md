@@ -1,6 +1,8 @@
 # Living Trip Chronicle: Detailed Implementation Plan
 
 > [!NOTE]
+> **Status:** Phases 0–5 implemented on branch `feat/living-trip-chronicle` (defaulting new sessions to `chronicle` while keeping `tabs` and `sidebar` available in the layout switcher).
+>
 > This plan integrates the combined **Lifecycle-Adaptive Workspace (Option 1)** + **Unified Chronological Stream (Option 3)** + **Unified "Add to Day" Modal** + **Responsive Mobile Filter Grid** into Travel Life's existing React/Vite/TanStack Query/Leaflet frontend without breaking existing backend APIs, offline PWA caching, or `?tab=` deep links.
 
 ---
