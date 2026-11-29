@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-type NavigationLayout = 'tabs' | 'sidebar';
+export type NavigationLayout = 'tabs' | 'sidebar' | 'chronicle';
 
 interface NavigationState {
   /** Current navigation layout preference */
@@ -39,7 +39,7 @@ export const useNavigationStore = create<NavigationState>()(
       name: 'navigation-storage',
       // Persisted-shape version. Bump this when the persisted fields change
       // and branch on `version` in migrate() to convert older payloads.
-      version: 1,
+      version: 2,
       migrate: (persistedState) => persistedState as NavigationState,
     }
   )

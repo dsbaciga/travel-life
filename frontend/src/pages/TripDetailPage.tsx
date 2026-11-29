@@ -61,6 +61,7 @@ const EmergencyCard = lazy(() => import("../components/EmergencyCard"));
 const LocalNormsCard = lazy(() => import("../components/LocalNormsCard"));
 const TagsModal = lazy(() => import("../components/TagsModal"));
 const TripDashboard = lazy(() => import("../components/trip-dashboard/TripDashboard"));
+const TripChronicleView = lazy(() => import("../components/chronicle/TripChronicleView"));
 
 export default function TripDetailPage() {
   const { id } = useParams();
@@ -104,8 +105,8 @@ export default function TripDetailPage() {
   // Enable scroll-to-highlight for entity link navigation
   useScrollToHighlight({ scrollDelay: 300 });
 
-  // Navigation layout preference (tabs vs sidebar)
-  const { layout: navigationLayout } = useNavigationStore();
+  // Navigation layout preference (tabs vs sidebar vs chronicle)
+  const { layout: navigationLayout, setLayout: setNavigationLayout } = useNavigationStore();
 
   const [showTagsModal, setShowTagsModal] = useState(false);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
@@ -471,12 +472,41 @@ export default function TripDetailPage() {
           />
         )}
 
-        {/* Navigation Layout Toggle - Desktop only */}
-        <div className="hidden md:flex justify-end mb-2">
+        {/* Navigation Layout Toggle (Chronicle / Tabs / Sidebar) */}
+        <div className="flex justify-end mb-3">
           <NavigationLayoutToggle />
         </div>
 
-        {/* Sidebar Layout Container - Desktop only when sidebar mode enabled */}
+        {navigationLayout === "chronicle" ? (
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingSpinner.FullPage message="Loading chronicle…" />}>
+              <TripChronicleView
+                trip={trip}
+                activities={activitiesData ?? []}
+                transportation={transportationData ?? []}
+                lodging={lodgingData ?? []}
+                locations={locations ?? []}
+                journalEntries={journalData ?? []}
+                checklists={checklists ?? []}
+                companions={companionsData ?? []}
+                totalPhotosCount={totalPhotosCount}
+                budgetData={budgetData}
+                onToggleChecklistItem={handleToggleChecklistItem}
+                onOpenLegacyTab={(tab, editId) => {
+                  setNavigationLayout("tabs");
+                  const nextParams = new URLSearchParams(searchParams);
+                  nextParams.set("tab", tab);
+                  if (editId != null) nextParams.set("edit", String(editId));
+                  else nextParams.delete("edit");
+                  setSearchParams(nextParams);
+                  setActiveTab(tab);
+                }}
+                onShare={() => setShowShareModal(true)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        ) : (
+        /* Sidebar Layout Container - Desktop only when sidebar mode enabled */
         <div
           className={
             navigationLayout === "sidebar" ? "hidden md:flex md:gap-6" : ""
@@ -1138,6 +1168,7 @@ export default function TripDetailPage() {
           </div>
           {/* Close Sidebar Layout Container */}
         </div>
+        )}
       </main>
 
       {/* Tags Modal */}

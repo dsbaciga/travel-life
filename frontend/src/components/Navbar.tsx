@@ -25,6 +25,8 @@ interface NavLinkEntry {
   alsoActiveFor?: string[];
   /** Destinations grouped under this item: a dropdown on desktop, an indented list in the drawer. */
   children?: NavLinkEntry[];
+  /** Optional section heading shown above this item inside a dropdown. */
+  section?: string;
 }
 
 interface NavLinkProps extends NavLinkEntry {
@@ -210,15 +212,15 @@ const Navbar = memo(function Navbar() {
       path: "/library",
       label: "Library",
       children: [
-        { path: "/albums", label: "Albums" },
-        { path: "/places-visited", label: "Places" },
-        { path: "/food-log", label: "Food log" },
-        { path: "/checklists", label: "Checklists" },
-        { path: "/travel-stats", label: "Travel stats" },
-        { path: "/trip-calendar", label: "Trip calendar" },
-        { path: "/year-in-review", label: "Year in review" },
-        { path: "/trip-series", label: "Trip series" },
-        { path: "/companions", label: "People" },
+        { path: "/places-visited", label: "Places", section: "Atlas" },
+        { path: "/albums", label: "Albums", section: "Atlas" },
+        { path: "/food-log", label: "Food log", section: "Atlas" },
+        { path: "/travel-stats", label: "Travel stats", section: "Atlas" },
+        { path: "/year-in-review", label: "Year in review", section: "Atlas" },
+        { path: "/checklists", label: "Checklists", section: "Toolkit" },
+        { path: "/companions", label: "People", section: "Toolkit" },
+        { path: "/trip-calendar", label: "Trip calendar", section: "Toolkit" },
+        { path: "/trip-series", label: "Trip series", section: "Toolkit" },
       ],
     },
     // Saved links waiting to be filed plus parsed bookings waiting for review.
@@ -267,30 +269,42 @@ const Navbar = memo(function Navbar() {
                     />
                   </button>
                   {groupOpen && (
-                    <div className="absolute left-0 mt-2 w-52 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-2 border border-primary-500/10 dark:border-navy-700">
-                      {link.children.map((child) => {
+                    <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-2 border border-primary-500/10 dark:border-navy-700">
+                      {link.children.map((child, idx) => {
                         const childActive = isEntryActive(child);
+                        const prevSection = idx > 0 ? link.children?.[idx - 1]?.section : undefined;
+                        const showSection = child.section && child.section !== prevSection;
                         return (
-                          <Link
-                            key={child.path}
-                            to={child.path}
-                            aria-current={childActive ? "page" : undefined}
-                            onClick={() => setOpenGroup(null)}
-                            className={`block px-4 py-2.5 text-sm font-body transition-colors ${
-                              childActive
-                                ? "text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-700"
-                                : "text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white"
-                            }`}
-                          >
-                            {child.label}
-                          </Link>
+                          <div key={child.path}>
+                            {showSection && (
+                              <div
+                                className={`${
+                                  idx > 0 ? "mt-1.5 pt-2 border-t border-primary-500/10 dark:border-navy-700" : ""
+                                } px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate/80 dark:text-dusk-400`}
+                              >
+                                {child.section}
+                              </div>
+                            )}
+                            <Link
+                              to={child.path}
+                              aria-current={childActive ? "page" : undefined}
+                              onClick={() => setOpenGroup(null)}
+                              className={`block px-4 py-2 text-sm font-body transition-colors ${
+                                childActive
+                                  ? "text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-700"
+                                  : "text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white"
+                              }`}
+                            >
+                              {child.label}
+                            </Link>
+                          </div>
                         );
                       })}
                       <div className="my-1 border-t border-primary-500/10 dark:border-navy-700" />
                       <Link
                         to={link.path}
                         onClick={() => setOpenGroup(null)}
-                        className="block px-4 py-2.5 text-sm font-body text-slate dark:text-warm-gray/70 hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white transition-colors"
+                        className="block px-4 py-2 text-sm font-body text-slate dark:text-warm-gray/70 hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white transition-colors"
                       >
                         All of {link.label}
                       </Link>

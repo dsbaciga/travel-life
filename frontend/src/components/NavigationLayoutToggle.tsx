@@ -5,40 +5,54 @@
  * Only shows on desktop screens where sidebar layout is practical.
  */
 
-import { useNavigationStore } from '../store/navigationStore';
-import Icon from './ui/Icon';
+import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
+import Icon, { type IconName } from './ui/Icon';
 
 interface NavigationLayoutToggleProps {
   className?: string;
 }
 
+const OPTIONS: Array<{
+  id: NavigationLayout;
+  label: string;
+  icon: IconName;
+  desktopOnly?: boolean;
+}> = [
+  { id: 'chronicle', label: 'Chronicle', icon: 'route' },
+  { id: 'tabs', label: 'Tabs', icon: 'list' },
+  { id: 'sidebar', label: 'Sidebar', icon: 'menu', desktopOnly: true },
+];
+
 export default function NavigationLayoutToggle({
   className = '',
 }: NavigationLayoutToggleProps) {
-  const { layout, toggleLayout } = useNavigationStore();
+  const { layout, setLayout } = useNavigationStore();
 
   return (
-    <button
-      onClick={toggleLayout}
-      className={`hidden md:flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors ${
-        layout === 'sidebar'
-          ? 'bg-primary-50 dark:bg-gold/10 text-primary-600 dark:text-gold border-primary-200 dark:border-gold/30'
-          : 'bg-gray-50 dark:bg-dusk-700 text-gray-600 dark:text-dusk-300 border-gray-200 dark:border-dusk-600 hover:bg-gray-100 dark:hover:bg-dusk-600'
-      } ${className}`}
-      title={layout === 'tabs' ? 'Switch to sidebar navigation' : 'Switch to tab navigation'}
-      aria-label={layout === 'tabs' ? 'Switch to sidebar navigation' : 'Switch to tab navigation'}
+    <div
+      role="group"
+      aria-label="Trip layout"
+      className={`inline-flex items-center p-1 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-sm ${className}`}
     >
-      {layout === 'tabs' ? (
-        <>
-          <Icon name="menu" size={16} />
-          <span className="hidden lg:inline">Sidebar</span>
-        </>
-      ) : (
-        <>
-          <Icon name="list" size={16} />
-          <span className="hidden lg:inline">Tabs</span>
-        </>
-      )}
-    </button>
+      {OPTIONS.map((opt) => {
+        const active = layout === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setLayout(opt.id)}
+            aria-pressed={active}
+            className={`${opt.desktopOnly ? 'hidden md:inline-flex' : 'inline-flex'} items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-semibold rounded-lg transition-colors ${
+              active
+                ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 shadow-sm'
+                : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
+            }`}
+          >
+            <Icon name={opt.icon} size={15} />
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
