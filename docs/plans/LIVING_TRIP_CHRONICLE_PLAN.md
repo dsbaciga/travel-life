@@ -9,7 +9,7 @@
 
 ## 1. Architectural Vision
 
-Today, [`TripDetailPage.tsx`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/pages/TripDetailPage.tsx) mounts **23 distinct tab views across 6 groups** ([`tripDetailTabs.tsx`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/trip-detail/tripDetailTabs.tsx)). Planning, executing, and reliving a trip requires constant tab-switching and modal-hopping.
+Today, [`TripDetailPage.tsx`](../../frontend/src/pages/TripDetailPage.tsx) mounts **23 distinct tab views across 6 groups** ([`tripDetailTabs.tsx`](../../frontend/src/components/trip-detail/tripDetailTabs.tsx)). Planning, executing, and reliving a trip requires constant tab-switching and modal-hopping.
 
 In the **Living Trip Chronicle**, a trip becomes **one unified 3-pane workspace** that adapts to three lifecycle modes—**Plan**, **Go**, and **Relive**—while keeping every existing capability reachable in 1–2 clicks:
 
@@ -27,24 +27,24 @@ flowchart LR
 ```
 
 ### Key Architectural Principle: Zero-Risk Side-by-Side Rollout
-[`useNavigationStore`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/store/navigationStore.ts) already supports switching trip layouts (`'tabs' | 'sidebar'`). We will add `'chronicle'` as a third layout mode (defaulting to opt-in during Phases 1–4, then becoming the default in Phase 5, and retiring legacy tabs in Phase 6). This lets every PR ship safely to `main` with zero regression risk.
+[`useNavigationStore`](../../frontend/src/store/navigationStore.ts) already supports switching trip layouts (`'tabs' | 'sidebar'`). We will add `'chronicle'` as a third layout mode (defaulting to opt-in during Phases 1–4, then becoming the default in Phase 5, and retiring legacy tabs in Phase 6). This lets every PR ship safely to `main` with zero regression risk.
 
 ---
 
 ## 2. Complete Feature Disposition Matrix (All 23 Trip Tabs)
 
-Every existing `TabId` in [`tripDetailTabs.tsx`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/trip-detail/tripDetailTabs.tsx) is accounted for below, along with how legacy `?tab=` deep links continue to work.
+Every existing `TabId` in [`tripDetailTabs.tsx`](../../frontend/src/components/trip-detail/tripDetailTabs.tsx) is accounted for below, along with how legacy `?tab=` deep links continue to work.
 
 ### A. Overview & Itinerary Views (6 tabs → Unified Stream + Overview Sheet)
 
 | Existing Tab (`TabId`) | New Home in Chronicle | What Changes | Legacy `?tab=` Mapping |
 | :--- | :--- | :--- | :--- |
 | `dashboard` (Overview) | **Top "Trip Overview" item** in Left Outline (and default landing for `Dream`/`Planning` trips without dates) | Slimmed down to high-signal summary: `TripStats`, `TripHealthCheck`, `MapPreviewWidget` (travelled vs. ahead), `UpcomingBookings`, and `TripHighlights`. Redundant widgets (`TodaysItinerary`, `BudgetSummaryWidget`, `CompanionsWidget`) move to their dedicated phase/panel homes. | `day=overview` |
-| `itinerary` (Day plan) | **Core Center Stream** (`Plan` / `Go` modes) | Evolves [`ItineraryDayView`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/agenda/ItineraryDayView.tsx) from 3 entity types to all chronological trip entities, paired with the synced Right Map. | `phase=plan&lens=all&panel=map` |
+| `itinerary` (Day plan) | **Core Center Stream** (`Plan` / `Go` modes) | Evolves [`ItineraryDayView`](../../frontend/src/components/agenda/ItineraryDayView.tsx) from 3 entity types to all chronological trip entities, paired with the synced Right Map. | `phase=plan&lens=all&panel=map` |
 | `timeline` | **Center Stream ("All Days" continuous scroll toggle)** | Replaces separate Timeline tab with an `All Days` / `Single Day` toggle at the top of the Left Outline. | `day=all&lens=all` |
 | `daily` (Day by day) | **Retired as separate tab** (absorbed into Center Stream + Relive mode) | The day-by-day narrative + weather + photos layout *is* the Chronicle stream in `Relive` / `All Days` view. | `day=all` |
 | `trip-map` | **Right Context Panel → `Map` tab** (with `Expand Fullscreen` toggle) | Map scope switcher inside panel: `This Day` \| `Whole Trip` \| `Photos`. Fullscreen button gives the full-width Trip Map experience on demand. | `panel=map&mapScope=trip&panelExpanded=true` |
-| `route-planner` | **Right Context Panel → `Map` tab → `Route Optimizer` mode** (in `Plan` mode) | Keeps [`RoutePlanner`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/route-planner/RoutePlanner.tsx) multi-city stop ordering and road-leg distances intact as an interactive overlay/drawer when planning multi-city stops. | `phase=plan&panel=map&mapMode=route` |
+| `route-planner` | **Right Context Panel → `Map` tab → `Route Optimizer` mode** (in `Plan` mode) | Keeps [`RoutePlanner`](../../frontend/src/components/route-planner/RoutePlanner.tsx) multi-city stop ordering and road-leg distances intact as an interactive overlay/drawer when planning multi-city stops. | `phase=plan&panel=map&mapMode=route` |
 
 ### B. Plans & Entity Managers (7 tabs → Chronological Stream + Triage Tray + Modals)
 
@@ -72,17 +72,17 @@ Every existing `TabId` in [`tripDetailTabs.tsx`](file:///home/antigravity/dsbaci
 
 | Existing Tab (`TabId`) | New Home in Chronicle | What Changes | Legacy `?tab=` Mapping |
 | :--- | :--- | :--- | :--- |
-| `photos` | **Inline Day Photo Strips** (preview of up to 6 timestamp-matched photos per day/block) **+ Full-Width "Photos & Albums" Workspace Drawer/View** (header button: `Photos (N)`) | Keeps [`TripPhotosTab`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/trip-detail/TripPhotosTab.tsx) (40-photo pagination, `Albums`, `ImmichBrowser`, `ImmichBulkImportDialog`, `PhotoActivityAutoLinkModal`, `AlbumSuggestions`, bulk delete/album assign) completely intact as a dedicated full-width trip surface, while *surfacing* day-matched photos right inside the Chronicle stream and Relive chapters. | `view=photos` |
-| `photo-map` | **Map Panel → `Photos` scope** (and inside Photos workspace) | Reuses [`PhotosMapView`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/PhotosMapView.tsx) directly inside the unified Map panel's scope switcher. | `panel=map&mapScope=photos` |
+| `photos` | **Inline Day Photo Strips** (preview of up to 6 timestamp-matched photos per day/block) **+ Full-Width "Photos & Albums" Workspace Drawer/View** (header button: `Photos (N)`) | Keeps [`TripPhotosTab`](../../frontend/src/components/trip-detail/TripPhotosTab.tsx) (40-photo pagination, `Albums`, `ImmichBrowser`, `ImmichBulkImportDialog`, `PhotoActivityAutoLinkModal`, `AlbumSuggestions`, bulk delete/album assign) completely intact as a dedicated full-width trip surface, while *surfacing* day-matched photos right inside the Chronicle stream and Relive chapters. | `view=photos` |
+| `photo-map` | **Map Panel → `Photos` scope** (and inside Photos workspace) | Reuses [`PhotosMapView`](../../frontend/src/components/PhotosMapView.tsx) directly inside the unified Map panel's scope switcher. | `panel=map&mapScope=photos` |
 | `photo-timeline` | **Relive Mode** (photos grouped by day alongside activities & journal) | Eliminates duplication—Relive mode *is* a richer photo timeline. | `phase=relive&lens=photos` |
 
 ### E. Essentials & Logistics (5 tabs → Right Context Panel `Budget` & `Essentials`)
 
 | Existing Tab (`TabId`) | New Home in Chronicle | What Changes | Legacy `?tab=` Mapping |
 | :--- | :--- | :--- | :--- |
-| `budget` | **Right Context Panel → `Budget` tab** (with `Expand Full View` for full table/charts + `SettleUpPanel`) | Shows live **Day Spend** + **Trip Total vs. Budget** + **Settle-Up summary** beside the stream. Clicking `Manage All Expenses / Settle Up` opens the full [`BudgetManager`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/BudgetManager.tsx) view or modal (including `ReceiptScanButton` and `SettlementFormModal`). | `panel=budget` |
-| `deadlines` | **Right Context Panel → `Essentials` tab** (and surfaced as warning chips on `Plan` mode header when urgent) | Actionable checklist of upcoming booking deadlines ([`DeadlinesManager`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/DeadlinesManager.tsx)). | `panel=essentials&section=deadlines` |
-| `companions` | **Right Context Panel → `Essentials` tab** (plus trip header avatar stack) | Shows trip participants & collaborators ([`CompanionManager`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/CompanionManager.tsx), [`CollaboratorsManager`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/CollaboratorsManager.tsx)). | `panel=essentials&section=companions` |
+| `budget` | **Right Context Panel → `Budget` tab** (with `Expand Full View` for full table/charts + `SettleUpPanel`) | Shows live **Day Spend** + **Trip Total vs. Budget** + **Settle-Up summary** beside the stream. Clicking `Manage All Expenses / Settle Up` opens the full [`BudgetManager`](../../frontend/src/components/BudgetManager.tsx) view or modal (including `ReceiptScanButton` and `SettlementFormModal`). | `panel=budget` |
+| `deadlines` | **Right Context Panel → `Essentials` tab** (and surfaced as warning chips on `Plan` mode header when urgent) | Actionable checklist of upcoming booking deadlines ([`DeadlinesManager`](../../frontend/src/components/DeadlinesManager.tsx)). | `panel=essentials&section=deadlines` |
+| `companions` | **Right Context Panel → `Essentials` tab** (plus trip header avatar stack) | Shows trip participants & collaborators ([`CompanionManager`](../../frontend/src/components/CompanionManager.tsx), [`CollaboratorsManager`](../../frontend/src/components/CollaboratorsManager.tsx)). | `panel=essentials&section=companions` |
 | `emergency` | **Right Context Panel → `Essentials` tab** + **Go Mode Pocket Reference** | Always 1 tap away in `Go` mode (offline-cached emergency numbers, embassy, hospital). | `panel=essentials&section=emergency` |
 | `local-norms` | **Right Context Panel → `Essentials` tab** + **Go Mode Pocket Reference** | Compact cultural tips & tipping norms alongside `PhraseBank`. | `panel=essentials&section=norms` |
 
@@ -93,30 +93,30 @@ Every existing `TabId` in [`tripDetailTabs.tsx`](file:///home/antigravity/dsbaci
 Beyond the 23 tabs, these 8 cross-cutting capabilities must be deliberately woven into the Chronicle design:
 
 1. **Trip Header & Secondary Actions:**
-   - Keep [`TripHeroHeader`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/trip-detail/TripHeroHeader.tsx) compact (with per-trip `useTripTint` color wash) so the 3-pane workspace starts above the fold.
+   - Keep [`TripHeroHeader`](../../frontend/src/components/trip-detail/TripHeroHeader.tsx) compact (with per-trip `useTripTint` color wash) so the 3-pane workspace starts above the fold.
    - Move `Edit Trip`, `Tags`, `Share`, `Duplicate`, `CSV Bulk Import`, `PDF Import`, `Print Itinerary`, and `Archive/Delete` into a clean **`⋯` Trip Menu** + dedicated `Share` and `Photos (N)` buttons in the sticky trip header.
-   - Keep [`TripSeriesNav`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/TripSeriesNav.tsx) as a slim breadcrumb pill above the trip title when a trip belongs to a series.
+   - Keep [`TripSeriesNav`](../../frontend/src/components/TripSeriesNav.tsx) as a slim breadcrumb pill above the trip title when a trip belongs to a series.
 2. **Bulk Selection & CSV Import (`BulkImportModal`, `BulkActionBar`):**
-   - Add a `Select` toggle in the Stream header (in `Plan` mode) to enable multi-select checkboxes on stream blocks (bulk reschedule to another day, bulk delete, bulk category update) reusing [`useBulkSelection`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/hooks/useBulkSelection.ts) and [`BulkActionBar`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/BulkActionBar.tsx).
-   - Keep [`BulkImportModal`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/BulkImportModal.tsx) (CSV import) accessible from both the `⋯` Trip Menu and the empty-state of `Plan` mode.
+   - Add a `Select` toggle in the Stream header (in `Plan` mode) to enable multi-select checkboxes on stream blocks (bulk reschedule to another day, bulk delete, bulk category update) reusing [`useBulkSelection`](../../frontend/src/hooks/useBulkSelection.ts) and [`BulkActionBar`](../../frontend/src/components/BulkActionBar.tsx).
+   - Keep [`BulkImportModal`](../../frontend/src/components/BulkImportModal.tsx) (CSV import) accessible from both the `⋯` Trip Menu and the empty-state of `Plan` mode.
 3. **PDF Import Flow (`PdfUploadModal`, `PdfReviewModal`, `PendingImportsPanel`):**
    - Allow uploading/dropping a PDF directly into the **Plan Triage Tray** (not just in global Inbox).
-   - Pending parsed bookings for *this* trip appear at the top of the Triage Tray with a `Review & Import` button opening [`PdfReviewModal`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/PdfReviewModal.tsx).
+   - Pending parsed bookings for *this* trip appear at the top of the Triage Tray with a `Review & Import` button opening [`PdfReviewModal`](../../frontend/src/components/PdfReviewModal.tsx).
 4. **Entity Linking (`LinkPanel`, `EntityPickerModal`, `useScrollToHighlight`):**
-   - Clicking any block opens it in the Right **Inspector**, which embeds [`LinkPanel`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/LinkPanel.tsx) directly.
+   - Clicking any block opens it in the Right **Inspector**, which embeds [`LinkPanel`](../../frontend/src/components/LinkPanel.tsx) directly.
    - Clicking a linked entity inside the Inspector smoothly jumps the stream to that block's day and selects it (no full tab switch).
 5. **Mobile Navigation & True Inline Capture (`MobileBottomNav`, `CaptureSheet`):**
-   - Upgrade [`CaptureSheet`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/CaptureSheet.tsx) so tapping `Log` on mobile opens the **Unified Add-to-Day Modal** directly over the current screen (pre-targeted to the active trip & today's date), saving in-place instead of redirecting to `?tab=X&action=new`.
+   - Upgrade [`CaptureSheet`](../../frontend/src/components/CaptureSheet.tsx) so tapping `Log` on mobile opens the **Unified Add-to-Day Modal** directly over the current screen (pre-targeted to the active trip & today's date), saving in-place instead of redirecting to `?tab=X&action=new`.
    - On mobile inside a trip:
      - **Day Picker** becomes a compact horizontal pill or `< Day 2 · Oct 14 ▾ >` stepper in the sticky header.
      - **Lens Filters** use the **Filter Trigger Pill + 2-Column Grid Sheet + 1-Tap Reset** pattern (zero horizontal clipping).
      - **Right Context Panel** (`Map`, `Inspector`, `Budget`, `Essentials`) opens as a clean bottom sheet or segmented view switcher (`Stream` \| `Map` \| `Budget` \| `Essentials`) so nothing is buried below a 50-item scroll.
 6. **Global Navigation (`Navbar.tsx` & `LibraryPage.tsx`):**
    - Optional but strongly recommended: split the 9-item `Library` catch-all into two clear mental models—**Atlas** (`Places`, `Albums`, `Food log`, `Travel stats`, `Year in review`) and **Toolkit** (`Checklists`, `People`, `Trip calendar`, `Trip series`)—or group them with clear section headers inside `Library` so top-bar count stays at 4 (`Today`, `Trips`, `Library`, `Inbox`).
-   - Upgrade [`GlobalSearch`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/GlobalSearch.tsx) (`⌘K`) into a **Command Palette** supporting both search results and quick actions (`Switch to Go Mode`, `Add Activity`, `Open Budget`, `Scan Receipt`).
+   - Upgrade [`GlobalSearch`](../../frontend/src/components/GlobalSearch.tsx) (`⌘K`) into a **Command Palette** supporting both search results and quick actions (`Switch to Go Mode`, `Add Activity`, `Open Budget`, `Scan Receipt`).
 7. **Permissions & Public Share (`useTripEditAccess`, `PublicTripPage`):**
    - View-only collaborators see the exact same Chronicle layout with `Plan` triage, `+ Add to Day`, and Inspector edit controls cleanly hidden.
-   - `Relive` mode provides a natural future upgrade path for [`PublicTripPage`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/pages/PublicTripPage.tsx) (read-only editorial story view).
+   - `Relive` mode provides a natural future upgrade path for [`PublicTripPage`](../../frontend/src/pages/PublicTripPage.tsx) (read-only editorial story view).
 8. **Print Styles & Offline PWA:**
    - Preserve all `@media print` itinerary wrappers untouched so printing continues to output clean, light-mode paper itineraries.
    - Because the Chronicle reuses existing TanStack Query keys (`['activities', id]`, `['transportation', id]`, `['lodging', id]`, `['locations', id]`, `['journal', id]`, etc.), IndexedDB offline persistence (`PersistQueryClientProvider`) works out of the box with **zero new backend endpoints required**.
@@ -126,7 +126,7 @@ Beyond the 23 tabs, these 8 cross-cutting capabilities must be deliberately wove
 ## 4. Core Technical Primitives to Build
 
 ### 4.1 Unified Chronological Data Builder (`frontend/src/utils/dayChronicle.ts`)
-Extend the proven pattern in [`dayAgenda.ts`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/utils/dayAgenda.ts) into a pure, unit-tested builder:
+Extend the proven pattern in [`dayAgenda.ts`](../../frontend/src/utils/dayAgenda.ts) into a pure, unit-tested builder:
 - **Inputs:** `activities`, `transportation`, `lodging`, `locations`, `locationLinks`, `journalEntries`, `foodLogs`, `expenses` (standalone non-booking expenses), `customItems`, `photos` (optional lightweight metadata for counts/thumbnails), `dayKey`, `resolveTimezone`.
 - **Output (`ChronicleBlock[]`):** Unified discriminated union with `id`, `key`, `entityType`, `entityId`, `lens` (`logistics` \| `activity` \| `food` \| `journal` \| `places` \| `custom`), `time`, `timezone`, `allDay`, `title`, `subtitle`, `cost`, `currency`, `status`, `point` / `endPoint`, `pinNumber`, `linkedPhotoCount`, and `raw` reference.
 - **Timezone Safety:** Every entity uses `useTimezoneResolver` (`entity.timezone ?? trip.timezone ?? user.timezone`) and `dayKeyInTimezone()`, strictly obeying the project's timezone rules.
@@ -140,7 +140,7 @@ Extend the proven pattern in [`dayAgenda.ts`](file:///home/antigravity/dsbaciga/
 - **Manual override:** Stored per-trip in URL query (`?phase=plan|go|relive`) or `sessionStorage` so users can freely preview `Relive` during a trip or jump back to `Plan` to tweak tomorrow's schedule.
 
 ### 4.3 Unified "Add to Day" Modal (`frontend/src/components/chronicle/TripItemComposerModal.tsx`)
-- Single accessible [`Modal`](file:///home/antigravity/dsbaciga/travel-life/frontend/src/components/Modal.tsx) wrapper with:
+- Single accessible [`Modal`](../../frontend/src/components/Modal.tsx) wrapper with:
   - Header showing target trip + pre-selected Day (`Add to Day 2 · Tue, Oct 14`) with a quick day-change dropdown.
   - Segmented type switcher: `Activity` \| `Transport` \| `Stay` \| `Food` \| `Expense` \| `Journal` \| `Place` \| `Custom`.
   - Mounts the existing, battle-tested form bodies (refactored as form-content components where needed) so all validation, `AirportSearchInput`, `LocationSearchMap`, `CostCurrencyFields`, `useLinkedCreate`, `useAutoSaveDraft`, and `useSaveAndAddAnother` continue to work identically.
@@ -168,7 +168,7 @@ Each phase is independently testable, reviewable, and deployable against `main`.
 
 Before cutting over to default in Phase 5, verify:
 - **Edge cases:** Trip with no dates (`Dream`), 1-day trip, 30-day multi-timezone trip, trip with 0 items, trip with 500+ photos, view-only collaborator, offline mode (airplane mode capture + reload).
-- **Accessibility & Contrast:** WCAG AA contrast in both light and dark modes (following [`STYLE_GUIDE.md`](file:///home/antigravity/dsbaciga/travel-life/docs/architecture/STYLE_GUIDE.md) rules—no opacity on light-mode text, 44px minimum touch targets on mobile, full keyboard navigation + Escape focus restoration on `TripItemComposerModal` and `BlockInspector`).
+- **Accessibility & Contrast:** WCAG AA contrast in both light and dark modes (following [`STYLE_GUIDE.md`](../architecture/STYLE_GUIDE.md) rules—no opacity on light-mode text, 44px minimum touch targets on mobile, full keyboard navigation + Escape focus restoration on `TripItemComposerModal` and `BlockInspector`).
 - **Automated Tests:** Unit tests for `dayChronicle.ts` (timezone bucketing, multi-night stays, sorting, pin numbering, lens filtering), `useTripPhase.ts`, `chronicleDeepLinks.ts`, and component tests for `ChronicleLensFilter` (mobile & desktop) and `TripItemComposerModal`.
 - **Print Styles:** Confirm `@media print` still renders a clean light-mode itinerary with no sidebar/panel chrome leaking onto paper.
 
