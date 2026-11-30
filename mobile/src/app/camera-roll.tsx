@@ -19,6 +19,7 @@ import {
   startOfDayInTimezone,
 } from '@travel-life/shared';
 
+import PlacePicker from '@/components/PlacePicker';
 import { AppText, Banner, Button, Card, Chip, EmptyState, Row, Screen } from '@/components/ui';
 import { kvGet, kvSet } from '@/db/repository';
 import { createEntity, type LinkSpec } from '@/domain/mutations';
@@ -48,6 +49,8 @@ export default function CameraRollScreen() {
   const [permission, requestPermission] = MediaLibrary.usePermissions();
   const [busyIndex, setBusyIndex] = useState<number | null>(null);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  // A place picked by hand for a moment (null is "no place"); absent means the suggested one.
+  const [chosenPlace, setChosenPlace] = useState<Record<string, EntityId | null>>({});
 
   const tripZone = resolveTimezone(trip?.timezone, userTimezone);
   const granted = permission?.granted ?? false;
@@ -129,13 +132,17 @@ export default function CameraRollScreen() {
     setBusyIndex(index);
     try {
       const db = await getDb();
-      const links: LinkSpec[] = withLinks
+      const momentKey = moment.cluster.assets[0].id;
+      const chosen = chosenPlace[momentKey];
+      const links: LinkSpec[] = (withLinks
         ? moment.suggestions.map((s) => ({
             targetType: s.targetType,
             targetId: s.targetId as EntityId,
             relationship: s.relationship,
           }))
-        : [];
+        : []
+      // A place picked by hand replaces the suggested one: a photo has one place.
+      ).filter((link) => chosen === undefined || link.targetType !== 'LOCATION');
       for (const asset of moment.cluster.assets) {
         const photo: Omit<SyncEntityMap['PHOTO'], 'id' | 'tripId'> = {
           source: 'local',
@@ -147,6 +154,7 @@ export default function CameraRollScreen() {
           longitude: asset.longitude ?? null,
           takenAt: new Date(asset.creationTime).toISOString(),
           pendingUri: asset.uri,
+          ...(chosen === undefined ? {} : { locationId: chosen }),
         };
         await createEntity(db, 'PHOTO', trip.id, photo, links);
       }
@@ -201,9 +209,20 @@ export default function CameraRollScreen() {
               </Row>
             ) : (
               <AppText variant="caption" muted>
-                No place or activity nearby. You can link these later.
+                No place or activity nearby. Pick a place below, or add one later.
               </AppText>
             )}
+            <PlacePicker
+              label="Place"
+              tripId={trip.id}
+              places={locations}
+              value={
+                chosenPlace[cluster.assets[0].id] !== undefined
+                  ? chosenPlace[cluster.assets[0].id]
+                  : (suggestions.find((s) => s.targetType === 'LOCATION')?.targetId ?? null)
+              }
+              onChange={(id) => setChosenPlace((prev) => ({ ...prev, [cluster.assets[0].id]: id }))}
+            />
             <Row>
               <Button
                 label={suggestions.length > 0 ? 'Upload & link' : 'Upload'}

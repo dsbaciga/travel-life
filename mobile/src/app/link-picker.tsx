@@ -18,7 +18,7 @@ import {
 import { entityLabel } from '@/components/EntityLinkSection';
 import { AppText, Button, Card, Chip, EmptyState, Field, Screen } from '@/components/ui';
 import { getEntity, listEntities, listLinksFor, parseIdKey } from '@/db/repository';
-import { attachPlace, bulkLinkPhotos, createAndLink, createEntity, createLink } from '@/domain/mutations';
+import { attachPlace, bulkLinkPhotos, createAndLink, createEntity, createLink, hasOwnPlace } from '@/domain/mutations';
 import { getDb } from '@/lib/db';
 import { completeEntity } from '@/lib/entityForms';
 import { notifyLocalChange, syncNow, useSync } from '@/lib/sync';
@@ -68,9 +68,9 @@ export default function LinkPickerScreen() {
           `${link.sourceType}:${link.sourceId}`,
         ])
       );
-      // An activity's or stay's own place counts as linked.
-      if (sourceType === 'ACTIVITY' || sourceType === 'LODGING') {
-        const own = await getEntity(db, sourceType, sourceIds[0]);
+      // An item's own place counts as linked.
+      if (sourceType !== null && hasOwnPlace(sourceType)) {
+        const own = (await getEntity(db, sourceType, sourceIds[0])) as { locationId?: EntityId | null } | null;
         if (own?.locationId !== null && own?.locationId !== undefined) keys.add(`LOCATION:${own.locationId}`);
       }
       return keys;
@@ -107,7 +107,7 @@ export default function LinkPickerScreen() {
         await bulkLinkPhotos(db, tripId, sourceIds, { targetType, targetId });
       } else {
         for (const sourceId of sourceIds) {
-          // A place given to an activity or stay becomes its own place (locationId) when it has none.
+          // A place given to an item becomes its own place (locationId), replacing the one it had.
           if (targetType === 'LOCATION') await attachPlace(db, tripId, { type: sourceType, id: sourceId }, targetId);
           else await createLink(db, tripId, sourceType, sourceId, { targetType, targetId });
         }

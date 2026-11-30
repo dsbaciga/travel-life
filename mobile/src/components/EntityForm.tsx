@@ -4,7 +4,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Fragment, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
-import type { LocationDto } from '@travel-life/shared';
+import type { EntityId, LocationDto } from '@travel-life/shared';
 import {
   dayKeyInTimezone,
   formatDateOnly,
@@ -15,6 +15,7 @@ import {
 } from '@travel-life/shared';
 import type { FormField } from '../lib/entityForms';
 import { radius, spacing, TOUCH_TARGET, usePalette } from '../lib/theme';
+import PlacePicker from './PlacePicker';
 import { AppText, Button, Chip, Field, Row } from './ui';
 
 type Values = Record<string, unknown>;
@@ -26,8 +27,10 @@ interface EntityFormProps {
   onChange: (key: string, value: unknown) => void;
   /** Zone used for date-time fields whose own timezone field is empty. */
   fallbackTimezone: string;
-  /** Saved locations, for `location` fields. */
+  /** The trip's places, for `location` fields. */
   locations: readonly LocationDto[];
+  /** The trip a new place made from a `location` field belongs to. */
+  tripId: number;
 }
 
 /**
@@ -167,6 +170,7 @@ export default function EntityForm({
   onChange,
   fallbackTimezone,
   locations,
+  tripId,
 }: EntityFormProps) {
   const palette = usePalette();
   // Raw text of number inputs, so "12." is not eaten while typing.
@@ -258,26 +262,15 @@ export default function EntityForm({
 
       case 'location':
         return (
-          <View key={field.key} style={styles.block}>
-            <AppText variant="label" muted>
-              {field.label}
-            </AppText>
-            <Row>
-              <Chip
-                label="None"
-                selected={value === null || value === undefined}
-                onPress={() => onChange(field.key, null)}
-              />
-              {locations.map((location) => (
-                <Chip
-                  key={String(location.id)}
-                  label={location.name}
-                  selected={String(value) === String(location.id)}
-                  onPress={() => onChange(field.key, location.id)}
-                />
-              ))}
-            </Row>
-          </View>
+          <PlacePicker
+            key={field.key}
+            label={field.label}
+            value={value === null || value === undefined ? null : (value as EntityId)}
+            places={locations}
+            tripId={tripId}
+            error={error}
+            onChange={(id) => onChange(field.key, id)}
+          />
         );
 
       case 'number':

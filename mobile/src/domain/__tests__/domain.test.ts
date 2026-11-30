@@ -679,17 +679,25 @@ describe('mutations', () => {
       };
       await putEntity(db, 'PHOTO', 10, photo, photo);
     }
+    // A place is the photo's own locationId, not a link.
     expect(await bulkLinkPhotos(db, 10, [41, 42], { targetType: 'LOCATION', targetId: 1 })).toBe(2);
     expect(await bulkLinkPhotos(db, 10, [41, 42], { targetType: 'LOCATION', targetId: 1 })).toBe(0);
+    expect(await listLinks(db, 10)).toHaveLength(0);
+    expect((await getEntity(db, 'PHOTO', 41))?.locationId).toBe(1);
+    expect((await getEntity(db, 'PHOTO', 42))?.locationId).toBe(1);
+    expect((await listOutbox(db)).map((e) => `${e.kind}:${e.op}`)).toEqual(['PHOTO:update', 'PHOTO:update']);
+
+    // Other targets are ordinary links, idempotent, and readable from both sides.
+    const activity = { id: 7, tripId: 10 } as unknown as ActivityDto;
+    await putEntity(db, 'ACTIVITY', 10, activity, activity);
+    expect(await bulkLinkPhotos(db, 10, [41, 42], { targetType: 'ACTIVITY', targetId: 7 })).toBe(2);
+    expect(await bulkLinkPhotos(db, 10, [41, 42], { targetType: 'ACTIVITY', targetId: 7 })).toBe(0);
     const links = await listLinks(db, 10);
     expect(links).toHaveLength(2);
-    expect(links.every((l) => l.relationship === 'TAKEN_AT')).toBe(true);
-
-    // From the location's side the photos are incoming links.
-    const photos = await listLinkedEntities(db, 10, { type: 'LOCATION', id: 1 }, 'PHOTO');
+    const photos = await listLinkedEntities(db, 10, { type: 'ACTIVITY', id: 7 }, 'PHOTO');
     expect(photos.map((p) => p.id).sort()).toEqual([41, 42]);
-    const places = await listLinkedEntities(db, 10, { type: 'PHOTO', id: 41 }, 'LOCATION');
-    expect(places.map((p) => p.id)).toEqual([1]);
+    const linked = await listLinkedEntities(db, 10, { type: 'PHOTO', id: 41 }, 'ACTIVITY');
+    expect(linked.map((p) => p.id)).toEqual([7]);
   });
 
   it('MUT-004: createEntity with links queues the entity and its links atomically', async () => {
@@ -697,10 +705,12 @@ describe('mutations', () => {
     await putEntity(db, 'LOCATION', 10, loc, loc);
     const created = await createEntity(db, 'JOURNAL_ENTRY', 10, {
       date: '2026-06-02T00:00:00.000Z', title: 'Day 2', content: 'Canals.', entryType: 'daily', mood: null, weatherNotes: null,
-    }, [{ targetType: 'LOCATION', targetId: 1 }]);
+    }, [{ targetType: 'LOCATION', targetId: 1 }, { targetType: 'ACTIVITY', targetId: 5 }]);
     const queue = await listOutbox(db);
+    // The place is the entry's own locationId; only the activity is a link.
     expect(queue.map((e) => `${e.kind}:${e.op}`)).toEqual(['JOURNAL_ENTRY:create', 'LINK:create']);
-    expect(queue[1].payload).toMatchObject({ sourceId: created.id, relationship: 'DOCUMENTS' });
+    expect(queue[0].payload).toMatchObject({ locationId: 1 });
+    expect(queue[1].payload).toMatchObject({ sourceId: created.id, targetType: 'ACTIVITY' });
     expect(unresolvedReferences('LINK', queue[1].payload)).toEqual([
       { field: 'sourceId', kind: 'JOURNAL_ENTRY', localId: created.id },
     ]);
