@@ -17,6 +17,14 @@ vi.mock('../../../services/foodLog.service', () => ({
     deleteEntry: vi.fn(),
   },
 }));
+vi.mock('../../../services/location.service', () => ({
+  default: {
+    getLocationsByTrip: vi.fn().mockResolvedValue([
+      { id: 2, name: 'Gion Corner', city: 'Kyoto', address: null },
+      { id: 7, name: 'Nishiki Market', city: 'Kyoto', address: null },
+    ]),
+  },
+}));
 vi.mock('../../../services/activity.service', () => ({ default: {} }));
 vi.mock('../../../services/transportation.service', () => ({ default: {} }));
 vi.mock('../../../services/expense.service', () => ({ expenseService: {} }));
@@ -143,5 +151,56 @@ describe('ChronicleInspector', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
     expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { date: '2026-10-16' });
+  });
+
+  describe('place', () => {
+    const mealBlock: ChronicleBlock = {
+      ...checkOutBlock,
+      key: 'food-5',
+      entityType: 'food',
+      entityId: 5,
+      lens: 'food',
+      title: 'Kaiseki at Gion Karyo',
+      stayRole: undefined,
+      rating: 4,
+      place: { id: 2, name: 'Gion Corner', city: 'Kyoto' },
+      raw: { name: 'Gion Karyo', dish: 'Kaiseki', notes: null, cost: null, currency: null, start: null, locationId: 2 },
+    };
+
+    it('shows the place of the block as "name · city"', () => {
+      renderInspector(mealBlock);
+      expect(screen.getByText('Gion Corner · Kyoto')).toBeInTheDocument();
+    });
+
+    it('sends only the new place id when the place is changed', async () => {
+      const user = userEvent.setup();
+      renderInspector(mealBlock);
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await waitFor(() => expect(screen.getByLabelText('Place')).toHaveValue('Gion Corner · Kyoto'));
+      await user.click(screen.getByLabelText('Place'));
+      await user.click(await screen.findByRole('option', { name: /Nishiki Market/ }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
+      expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { locationId: 7 });
+    });
+
+    it('sends null to clear the place', async () => {
+      const user = userEvent.setup();
+      renderInspector(mealBlock);
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await user.click(await screen.findByRole('button', { name: 'Clear place' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
+      expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { locationId: null });
+    });
+
+    it('sends nothing when the place is left alone', async () => {
+      const user = userEvent.setup();
+      renderInspector(mealBlock);
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+      expect(updateFoodEntry).not.toHaveBeenCalled();
+    });
   });
 });

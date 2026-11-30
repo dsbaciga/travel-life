@@ -3,6 +3,7 @@ import {
   buildDayChronicle,
   filterChronicleBlocks,
   chronicleBlocksToAgendaItems,
+  chronicleBlockKey,
 } from '../dayChronicle';
 import { deriveDefaultTripPhase } from '../../hooks/useTripPhase';
 import { TripStatus } from '../../types/trip';
@@ -12,6 +13,7 @@ import type { Lodging } from '../../types/lodging';
 import type { JournalEntry } from '../../types/journalEntry';
 import type { FoodLogEntry } from '../../types/foodLog';
 import type { TripExpense } from '../../types/expense';
+import type { Location } from '../../types/location';
 
 const resolveUtc = (tz: string | null | undefined) => tz || 'UTC';
 
@@ -431,5 +433,99 @@ describe('deriveDefaultTripPhase', () => {
     expect(
       deriveDefaultTripPhase({ status: TripStatus.PLANNING, startDate: '2027-05-01', endDate: '2027-05-10' })
     ).toBe('plan');
+  });
+});
+
+describe('buildDayChronicle places', () => {
+  const lisbon = { id: 5, name: 'Time Out Market', city: 'Lisbon' } as Location;
+  const porto = { id: 6, name: 'Sao Bento', city: 'Porto' } as Location;
+  const input = {
+    activities: [] as Activity[],
+    transportation: [] as Transportation[],
+    lodging: [] as Lodging[],
+    locations: [lisbon, porto],
+    locationLinks: [],
+    journalEntries: [] as JournalEntry[],
+    foodLogs: [] as FoodLogEntry[],
+    expenses: [] as TripExpense[],
+    dayKey: '2026-10-14',
+    resolveTimezone: resolveUtc,
+  };
+
+  it('gives each block the name and city of its place, and keeps the stored id on raw', () => {
+    const blocks = buildDayChronicle({
+      ...input,
+      activities: [
+        {
+          id: 1,
+          tripId: 10,
+          locationId: 5,
+          name: 'Lunch',
+          startTime: '2026-10-14T12:00:00.000Z',
+          timezone: 'UTC',
+          allDay: false,
+        } as Activity,
+      ],
+      journalEntries: [
+        { id: 2, tripId: 10, locationId: 6, title: 'Arrival', content: 'Rain', date: '2026-10-14' } as JournalEntry,
+      ],
+    });
+    const lunch = blocks.find((b) => b.entityType === 'activity')!;
+    expect(lunch.place).toEqual({ id: 5, name: 'Time Out Market', city: 'Lisbon' });
+    expect(lunch.raw?.locationId).toBe(5);
+    const note = blocks.find((b) => b.entityType === 'journal')!;
+    expect(note.place).toEqual({ id: 6, name: 'Sao Bento', city: 'Porto' });
+  });
+
+  it('shows where a journey starts and ends', () => {
+    const [leg] = buildDayChronicle({
+      ...input,
+      transportation: [
+        {
+          id: 3,
+          tripId: 10,
+          type: 'train',
+          fromLocationId: 5,
+          toLocationId: 6,
+          fromLocationName: null,
+          toLocationName: null,
+          departureTime: '2026-10-14T09:00:00.000Z',
+          startTimezone: 'UTC',
+        } as Transportation,
+      ],
+    });
+    expect(leg.place?.city).toBe('Lisbon');
+    expect(leg.endPlace?.city).toBe('Porto');
+    expect(leg.raw).toMatchObject({ locationId: 5, endLocationId: 6 });
+  });
+
+  it('has no place for an item without one, or whose place is gone', () => {
+    const [meal] = buildDayChronicle({
+      ...input,
+      foodLogs: [
+        {
+          id: 4,
+          tripId: 10,
+          activityId: null,
+          locationId: 99,
+          restaurantName: 'Gone',
+          dish: 'Soup',
+          rating: 3,
+          date: '2026-10-14',
+          photos: [],
+          createdAt: '2026-10-14T00:00:00.000Z',
+        } as unknown as FoodLogEntry,
+      ],
+    });
+    expect(meal.place).toBeNull();
+  });
+
+  it('finds the stream block an item opens', () => {
+    expect(chronicleBlockKey('activity', 4)).toBe('activity-4');
+    expect(chronicleBlockKey('lodging', 4)).toBe('lodging-4-check-in');
+    expect(chronicleBlockKey('transportation', 4)).toBe('transportation-4');
+    expect(chronicleBlockKey('food', 4)).toBe('food-4');
+    expect(chronicleBlockKey('journal', 4)).toBe('journal-4');
+    expect(chronicleBlockKey('custom', 4)).toBeNull();
   });
 });

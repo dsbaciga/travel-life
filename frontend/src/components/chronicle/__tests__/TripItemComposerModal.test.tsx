@@ -11,6 +11,14 @@ const mocks = vi.hoisted(() => ({
   createExpense: vi.fn(),
 }));
 
+vi.mock('../../../services/location.service', () => ({
+  default: {
+    getLocationsByTrip: vi.fn().mockResolvedValue([
+      { id: 2, name: 'Colosseum', city: 'Rome', address: null },
+      { id: 3, name: 'Trattoria Da Enzo', city: 'Rome', address: null },
+    ]),
+  },
+}));
 vi.mock('../../../services/activity.service', () => ({
   default: { createActivity: mocks.createActivity },
 }));
@@ -106,6 +114,43 @@ describe('TripItemComposerModal', () => {
 
     await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));
     expect(mocks.createExpense.mock.calls[0][1]).toMatchObject({ amount: 4.5, currency: 'JPY' });
+  });
+
+  it('sends the picked place with a new activity', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Evening walk');
+    await user.click(screen.getByLabelText('Place (optional)'));
+    await user.click(await screen.findByRole('option', { name: /Colosseum/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({ name: 'Evening walk', locationId: 2 });
+  });
+
+  it('names a blank title after the picked place and sends it with a meal', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'food' });
+    await user.click(screen.getByLabelText('Place (optional)'));
+    await user.click(await screen.findByRole('option', { name: /Trattoria Da Enzo/ }));
+    expect(screen.getByLabelText(/Restaurant or cafe/)).toHaveValue('Trattoria Da Enzo');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.createEntry).toHaveBeenCalledTimes(1));
+    expect(mocks.createEntry.mock.calls[0][1]).toMatchObject({ locationId: 3 });
+  });
+
+  it('sends no place when none is picked, and offers none for an expense', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Walk');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    expect(mocks.createActivity.mock.calls[0][0].locationId).toBeNull();
+    unmount();
+
+    renderComposer({ initialType: 'expense' });
+    expect(screen.queryByLabelText(/^Place/)).toBeNull();
   });
 
   it('defaults the currency to the caller-supplied one', () => {

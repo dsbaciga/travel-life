@@ -86,7 +86,7 @@ frontend/src/
     LodgingManager.tsx
     TransportationManager.tsx
     JournalManager.tsx
-    LocationQuickAdd.tsx
+    PlacePicker.tsx
     LocationSearchMap.tsx
     PhotoGallery.tsx
     Timeline.tsx
@@ -402,8 +402,8 @@ export default function TripDetailPage() {
         />
       )}
 
-      {activeTab === 'locations' && (
-        <LocationManager locations={locations} />
+      {activeTab === 'cities' && (
+        <TripCitiesView tripId={trip.id} onOpenItem={openItem} />
       )}
     </div>
   );
@@ -518,7 +518,7 @@ export default function ActivityManager({
 **Purpose**: Provide specific functionality that can be embedded in other components.
 
 **Examples**:
-- `LocationQuickAdd` - Inline location creation
+- `PlacePicker` - Combobox that chooses an item's one place from the trip's places, or adds one from the geocoder
 - `LocationSearchMap` - Map-based location picker
 - `AssociatedAlbums` - Display albums linked to entities
 - `JournalEntriesButton` - Quick access to journals
@@ -739,7 +739,7 @@ sub-tabs.
 | Overview | `dashboard` |
 | Itinerary | `itinerary` (Day Plan), `timeline`, `daily`, `trip-map` |
 | Photos | `photos`, `photo-map`, `photo-timeline` |
-| Plans | `locations` (Places), `activities`, `unscheduled`, `transportation`, `lodging`, `links`, `custom` |
+| Plans | `cities` (Cities), `activities`, `unscheduled`, `transportation`, `lodging`, `links`, `custom` |
 | Journal | `journal`, `food-log` |
 | Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
 
@@ -1130,7 +1130,6 @@ const manager = useManagerCRUD<T>(service, tripId, options);
 - ✅ `LodgingManager.tsx`
 - ✅ `TransportationManager.tsx`
 - ✅ `JournalManager.tsx`
-- ✅ `LocationManager.tsx`
 - ✅ `TagManager.tsx`
 - ✅ `CompanionManager.tsx`
 
