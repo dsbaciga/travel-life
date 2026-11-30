@@ -20,12 +20,17 @@ const here = dirname(fileURLToPath(import.meta.url));
 const sharedSrc = resolve(here, '../src');
 const backendVendored = resolve(here, '../../../backend/src/services/_shared/vendored');
 
-/** Only modules with no imports may be listed here. */
+/**
+ * Only modules with no imports may be listed here, except imports of a sibling that is vendored
+ * into the same directory under the same name (`./countryFacts`).
+ */
 export const VENDORED = [
   { from: 'utils/geo.ts', to: 'geo.ts' },
   { from: 'receipt/receiptParser.ts', to: 'receiptParser.ts' },
   { from: 'food/nearbyFood.ts', to: 'nearbyFood.ts' },
   { from: 'constants/countryFacts.ts', to: 'countryFacts.ts' },
+  // Imports its sibling countryFacts, which is vendored next to it, so the path is the same in both places.
+  { from: 'constants/cityFromAddress.ts', to: 'cityFromAddress.ts' },
   { from: 'utils/tripTint.ts', to: 'tripTint.ts' },
 ];
 
@@ -54,7 +59,12 @@ const TARGETS = [
 
 for (const { from, to, dir } of TARGETS) {
   const source = normalize(readFileSync(resolve(sharedSrc, from), 'utf8'));
-  if (/^\s*import\s/m.test(source)) {
+  const siblings = new Set(
+    (dir === backendVendored ? VENDORED : FRONTEND_VENDORED).map((entry) => `./${entry.to.replace(/\.ts$/, '')}`)
+  );
+  const imported = [...source.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+  const bareImport = /^\s*import\s+['"]/m.test(source);
+  if (bareImport || imported.some((specifier) => !siblings.has(specifier))) {
     console.error(`${from} has imports and cannot be vendored as a single file.`);
     process.exit(1);
   }

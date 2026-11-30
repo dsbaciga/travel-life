@@ -73,6 +73,8 @@ export const locationFormSchema = z
   .object({
     name: trimmed(500),
     address: optionalText(),
+    /** The city the place sits in; the app fills it from the address when it is left blank. */
+    city: optionalText(200),
     latitude: latitudeSchema.nullable().optional(),
     longitude: longitudeSchema.nullable().optional(),
     categoryId: z.number().int().positive().nullable().optional(),
@@ -151,6 +153,7 @@ export const journalFormSchema = z.object({
   entryType: z.string().optional(),
   mood: optionalText(50),
   weatherNotes: optionalText(),
+  locationId: optionalEntityId,
 });
 export type JournalFormInput = z.infer<typeof journalFormSchema>;
 
@@ -201,6 +204,8 @@ export const foodLogFormSchema = z.object({
   orderAgain: z.boolean().optional(),
   activityId: optionalEntityId,
   locationId: optionalEntityId,
+  /** The day the meal belongs to (ISO instant at UTC midnight, or null for an undated meal). */
+  date: isoInstant,
 });
 export type FoodLogFormInput = z.infer<typeof foodLogFormSchema>;
 

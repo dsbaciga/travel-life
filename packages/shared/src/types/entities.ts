@@ -79,6 +79,10 @@ export interface LocationDto extends Timestamps {
   parentId: EntityId | null;
   name: string;
   address: string | null;
+  /** The city the place sits in; null when unknown. Absent on rows mirrored before cities existed. */
+  city?: string | null;
+  /** ISO 3166-1 alpha-2 country; null when unknown. */
+  countryCode?: string | null;
   latitude: number | null;
   longitude: number | null;
   categoryId: number | null;
@@ -200,6 +204,8 @@ export interface LodgingDto extends Timestamps {
 export interface JournalEntryDto extends Timestamps {
   id: EntityId;
   tripId: number;
+  /** The place the entry is about (a direct FK to a LOCATION). Absent on rows mirrored before it existed. */
+  locationId?: EntityId | null;
   /** Date-only (UTC midnight); null for trip-level entries. */
   date: string | null;
   title: string | null;
@@ -272,7 +278,7 @@ export interface FoodLogDto extends Timestamps {
   rating: number;
   notes: string | null;
   orderAgain: boolean;
-  /** Date-only (UTC midnight). Optional: older servers and rows omit it, and the app does not edit it. */
+  /** The day the meal belongs to (date-only, UTC midnight); null for an undated meal. Absent on rows mirrored before it existed. */
   date?: string | null;
 }
 
@@ -287,6 +293,8 @@ export interface PhotoDto extends Timestamps {
   latitude: number | null;
   longitude: number | null;
   takenAt: string | null;
+  /** Where the photo was taken (a direct FK to a LOCATION). Absent on rows mirrored before it existed. */
+  locationId?: EntityId | null;
   /** Device-only: file URI of a capture still waiting to upload. */
   pendingUri?: string | null;
   /** Device-only: the food-log entry this photo is waiting to be attached to. */

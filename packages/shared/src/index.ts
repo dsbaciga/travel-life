@@ -2,6 +2,8 @@
  * @travel-life/shared — pure domain code with no DOM or native dependencies.
  */
 export * from './constants/countryFacts';
+export * from './constants/cityFromAddress';
+export * from './cities/tripCities';
 export * from './entityLinks/rules';
 export * from './utils/geo';
 export * from './utils/tripTint';
