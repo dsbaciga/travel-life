@@ -197,6 +197,154 @@ describe('buildDayChronicle', () => {
   });
 });
 
+describe('buildDayChronicle details', () => {
+  const base = {
+    locations: [],
+    locationLinks: [],
+    journalEntries: [],
+    foodLogs: [],
+    expenses: [],
+    activities: [],
+    transportation: [],
+    lodging: [],
+    resolveTimezone: resolveUtc,
+  };
+
+  const stay = (overrides: Partial<Lodging> = {}): Lodging =>
+    ({
+      id: 3,
+      tripId: 10,
+      locationId: null,
+      type: 'hotel',
+      name: 'Hotel Alfama',
+      address: null,
+      checkInDate: '2026-10-14T15:00:00.000Z',
+      checkOutDate: '2026-10-17T11:00:00.000Z',
+      timezone: 'UTC',
+      confirmationNumber: null,
+      loyaltyProgramId: null,
+      cost: 450,
+      currency: 'EUR',
+      bookingUrl: null,
+      notes: null,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      ...overrides,
+    }) as Lodging;
+
+  it('tags each stay block with its role and keeps the real cost on raw', () => {
+    const roleOf = (dayKey: string) =>
+      buildDayChronicle({ ...base, lodging: [stay()], dayKey }).map((b) => b.stayRole);
+    expect(roleOf('2026-10-14')).toEqual(['check-in']);
+    expect(roleOf('2026-10-15')).toEqual(['staying']);
+    expect(roleOf('2026-10-17')).toEqual(['check-out']);
+
+    const [checkOut] = buildDayChronicle({ ...base, lodging: [stay()], dayKey: '2026-10-17' });
+    expect(checkOut.cost).toBeNull();
+    expect(checkOut.raw).toMatchObject({
+      cost: 450,
+      currency: 'EUR',
+      start: '2026-10-17T11:00:00.000Z',
+    });
+  });
+
+  it('shows both blocks when a stay checks in and out on the same day', () => {
+    const blocks = buildDayChronicle({
+      ...base,
+      lodging: [
+        stay({ checkInDate: '2026-10-14T09:00:00.000Z', checkOutDate: '2026-10-14T20:00:00.000Z' }),
+      ],
+      dayKey: '2026-10-14',
+    });
+    expect(blocks.map((b) => b.stayRole)).toEqual(['check-in', 'check-out']);
+  });
+
+  it('pins a flight placed by route coordinates', () => {
+    const flight = {
+      id: 2,
+      tripId: 10,
+      type: 'flight',
+      fromLocationId: null,
+      toLocationId: null,
+      fromLocationName: 'LIS',
+      toLocationName: 'OPO',
+      departureTime: '2026-10-14T09:00:00.000Z',
+      startTimezone: 'UTC',
+      route: { from: { latitude: 38.77, longitude: -9.13 }, to: { latitude: 41.24, longitude: -8.68 } },
+    } as unknown as Transportation;
+    const [block] = buildDayChronicle({ ...base, transportation: [flight], dayKey: '2026-10-14' });
+    expect(block.point).toEqual({ latitude: 38.77, longitude: -9.13 });
+    expect(block.endPoint).toEqual({ latitude: 41.24, longitude: -8.68 });
+  });
+
+  it('sorts timed blocks by instant, not by string', () => {
+    const act = (id: number, startTime: string): Activity =>
+      ({
+        id,
+        tripId: 10,
+        name: `A${id}`,
+        allDay: false,
+        startTime,
+        timezone: 'UTC',
+        notes: null,
+        description: null,
+        category: null,
+        cost: null,
+        currency: null,
+        bookingReference: null,
+        locationId: null,
+      }) as unknown as Activity;
+    // 10:00+01:00 is 09:00Z, earlier than 09:30Z, but sorts after it as a string.
+    const blocks = buildDayChronicle({
+      ...base,
+      activities: [act(1, '2026-10-14T10:00:00+01:00'), act(2, '2026-10-14T09:30:00.000Z')],
+      dayKey: '2026-10-14',
+    });
+    expect(blocks.map((b) => b.entityId)).toEqual([1, 2]);
+  });
+
+  it('keeps the restaurant and dish apart on raw and avoids an em dash in the title', () => {
+    const meal = {
+      id: 5,
+      tripId: 10,
+      activityId: null,
+      locationId: null,
+      restaurantName: 'Gion Karyo',
+      dish: 'Kaiseki',
+      rating: 4,
+      notes: 'Great',
+      orderAgain: false,
+      photos: [],
+      createdAt: '2026-10-14T18:30:00.000Z',
+      updatedAt: '2026-10-14T18:30:00.000Z',
+    } as FoodLogEntry;
+    const [block] = buildDayChronicle({ ...base, foodLogs: [meal], dayKey: '2026-10-14' });
+    expect(block.title).toBe('Kaiseki at Gion Karyo');
+    expect(block.raw).toMatchObject({ name: 'Gion Karyo', dish: 'Kaiseki', notes: 'Great' });
+  });
+
+  it('keeps an activity own notes apart from its description on raw', () => {
+    const activity = {
+      id: 1,
+      tripId: 10,
+      name: 'Walk',
+      description: 'Along the river',
+      notes: null,
+      allDay: false,
+      startTime: '2026-10-14T09:00:00.000Z',
+      timezone: 'UTC',
+      category: null,
+      cost: null,
+      currency: null,
+      bookingReference: null,
+      locationId: null,
+    } as unknown as Activity;
+    const [block] = buildDayChronicle({ ...base, activities: [activity], dayKey: '2026-10-14' });
+    expect(block.notes).toBe('Along the river');
+    expect(block.raw?.notes).toBeNull();
+  });
+});
+
 describe('deriveDefaultTripPhase', () => {
   it('selects go for IN_PROGRESS, relive for COMPLETED, and plan for PLANNING', () => {
     expect(

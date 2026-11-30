@@ -5,7 +5,14 @@ import type { Location } from '../types/location';
 import type { JournalEntry } from '../types/journalEntry';
 import type { FoodLogEntry } from '../types/foodLog';
 import type { TripExpense } from '../types/expense';
-import type { AgendaItem, AgendaPoint, LocationLink } from './dayAgenda';
+import {
+  createLinkedPointResolver,
+  titleCase,
+  toPoint,
+  type AgendaItem,
+  type AgendaPoint,
+  type LocationLink,
+} from './dayAgenda';
 import { dayKeyInTimezone } from './timezone';
 import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
@@ -49,6 +56,30 @@ export interface ChronicleBlock {
   endPoint: AgendaPoint | null;
   /** Legacy trip tab for fallback editing/deep-linking. */
   legacyTab: TabId;
+  /** Lodging only: which part of the stay this block shows. */
+  stayRole?: StayRole;
+  /**
+   * The entity's own stored values, before any display shaping. The Inspector
+   * seeds its form from these so saving never writes a display string back.
+   */
+  raw?: ChronicleRawValues;
+}
+
+export type StayRole = 'check-in' | 'staying' | 'check-out';
+
+export interface ChronicleRawValues {
+  /** The entity's own name: activity name, stay name, restaurant name, journal title, expense description. Empty when it has none (transport). */
+  name: string;
+  /** Food only. */
+  dish?: string;
+  /** The entity's own notes field (journal: its content). */
+  notes: string | null;
+  cost: number | null;
+  currency: string | null;
+  /** The editable instant: activity start, departure, or the stay's check-in/check-out for the block's role. Null when the entity has no time. */
+  start: string | null;
+  /** Journal and expense: the calendar date, YYYY-MM-DD. */
+  dateOnly?: string | null;
 }
 
 export interface DayChronicleInput {
@@ -63,22 +94,6 @@ export interface DayChronicleInput {
   /** YYYY-MM-DD calendar day to build. */
   dayKey: string;
   resolveTimezone: (entityTimezone: string | null | undefined) => string;
-}
-
-function toPoint(
-  place: { latitude?: number | null; longitude?: number | null } | null | undefined
-): AgendaPoint | null {
-  if (!place) return null;
-  const latitude = Number(place.latitude);
-  const longitude = Number(place.longitude);
-  if (place.latitude == null || place.longitude == null) return null;
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
-  return { latitude, longitude };
-}
-
-function titleCase(value: string): string {
-  return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /**
@@ -111,20 +126,7 @@ export function buildDayChronicle({
 }: DayChronicleInput): ChronicleBlock[] {
   const locationById = new Map(locations.map((loc) => [loc.id, loc]));
 
-  const linkedPoint = (
-    sourceType: string,
-    sourceId: number,
-    ownLocationId: number | null | undefined
-  ): AgendaPoint | null => {
-    const own = ownLocationId != null ? toPoint(locationById.get(ownLocationId)) : null;
-    if (own) return own;
-    for (const link of locationLinks) {
-      if (link.sourceType !== sourceType || link.sourceId !== sourceId) continue;
-      const pt = toPoint(locationById.get(link.targetId));
-      if (pt) return pt;
-    }
-    return null;
-  };
+  const linkedPoint = createLinkedPointResolver(locations, locationLinks);
 
   type Draft = Omit<ChronicleBlock, 'number'>;
   const drafts: Draft[] = [];
@@ -153,6 +155,13 @@ export function buildDayChronicle({
       point: linkedPoint('ACTIVITY', activity.id, activity.locationId) ?? toPoint(activity.location),
       endPoint: null,
       legacyTab: 'activities',
+      raw: {
+        name: activity.name,
+        notes: activity.notes ?? null,
+        cost: activity.cost ?? null,
+        currency: activity.currency ?? null,
+        start: activity.startTime,
+      },
     });
   }
 
@@ -180,9 +189,22 @@ export function buildDayChronicle({
       rating: null,
       photoCount: 0,
       confirmationNumber: leg.confirmationNumber ?? null,
-      point: toPoint(leg.fromLocation) ?? linkedPoint('TRANSPORTATION', leg.id, leg.fromLocationId),
-      endPoint: toPoint(leg.toLocation) ?? (leg.toLocationId != null ? toPoint(locationById.get(leg.toLocationId)) : null),
+      point:
+        toPoint(leg.route?.from) ??
+        toPoint(leg.fromLocation) ??
+        linkedPoint('TRANSPORTATION', leg.id, leg.fromLocationId),
+      endPoint:
+        toPoint(leg.route?.to) ??
+        toPoint(leg.toLocation) ??
+        (leg.toLocationId != null ? toPoint(locationById.get(leg.toLocationId)) : null),
       legacyTab: 'transportation',
+      raw: {
+        name: '',
+        notes: leg.notes ?? null,
+        cost: leg.cost ?? null,
+        currency: leg.currency ?? null,
+        start: leg.departureTime,
+      },
     });
   }
 
@@ -193,48 +215,58 @@ export function buildDayChronicle({
     const checkOutDay = stay.checkOutDate ? dayKeyInTimezone(stay.checkOutDate, timezone) : null;
     if (!checkInDay && !checkOutDay) continue;
 
-    let stayRole: 'check-in' | 'check-out' | 'staying' | null = null;
-    if (checkInDay === dayKey) stayRole = 'check-in';
-    else if (checkOutDay === dayKey) stayRole = 'check-out';
-    else if (checkInDay && checkOutDay && dayKey > checkInDay && dayKey < checkOutDay) {
-      stayRole = 'staying';
+    const roles: StayRole[] = [];
+    if (checkInDay === dayKey) roles.push('check-in');
+    if (checkOutDay === dayKey) roles.push('check-out');
+    if (checkInDay && checkOutDay && checkInDay < dayKey && dayKey < checkOutDay) {
+      roles.push('staying');
     }
-    if (!stayRole) continue;
 
-    const time =
-      stayRole === 'check-in'
-        ? stay.checkInDate
-        : stayRole === 'check-out'
-          ? stay.checkOutDate
-          : null;
+    for (const stayRole of roles) {
+      const time =
+        stayRole === 'check-in'
+          ? stay.checkInDate
+          : stayRole === 'check-out'
+            ? stay.checkOutDate
+            : null;
 
-    const roleLabel =
-      stayRole === 'check-in'
-        ? 'Check-in'
-        : stayRole === 'check-out'
-          ? 'Check-out'
-          : 'Staying';
+      const roleLabel =
+        stayRole === 'check-in'
+          ? 'Check-in'
+          : stayRole === 'check-out'
+            ? 'Check-out'
+            : 'Staying';
 
-    drafts.push({
-      key: `lodging-${stay.id}-${stayRole}`,
-      entityType: 'lodging',
-      entityId: stay.id,
-      lens: 'logistics',
-      title: `${roleLabel}: ${stay.name}`,
-      subtitle: [titleCase(stay.type), stay.address].filter(Boolean).join(' · ') || null,
-      notes: stay.notes ?? null,
-      time,
-      timezone,
-      allDay: stayRole === 'staying',
-      cost: stayRole === 'check-in' ? (stay.cost ?? null) : null,
-      currency: stayRole === 'check-in' ? (stay.currency ?? null) : null,
-      rating: null,
-      photoCount: 0,
-      confirmationNumber: stay.confirmationNumber ?? null,
-      point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
-      endPoint: null,
-      legacyTab: 'lodging',
-    });
+      drafts.push({
+        key: `lodging-${stay.id}-${stayRole}`,
+        entityType: 'lodging',
+        entityId: stay.id,
+        lens: 'logistics',
+        title: `${roleLabel}: ${stay.name}`,
+        subtitle: [titleCase(stay.type), stay.address].filter(Boolean).join(' · ') || null,
+        notes: stay.notes ?? null,
+        time,
+        timezone,
+        allDay: stayRole === 'staying',
+        // The cost is shown once per stay, on check-in, so the money lens does not double count it.
+        cost: stayRole === 'check-in' ? (stay.cost ?? null) : null,
+        currency: stayRole === 'check-in' ? (stay.currency ?? null) : null,
+        rating: null,
+        photoCount: 0,
+        confirmationNumber: stay.confirmationNumber ?? null,
+        point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
+        endPoint: null,
+        legacyTab: 'lodging',
+        stayRole,
+        raw: {
+          name: stay.name,
+          notes: stay.notes ?? null,
+          cost: stay.cost ?? null,
+          currency: stay.currency ?? null,
+          start: time,
+        },
+      });
+    }
   }
 
   // 4. Food Log entries (matched by linked activity date or createdAt day)
@@ -249,7 +281,7 @@ export function buildDayChronicle({
       entityType: 'food',
       entityId: meal.id,
       lens: 'food',
-      title: meal.dish ? `${meal.restaurantName} — ${meal.dish}` : meal.restaurantName,
+      title: meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName,
       subtitle: meal.orderAgain ? 'Would order again' : 'Food log',
       notes: meal.notes ?? null,
       time: linkedAct?.startTime ?? null,
@@ -263,6 +295,14 @@ export function buildDayChronicle({
       point: meal.locationId != null ? toPoint(locationById.get(meal.locationId)) : null,
       endPoint: null,
       legacyTab: 'food-log',
+      raw: {
+        name: meal.restaurantName,
+        dish: meal.dish,
+        notes: meal.notes ?? null,
+        cost: null,
+        currency: null,
+        start: null,
+      },
     });
   }
 
@@ -289,6 +329,14 @@ export function buildDayChronicle({
       point: null,
       endPoint: null,
       legacyTab: 'journal',
+      raw: {
+        name: entry.title ?? '',
+        notes: entry.content || null,
+        cost: null,
+        currency: null,
+        start: null,
+        dateOnly: entryDay,
+      },
     });
   }
 
@@ -324,12 +372,20 @@ export function buildDayChronicle({
       point: null,
       endPoint: null,
       legacyTab: 'budget',
+      raw: {
+        name: expense.description,
+        notes: expense.notes ?? null,
+        cost: expense.amount,
+        currency: expense.currency ?? null,
+        start: null,
+        dateOnly: expDay,
+      },
     });
   }
 
   // Sort: timed blocks chronologically first, then all-day blocks in stable order
   drafts.sort((a, b) => {
-    if (a.time && b.time) return a.time.localeCompare(b.time);
+    if (a.time && b.time) return Date.parse(a.time) - Date.parse(b.time);
     if (a.time && !b.time) return -1;
     if (!a.time && b.time) return 1;
     return a.title.localeCompare(b.title);

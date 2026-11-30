@@ -59,7 +59,7 @@ export interface DayAgendaInput {
   resolveTimezone: (entityTimezone: string | null | undefined) => string;
 }
 
-function toPoint(
+export function toPoint(
   place: { latitude?: number | null; longitude?: number | null } | null | undefined
 ): AgendaPoint | null {
   if (!place) return null;
@@ -71,8 +71,33 @@ function toPoint(
   return { latitude, longitude };
 }
 
-function titleCase(value: string): string {
+export function titleCase(value: string): string {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Builds the lookup that gives an activity, transport leg or stay a pin.
+ * The entity's own place (locationId FK) wins; loose location links are only a fallback.
+ */
+export function createLinkedPointResolver(
+  locations: Location[],
+  locationLinks: LocationLink[]
+): (
+  sourceType: string,
+  sourceId: number,
+  ownLocationId: number | null | undefined
+) => AgendaPoint | null {
+  const locationById = new Map(locations.map((location) => [location.id, location]));
+  return (sourceType, sourceId, ownLocationId) => {
+    const own = ownLocationId != null ? toPoint(locationById.get(ownLocationId)) : null;
+    if (own) return own;
+    for (const link of locationLinks) {
+      if (link.sourceType !== sourceType || link.sourceId !== sourceId) continue;
+      const point = toPoint(locationById.get(link.targetId));
+      if (point) return point;
+    }
+    return null;
+  };
 }
 
 /**
@@ -93,22 +118,7 @@ export function buildDayAgenda({
   dayKey,
   resolveTimezone,
 }: DayAgendaInput): AgendaItem[] {
-  const locationById = new Map(locations.map((location) => [location.id, location]));
-  // The entity's own place (locationId FK) wins; loose location links are only a fallback.
-  const linkedPoint = (
-    sourceType: string,
-    sourceId: number,
-    ownLocationId: number | null | undefined
-  ): AgendaPoint | null => {
-    const own = ownLocationId != null ? toPoint(locationById.get(ownLocationId)) : null;
-    if (own) return own;
-    for (const link of locationLinks) {
-      if (link.sourceType !== sourceType || link.sourceId !== sourceId) continue;
-      const point = toPoint(locationById.get(link.targetId));
-      if (point) return point;
-    }
-    return null;
-  };
+  const linkedPoint = createLinkedPointResolver(locations, locationLinks);
 
   type Draft = Omit<AgendaItem, 'number'>;
   const drafts: Draft[] = [];

@@ -1,0 +1,127 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ChronicleInspector from '../ChronicleInspector';
+import type { ChronicleBlock } from '../../../utils/dayChronicle';
+
+const updateLodging = vi.fn().mockResolvedValue({});
+const updateFoodEntry = vi.fn().mockResolvedValue({});
+
+vi.mock('../../../services/lodging.service', () => ({
+  default: { updateLodging: (...args: unknown[]) => updateLodging(...args), deleteLodging: vi.fn() },
+}));
+vi.mock('../../../services/foodLog.service', () => ({
+  foodLogService: {
+    updateEntry: (...args: unknown[]) => updateFoodEntry(...args),
+    deleteEntry: vi.fn(),
+  },
+}));
+vi.mock('../../../services/activity.service', () => ({ default: {} }));
+vi.mock('../../../services/transportation.service', () => ({ default: {} }));
+vi.mock('../../../services/expense.service', () => ({ expenseService: {} }));
+vi.mock('../../../services/journalEntry.service', () => ({ default: {} }));
+vi.mock('../../LinkPanel', () => ({ default: () => null }));
+
+const checkOutBlock: ChronicleBlock = {
+  key: 'lodging-3-check-out',
+  number: 1,
+  entityType: 'lodging',
+  entityId: 3,
+  lens: 'logistics',
+  title: 'Check-out: Hotel Alfama',
+  subtitle: null,
+  notes: null,
+  time: '2026-10-17T11:00:00.000Z',
+  timezone: 'UTC',
+  allDay: false,
+  cost: null,
+  currency: null,
+  rating: null,
+  photoCount: 0,
+  confirmationNumber: null,
+  point: null,
+  endPoint: null,
+  legacyTab: 'lodging',
+  stayRole: 'check-out',
+  raw: {
+    name: 'Hotel Alfama',
+    notes: null,
+    cost: 450,
+    currency: 'EUR',
+    start: '2026-10-17T11:00:00.000Z',
+  },
+};
+
+function renderInspector(block: ChronicleBlock) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ChronicleInspector
+        tripId={10}
+        block={block}
+        dayKey="2026-10-17"
+        defaultCurrency="USD"
+        onOpenLegacyTab={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+}
+
+describe('ChronicleInspector', () => {
+  beforeEach(() => {
+    updateLodging.mockClear();
+    updateFoodEntry.mockClear();
+  });
+
+  it('sends nothing when a check-out block is saved without changes', async () => {
+    const user = userEvent.setup();
+    renderInspector(checkOutBlock);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(updateLodging).not.toHaveBeenCalled();
+  });
+
+  it('edits only checkOutDate for a check-out time change, with no cost or check-in', async () => {
+    const user = userEvent.setup();
+    renderInspector(checkOutBlock);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const time = screen.getByLabelText('Check-out time');
+    await user.clear(time);
+    await user.type(time, '12:30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
+    expect(updateLodging).toHaveBeenCalledWith(3, { checkOutDate: '2026-10-17T12:30:00.000Z' });
+  });
+
+  it('shows the real cost and currency of the stay', async () => {
+    const user = userEvent.setup();
+    renderInspector(checkOutBlock);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Cost')).toHaveValue(450);
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR');
+  });
+
+  it('writes only the notes of a food entry and leaves the restaurant alone', async () => {
+    const user = userEvent.setup();
+    renderInspector({
+      ...checkOutBlock,
+      key: 'food-5',
+      entityType: 'food',
+      entityId: 5,
+      lens: 'food',
+      title: 'Kaiseki at Gion Karyo',
+      stayRole: undefined,
+      rating: 4,
+      raw: { name: 'Gion Karyo', dish: 'Kaiseki', notes: null, cost: null, currency: null, start: null },
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Restaurant')).toHaveValue('Gion Karyo');
+    expect(screen.queryByLabelText('Day')).toBeNull();
+    await user.type(screen.getByLabelText('Notes'), 'Lovely');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
+    expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { notes: 'Lovely' });
+  });
+});
