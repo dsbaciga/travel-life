@@ -9,6 +9,7 @@ import type {
   TripCityTransportation,
 } from '../types/tripCities';
 import { formatDateOnly } from './timezone';
+import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
 /** The kinds of item a place can hold in the by-city view. */
 export type CityItemType = 'activity' | 'lodging' | 'custom' | 'food' | 'journal' | 'transportation';
@@ -37,6 +38,16 @@ export interface CityItemGroup {
   label: string;
   rows: CityItemRow[];
 }
+
+/** The trip tab whose form edits an item of each type (opened with `?edit=<id>`). */
+export const CITY_ITEM_TABS: Record<CityItemType, TabId> = {
+  activity: 'activities',
+  lodging: 'lodging',
+  transportation: 'transportation',
+  food: 'food-log',
+  journal: 'journal',
+  custom: 'custom',
+};
 
 /** Heading of the group of places with no known city. */
 export const OTHER_CITY_LABEL = 'Other places';

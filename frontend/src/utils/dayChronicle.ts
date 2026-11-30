@@ -32,6 +32,13 @@ export type ChronicleEntityType =
   | 'journal'
   | 'expense';
 
+/** The place a block is at, as shown on its chip: the place's name and the city it is in. */
+export interface ChroniclePlace {
+  id: number;
+  name: string;
+  city: string | null;
+}
+
 export interface ChronicleBlock {
   /** Stable unique key across all entity types on a day. */
   key: string;
@@ -54,6 +61,10 @@ export interface ChronicleBlock {
   confirmationNumber: string | null;
   point: AgendaPoint | null;
   endPoint: AgendaPoint | null;
+  /** The item's place (a transport's start), or null. */
+  place?: ChroniclePlace | null;
+  /** Transport only: the place the journey ends at. */
+  endPlace?: ChroniclePlace | null;
   /** Legacy trip tab for fallback editing/deep-linking. */
   legacyTab: TabId;
   /** Lodging only: which part of the stay this block shows. */
@@ -80,6 +91,10 @@ export interface ChronicleRawValues {
   start: string | null;
   /** Journal and expense: the calendar date, YYYY-MM-DD. */
   dateOnly?: string | null;
+  /** The stored place id (a transport's start place), or null. */
+  locationId?: number | null;
+  /** Transport only: the stored end place id. */
+  endLocationId?: number | null;
 }
 
 export interface DayChronicleInput {
@@ -126,6 +141,16 @@ export function buildDayChronicle({
 }: DayChronicleInput): ChronicleBlock[] {
   const locationById = new Map(locations.map((loc) => [loc.id, loc]));
 
+  /** The chip data for a place id: the trip's place list first, then the place embedded in the item. */
+  const placeOf = (
+    id: number | null | undefined,
+    embedded?: { id: number; name: string; city?: string | null } | null
+  ): ChroniclePlace | null => {
+    if (id == null) return null;
+    const known = locationById.get(id) ?? (embedded && embedded.id === id ? embedded : null);
+    return known ? { id, name: known.name, city: known.city ?? null } : null;
+  };
+
   const linkedPoint = createLinkedPointResolver(locations, locationLinks);
 
   type Draft = Omit<ChronicleBlock, 'number'>;
@@ -154,6 +179,8 @@ export function buildDayChronicle({
       confirmationNumber: activity.bookingReference ?? null,
       point: linkedPoint('ACTIVITY', activity.id, activity.locationId) ?? toPoint(activity.location),
       endPoint: null,
+      place: placeOf(activity.locationId, activity.location),
+      endPlace: null,
       legacyTab: 'activities',
       raw: {
         name: activity.name,
@@ -161,6 +188,7 @@ export function buildDayChronicle({
         cost: activity.cost ?? null,
         currency: activity.currency ?? null,
         start: activity.startTime,
+        locationId: activity.locationId ?? null,
       },
     });
   }
@@ -197,6 +225,8 @@ export function buildDayChronicle({
         toPoint(leg.route?.to) ??
         toPoint(leg.toLocation) ??
         (leg.toLocationId != null ? toPoint(locationById.get(leg.toLocationId)) : null),
+      place: placeOf(leg.fromLocationId, leg.fromLocation),
+      endPlace: placeOf(leg.toLocationId, leg.toLocation),
       legacyTab: 'transportation',
       raw: {
         name: '',
@@ -204,6 +234,8 @@ export function buildDayChronicle({
         cost: leg.cost ?? null,
         currency: leg.currency ?? null,
         start: leg.departureTime,
+        locationId: leg.fromLocationId ?? null,
+        endLocationId: leg.toLocationId ?? null,
       },
     });
   }
@@ -256,6 +288,8 @@ export function buildDayChronicle({
         confirmationNumber: stay.confirmationNumber ?? null,
         point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
         endPoint: null,
+        place: placeOf(stay.locationId, stay.location),
+        endPlace: null,
         legacyTab: 'lodging',
         stayRole,
         raw: {
@@ -264,6 +298,7 @@ export function buildDayChronicle({
           cost: stay.cost ?? null,
           currency: stay.currency ?? null,
           start: time,
+          locationId: stay.locationId ?? null,
         },
       });
     }
@@ -298,6 +333,8 @@ export function buildDayChronicle({
       confirmationNumber: null,
       point: meal.locationId != null ? toPoint(locationById.get(meal.locationId)) : null,
       endPoint: null,
+      place: placeOf(meal.locationId, meal.location),
+      endPlace: null,
       legacyTab: 'food-log',
       raw: {
         name: meal.restaurantName,
@@ -306,6 +343,7 @@ export function buildDayChronicle({
         cost: null,
         currency: null,
         start: null,
+        locationId: meal.locationId ?? null,
       },
     });
   }
@@ -332,6 +370,8 @@ export function buildDayChronicle({
       confirmationNumber: null,
       point: null,
       endPoint: null,
+      place: placeOf(entry.locationId, entry.location),
+      endPlace: null,
       legacyTab: 'journal',
       raw: {
         name: entry.title ?? '',
@@ -340,6 +380,7 @@ export function buildDayChronicle({
         currency: null,
         start: null,
         dateOnly: entryDay,
+        locationId: entry.locationId ?? null,
       },
     });
   }
@@ -375,6 +416,8 @@ export function buildDayChronicle({
       confirmationNumber: null,
       point: null,
       endPoint: null,
+      place: null,
+      endPlace: null,
       legacyTab: 'budget',
       raw: {
         name: expense.description,
@@ -399,6 +442,30 @@ export function buildDayChronicle({
     ...draft,
     number: index + 1,
   }));
+}
+
+/**
+ * The key of the stream block an item shows as, or null when the Chronicle has no block for it
+ * (custom items). A stay is selected on its check-in block.
+ */
+export function chronicleBlockKey(
+  type: 'activity' | 'lodging' | 'transportation' | 'food' | 'journal' | 'custom',
+  id: number
+): string | null {
+  switch (type) {
+    case 'activity':
+      return `activity-${id}`;
+    case 'transportation':
+      return `transportation-${id}`;
+    case 'food':
+      return `food-${id}`;
+    case 'journal':
+      return `journal-${id}`;
+    case 'lodging':
+      return `lodging-${id}-check-in`;
+    default:
+      return null;
+  }
 }
 
 export function filterChronicleBlocks(

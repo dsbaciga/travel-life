@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../../services/journalEntry.service', () => ({ default: h.journal }));
 vi.mock('react-hot-toast', () => ({ default: h.toast, toast: h.toast }));
+// The place picker loads the trip's places; these tests are about the AI draft.
+vi.mock('../PlacePicker', () => ({ default: () => null }));
 vi.mock('../../hooks/useTripLinkSummary', () => ({
   useTripLinkSummary: () => ({ getLinkSummary: () => null, invalidate: vi.fn() }),
 }));

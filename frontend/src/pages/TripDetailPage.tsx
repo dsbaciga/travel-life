@@ -42,7 +42,7 @@ import {
   useTripTabGroups,
 } from "../components/trip-detail/tripDetailTabs";
 import { useTripDetailQueries } from "../components/trip-detail/useTripDetailQueries";
-import type { CityItemType } from "../utils/tripCities";
+import { CITY_ITEM_TABS } from "../utils/tripCities";
 
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const PhotosMapView = lazy(() => import("../components/PhotosMapView"));
@@ -69,16 +69,6 @@ const LocalNormsCard = lazy(() => import("../components/LocalNormsCard"));
 const TagsModal = lazy(() => import("../components/TagsModal"));
 const TripDashboard = lazy(() => import("../components/trip-dashboard/TripDashboard"));
 const TripChronicleView = lazy(() => import("../components/chronicle/TripChronicleView"));
-
-/** The tab whose form opens (with `?edit=`) for an item clicked in the city view. */
-const CITY_ITEM_TABS: Record<CityItemType, TabId> = {
-  activity: "activities",
-  lodging: "lodging",
-  transportation: "transportation",
-  food: "food-log",
-  journal: "journal",
-  custom: "custom",
-};
 
 export default function TripDetailPage() {
   const { id } = useParams();

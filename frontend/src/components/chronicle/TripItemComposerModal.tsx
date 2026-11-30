@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import Modal from '../Modal';
 import CurrencySelect from '../CurrencySelect';
+import PlacePicker from '../PlacePicker';
 import Icon, { type IconName } from '../ui/Icon';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
@@ -11,6 +12,7 @@ import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useInvalidatePlaces, usePlaces } from '../../hooks/usePlaces';
 import { useSaveAndAddAnother } from '../../hooks/useSaveAndAddAnother';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
@@ -87,6 +89,8 @@ export default function TripItemComposerModal({
 
   const { isSubmitting, run } = useSubmitLock();
   const addAnother = useSaveAndAddAnother();
+  const invalidatePlaces = useInvalidatePlaces(tripId);
+  const { data: places = [] } = usePlaces(tripId);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const [itemType, setItemType] = useState<ComposerItemType>(initialType);
@@ -103,6 +107,9 @@ export default function TripItemComposerModal({
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('food');
   const [rating, setRating] = useState<number>(5);
   const [notes, setNotes] = useState(initialNotes);
+  // The item's place (a transport's start) and, for transport, where it ends.
+  const [placeId, setPlaceId] = useState<number | null>(null);
+  const [endPlaceId, setEndPlaceId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -114,6 +121,8 @@ export default function TripItemComposerModal({
     setTitle(initialTitle);
     setNotes(initialNotes);
     setCurrency(fallbackCurrency);
+    setPlaceId(null);
+    setEndPlaceId(null);
   }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
 
   const handleDateChange = (next: string) => {
@@ -126,6 +135,15 @@ export default function TripItemComposerModal({
     setSecondary('');
     setCost('');
     setNotes('');
+    setPlaceId(null);
+    setEndPlaceId(null);
+  };
+
+  // A place picked for a stop, meal or stay names it when the title is still blank.
+  const handlePlaceChange = (nextId: number | null) => {
+    setPlaceId(nextId);
+    const place = nextId != null ? places.find((p) => p.id === nextId) : undefined;
+    if (place && !title.trim() && itemType !== 'journal') setTitle(place.name);
   };
 
   const handleSubmit = (e?: FormEvent) => {
@@ -153,6 +171,7 @@ export default function TripItemComposerModal({
             startTime: isoStart,
             timezone: effectiveTz,
             allDay: !time,
+            locationId: placeId,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
@@ -164,6 +183,8 @@ export default function TripItemComposerModal({
             type: transportType,
             fromLocationName: title.trim(),
             toLocationName: secondary.trim() || undefined,
+            fromLocationId: placeId,
+            toLocationId: endPlaceId,
             departureTime: isoStart,
             startTimezone: effectiveTz,
             cost: numericCost,
@@ -185,6 +206,7 @@ export default function TripItemComposerModal({
             type: lodgingType,
             name: title.trim(),
             address: secondary.trim() || undefined,
+            locationId: placeId,
             checkInDate: isoStart,
             checkOutDate: isoCheckOut,
             timezone: effectiveTz,
@@ -200,6 +222,7 @@ export default function TripItemComposerModal({
             dish: secondary.trim() || title.trim(),
             rating,
             date,
+            locationId: placeId,
             notes: notes.trim() || undefined,
           });
           await queryClient.invalidateQueries({ queryKey: ['food-log'] });
@@ -220,9 +243,12 @@ export default function TripItemComposerModal({
             content: notes.trim() || title.trim(),
             entryDate: date,
             entryType: 'daily',
+            locationId: placeId,
           });
           await queryClient.invalidateQueries({ queryKey: ['journal', tripId] });
         }
+
+        if (itemType !== 'expense') invalidatePlaces();
 
         if (numericCost != null || itemType === 'expense') {
           await queryClient.invalidateQueries({ queryKey: ['budget-summary', tripId] });
@@ -383,6 +409,36 @@ export default function TripItemComposerModal({
             />
           </div>
         )}
+
+        {/* Place: the one place this item is at (not for an expense) */}
+        {itemType === 'transportation' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="composer-place" className={labelClass}>
+                From place (optional)
+              </label>
+              <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+            </div>
+            <div>
+              <label htmlFor="composer-end-place" className={labelClass}>
+                To place (optional)
+              </label>
+              <PlacePicker
+                id="composer-end-place"
+                tripId={tripId}
+                value={endPlaceId}
+                onChange={(next) => setEndPlaceId(next)}
+              />
+            </div>
+          </div>
+        ) : itemType !== 'expense' ? (
+          <div>
+            <label htmlFor="composer-place" className={labelClass}>
+              Place (optional)
+            </label>
+            <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+          </div>
+        ) : null}
 
         {/* Date + time / rating / category row. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

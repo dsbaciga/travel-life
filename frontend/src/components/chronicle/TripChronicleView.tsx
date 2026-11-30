@@ -24,12 +24,14 @@ import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import {
   buildDayChronicle,
+  chronicleBlockKey,
   chronicleBlocksToAgendaItems,
   filterChronicleBlocks,
   type ChronicleBlock,
   type ChronicleLens,
 } from '../../utils/dayChronicle';
 import { tripDayKeys } from '../../utils/dayAgenda';
+import { CITY_ITEM_TABS, type CityItemRef } from '../../utils/tripCities';
 import { planBulkMove } from '../../utils/chronicleBulkMove';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import {
@@ -47,11 +49,13 @@ import Icon from '../ui/Icon';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import DayPhotoStrip from './DayPhotoStrip';
+import ChroniclePlaceChip from './ChroniclePlaceChip';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
 const PhotosMapView = lazy(() => import('../PhotosMapView'));
 const RoutePlanner = lazy(() => import('../route-planner/RoutePlanner'));
+const TripCitiesView = lazy(() => import('../cities/TripCitiesView'));
 
 interface BudgetSummarySlice {
   budget: number | null;
@@ -77,7 +81,7 @@ interface TripChronicleViewProps {
 }
 
 type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
-type MobileSurface = 'stream' | 'map' | 'budget' | 'essentials';
+type MobileSurface = 'stream' | 'cities' | 'map' | 'budget' | 'essentials';
 type MapScope = 'day' | 'trip' | 'photos';
 
 const PHASE_OPTIONS: Array<{ id: TripPhase; label: string }> = [
@@ -125,6 +129,10 @@ export default function TripChronicleView({
   const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
   const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
+  // Browse by city instead of by day: the Cities switch on desktop, the Cities surface on mobile.
+  const [showCities, setShowCities] = useState(false);
+  // An item opened from the city view: select its block once the stream is on its day.
+  const [pendingJump, setPendingJump] = useState<{ day: string; key: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Mobile has no side Inspector: the tapped block expands its Inspector inline.
   const [mobileInspectKey, setMobileInspectKey] = useState<string | null>(null);
@@ -216,6 +224,15 @@ export default function TripChronicleView({
       setSelectedBulkKeys(new Set());
     }
   }, [phase]);
+
+  // Runs after the day-change reset above, so the selection it makes is the one that stays.
+  useEffect(() => {
+    if (!pendingJump || pendingJump.day !== selectedDay) return;
+    setSelectedKey(pendingJump.key);
+    setRightTab('inspector');
+    setMobileInspectKey(pendingJump.key);
+    setPendingJump(null);
+  }, [pendingJump, selectedDay]);
 
   // Precompute blocks for the active day
   const dayBlocks = useMemo(
@@ -318,6 +335,27 @@ export default function TripChronicleView({
     }
     setSelectedKey(key);
     if (rightTab !== 'map') setRightTab('inspector');
+  };
+
+  // An item clicked in the city view: jump to its day and select its block (which opens the
+  // Inspector). Items with no day or no block (custom items) open their full form instead.
+  const handleOpenCityItem = ({ type, id, dayKey }: CityItemRef & { dayKey: string | null }) => {
+    const key = chronicleBlockKey(type, id);
+    let day = dayKey;
+    if (type === 'transportation') {
+      // A leg's block sits on its departure day, even when the clicked row is where it arrives.
+      const leg = transportation.find((t) => t.id === id);
+      day = leg?.departureTime ? dayKeyInTimezone(leg.departureTime, resolveEntityTz(leg.startTimezone)) : null;
+    }
+    if (!key || !day || !days.includes(day)) {
+      onOpenLegacyTab(CITY_ITEM_TABS[type], id);
+      return;
+    }
+    setShowCities(false);
+    setMobileSurface('stream');
+    setLens('all');
+    setSelectedDay(day);
+    setPendingJump({ day, key });
   };
 
   // Tapping a stream block. Below `lg` there is no side Inspector, so the
@@ -823,7 +861,7 @@ export default function TripChronicleView({
 
       {/* Mobile Day Stepper + Surface Switcher */}
       <div className="lg:hidden space-y-2.5">
-        {days.length > 0 && (
+        {days.length > 0 && !showCities && (
           <div className="flex items-center justify-between gap-2 p-2 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800">
             <button
               type="button"
@@ -854,29 +892,36 @@ export default function TripChronicleView({
           </div>
         )}
 
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-5 gap-1.5">
           {(
             [
               { id: 'stream', label: 'Stream' },
+              { id: 'cities', label: 'Cities' },
               { id: 'map', label: 'Map' },
               { id: 'budget', label: 'Budget' },
               { id: 'essentials', label: 'Essentials' },
             ] as Array<{ id: MobileSurface; label: string }>
-          ).map((s) => (
+          ).map((s) => {
+            const pressed = s.id === 'cities' ? showCities : !showCities && mobileSurface === s.id;
+            return (
             <button
               key={s.id}
               type="button"
-              onClick={() => setMobileSurface(s.id)}
-              aria-pressed={mobileSurface === s.id}
+              onClick={() => {
+                setShowCities(s.id === 'cities');
+                if (s.id !== 'cities') setMobileSurface(s.id);
+              }}
+              aria-pressed={pressed}
               className={`min-h-[40px] rounded-lg border text-xs font-semibold transition-colors ${
-                mobileSurface === s.id
+                pressed
                   ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
                   : 'bg-white dark:bg-navy-800 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700'
               }`}
             >
               {s.label}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -885,6 +930,32 @@ export default function TripChronicleView({
         {/* LEFT PANE: Outline + Phase Companion (Desktop) */}
         <aside className="hidden lg:block lg:col-span-3 space-y-4 sticky top-24">
           <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2">
+            <div
+              role="group"
+              aria-label="Browse the trip by"
+              className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs"
+            >
+              {(
+                [
+                  { id: false, label: 'Days' },
+                  { id: true, label: 'Cities' },
+                ] as Array<{ id: boolean; label: string }>
+              ).map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  onClick={() => setShowCities(option.id)}
+                  aria-pressed={showCities === option.id}
+                  className={`py-1.5 rounded-md font-semibold transition-colors ${
+                    showCities === option.id
+                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
+                      : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate dark:text-dusk-400">
                 {phase === 'relive' ? 'Story chapters' : 'Trip days'}
@@ -909,7 +980,10 @@ export default function TripChronicleView({
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setSelectedDay(d)}
+                      onClick={() => {
+                        setSelectedDay(d);
+                        setShowCities(false);
+                      }}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors ${
                         active
                           ? 'bg-primary-50 dark:bg-gold/15 text-primary-700 dark:text-gold font-semibold border border-primary-200 dark:border-gold/30'
@@ -1055,7 +1129,22 @@ export default function TripChronicleView({
           )}
         </aside>
 
+        {/* Cities: the trip browsed by city, in place of the day stream and its side panel */}
+        {showCities && (
+          <section className="lg:col-span-9 min-w-0 rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4">
+            <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading cities…</div>}>
+              <TripCitiesView
+                tripId={trip.id}
+                tripTimezone={tripTimezone}
+                onOpenItem={handleOpenCityItem}
+                onOpenPhotos={() => onOpenLegacyTab('photos')}
+              />
+            </Suspense>
+          </section>
+        )}
+
         {/* CENTER PANE: Chronological Stream */}
+        {!showCities && (
         <section
           className={`lg:col-span-5 space-y-3.5 min-w-0 ${
             mobileSurface !== 'stream' ? 'hidden lg:block' : ''
@@ -1264,6 +1353,7 @@ export default function TripChronicleView({
                               <span className="font-mono">Ref: {block.confirmationNumber}</span>
                             )}
                             {block.point && <span>Mapped</span>}
+                            <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
                           </div>
                         </div>
                       </button>
@@ -1288,8 +1378,10 @@ export default function TripChronicleView({
             </div>
           )}
         </section>
+        )}
 
         {/* RIGHT PANE: Synced Context Panel (Desktop) + Mobile Surface */}
+        {!showCities && (
         <aside
           className={`lg:col-span-4 space-y-3 lg:sticky lg:top-24 ${
             mobileSurface === 'stream' ? 'hidden lg:block' : ''
@@ -1322,6 +1414,7 @@ export default function TripChronicleView({
 
           {renderContextBody(mobileSurface === 'stream' ? rightTab : (mobileSurface as ContextTab))}
         </aside>
+        )}
       </div>
 
       {/* Unified Add-to-Day Modal */}

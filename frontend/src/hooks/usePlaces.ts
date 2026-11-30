@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useContext } from 'react';
 import locationService from '../services/location.service';
 import type { Location } from '../types/location';
 
@@ -20,13 +20,14 @@ export function usePlaces(tripId: number) {
 
 /**
  * Refreshes everything that shows a trip's places or the items grouped under them. Call it after
- * an item's place changes, or a place is created, edited or deleted.
+ * an item's place changes, or a place is created, edited or deleted. Does nothing where there is
+ * no QueryClientProvider (a gallery or form rendered on its own), so a host never has to supply one.
  */
 export function useInvalidatePlaces(tripId: number) {
-  const queryClient = useQueryClient();
+  const queryClient = useContext(QueryClientContext);
   return useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: placesQueryKey(tripId) });
-    void queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
+    void queryClient?.invalidateQueries({ queryKey: placesQueryKey(tripId) });
+    void queryClient?.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
   }, [queryClient, tripId]);
 }
 

@@ -5,6 +5,7 @@ import { useTripLinkSummary } from "../hooks/useTripLinkSummary";
 import LinkButton from "./LinkButton";
 import LinkedEntitiesDisplay from "./LinkedEntitiesDisplay";
 import PhotoDetailsPanel from "./PhotoDetailsPanel";
+import PlacePicker from "./PlacePicker";
 import FavoriteStarButton from "./FavoriteStarButton";
 import Icon from "./ui/Icon";
 import { pushModal, popModal } from "../utils/modalStack";
@@ -113,6 +114,9 @@ interface PhotoLightboxProps {
   onEditCaptionChange?: (caption: string) => void;
   editTakenAt?: string | null;
   onEditTakenAtChange?: (date: string | null) => void;
+  /** The place picked while editing (a place of the trip), or null. */
+  editLocationId?: number | null;
+  onEditLocationChange?: (placeId: number | null) => void;
   onSaveEdit?: () => void;
   onCancelEdit?: () => void;
   tripId?: number;
@@ -135,6 +139,8 @@ export default function PhotoLightbox({
   onEditCaptionChange,
   editTakenAt,
   onEditTakenAtChange,
+  editLocationId,
+  onEditLocationChange,
   onSaveEdit,
   onCancelEdit,
   tripId,
@@ -673,6 +679,24 @@ export default function PhotoLightbox({
                 Set when this photo was taken for timeline organization
               </p>
 
+              {/* Place field */}
+              {tripId && onEditLocationChange && (
+                <>
+                  <label
+                    htmlFor="photo-place"
+                    className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2 mt-4"
+                  >
+                    Place
+                  </label>
+                  <PlacePicker
+                    id="photo-place"
+                    tripId={tripId}
+                    value={editLocationId ?? null}
+                    onChange={(placeId) => onEditLocationChange(placeId)}
+                  />
+                </>
+              )}
+
               <div className="flex gap-2 mt-4">
                 <button
                   type="button"
@@ -700,6 +724,12 @@ export default function PhotoLightbox({
                     <span className="flex items-center gap-1">
                       <Icon name="calendar" size={16} />
                       {new Date(photo.takenAt).toLocaleDateString()}
+                    </span>
+                  )}
+                  {photo.location && (
+                    <span className="flex items-center gap-1" data-testid="photo-place">
+                      <Icon name="place" size={16} />
+                      {photo.location.city ? `${photo.location.name} · ${photo.location.city}` : photo.location.name}
                     </span>
                   )}
                   <span className="hidden sm:inline px-2 py-0.5 bg-white/20 rounded text-xs">
