@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Trip Chronicle, the new default trip layout.** A trip now opens as a single day-by-day stream instead of a strip of tabs. Switch between Plan, Go and Relive: Plan has a triage tray for unscheduled items and saved links plus bulk select; Go shows the live next-up item and quick add buttons for expenses, meals and notes; Relive adds the day's photos and an AI day-story draft. A lens filter narrows the stream to logistics, activities, food, journal or expenses, and a side panel holds the day map, an Inspector for the selected item, the budget and essentials. Add to Day opens one composer for any item type. On a phone, tapping an item opens its Inspector right under it. Everything else is still reachable: `?tab=` and `?edit=` links open the full editor for that visit with a Back to Chronicle link, without changing your saved layout, and the layout toggle switches to Tabs or Sidebar whenever you like. Existing users keep the layout they had chosen.
+- **Quick actions in the search palette.** Press the search shortcut (⌘K or Ctrl+K) to plan a new trip, switch the trip layout, or jump to the inbox, checklists or travel stats. Arrow keys and Enter work across results and quick actions.
+
+### Fixed
+
+- Moving items to another day in the Chronicle shifts start and end together by whole days in the item's own timezone, keeps the time of day and all-day status, and moves a stay's check-in and check-out as one. Meal logs can't be re-dated, so they stay put and the confirmation says so. Move and delete act on everything you selected, including items a filter has hidden.
+- Day spend in the Chronicle is totalled per currency, so yen and euros are no longer added into one number.
+- Photos on later days of large trips now show in the Relive day strip, and "today" for the trip phase follows the trip's timezone rather than the browser's.
+
 ## [8.3.1] - 2026-11-23
 
 ### Added

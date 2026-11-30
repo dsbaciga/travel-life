@@ -25,6 +25,11 @@ import TabGroup from "../components/TabGroup";
 import TripSidebar from "../components/TripSidebar";
 import NavigationLayoutToggle from "../components/NavigationLayoutToggle";
 import { useNavigationStore } from "../store/navigationStore";
+import {
+  buildLegacyParams,
+  clearLegacyParams,
+  resolveLegacyOverride,
+} from "../utils/chronicleDeepLinks";
 import { Skeleton } from "../components/Skeleton";
 import DuplicateTripModal from "../components/trip-detail/DuplicateTripModal";
 import ShareTripModal from "../components/trip-detail/ShareTripModal";
@@ -106,7 +111,26 @@ export default function TripDetailPage() {
   useScrollToHighlight({ scrollDelay: 300 });
 
   // Navigation layout preference (tabs vs sidebar vs chronicle)
-  const { layout: navigationLayout, setLayout: setNavigationLayout } = useNavigationStore();
+  const navigationLayout = useNavigationStore((state) => state.layout);
+
+  // `?tab=` / `?edit=` deep links render the legacy tab views for this visit
+  // only. The stored layout preference is left alone; only the layout toggle
+  // changes it.
+  const { isOverride: isLegacyOverride, effectiveLayout } = resolveLegacyOverride(
+    navigationLayout,
+    searchParams
+  );
+
+  // Picking Chronicle in the layout toggle while a deep link is open means
+  // "take me back to the Chronicle", so drop the override from the URL.
+  const previousLayoutRef = useRef(navigationLayout);
+  useEffect(() => {
+    const previous = previousLayoutRef.current;
+    previousLayoutRef.current = navigationLayout;
+    if (previous !== "chronicle" && navigationLayout === "chronicle") {
+      setSearchParams((current) => clearLegacyParams(current), { replace: true });
+    }
+  }, [navigationLayout, setSearchParams]);
 
   const [showTagsModal, setShowTagsModal] = useState(false);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
@@ -477,7 +501,24 @@ export default function TripDetailPage() {
           <NavigationLayoutToggle />
         </div>
 
-        {navigationLayout === "chronicle" ? (
+        {isLegacyOverride && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 dark:border-dusk-700 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 text-sm">
+            <span className="text-charcoal dark:text-warm-gray">
+              You are in the full editor for this visit. Your Chronicle layout is unchanged.
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSearchParams((current) => clearLegacyParams(current))
+              }
+              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline min-h-[36px]"
+            >
+              Back to Chronicle
+            </button>
+          </div>
+        )}
+
+        {effectiveLayout === "chronicle" ? (
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner.FullPage message="Loading chronicle…" />}>
               <TripChronicleView
@@ -493,12 +534,7 @@ export default function TripDetailPage() {
                 budgetData={budgetData}
                 onToggleChecklistItem={handleToggleChecklistItem}
                 onOpenLegacyTab={(tab, editId) => {
-                  setNavigationLayout("tabs");
-                  const nextParams = new URLSearchParams(searchParams);
-                  nextParams.set("tab", tab);
-                  if (editId != null) nextParams.set("edit", String(editId));
-                  else nextParams.delete("edit");
-                  setSearchParams(nextParams);
+                  setSearchParams(buildLegacyParams(searchParams, tab, editId));
                   setActiveTab(tab);
                 }}
                 onShare={() => setShowShareModal(true)}
@@ -509,11 +545,11 @@ export default function TripDetailPage() {
         /* Sidebar Layout Container - Desktop only when sidebar mode enabled */
         <div
           className={
-            navigationLayout === "sidebar" ? "hidden md:flex md:gap-6" : ""
+            effectiveLayout === "sidebar" ? "hidden md:flex md:gap-6" : ""
           }
         >
           {/* Sidebar Navigation - Desktop only when sidebar layout selected */}
-          {navigationLayout === "sidebar" && (
+          {effectiveLayout === "sidebar" && (
             <TripSidebar
               tabs={tabGroups}
               activeTab={activeTab}
@@ -527,7 +563,7 @@ export default function TripDetailPage() {
           {/* Main Content Column */}
           <div
             className={
-              navigationLayout === "sidebar" ? "flex-1 min-w-0" : ""
+              effectiveLayout === "sidebar" ? "flex-1 min-w-0" : ""
             }
           >
             {/* Tab Navigation - Mobile always, Desktop only when tabs layout selected */}
@@ -539,7 +575,7 @@ export default function TripDetailPage() {
                 if (isTabId(tabId)) changeTab(tabId);
               }}
               className={`mb-6 sticky top-[65px] sm:top-32 [@media(max-height:600px)]:static bg-cream dark:bg-navy-900 z-20 ${
-                navigationLayout === "sidebar" ? "md:hidden" : ""
+                effectiveLayout === "sidebar" ? "md:hidden" : ""
               }`}
             />
 
