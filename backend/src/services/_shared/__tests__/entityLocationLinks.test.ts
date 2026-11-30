@@ -7,6 +7,8 @@ jest.mock('../../../config/database', () => ({
   default: {
     activity: { findMany: jest.fn() },
     lodging: { findMany: jest.fn() },
+    photo: { findMany: jest.fn() },
+    journalEntry: { findMany: jest.fn() },
   },
 }));
 
@@ -20,6 +22,8 @@ import {
 const mockPrisma = prisma as unknown as {
   activity: { findMany: jest.Mock };
   lodging: { findMany: jest.Mock };
+  photo: { findMany: jest.Mock };
+  journalEntry: { findMany: jest.Mock };
 };
 
 describe('entityLocationLinks', () => {
@@ -27,6 +31,8 @@ describe('entityLocationLinks', () => {
     jest.clearAllMocks();
     mockPrisma.activity.findMany.mockResolvedValue([]);
     mockPrisma.lodging.findMany.mockResolvedValue([]);
+    mockPrisma.photo.findMany.mockResolvedValue([]);
+    mockPrisma.journalEntry.findMany.mockResolvedValue([]);
   });
 
   describe('syntheticLocationLinkId / decodeSyntheticLocationLinkId', () => {
@@ -56,6 +62,21 @@ describe('entityLocationLinks', () => {
       expect(ids.size).toBe(400);
     });
 
+    it('encodes photos and journal entries in ranges far above any activity or lodging id', () => {
+      expect(syntheticLocationLinkId('PHOTO', 5)).toBe(-1_000_000_000_005);
+      expect(syntheticLocationLinkId('JOURNAL_ENTRY', 5)).toBe(-2_000_000_000_005);
+      for (const type of ['PHOTO', 'JOURNAL_ENTRY'] as const) {
+        for (const entityId of [1, 2, 999, 123456]) {
+          expect(decodeSyntheticLocationLinkId(syntheticLocationLinkId(type, entityId))).toEqual({ type, entityId });
+        }
+      }
+    });
+
+    it('keeps decoding the original activity and lodging ids the same way', () => {
+      expect(decodeSyntheticLocationLinkId(-6)).toEqual({ type: 'ACTIVITY', entityId: 3 });
+      expect(decodeSyntheticLocationLinkId(-7)).toEqual({ type: 'LODGING', entityId: 3 });
+    });
+
     it('returns null for real (positive) link ids, zero, -1 and non-integers', () => {
       expect(decodeSyntheticLocationLinkId(5)).toBeNull();
       expect(decodeSyntheticLocationLinkId(1)).toBeNull();
@@ -68,6 +89,18 @@ describe('entityLocationLinks', () => {
 
   describe('findSyntheticLocationLinks', () => {
     const createdAt = new Date('2026-01-01T00:00:00Z');
+
+    it('turns photo and journal entry locationId values into TAKEN_AT and DOCUMENTS links', async () => {
+      mockPrisma.photo.findMany.mockResolvedValue([{ id: 6, tripId: 9, locationId: 20, createdAt }]);
+      mockPrisma.journalEntry.findMany.mockResolvedValue([{ id: 7, tripId: 9, locationId: 21, createdAt }]);
+
+      const links = await findSyntheticLocationLinks(9);
+
+      expect(links).toEqual([
+        expect.objectContaining({ sourceType: 'PHOTO', sourceId: 6, targetId: 20, relationship: 'TAKEN_AT' }),
+        expect.objectContaining({ sourceType: 'JOURNAL_ENTRY', sourceId: 7, targetId: 21, relationship: 'DOCUMENTS' }),
+      ]);
+    });
 
     it('turns activity and lodging locationId values into OCCURRED_AT links', async () => {
       mockPrisma.activity.findMany.mockResolvedValue([{ id: 3, tripId: 9, locationId: 20, createdAt }]);

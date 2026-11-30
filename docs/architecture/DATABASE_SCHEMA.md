@@ -158,6 +158,8 @@ Points of interest within a trip.
 | name | String | Location name |
 | address | String? | Full address |
 | countryCode | VarChar(2)? | ISO 3166-1 alpha-2, upper case (CHECK `locations_country_code_format_check`). From the geocoder when the client sends it, else derived from the address text on create/update; null when unknown. Indexed with `tripId` |
+| city | VarChar(200)? | The city the place sits in, used to browse a trip by city. From the client geocoder when sent, else parsed from the address text (`services/_shared/cityFromAddress.ts`), else filled by the background reverse-geocode job (`cityBackfill.service.ts`); editable by hand; null when unknown. Indexed with `(tripId, countryCode)` |
+| cityLookedUpAt | DateTime? | When the background job last asked a geocoder for this place's city, whether or not it found one, so a place is asked once. Cleared when the address, coordinates or city change |
 | latitude | Decimal(10,8)? | Latitude coordinate |
 | longitude | Decimal(11,8)? | Longitude coordinate |
 | categoryId | Int? | Location category foreign key |
@@ -184,6 +186,7 @@ Photos associated with trips. Supports local uploads and Immich integration.
 | longitude | Decimal(11,8)? | EXIF longitude |
 | takenAt | DateTime? | EXIF timestamp |
 | isFavorite | Boolean | Starred by the user (default `false`); favorites form the trip highlight set |
+| locationId | Int? | Where the photo was taken (`Location` of the same trip, `SET NULL` on delete; indexed). One place per photo; the single source of truth for "taken at": not an `EntityLink` |
 
 ### Activity
 
@@ -272,6 +275,7 @@ Trip journals and daily entries.
 | entryType | String | 'trip' or 'daily' |
 | mood | String? | Mood indicator |
 | weatherNotes | String? | Weather description |
+| locationId | Int? | The place the entry is about (`Location` of the same trip, `SET NULL` on delete; indexed). One place per entry: not an `EntityLink` |
 
 ## Supporting Models
 
@@ -1034,6 +1038,17 @@ predate the FK the link API still *shows* the FK as a synthetic `OCCURRED_AT` li
 negative id and accepts the old calls against it
 (`services/_shared/entityLocationLinks.ts`, `claimEntityLocation` in `entityLink.service.ts`).
 
+### Where a photo or journal entry is
+
+Migration `20261130000000_add_places_by_city` did the same for photos and journal entries:
+`Photo.locationId` and `JournalEntry.locationId` are real FKs now. Per entity one link to a
+location of the same trip was moved onto the FK (`TAKEN_AT` for a photo, `DOCUMENTS` for a
+journal entry, then the lowest link id) and only that link was deleted; any further place links
+stay as ordinary links, so nothing was lost. The link API shows the FK as a synthetic link
+(`TAKEN_AT` for a photo, `DOCUMENTS` for a journal entry) whose id is negative and encodes the
+entity: activity N is `-(2N)`, lodging N is `-(2N+1)`, photo N is `-(10^12 + N)` and journal
+entry N is `-(2 * 10^12 + N)` (ranges that cannot collide).
+
 ### EntityType Enum
 
 10 values:
@@ -1196,6 +1211,9 @@ Key indexes for performance:
 | trips | (userId, status) | Dashboard filtering |
 | trips | (startDate, endDate) | Date range queries |
 | locations | (tripId, countryCode) | Trip location listing (its leading column serves a plain `tripId` lookup) |
+| locations | (tripId, countryCode, city) | Grouping a trip's places by city (`GET /api/trips/:tripId/cities`) |
+| photos | (locationId) | Photos at a place |
+| journal_entries | (locationId) | Journal entries at a place |
 | photos | (tripId, takenAt) | Chronological photo listing |
 | entity_links | unique (tripId, sourceType, sourceId, targetType, targetId) | Forward link queries (its leading columns serve them) |
 | entity_links | (tripId, targetType, targetId) | Reverse link queries |

@@ -14,6 +14,7 @@ import {
   countryCode,
   optionalCountryCode,
 } from '../validation/zodHelpers';
+import { CITY_MAX_LENGTH } from '../services/_shared/cityFromAddress';
 
 /**
  * Raw OpenStreetMap `opening_hours` specification, e.g. "Mo-Fr 09:00-17:00; Sa 10:00-14:00".
@@ -32,6 +33,9 @@ export const createLocationSchema = z.object({
   // ISO 3166-1 alpha-2 (the geocoder's country). Omit or send null and the backend derives it
   // from the address text.
   countryCode: countryCode().optional().nullable(),
+  // The city the place is in (the geocoder's city/town/village). Omit or send null and the
+  // backend derives it from the address text; the background job fills in the rest.
+  city: z.string().max(CITY_MAX_LENGTH).optional().nullable(),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   categoryId: z.number().optional().nullable(),
@@ -53,6 +57,9 @@ export const updateLocationSchema = z.object({
   // Null clears the code and re-derives it from the address. Changing the address without
   // sending a code re-derives it too.
   countryCode: optionalCountryCode(),
+  // Null clears the city and re-derives it from the address. Changing the address without
+  // sending a city re-derives it too (and keeps the stored one when nothing is recognised).
+  city: optionalStringWithMax(CITY_MAX_LENGTH),
   latitude: optionalLatitude(),
   longitude: optionalLongitude(),
   categoryId: optionalNumericId(),
@@ -109,6 +116,8 @@ export interface LocationResponse {
   address: string | null;
   /** ISO 3166-1 alpha-2 country, or null when unknown. */
   countryCode: string | null;
+  /** The city the place sits in, or null when unknown. Editable. */
+  city: string | null;
   latitude: number | null;
   longitude: number | null;
   categoryId: number | null;

@@ -235,6 +235,16 @@ Locations are a flat resource. The owning trip is referenced by `tripId` in the 
 | PUT | `/:id` | Update a location | Yes |
 | DELETE | `/:id` | Delete a location | Yes |
 
+Create and update accept `city` (string, up to 200 characters; the client geocoder's city, town or village). Omit it, or send `null` on update, and the server derives it from the address text. Changing the address without sending a city re-derives it and keeps the stored one when the new text has nothing recognisable. Responses carry `city` (null when unknown). Places without a city are filled in the background: from the address first, then by a reverse geocode at one request a second (see `CITY_BACKFILL_*` in `backend/CLAUDE.md`).
+
+### Trip by city (`/api/trips/:tripId/cities`)
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/` | The trip's places grouped by city, with the items at each place (view access) | Yes |
+
+Returns `{ cities: TripCityGroup[] }` in the order the trip visits them: by the earliest dated item in the group (activity start, lodging check-in, custom item start, journal day, transport departure or arrival, photo taken time). The group with an unknown city (`city: null`) is always last. Each group has `key`, `city`, `countryCode`, `firstDate`, `itemCount`, `photoCount` and `places`. Each place has `place` (id, parentId, name, address, city, countryCode, latitude, longitude, categoryId, isFavorite, excludeFromMap), `saved` (true when nothing points at it), `firstDate`, `activities`, `lodgings`, `customItems`, `foodLogEntries`, `journalEntries`, `transportation` (with `roles`: `start` and/or `end`), `photoCount` and `photoIds` (up to four, oldest first). Types: `backend/src/types/tripCities.types.ts`.
+
 ### Photos (`/api/photos`)
 
 | Method | Endpoint | Description | Auth |
@@ -252,6 +262,8 @@ Locations are a flat resource. The owning trip is referenced by `tripId` in the 
 | GET | `/:id` | Get a photo by ID | Yes |
 | PUT | `/:id` | Update photo metadata. Send `{ "isFavorite": true \| false }` to star or unstar a photo (works for uploaded and Immich-linked photos and videos); requires edit permission on the trip | Yes |
 | DELETE | `/:id` | Delete a photo | Yes |
+
+A photo has one place: send `locationId` (a place of the photo's trip) on upload (form field), `POST /immich`, `POST /immich/batch` (applies to every photo in the batch) or `PUT /:id` (`null` clears it). A place from another trip answers 404. Photo responses carry `locationId` and `location` (`id`, `name`, `city`, `countryCode`, `latitude`, `longitude`).
 
 ### Photo Albums (`/api/albums`)
 
@@ -314,6 +326,8 @@ Locations are a flat resource. The owning trip is referenced by `tripId` in the 
 | PUT | `/:id` | Update a journal entry | Yes |
 | DELETE | `/:id` | Delete a journal entry | Yes |
 | POST | `/:id/ai-enhance` | AI-enhance a journal entry (rate limited) | Yes |
+
+A journal entry has one place: send `locationId` (a place of the entry's trip) on create or update (`null` clears it). A place from another trip answers 404. Responses carry `locationId` and `location` (`id`, `name`, `city`, `countryCode`, `latitude`, `longitude`).
 
 ### CSV Bulk Import (`/api/trips/:tripId/import`)
 

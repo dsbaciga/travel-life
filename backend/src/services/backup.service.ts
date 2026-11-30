@@ -156,6 +156,8 @@ function transformTripToBackupFormat(trip: Record<string, unknown>): BackupTrip 
       })),
     })),
     journalEntries: journalEntries.map((j) => ({
+      id: j.id as number,
+      locationId: j.locationId as number | null,
       date: j.date as string | null,
       title: j.title as string | null,
       content: j.content as string,
@@ -310,6 +312,7 @@ async function fetchPhotosInBatches(tripId: number): Promise<BackupPhoto[]> {
         longitude: true,
         takenAt: true,
         isFavorite: true,
+        locationId: true,
       },
       take: PHOTO_BATCH_SIZE,
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),

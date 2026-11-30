@@ -59,6 +59,7 @@ export const photoController = {
       longitude: req.body.longitude
         ? parseFloat(req.body.longitude)
         : undefined,
+      locationId: req.body.locationId ? parseInt(req.body.locationId, 10) : undefined,
     });
 
     const photo = await photoService.uploadPhoto(

@@ -734,6 +734,7 @@ export class TripService {
             name: location.name,
             address: location.address,
             countryCode: location.countryCode ?? deriveLocationCountryCode(null, location.address),
+            city: location.city,
             latitude: location.latitude,
             longitude: location.longitude,
             categoryId: location.categoryId,
@@ -761,6 +762,7 @@ export class TripService {
             name: location.name,
             address: location.address,
             countryCode: location.countryCode ?? deriveLocationCountryCode(null, location.address),
+            city: location.city,
             latitude: location.latitude,
             longitude: location.longitude,
             categoryId: location.categoryId,
@@ -794,6 +796,7 @@ export class TripService {
             longitude: photo.longitude,
             takenAt: photo.takenAt,
             isFavorite: photo.isFavorite,
+            locationId: photo.locationId ? locationIdMap.get(photo.locationId) ?? null : null,
           },
         });
         photoIdMap.set(photo.id, newPhoto.id);
@@ -999,6 +1002,7 @@ export class TripService {
         await tx.journalEntry.createMany({
           data: journals.map((journal) => ({
             tripId: newTrip.id,
+            locationId: journal.locationId ? locationIdMap.get(journal.locationId) ?? null : null,
             date: null,
             title: journal.title,
             content: journal.content,

@@ -15,6 +15,7 @@ import { buildConditionalUpdateData } from '../services/_shared/prismaUpdateData
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
 import { deriveLocationCountryCode, resolveLocationCountryCodeUpdate } from '../services/_shared/countryCodes';
+import { deriveLocationCity, resolveLocationCityUpdate } from '../services/_shared/cityFromAddress';
 
 /** Provenance of a location's opening hours. Manual entry always wins over the OSM lookup. */
 const OPENING_HOURS_SOURCE_OSM = 'osm';
@@ -209,6 +210,9 @@ export class LocationService {
         name: data.name,
         address: data.address,
         countryCode: deriveLocationCountryCode(data.countryCode, data.address),
+        // The client geocoder's city, else the one in the address text; the background job
+        // reverse geocodes the rest (cityBackfill.service.ts).
+        city: deriveLocationCity(data.city, data.address),
         latitude: data.latitude,
         longitude: data.longitude,
         categoryId: data.categoryId,
@@ -403,7 +407,13 @@ export class LocationService {
 
   async updateLocation(userId: number, locationId: number, data: UpdateLocationInput) {
     // Verify user has edit permission on the location's trip
-    const { entity: location } = await verifyEntityAccessWithPermission<{ tripId: number; address: string | null }>(
+    const { entity: location } = await verifyEntityAccessWithPermission<{
+      tripId: number;
+      address: string | null;
+      city: string | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
+    }>(
       'location',
       locationId,
       userId,
@@ -476,6 +486,21 @@ export class LocationService {
       updateData.countryCode = nextCountryCode;
     }
 
+    // A supplied city is stored as given; a changed address re-derives it. Anything that could
+    // change the answer also re-opens the place to the background reverse-geocode job.
+    const nextCity = resolveLocationCityUpdate(data, {
+      city: location.city,
+      address: location.address,
+      latitude: location.latitude === null ? null : Number(location.latitude),
+      longitude: location.longitude === null ? null : Number(location.longitude),
+    });
+    if (nextCity.city !== undefined) {
+      updateData.city = nextCity.city;
+    }
+    if (nextCity.resetLookup) {
+      updateData.cityLookedUpAt = null;
+    }
+
     // The pin moved without an explicit timezone, so the stored zone may now be wrong.
     // Only re-derived when a complete coordinate pair is supplied — a half-updated pair
     // would resolve to nothing useful, and leaving the old zone alone is the safer default.
@@ -543,7 +568,7 @@ export class LocationService {
   }
 
   /**
-   * Clear `location_id` on the activities and lodgings pointing at locations that are about to
+   * Clear `location_id` on the activities, lodgings, photos and journal entries pointing at locations that are about to
    * be deleted. The foreign key is `ON DELETE SET NULL`, which would do the same but does not
    * touch `updated_at`, so the mobile delta sync (rows "changed since") would never re-send
    * those rows and the app would keep showing a place that no longer exists. `updateMany`
@@ -556,6 +581,14 @@ export class LocationService {
       data: { locationId: null },
     });
     await tx.lodging.updateMany({
+      where: { locationId: { in: locationIds } },
+      data: { locationId: null },
+    });
+    await tx.photo.updateMany({
+      where: { locationId: { in: locationIds } },
+      data: { locationId: null },
+    });
+    await tx.journalEntry.updateMany({
       where: { locationId: { in: locationIds } },
       data: { locationId: null },
     });

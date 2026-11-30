@@ -16,6 +16,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | ------- | ------- | -------- |
 | Trips (CRUD, status, duplicate, cover image) | `trip`, `tripCoverImage`, `tripValidator` | `TripsPage`, `TripFormPage`, `TripDetailPage`, `components/trip-detail/`, `TripCard`, `TripHealthCheck` |
 | Trip series | `tripSeries` | `TripSeriesPage`, `TripSeriesListPage`, `TripSeriesNav` |
+| Trip by city (places grouped by city with the items at each; every item has one place) | `tripCities` (`GET /api/trips/:tripId/cities`), `cityBackfill`, `services/_shared/cityFromAddress`, `services/_shared/entityLocationLinks` | |
 | Places (locations, categories, geocoding) | `location`, `placeSearch`, Nominatim via `location.service` | `LocationManager`, `LocationSearchMap`, `LocationQuickAdd`, `TripLocationsMap` |
 | Activities | `activity` | `ActivityManager`, `components/forms/ActivityForm` |
 | Transportation (flights, trains, …) and flight status | `transportation`, `aviationstack`, `airport`, `routing`, `travelTime` | `TransportationManager`, `FlightStatusBadge`, `FlightRouteMap`, `AirportSearchInput` |
@@ -114,6 +115,8 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Trip permission check | `tripAccess`, `tripPermissions` | `services/_shared/` |
 | Partial-update data from nullable/optional Zod input | `buildConditionalUpdateData` | `services/_shared/prismaUpdateData.ts` |
 | Decimal ⇄ number | `decimalConversion` | `services/_shared/` |
+| City of a place: from the address text, from a Nominatim `address` object, and keeping it fresh on update | `deriveCityFromAddress`, `cityFromNominatimAddress`, `deriveLocationCity`, `resolveLocationCityUpdate`, `normalizeCity` | `services/_shared/cityFromAddress.ts` |
+| An item's place as a synthetic link for older clients (activity, lodging, photo, journal entry) | `findSyntheticLocationLinks`, `syntheticLocationLinkId`, `decodeSyntheticLocationLinkId` | `services/_shared/entityLocationLinks.ts` |
 | Country code (ISO alpha-2) of a location / passport / visa name; keeping it fresh on update | `deriveLocationCountryCode`, `deriveCountryCodeFromName`, `resolveLocationCountryCodeUpdate` (shared table: `resolveCountryCodeFromName`, `resolveLocationCountryCode`, `normalizeCountryCode` in `packages/shared/.../countryFacts.ts`, vendored to the backend, copied to `frontend/src/constants/countryFacts.ts`) | `services/_shared/countryCodes.ts` |
 | Delete a row's entity links | `cleanupEntityLinks` (the database triggers do it too) | `services/_shared/entityLinkCleanup.ts` |
 | Which activity a photo was taken at, from timestamps alone | `matchPhotosToActivities`, `PHOTO_MATCH_RULES` | `services/_shared/photoActivityMatch.ts` |

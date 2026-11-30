@@ -22,7 +22,12 @@ import { z } from 'zod';
 //          (cost on the booking, no linked expenses) restore into the same shape.
 // v1.10.0 - Trips carry `settlements`: recorded settle-up payments between the owner and companions
 //          (people by name, like expense splits). Older files simply have none.
-export const BACKUP_VERSION = '1.10.0';
+// v1.11.0 - "Places by city": locations carry `city`, photos and journal entries carry `locationId`
+//          (old id of an entry in `locations`) and journal entries export their `id` so links to
+//          them can be restored. Older files express a photo's place as a PHOTO <-> LOCATION entity
+//          link, which restore promotes to the FK; they simply have no city (derived from the
+//          address on restore).
+export const BACKUP_VERSION = '1.11.0';
 
 // =============================================================================
 // Shared/Reusable Schemas
@@ -250,6 +255,7 @@ const BackupLocationBaseSchema = z.object({
   name: z.string(),
   address: z.string().nullable().optional(),
   countryCode: z.string().nullable().optional(), // ISO alpha-2 (v1.8.0); derived from the address when absent
+  city: z.string().nullable().optional(), // v1.11.0; derived from the address when absent
   // Flexible, like photos: these are Decimal columns, and a Decimal serialises
   // to a JSON *string* ("48.8566"), so a backup the server itself produced was
   // rejected on restore whenever a location had coordinates.
@@ -295,6 +301,7 @@ const BackupPhotoSchema = z.object({
   longitude: FlexibleCoordinateSchema,
   takenAt: FlexibleDateSchema, // ISO datetime or Date object
   isFavorite: z.boolean().optional(), // absent in backups made before photo favorites
+  locationId: z.number().nullable().optional(), // Old id of a backup locations entry (v1.11.0)
 });
 
 // Activity schema within a trip
@@ -434,6 +441,8 @@ const BackupFoodLogEntrySchema = z.object({
 
 // Journal entry schema within a trip
 const BackupJournalEntrySchema = z.object({
+  id: z.number().optional(), // For EntityLink mapping (v1.11.0)
+  locationId: z.number().nullable().optional(), // Old id of a backup locations entry (v1.11.0)
   date: z.string().nullable().optional(), // ISO date
   title: z.string().nullable().optional(),
   content: z.string(),

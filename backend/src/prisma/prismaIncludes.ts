@@ -52,6 +52,21 @@ export const locationWithAddressSelect = {
   id: true,
   name: true,
   address: true,
+  city: true,
+  countryCode: true,
+  latitude: true,
+  longitude: true,
+} as const;
+
+/**
+ * The place an item (photo, journal entry) points at, for read responses: enough to show the
+ * place and the city it is in, and to put a pin on a map.
+ */
+export const locationBriefSelect = {
+  id: true,
+  name: true,
+  city: true,
+  countryCode: true,
   latitude: true,
   longitude: true,
 } as const;

@@ -46,6 +46,7 @@ jest.mock('../../config/database', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       findMany: jest.fn(),
+      updateMany: jest.fn(),
       count: jest.fn(),
     },
     location: {
@@ -78,6 +79,7 @@ jest.mock('../../config/database', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       findMany: jest.fn(),
+      updateMany: jest.fn(),
       count: jest.fn(),
     },
     photoAlbum: {
@@ -202,6 +204,14 @@ describe('EntityLinkService', () => {
     mockPrisma.lodging.findMany.mockResolvedValue([]);
     mockPrisma.activity.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.lodging.updateMany.mockResolvedValue({ count: 0 });
+    // Photos and journal entries are the same: no FK to claim, no FK-backed place links
+    mockPrisma.photo.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.journalEntry.updateMany.mockResolvedValue({ count: 0 });
+    // clearAllMocks keeps implementations, so reset the finds the synthetic place links read
+    mockPrisma.photo.findMany.mockReset();
+    mockPrisma.photo.findMany.mockResolvedValue([]);
+    mockPrisma.journalEntry.findMany.mockReset();
+    mockPrisma.journalEntry.findMany.mockResolvedValue([]);
   });
 
   // ==========================================================================
@@ -694,7 +704,9 @@ describe('EntityLinkService', () => {
       ];
 
       mockPrisma.entityLink.findMany.mockResolvedValue(links);
-      mockPrisma.photo.findMany.mockResolvedValue([mockPhoto, { ...mockPhoto, id: 10 }]);
+      // First call: photos whose place FK is this location (none); second: source details
+      mockPrisma.photo.findMany.mockResolvedValueOnce([]);
+      mockPrisma.photo.findMany.mockResolvedValueOnce([mockPhoto, { ...mockPhoto, id: 10 }]);
 
       const result = await entityLinkService.getLinksTo(TEST_USER_ID, {
         tripId: TEST_TRIP_ID,
@@ -1594,6 +1606,151 @@ describe('EntityLinkService', () => {
 
       await expect(entityLinkService.deleteLinkById(TEST_USER_ID, TEST_TRIP_ID, -6)).rejects.toMatchObject({
         statusCode: 404,
+      });
+    });
+
+    it('claims the photo FK for a PHOTO to LOCATION link and answers with a TAKEN_AT synthetic link', async () => {
+      mockPrisma.photo.findFirst.mockResolvedValue(mockPhoto);
+      mockPrisma.location.findFirst.mockResolvedValue(mockLocation);
+      mockPrisma.entityLink.findFirst.mockResolvedValue(null);
+      mockPrisma.photo.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.photo.findMany.mockResolvedValue([{ id: 5, tripId: TEST_TRIP_ID, locationId: 2, createdAt }]);
+
+      const result = await entityLinkService.createLink(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        sourceType: 'PHOTO',
+        sourceId: 5,
+        targetType: 'LOCATION',
+        targetId: 2,
+      });
+
+      expect(mockPrisma.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: 5, tripId: TEST_TRIP_ID, locationId: null },
+        data: { locationId: 2 },
+      });
+      expect(result.id).toBe(-(1_000_000_000_000 + 5));
+      expect(result).toMatchObject({ sourceType: 'PHOTO', sourceId: 5, targetType: 'LOCATION', targetId: 2, relationship: 'TAKEN_AT' });
+      expect(mockPrisma.entityLink.create).not.toHaveBeenCalled();
+    });
+
+    it('claims the journal entry FK for a LOCATION to JOURNAL_ENTRY link and reverses the shape', async () => {
+      mockPrisma.journalEntry.findFirst.mockResolvedValue({ id: 8, tripId: TEST_TRIP_ID });
+      mockPrisma.location.findFirst.mockResolvedValue(mockLocation);
+      mockPrisma.entityLink.findFirst.mockResolvedValue(null);
+      mockPrisma.journalEntry.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.journalEntry.findMany.mockResolvedValue([{ id: 8, tripId: TEST_TRIP_ID, locationId: 2, createdAt }]);
+
+      const result = await entityLinkService.createLink(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        sourceType: 'LOCATION',
+        sourceId: 2,
+        targetType: 'JOURNAL_ENTRY',
+        targetId: 8,
+      });
+
+      expect(result.id).toBe(-(2_000_000_000_000 + 8));
+      expect(result).toMatchObject({ sourceType: 'LOCATION', sourceId: 2, targetType: 'JOURNAL_ENTRY', targetId: 8 });
+    });
+
+    it('keeps a second place link of a photo as an ordinary row', async () => {
+      mockPrisma.photo.findFirst.mockResolvedValue({ ...mockPhoto, locationId: 99 });
+      mockPrisma.location.findFirst.mockResolvedValue(mockLocation);
+      mockPrisma.entityLink.findFirst.mockResolvedValue(null);
+      mockPrisma.photo.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.entityLink.create.mockImplementation(async (args) =>
+        createMockEntityLink({ sourceType: 'PHOTO', sourceId: 1, relationship: args.data.relationship })
+      );
+
+      await entityLinkService.createLink(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        sourceType: 'PHOTO',
+        sourceId: 1,
+        targetType: 'LOCATION',
+        targetId: 2,
+      });
+
+      expect(mockPrisma.entityLink.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ relationship: 'TAKEN_AT' }) })
+      );
+    });
+
+    it('deleteLinkById with a synthetic photo id clears the photo locationId', async () => {
+      mockPrisma.photo.updateMany.mockResolvedValue({ count: 1 });
+
+      await entityLinkService.deleteLinkById(TEST_USER_ID, TEST_TRIP_ID, -(1_000_000_000_000 + 5));
+
+      expect(mockPrisma.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: 5, tripId: TEST_TRIP_ID, locationId: { not: null } },
+        data: { locationId: null },
+      });
+      expect(mockPrisma.entityLink.delete).not.toHaveBeenCalled();
+    });
+
+    it('deleteLinkById with a synthetic journal id clears the journal entry locationId', async () => {
+      mockPrisma.journalEntry.updateMany.mockResolvedValue({ count: 1 });
+
+      await entityLinkService.deleteLinkById(TEST_USER_ID, TEST_TRIP_ID, -(2_000_000_000_000 + 8));
+
+      expect(mockPrisma.journalEntry.updateMany).toHaveBeenCalledWith({
+        where: { id: 8, tripId: TEST_TRIP_ID, locationId: { not: null } },
+        data: { locationId: null },
+      });
+    });
+
+    it('getLinksFrom lists the photo place as a synthetic TAKEN_AT link', async () => {
+      mockPrisma.entityLink.findMany.mockResolvedValue([]);
+      mockPrisma.photo.findMany.mockResolvedValue([{ id: 5, tripId: TEST_TRIP_ID, locationId: 2, createdAt }]);
+      mockPrisma.location.findMany.mockResolvedValue([{ id: 2, name: 'Test Location' }]);
+
+      const result = await entityLinkService.getLinksFrom(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        sourceType: 'PHOTO',
+        sourceId: 5,
+        targetType: 'LOCATION',
+      });
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({ targetType: 'LOCATION', targetId: 2, relationship: 'TAKEN_AT' });
+    });
+
+    it('getLinksTo a location lists the photos and journal entries at it', async () => {
+      mockPrisma.entityLink.findMany.mockResolvedValue([]);
+      mockPrisma.photo.findMany.mockResolvedValue([{ id: 5, tripId: TEST_TRIP_ID, locationId: 2, createdAt }]);
+      mockPrisma.journalEntry.findMany.mockResolvedValue([{ id: 8, tripId: TEST_TRIP_ID, locationId: 2, createdAt }]);
+
+      const result = await entityLinkService.getLinksTo(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        targetType: 'LOCATION',
+        targetId: 2,
+      });
+
+      expect(result.map((l) => `${l.sourceType}:${l.sourceId}:${l.relationship}`)).toEqual([
+        'PHOTO:5:TAKEN_AT',
+        'JOURNAL_ENTRY:8:DOCUMENTS',
+      ]);
+    });
+
+    it('bulkLinkPhotos to a location sets the photo FK for photos without a place and links the rest', async () => {
+      mockPrisma.location.findFirst.mockResolvedValue(mockLocation);
+      mockPrisma.photo.count.mockResolvedValue(2);
+      mockPrisma.entityLink.findMany.mockResolvedValue([]);
+      // Photo 1 has no place yet (claimed); photo 2 is at another place (no claim)
+      mockPrisma.photo.updateMany.mockImplementation(async (args: { where: { id: number } }) => ({
+        count: args.where.id === 1 ? 1 : 0,
+      }));
+      mockPrisma.photo.findFirst.mockResolvedValue({ locationId: 99 });
+      mockPrisma.entityLink.createMany.mockResolvedValue({ count: 1 });
+
+      const result = await entityLinkService.bulkLinkPhotos(TEST_USER_ID, {
+        tripId: TEST_TRIP_ID,
+        photoIds: [1, 2],
+        targetType: 'LOCATION',
+        targetId: 2,
+      });
+
+      expect(result).toEqual({ created: 2, skipped: 0 });
+      expect(mockPrisma.entityLink.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ sourceType: 'PHOTO', sourceId: 2, targetType: 'LOCATION', targetId: 2 })],
       });
     });
 

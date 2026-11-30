@@ -172,6 +172,16 @@ Released in 8.3.1. Additive: one nullable column, nothing existing is changed. A
 | --- | --- |
 | `20261128000000_add_trip_cover_color` | Adds `trips.cover_color` (`VARCHAR(7)`, `#rrggbb`), the dominant colour of the trip cover, used for the trip's accent tint. |
 
+## Migrations added 2026-11-30 (safe on a populated database)
+
+Additive columns plus a data move that is checked inside the migration (it aborts on any
+disagreement). Apply with `prisma migrate deploy`; no network calls. Cities are filled in
+afterwards by the background job (see `CITY_BACKFILL_*` in `backend/CLAUDE.md`).
+
+| Migration | What it does |
+| --- | --- |
+| `20261130000000_add_places_by_city` | Adds `locations.city` and `locations.city_looked_up_at` with an index on `(trip_id, country_code, city)`, and `photos.location_id` and `journal_entries.location_id` (foreign keys to `locations`, `ON DELETE SET NULL`, indexed). Moves one photo or journal entry to place link per entity onto the new column (`TAKEN_AT` for a photo, `DOCUMENTS` for a journal entry, then the lowest link id; places of another trip are never used) and deletes only that link. Any further place links stay. |
+
 ## Migrations added 2026-11-27 (safe on a populated database)
 
 Released in 8.3.0. Additive: one new table, nothing existing is changed. Apply with

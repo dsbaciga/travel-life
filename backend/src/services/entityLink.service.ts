@@ -6,6 +6,8 @@ import { verifyTripAccessWithPermission } from '../services/_shared/tripAccess';
 import {
   decodeSyntheticLocationLinkId,
   findSyntheticLocationLinks,
+  isLocationBearingType,
+  type LocationBearingType,
 } from '../services/_shared/entityLocationLinks';
 
 // Type for Prisma transaction client
@@ -461,25 +463,41 @@ async function claimEntityLocation(
   const [entity, location] = a.type === 'LOCATION' ? [b, a] : [a, b];
   if (location.type !== 'LOCATION') return 'none';
 
-  if (entity.type === 'ACTIVITY') {
-    const { count } = await client.activity.updateMany({
-      where: { id: entity.id, tripId, locationId: null },
-      data: { locationId: location.id },
-    });
-    if (count === 1) return 'claimed';
-    const row = await client.activity.findFirst({ where: { id: entity.id, tripId }, select: { locationId: true } });
-    return row?.locationId === location.id ? 'already' : 'none';
+  if (!isLocationBearingType(entity.type)) return 'none';
+
+  const delegate = locationDelegate(client, entity.type);
+  const { count } = await delegate.updateMany({
+    where: { id: entity.id, tripId, locationId: null },
+    data: { locationId: location.id },
+  });
+  if (count === 1) return 'claimed';
+  const row = await delegate.findFirst({ where: { id: entity.id, tripId }, select: { locationId: true } });
+  return row?.locationId === location.id ? 'already' : 'none';
+}
+
+/** The two operations the place-link compatibility layer needs, whichever table holds the FK. */
+interface LocationFkDelegate {
+  updateMany(args: {
+    where: { id?: number; tripId: number; locationId: number | null | { not: null } };
+    data: { locationId: number | null };
+  }): Promise<{ count: number }>;
+  findFirst(args: {
+    where: { id: number; tripId: number };
+    select: { locationId: true };
+  }): Promise<{ locationId: number | null } | null>;
+}
+
+function locationDelegate(client: TransactionClient | typeof prisma, type: LocationBearingType): LocationFkDelegate {
+  switch (type) {
+    case 'ACTIVITY':
+      return client.activity as unknown as LocationFkDelegate;
+    case 'LODGING':
+      return client.lodging as unknown as LocationFkDelegate;
+    case 'PHOTO':
+      return client.photo as unknown as LocationFkDelegate;
+    case 'JOURNAL_ENTRY':
+      return client.journalEntry as unknown as LocationFkDelegate;
   }
-  if (entity.type === 'LODGING') {
-    const { count } = await client.lodging.updateMany({
-      where: { id: entity.id, tripId, locationId: null },
-      data: { locationId: location.id },
-    });
-    if (count === 1) return 'claimed';
-    const row = await client.lodging.findFirst({ where: { id: entity.id, tripId }, select: { locationId: true } });
-    return row?.locationId === location.id ? 'already' : 'none';
-  }
-  return 'none';
 }
 
 /**
@@ -493,21 +511,12 @@ async function releaseEntityLocation(
 ): Promise<boolean> {
   const [entity, location] = a.type === 'LOCATION' ? [b, a] : [a, b];
   if (location.type !== 'LOCATION') return false;
-  if (entity.type === 'ACTIVITY') {
-    const { count } = await prisma.activity.updateMany({
-      where: { id: entity.id, tripId, locationId: location.id },
-      data: { locationId: null },
-    });
-    return count > 0;
-  }
-  if (entity.type === 'LODGING') {
-    const { count } = await prisma.lodging.updateMany({
-      where: { id: entity.id, tripId, locationId: location.id },
-      data: { locationId: null },
-    });
-    return count > 0;
-  }
-  return false;
+  if (!isLocationBearingType(entity.type)) return false;
+  const { count } = await locationDelegate(prisma, entity.type).updateMany({
+    where: { id: entity.id, tripId, locationId: location.id },
+    data: { locationId: null },
+  });
+  return count > 0;
 }
 
 export const entityLinkService = {
@@ -547,7 +556,7 @@ export const entityLinkService = {
       const entityType = entityIsSource ? data.sourceType : data.targetType;
       const entityId = entityIsSource ? data.sourceId : data.targetId;
       const [synthetic] = await findSyntheticLocationLinks(data.tripId, {
-        entity: { type: entityType as 'ACTIVITY' | 'LODGING', id: entityId },
+        entity: { type: entityType as LocationBearingType, id: entityId },
       });
       return entityIsSource
         ? synthetic
@@ -720,9 +729,29 @@ export const entityLinkService = {
       const existingPhotoIds = new Set(existingLinks.map(l => l.sourceId));
 
       // Filter to only photos that don't already have a link
-      const newPhotoIds = data.photoIds.filter(id => !existingPhotoIds.has(id));
+      let newPhotoIds = data.photoIds.filter(id => !existingPhotoIds.has(id));
 
       skipped = data.photoIds.length - newPhotoIds.length;
+
+      // "Taken at this place" is the photo's own place (FK): photos without one get it set and
+      // no link row; a photo already at another place keeps that and gets an ordinary link.
+      if (data.targetType === 'LOCATION') {
+        const claimedIds: number[] = [];
+        const remaining: number[] = [];
+        for (const photoId of newPhotoIds) {
+          const claim = await claimEntityLocation(
+            tx,
+            data.tripId,
+            { type: 'PHOTO', id: photoId },
+            { type: 'LOCATION', id: data.targetId }
+          );
+          if (claim === 'claimed') claimedIds.push(photoId);
+          else if (claim === 'already') skipped++;
+          else remaining.push(photoId);
+        }
+        created += claimedIds.length;
+        newPhotoIds = remaining;
+      }
 
       if (newPhotoIds.length > 0) {
         await tx.entityLink.createMany({
@@ -735,7 +764,7 @@ export const entityLinkService = {
             relationship,
           })),
         });
-        created = newPhotoIds.length;
+        created += newPhotoIds.length;
       }
     });
 
@@ -762,7 +791,7 @@ export const entityLinkService = {
     });
     // The entity's place (FK) is shown as a link, so clients that predate the FK still see it.
     const links =
-      (data.sourceType === 'ACTIVITY' || data.sourceType === 'LODGING') &&
+      isLocationBearingType(data.sourceType) &&
       (data.targetType === undefined || data.targetType === 'LOCATION')
         ? [
             ...(await findSyntheticLocationLinks(data.tripId, {
@@ -929,10 +958,10 @@ export const entityLinkService = {
     const synthetic = decodeSyntheticLocationLinkId(linkId);
     if (synthetic) {
       const where = { id: synthetic.entityId, tripId, locationId: { not: null } };
-      const { count } =
-        synthetic.type === 'ACTIVITY'
-          ? await prisma.activity.updateMany({ where, data: { locationId: null } })
-          : await prisma.lodging.updateMany({ where, data: { locationId: null } });
+      const { count } = await locationDelegate(prisma, synthetic.type).updateMany({
+        where,
+        data: { locationId: null },
+      });
       if (count === 0) {
         throw new AppError("We couldn't find that link.", 404);
       }
@@ -1022,20 +1051,18 @@ export const entityLinkService = {
 
     // The place (FK) is shown as a link too, so "all links" includes it.
     let cleared = 0;
-    if (entityType === 'ACTIVITY') {
-      cleared = (await prisma.activity.updateMany({
-        where: { id: entityId, tripId, locationId: { not: null } },
-        data: { locationId: null },
-      })).count;
-    } else if (entityType === 'LODGING') {
-      cleared = (await prisma.lodging.updateMany({
+    if (isLocationBearingType(entityType)) {
+      cleared = (await locationDelegate(prisma, entityType).updateMany({
         where: { id: entityId, tripId, locationId: { not: null } },
         data: { locationId: null },
       })).count;
     } else if (entityType === 'LOCATION') {
-      cleared =
-        (await prisma.activity.updateMany({ where: { tripId, locationId: entityId }, data: { locationId: null } })).count +
-        (await prisma.lodging.updateMany({ where: { tripId, locationId: entityId }, data: { locationId: null } })).count;
+      for (const type of ['ACTIVITY', 'LODGING', 'PHOTO', 'JOURNAL_ENTRY'] as const) {
+        cleared += (await locationDelegate(prisma, type).updateMany({
+          where: { tripId, locationId: entityId },
+          data: { locationId: null },
+        })).count;
+      }
     }
 
     return { deleted: result.count + cleared };
@@ -1063,8 +1090,18 @@ export const entityLinkService = {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
 
+    // Photos taken at a place (their FK) come first, as their link used to.
+    const placePhotoIds =
+      entityType === 'LOCATION'
+        ? (await prisma.photo.findMany({
+            where: { tripId, locationId: entityId },
+            select: { id: true },
+            orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
+          })).map((p) => p.id)
+        : [];
+
     // Fetch the actual photos
-    const photoIds = links.map((l) => l.sourceId);
+    const photoIds = [...new Set([...placePhotoIds, ...links.map((l) => l.sourceId)])];
     if (photoIds.length === 0) return [];
 
     const photos = await prisma.photo.findMany({

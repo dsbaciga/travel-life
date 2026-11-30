@@ -344,6 +344,15 @@ model Location {
   // 20261121000000_add_structured_country_codes). Set from the geocoder when the client knows it,
   // otherwise derived from the address text; null when neither is recognisable.
   countryCode          String?   @map("country_code") @db.VarChar(2)
+  // The city the place sits in, used to browse a trip "by city". Set from the client geocoder when
+  // it knows it, otherwise parsed from the address text (services/_shared/cityFromAddress.ts),
+  // otherwise filled in later by the background reverse-geocode job (cityBackfill.service.ts).
+  // The user can always edit it by hand. Null means "unknown".
+  city                 String?   @db.VarChar(200)
+  // When the background job last tried to find the city from the coordinates. Set whether or not
+  // it found one, so a place the geocoder cannot name is not asked about on every run. Cleared
+  // when the address or coordinates change.
+  cityLookedUpAt       DateTime? @map("city_looked_up_at")
   latitude             Decimal?  @db.Decimal(10, 8)
   longitude            Decimal?  @db.Decimal(11, 8)
   categoryId           Int?      @map("category_id")
@@ -371,8 +380,10 @@ model Location {
   category             LocationCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   parent               Location?         @relation("LocationChildren", fields: [parentId], references: [id], onDelete: SetNull)
   children             Location[]        @relation("LocationChildren")
-  // Activity and Lodging point here through a direct FK (location_id); PhotoAlbum associations
-  // still go through the EntityLink system.
+  // Activity, Lodging, Photo and JournalEntry point here through a direct FK (location_id);
+  // PhotoAlbum associations still go through the EntityLink system.
+  photos               Photo[]
+  journalEntries       JournalEntry[]
   activities           Activity[]
   lodgings             Lodging[]
   transportationStarts Transportation[]  @relation("StartLocation")
@@ -384,6 +395,7 @@ model Location {
 
   @@index([parentId])
   @@index([tripId, countryCode])
+  @@index([tripId, countryCode, city])
   @@map("locations")
 }
 
@@ -478,6 +490,8 @@ model CustomItem {
 model Photo {
   id            Int       @id @default(autoincrement())
   tripId        Int       @map("trip_id")
+  // The place the photo was taken at (a Location of the same trip). Null when it has none.
+  locationId    Int?      @map("location_id")
   source        String    @default("local") @db.VarChar(50) // 'local' or 'immich'. CHECK photos_source_check (migration 20261126000000_add_vocabulary_checks)
   mediaType     String    @default("image") @map("media_type") @db.VarChar(20) // 'image' or 'video'. CHECK photos_media_type_check (migration 20261126000000_add_vocabulary_checks)
   immichAssetId String?   @map("immich_asset_id") @db.VarChar(255)
@@ -494,6 +508,7 @@ model Photo {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   trip             Trip                   @relation("TripPhotos", fields: [tripId], references: [id], onDelete: Cascade)
+  location         Location?              @relation(fields: [locationId], references: [id], onDelete: SetNull)
   tripCoverPhoto   Trip[]                 @relation("TripCoverPhoto")
   tripBannerPhoto  Trip[]                 @relation("TripBannerPhoto")
   albumCoverPhoto  PhotoAlbum[]           @relation("AlbumCoverPhoto")
@@ -503,6 +518,7 @@ model Photo {
   @@unique([tripId, immichAssetId])
   @@index([tripId, takenAt])
   @@index([tripId, isFavorite])
+  @@index([locationId])
   @@index([takenAt])
   @@index([localPath])
   @@index([thumbnailPath])
@@ -871,6 +887,8 @@ model ExchangeRate {
 model JournalEntry {
   id           Int       @id @default(autoincrement())
   tripId       Int       @map("trip_id")
+  // The place the entry is about (a Location of the same trip). Null when it has none.
+  locationId   Int?      @map("location_id")
   date         DateTime? @db.Date // NULL for trip-level journals
   title        String?   @db.VarChar(500)
   content      String    @db.Text
@@ -880,9 +898,11 @@ model JournalEntry {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  trip     Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  location Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
 
   @@index([tripId, date])
+  @@index([locationId])
   @@map("journal_entries")
 }
 

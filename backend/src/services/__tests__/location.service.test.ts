@@ -99,6 +99,12 @@ const mockPrisma = {
   lodging: {
     updateMany: jest.fn(),
   },
+  photo: {
+    updateMany: jest.fn(),
+  },
+  journalEntry: {
+    updateMany: jest.fn(),
+  },
   locationCategory: {
     findMany: jest.fn(),
     create: jest.fn(),
@@ -1306,6 +1312,54 @@ describe('LocationService', () => {
   // ============================================================
   // LOC-012: Structured country code
   // ============================================================
+  describe('LOC-013: city', () => {
+    const created = { id: 1, tripId: 100, name: 'X', category: null, parent: null };
+    const existingParis = {
+      id: 1, tripId: 100, address: 'Foo, Paris, France', city: 'Paris', latitude: null, longitude: null,
+    };
+    const dataOf = (mock: jest.Mock) => mock.mock.calls[0][0].data;
+
+    it('stores the city the client geocoder sent', async () => {
+      mockPrisma.location.create.mockResolvedValue(created);
+      await locationService.createLocation(1, { tripId: 100, name: 'X', address: 'Foo, Paris, France', city: 'Lyon' });
+      expect(dataOf(mockPrisma.location.create).city).toBe('Lyon');
+    });
+
+    it('derives the city from the address when none was sent', async () => {
+      mockPrisma.location.create.mockResolvedValue(created);
+      await locationService.createLocation(1, { tripId: 100, name: 'X', address: '12 Rue de Rivoli, 75001 Paris, France' });
+      expect(dataOf(mockPrisma.location.create).city).toBe('Paris');
+    });
+
+    it('stores null when nothing names a city', async () => {
+      mockPrisma.location.create.mockResolvedValue(created);
+      await locationService.createLocation(1, { tripId: 100, name: 'X', address: 'Eiffel Tower' });
+      expect(dataOf(mockPrisma.location.create).city).toBeNull();
+    });
+
+    it('update: a hand-edited city is stored and re-opens the place to the lookup job', async () => {
+      mockPrisma.location.findUnique.mockResolvedValue(existingParis);
+      mockPrisma.location.update.mockResolvedValue({ id: 1, category: null, parent: null });
+      await locationService.updateLocation(1, 1, { city: 'Versailles' });
+      expect(dataOf(mockPrisma.location.update)).toMatchObject({ city: 'Versailles', cityLookedUpAt: null });
+    });
+
+    it('update: a changed address with no city re-derives it', async () => {
+      mockPrisma.location.findUnique.mockResolvedValue(existingParis);
+      mockPrisma.location.update.mockResolvedValue({ id: 1, category: null, parent: null });
+      await locationService.updateLocation(1, 1, { address: 'Bar, Lyon, France' });
+      expect(dataOf(mockPrisma.location.update).city).toBe('Lyon');
+    });
+
+    it('update: an unrelated edit leaves the city alone', async () => {
+      mockPrisma.location.findUnique.mockResolvedValue(existingParis);
+      mockPrisma.location.update.mockResolvedValue({ id: 1, category: null, parent: null });
+      await locationService.updateLocation(1, 1, { notes: 'hi' });
+      expect(dataOf(mockPrisma.location.update)).not.toHaveProperty('city');
+      expect(dataOf(mockPrisma.location.update)).not.toHaveProperty('cityLookedUpAt');
+    });
+  });
+
   describe('LOC-012: countryCode', () => {
     const created = { id: 1, tripId: 100, name: 'X', category: null, parent: null };
     const existingParis = { id: 1, tripId: 100, address: 'Paris, France', countryCode: 'FR' };

@@ -5,6 +5,7 @@ import {
   optionalDatetime,
   optionalStringWithMax,
   optionalNumber,
+  optionalNumericId,
 } from '../validation/zodHelpers';
 
 export const PhotoSource = {
@@ -35,11 +36,13 @@ export interface Photo {
   isFavorite: boolean;
   latitude: number | null;
   longitude: number | null;
+  /** The place the photo was taken at (a place of the same trip), or null. */
+  locationId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-// Note: Location, Activity, and Lodging associations are handled via EntityLink system, not direct FKs
+// Note: Activity, and Lodging associations are handled via EntityLink system, not direct FKs
 export interface PhotoAlbum {
   id: number;
   tripId: number;
@@ -94,10 +97,13 @@ export const uploadPhotoSchema = z.object({
   takenAt: z.string().optional(),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
+  // The place the photo was taken at: a place of the same trip.
+  locationId: z.number().int().positive().optional().nullable(),
 });
 
 export const linkImmichPhotoSchema = z.object({
   tripId: z.number(),
+  locationId: z.number().int().positive().optional().nullable(),
   immichAssetId: z.string().min(1),
   mediaType: z.enum(['image', 'video']).optional().default('image'),
   duration: z.number().int().min(0).optional().nullable(),
@@ -109,6 +115,8 @@ export const linkImmichPhotoSchema = z.object({
 
 export const linkImmichPhotoBatchSchema = z.object({
   tripId: z.number(),
+  // Applied to every photo in the batch.
+  locationId: z.number().int().positive().optional().nullable(),
   assets: z.array(z.object({
     immichAssetId: z.string().min(1),
     mediaType: z.enum(['image', 'video']).optional().default('image'),
@@ -126,6 +134,8 @@ export const updatePhotoSchema = z.object({
   latitude: optionalLatitude(),
   longitude: optionalLongitude(),
   isFavorite: z.boolean().optional(),
+  // Null clears the place. It must be a place of the photo's trip.
+  locationId: optionalNumericId(),
 });
 
 // Note: Location, Activity, and Lodging associations are handled via EntityLink system, not direct FKs

@@ -11,15 +11,14 @@
  * - TRK-007: Photo inference interpolates a position and proposes the nearest location
  * - TRK-008: Photos with no fix inside the gap window are left unmatched
  * - TRK-009: Inference is read-only by default (view permission, no writes)
- * - TRK-010: apply=true needs edit permission, updates photos and creates TAKEN_AT links in one transaction
+ * - TRK-010: apply=true needs edit permission, updates photos and sets the photo place in one transaction
  * - TRK-011: No candidate photos short-circuits without loading the track
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 
 const tx = {
-  photo: { update: jest.fn() },
-  entityLink: { createMany: jest.fn() },
+  photo: { update: jest.fn(), updateMany: jest.fn() },
 };
 
 const mockPrisma = {
@@ -237,7 +236,7 @@ describe('TrackService', () => {
       expect(result.applied).toBe(0);
     });
 
-    it('TRK-010: apply needs edit permission and writes photo + link transactionally', async () => {
+    it('TRK-010: apply needs edit permission and writes photo + place transactionally', async () => {
       mockPrisma.photo.findMany.mockResolvedValue([
         { id: 1, takenAt: new Date('2026-06-01T10:05:00Z') },
       ] as never);
@@ -250,18 +249,10 @@ describe('TrackService', () => {
         where: { id: 1 },
         data: { latitude: expect.any(Number), longitude: expect.any(Number) },
       });
-      expect(tx.entityLink.createMany).toHaveBeenCalledWith({
-        data: [
-          {
-            tripId: TRIP,
-            sourceType: 'PHOTO',
-            sourceId: 1,
-            targetType: 'LOCATION',
-            targetId: 50,
-            relationship: 'TAKEN_AT',
-          },
-        ],
-        skipDuplicates: true,
+      // The photo's place is its own FK; a photo that already has one keeps it
+      expect(tx.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, tripId: TRIP, locationId: null },
+        data: { locationId: 50 },
       });
       expect(result.applied).toBe(1);
 

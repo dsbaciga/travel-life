@@ -7,6 +7,7 @@ import logger from '../config/logger';
 import { updateUserIntegrations, updateUserPreferences, type UserIntegrationsInput } from './_shared/userSettings';
 import { ReceiptRestorer, deleteReceiptFiles } from './expenseReceipt.service';
 import { deriveLocationCountryCode, deriveCountryCodeFromName } from './_shared/countryCodes';
+import { deriveLocationCity } from './_shared/cityFromAddress';
 import { ensureOwnerCompanionId, findOwnerCompanionId } from './_shared/ownerCompanion';
 import { BOOKING_EXPENSE_FK, buildBookingCostCreate, type BookingKind } from './_shared/bookingCost';
 
@@ -58,8 +59,13 @@ interface RestoreStats {
  *          `booking: { type, id }`. Restore creates exactly one cost row per booking: from the
  *          booking's own fields, which the linked expense (payer, splits, receipt) then updates.
  *          Files up to 1.8.0 have the cost on the booking only and restore into the same shape.
+ * v1.10.0 - Trips carry settlement payments.
+ * v1.11.0 - "Places by city": locations carry `city`, photos and journal entries carry `locationId`
+ *          and journal entries export their `id`. Older files express a photo's place as a
+ *          PHOTO <-> LOCATION entity link; restore promotes one per photo (TAKEN_AT first, then
+ *          file order) to the FK and drops only that link, as the 20261130000000 migration does.
  */
-const SUPPORTED_BACKUP_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0'];
+const SUPPORTED_BACKUP_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'];
 
 /**
  * Second layer of defence for file paths coming out of an uploaded backup.
@@ -551,6 +557,7 @@ export async function restoreFromBackup(
                 address: locationData.address,
                 // Absent in pre-1.8.0 backups: derived from the address text.
                 countryCode: deriveLocationCountryCode(locationData.countryCode, locationData.address),
+                city: deriveLocationCity(locationData.city, locationData.address),
                 latitude: locationData.latitude,
                 longitude: locationData.longitude,
                 categoryId,
@@ -596,6 +603,7 @@ export async function restoreFromBackup(
                   longitude: photoData.longitude,
                   takenAt: photoData.takenAt ? new Date(photoData.takenAt) : null,
                   isFavorite: photoData.isFavorite ?? false,
+                  locationId: photoData.locationId ? locationMap.get(photoData.locationId) ?? null : null,
                 },
               });
               if (photoData.id != null) photoMap.set(photoData.id, photo.id);
@@ -902,10 +910,12 @@ export async function restoreFromBackup(
           }
 
           // Import journal entries
+          const journalMap = new Map<number, number>(); // old ID -> new ID (files from 1.11.0)
           for (const journalData of tripData.journalEntries || []) {
-            await tx.journalEntry.create({
+            const journal = await tx.journalEntry.create({
               data: {
                 tripId: trip.id,
+                locationId: journalData.locationId ? locationMap.get(journalData.locationId) ?? null : null,
                 date: journalData.date ? new Date(journalData.date) : null,
                 title: journalData.title,
                 content: journalData.content,
@@ -914,6 +924,7 @@ export async function restoreFromBackup(
                 weatherNotes: journalData.weatherNotes,
               },
             });
+            if (journalData.id != null) journalMap.set(journalData.id, journal.id);
             stats.journalEntriesImported++;
 
             // Link photos
@@ -1271,8 +1282,8 @@ export async function restoreFromBackup(
           // Import EntityLinks (relationships between entities)
           // Helper function to map old IDs to new IDs based on entity type
           //
-          // Note: JOURNAL_ENTRY is absent because the backup format does not
-          // carry journal entry IDs, so there is nothing to remap from.
+          // Note: JOURNAL_ENTRY only remaps for files from 1.11.0, which carry journal entry ids;
+          // older files have none, so their journal links cannot be restored.
           const getNewEntityId = (entityType: string, oldId: number): number | null => {
             switch (entityType) {
               case 'LOCATION':
@@ -1285,6 +1296,8 @@ export async function restoreFromBackup(
                 return transportationMap.get(oldId) || null;
               case 'LODGING':
                 return lodgingMap.get(oldId) || null;
+              case 'JOURNAL_ENTRY':
+                return journalMap.get(oldId) || null;
               case 'PHOTO_ALBUM':
                 return albumMap.get(oldId) || null;
               case 'SAVED_LINK':
@@ -1296,28 +1309,46 @@ export async function restoreFromBackup(
             }
           };
 
-          // Backups before v1.7.0 express "this activity/lodging is at this place" as a link.
-          // Promote one per entity (OCCURRED_AT first, then file order) to the entity's
-          // locationId and do not restore that link; other place links stay as RELATED.
-          const legacyPlaceLinks =
-            SUPPORTED_BACKUP_VERSIONS.indexOf(backupData.version) < SUPPORTED_BACKUP_VERSIONS.indexOf('1.7.0');
+          // Older backups express "this entity is at this place" as a link: activity/lodging
+          // before v1.7.0, photo and journal entry before v1.11.0. Promote one link per entity
+          // (the entity's own relationship first - OCCURRED_AT, TAKEN_AT or DOCUMENTS - then
+          // file order) to the entity's locationId and do not restore that link. Other place
+          // links stay (RELATED for activity/lodging, unchanged for photo/journal).
+          const versionIndex = SUPPORTED_BACKUP_VERSIONS.indexOf(backupData.version);
+          type PlaceEntityType = 'ACTIVITY' | 'LODGING' | 'PHOTO' | 'JOURNAL_ENTRY';
+          const promotedTypes = new Set<string>();
+          if (versionIndex < SUPPORTED_BACKUP_VERSIONS.indexOf('1.7.0')) {
+            promotedTypes.add('ACTIVITY');
+            promotedTypes.add('LODGING');
+          }
+          if (versionIndex < SUPPORTED_BACKUP_VERSIONS.indexOf('1.11.0')) {
+            promotedTypes.add('PHOTO');
+            promotedTypes.add('JOURNAL_ENTRY');
+          }
+          const legacyPlaceLinks = promotedTypes.size > 0;
+          const placeRelationship: Record<PlaceEntityType, string> = {
+            ACTIVITY: 'OCCURRED_AT',
+            LODGING: 'OCCURRED_AT',
+            PHOTO: 'TAKEN_AT',
+            JOURNAL_ENTRY: 'DOCUMENTS',
+          };
           const placeOf = (
             link: { sourceType: string; sourceId: number; targetType: string; targetId: number }
-          ): { entityType: 'ACTIVITY' | 'LODGING'; entityId: number; locationId: number } | null => {
-            const sourceIsEntity = link.sourceType === 'ACTIVITY' || link.sourceType === 'LODGING';
-            const targetIsEntity = link.targetType === 'ACTIVITY' || link.targetType === 'LODGING';
+          ): { entityType: PlaceEntityType; entityId: number; locationId: number } | null => {
+            const sourceIsEntity = promotedTypes.has(link.sourceType);
+            const targetIsEntity = promotedTypes.has(link.targetType);
             if (sourceIsEntity && link.targetType === 'LOCATION') {
               const entityId = getNewEntityId(link.sourceType, link.sourceId);
               const locationId = getNewEntityId('LOCATION', link.targetId);
               return entityId && locationId
-                ? { entityType: link.sourceType as 'ACTIVITY' | 'LODGING', entityId, locationId }
+                ? { entityType: link.sourceType as PlaceEntityType, entityId, locationId }
                 : null;
             }
             if (link.sourceType === 'LOCATION' && targetIsEntity) {
               const entityId = getNewEntityId(link.targetType, link.targetId);
               const locationId = getNewEntityId('LOCATION', link.sourceId);
               return entityId && locationId
-                ? { entityType: link.targetType as 'ACTIVITY' | 'LODGING', entityId, locationId }
+                ? { entityType: link.targetType as PlaceEntityType, entityId, locationId }
                 : null;
             }
             return null;
@@ -1329,20 +1360,22 @@ export async function restoreFromBackup(
               if (!place) return;
               const key = `${place.entityType}:${place.entityId}`;
               const current = promotedPlace.get(key);
-              const currentIsOccurredAt =
+              const preferred = placeRelationship[place.entityType];
+              const currentIsPreferred =
                 current !== undefined &&
-                (tripData.entityLinks || [])[current.index].relationship === 'OCCURRED_AT';
-              if (!current || (linkData.relationship === 'OCCURRED_AT' && !currentIsOccurredAt)) {
+                (tripData.entityLinks || [])[current.index].relationship === preferred;
+              if (!current || (linkData.relationship === preferred && !currentIsPreferred)) {
                 promotedPlace.set(key, { index, locationId: place.locationId });
               }
             });
             for (const [key, chosen] of promotedPlace) {
               const [entityType, entityId] = key.split(':');
-              if (entityType === 'ACTIVITY') {
-                await tx.activity.update({ where: { id: Number(entityId) }, data: { locationId: chosen.locationId } });
-              } else {
-                await tx.lodging.update({ where: { id: Number(entityId) }, data: { locationId: chosen.locationId } });
-              }
+              const where = { id: Number(entityId) };
+              const data = { locationId: chosen.locationId };
+              if (entityType === 'ACTIVITY') await tx.activity.update({ where, data });
+              else if (entityType === 'LODGING') await tx.lodging.update({ where, data });
+              else if (entityType === 'PHOTO') await tx.photo.update({ where, data });
+              else await tx.journalEntry.update({ where, data });
             }
           }
 
@@ -1355,8 +1388,16 @@ export async function restoreFromBackup(
               const place = placeOf(linkData);
               if (place) {
                 const chosen = promotedPlace.get(`${place.entityType}:${place.entityId}`);
-                // The chosen link (and a duplicate of it in the other direction) is the FK now
-                if (chosen && (chosen.index === linkIndex || chosen.locationId === place.locationId)) continue;
+                // The chosen link is the FK now. For an activity or lodging a duplicate of it in the
+                // other direction goes too (as in migration 20261120000000); for a photo or journal
+                // entry only the chosen link does (migration 20261130000000).
+                const dropsDuplicates = place.entityType === 'ACTIVITY' || place.entityType === 'LODGING';
+                if (
+                  chosen &&
+                  (chosen.index === linkIndex || (dropsDuplicates && chosen.locationId === place.locationId))
+                ) {
+                  continue;
+                }
                 if (relationship === 'OCCURRED_AT') relationship = 'RELATED';
               }
             }
