@@ -15,7 +15,7 @@ import { AxiosError } from 'axios';
 /**
  * Trip with all common relations for validation and backup operations
  */
-export type TripWithRelations = Prisma.TripGetPayload<{
+type TripWithRelationsPayload = Prisma.TripGetPayload<{
   include: {
     activities: true;
     lodging: true;
@@ -25,6 +25,11 @@ export type TripWithRelations = Prisma.TripGetPayload<{
     customItems: true;
   };
 }>;
+
+/** `cityLookedUpAt` is omitted from every location by the client (config/database.ts). */
+export type TripWithRelations = Omit<TripWithRelationsPayload, 'locations'> & {
+  locations: Array<Omit<TripWithRelationsPayload['locations'][number], 'cityLookedUpAt'>>;
+};
 
 /**
  * Trip with relations needed for validation including dismissed issues

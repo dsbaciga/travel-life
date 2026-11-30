@@ -56,6 +56,8 @@ export interface TripCityFoodLogEntry {
   dish: string;
   rating: number;
   activityId: number | null;
+  /** The day the meal belongs to, `YYYY-MM-DD`, or null for an undated meal. */
+  date: string | null;
   createdAt: string;
 }
 

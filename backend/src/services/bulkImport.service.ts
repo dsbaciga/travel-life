@@ -12,6 +12,7 @@ import {
   type EvaluatedRow,
 } from './_shared/bulkImportEvaluators';
 import { deriveLocationCountryCode } from './_shared/countryCodes';
+import { deriveLocationCity } from './_shared/cityFromAddress';
 import { buildBookingCostCreate } from './_shared/bookingCost';
 import type {
   BulkImportResult,
@@ -145,6 +146,7 @@ class BulkImportService {
           name: data.name,
           address: data.address ?? null,
           countryCode: deriveLocationCountryCode(null, data.address),
+          city: deriveLocationCity(null, data.address),
           latitude: data.latitude ?? null,
           longitude: data.longitude ?? null,
           categoryId: data.categoryId ?? null,

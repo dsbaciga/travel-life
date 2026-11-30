@@ -26,7 +26,8 @@ import { z } from 'zod';
 //          (old id of an entry in `locations`) and journal entries export their `id` so links to
 //          them can be restored. Older files express a photo's place as a PHOTO <-> LOCATION entity
 //          link, which restore promotes to the FK; they simply have no city (derived from the
-//          address on restore).
+//          address on restore). Food log entries carry an optional `date` (the meal's day; files
+//          without it restore undated, as before).
 export const BACKUP_VERSION = '1.11.0';
 
 // =============================================================================

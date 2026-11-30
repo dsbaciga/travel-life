@@ -72,6 +72,10 @@ export interface TripCitiesInput {
     dish: string;
     rating: number;
     activityId: number | null;
+    /** The meal's own day (a `@db.Date`, UTC midnight). */
+    date: Dateish;
+    /** Start of the linked activity, the fallback for ordering when the meal has no day. */
+    activityStartTime?: Dateish;
     createdAt: Dateish;
   }>;
   journalEntries: Array<{
@@ -202,8 +206,9 @@ export function buildTripCities(input: TripCitiesInput): TripCitiesResponse {
     entry.firstMs = earliest(entry.firstMs, toMillis(c.startTime));
   }
 
-  // A food log entry has no date of its own (only when it was logged), so it never moves a
-  // place's or city's position in the timeline.
+  // A dated meal counts toward the timeline like any item; an undated one falls back to its
+  // linked activity's start. When logged (`createdAt`) is never used: it says nothing about
+  // when the meal happened.
   for (const f of input.foodLogEntries) {
     const entry = at(f.locationId);
     if (!entry) continue;
@@ -213,8 +218,10 @@ export function buildTripCities(input: TripCitiesInput): TripCitiesResponse {
       dish: f.dish,
       rating: f.rating,
       activityId: f.activityId,
+      date: toDay(f.date),
       createdAt: toIso(f.createdAt) ?? '',
     });
+    entry.firstMs = earliest(entry.firstMs, toMillis(f.date) ?? toMillis(f.activityStartTime));
   }
 
   for (const j of input.journalEntries) {
@@ -405,7 +412,9 @@ class TripCitiesService {
             dish: true,
             rating: true,
             activityId: true,
+            date: true,
             createdAt: true,
+            activity: { select: { startTime: true } },
           },
         }),
         prisma.journalEntry.findMany({
@@ -439,7 +448,10 @@ class TripCitiesService {
       activities,
       lodgings,
       customItems,
-      foodLogEntries,
+      foodLogEntries: foodLogEntries.map(({ activity, ...entry }) => ({
+        ...entry,
+        activityStartTime: activity?.startTime ?? null,
+      })),
       journalEntries,
       transportation,
       photos,

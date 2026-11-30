@@ -186,7 +186,28 @@ describe('buildTripCities', () => {
     expect(lyon.places[0].transportation.map((t) => [t.id, t.roles])).toEqual([[7, ['end']]]);
   });
 
-  it('ignores items whose place is not in the list and food log entries never affect the order', () => {
+  it('orders by a meal day, then its linked activity start, never by when it was logged', () => {
+    const input = empty();
+    input.locations = [place(1, 'A', 'Alpha'), place(2, 'B', 'Beta'), place(3, 'C', 'Gamma')];
+    const meal = (id: number, locationId: number, extra: object) => ({
+      id, locationId, restaurantName: 'R', dish: 'D', rating: 5, activityId: null,
+      date: null, createdAt: '2020-01-01T00:00:00Z', ...extra,
+    });
+    input.foodLogEntries = [
+      meal(1, 1, { date: '2026-06-03T00:00:00Z' }),
+      meal(2, 2, { activityStartTime: '2026-06-02T12:00:00Z', activityId: 9 }),
+      meal(3, 3, {}), // undated and unlinked: logged in 2020, which must not count
+    ];
+
+    const { cities } = buildTripCities(input);
+
+    expect(cities.map((c) => c.city)).toEqual(['Beta', 'Alpha', 'Gamma']);
+    expect(cities[1].places[0].foodLogEntries[0].date).toBe('2026-06-03');
+    expect(cities[0].places[0].foodLogEntries[0].date).toBeNull();
+    expect(cities[2].firstDate).toBeNull();
+  });
+
+  it('ignores items whose place is not in the list and an undated meal never affects the order', () => {
     const input = empty();
     input.locations = [place(1, 'A', 'Alpha'), place(2, 'B', 'Beta')];
     input.activities = [activity(1, 99, '2026-01-01T00:00:00Z'), activity(2, 2, '2026-06-01T00:00:00Z')];
