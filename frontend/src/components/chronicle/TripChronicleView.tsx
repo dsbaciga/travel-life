@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { Trip } from '../../types/trip';
@@ -19,6 +19,7 @@ import entityLinkService from '../../services/entityLink.service';
 import savedLinkService from '../../services/savedLink.service';
 import journalEntryService, { type JournalDayDraft } from '../../services/journalEntry.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import { useAuthStore } from '../../store/authStore';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import {
@@ -29,6 +30,8 @@ import {
   type ChronicleLens,
 } from '../../utils/dayChronicle';
 import { tripDayKeys } from '../../utils/dayAgenda';
+import { planBulkMove } from '../../utils/chronicleBulkMove';
+import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import {
   convertDateTimeLocalToISO,
   dayKeyInTimezone,
@@ -36,6 +39,7 @@ import {
   formatTimeInTimezone,
 } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
+import formatCurrency from '../../utils/formatCurrency';
 import AgendaMap from '../agenda/AgendaMap';
 import Modal from '../Modal';
 import PdfUploadModal from '../PdfUploadModal';
@@ -109,6 +113,8 @@ export default function TripChronicleView({
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
   const tripTimezone = resolveTz(trip.timezone);
+  const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
+  const displayCurrency = budgetData?.currency || baseCurrency;
   const { phase, setPhase } = useTripPhase(trip);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
@@ -120,6 +126,8 @@ export default function TripChronicleView({
   const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Mobile has no side Inspector: the tapped block expands its Inspector inline.
+  const [mobileInspectKey, setMobileInspectKey] = useState<string | null>(null);
 
   // Composer modal state (supports pre-fill from Saved Links)
   const [composerOpen, setComposerOpen] = useState(false);
@@ -143,7 +151,7 @@ export default function TripChronicleView({
     queryFn: () => entityLinkService.getLinksByTargetType(trip.id, 'LOCATION'),
   });
   const { data: foodLogs = [] } = useQuery({
-    queryKey: ['foodLog', trip.id],
+    queryKey: ['food-log', 'trip', trip.id],
     queryFn: () => foodLogService.getEntriesByTrip(trip.id),
   });
   const { data: expenses = [] } = useQuery({
@@ -152,7 +160,7 @@ export default function TripChronicleView({
   });
   const { data: savedLinks = [] } = useQuery({
     queryKey: ['savedLinks', trip.id],
-    queryFn: () => savedLinkService.getSavedLinks(trip.id),
+    queryFn: () => savedLinkService.getSavedLinksByTrip(trip.id),
   });
 
   const resolveEntityTz = useMemo(
@@ -183,7 +191,7 @@ export default function TripChronicleView({
   const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone);
   const [selectedDay, setSelectedDay] = useState<string>(() => {
     if (todayKey && days.includes(todayKey)) return todayKey;
-    return days[0] ?? todayKey ?? new Date().toISOString().slice(0, 10);
+    return days[0] ?? todayKey ?? '';
   });
 
   useEffect(() => {
@@ -192,11 +200,15 @@ export default function TripChronicleView({
     }
   }, [days, selectedDay, todayKey]);
 
+  // Depend on the day keys' content, not the array identity: a background
+  // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
+  const daysSignature = days.join(',');
   useEffect(() => {
     setAiDraft(null);
     setSelectedBulkKeys(new Set());
-    setBulkMoveDay(days.find((d) => d !== selectedDay) ?? selectedDay);
-  }, [selectedDay, trip.id, days]);
+    setMobileInspectKey(null);
+    setBulkMoveDay(daysSignature.split(',').find((d) => d && d !== selectedDay) ?? selectedDay);
+  }, [selectedDay, trip.id, daysSignature]);
 
   useEffect(() => {
     if (phase !== 'plan') {
@@ -248,7 +260,7 @@ export default function TripChronicleView({
       id: number;
       key: string;
       title: string;
-      kind: 'activity' | 'transportation' | 'lodging';
+      kind: 'activity' | 'transportation';
       kindLabel: string;
       tab: TabId;
     }> = [];
@@ -269,18 +281,18 @@ export default function TripChronicleView({
           tab: 'transportation',
         })
       );
-    lodging
-      .filter((l) => !l.checkInDate)
-      .forEach((l) =>
-        items.push({ id: l.id, key: `u-lo-${l.id}`, title: l.name, kind: 'lodging', kindLabel: 'Stay', tab: 'lodging' })
-      );
     return items;
-  }, [activities, transportation, lodging]);
+  }, [activities, transportation]);
 
   const activeDayIndex = Math.max(0, days.indexOf(selectedDay));
-  const daySpend = useMemo(
-    () => dayBlocks.reduce((sum, b) => sum + (b.cost ?? 0), 0),
-    [dayBlocks]
+  // Amounts in different currencies are never added together.
+  const daySpendLabel = useMemo(
+    () => formatCurrencyTotals(sumByCurrency(dayBlocks, displayCurrency)),
+    [dayBlocks, displayCurrency]
+  );
+  const bulkTargets = useMemo(
+    () => dayBlocks.filter((b) => selectedBulkKeys.has(b.key)),
+    [dayBlocks, selectedBulkKeys]
   );
 
   const openComposer = (type: ComposerItemType = 'activity', prefill?: { title?: string; notes?: string }) => {
@@ -290,35 +302,42 @@ export default function TripChronicleView({
     setComposerOpen(true);
   };
 
+  const toggleBulkKey = (key: string) => {
+    setSelectedBulkKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const handleSelectBlock = (key: string) => {
     if (selectMode) {
-      setSelectedBulkKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      });
+      toggleBulkKey(key);
       return;
     }
     setSelectedKey(key);
     if (rightTab !== 'map') setRightTab('inspector');
   };
 
+  // Tapping a stream block. Below `lg` there is no side Inspector, so the
+  // block also expands its Inspector in place (tap again to collapse it).
+  const handleStreamBlockClick = (key: string) => {
+    handleSelectBlock(key);
+    if (!selectMode) setMobileInspectKey((prev) => (prev === key ? null : key));
+  };
+
   // 1-click schedule an unscheduled item directly onto the active day
   const handleQuickSchedule = async (item: (typeof unscheduledItems)[number]) => {
     try {
-      const isoStart =
-        convertDateTimeLocalToISO(`${selectedDay}T10:00`, tripTimezone) ||
-        `${selectedDay}T10:00:00.000Z`;
+      // An unscheduled item has no zone of its own yet: use the trip's.
+      const isoStart = convertDateTimeLocalToISO(`${selectedDay}T10:00`, tripTimezone);
       if (item.kind === 'activity') {
         await activityService.updateActivity(item.id, { startTime: isoStart, timezone: tripTimezone });
         await queryClient.invalidateQueries({ queryKey: ['activities', trip.id] });
       } else if (item.kind === 'transportation') {
         await transportationService.updateTransportation(item.id, { departureTime: isoStart, startTimezone: tripTimezone });
         await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
-      } else if (item.kind === 'lodging') {
-        await lodgingService.updateLodging(item.id, { checkInDate: isoStart, timezone: tripTimezone });
-        await queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] });
       }
       toast.success(`Scheduled "${item.title}" on Day ${activeDayIndex + 1}`);
     } catch (err) {
@@ -326,50 +345,77 @@ export default function TripChronicleView({
     }
   };
 
-  // Bulk reschedule selected stream blocks to another day
+  // Bulk reschedule selected blocks of this day to another day. Acts on every
+  // selected block, including ones a lens change has hidden from the stream.
   const handleBulkMove = async () => {
-    if (!bulkMoveDay || selectedBulkKeys.size === 0 || isBulkBusy) return;
-    setIsBulkBusy(true);
-    try {
-      const targets = visibleBlocks.filter((b) => selectedBulkKeys.has(b.key));
-      const isoTarget =
-        convertDateTimeLocalToISO(`${bulkMoveDay}T10:00`, tripTimezone) ||
-        `${bulkMoveDay}T10:00:00.000Z`;
+    if (!bulkMoveDay || bulkTargets.length === 0 || isBulkBusy) return;
+    if (bulkMoveDay === selectedDay) {
+      toast.error('Pick a different day to move these to');
+      return;
+    }
+    const { patches, skipped } = planBulkMove(
+      bulkTargets,
+      { activities, transportation, lodging },
+      selectedDay,
+      bulkMoveDay,
+      resolveEntityTz
+    );
+    if (patches.length === 0) {
+      toast.error(
+        skipped.length > 0
+          ? "Meal logs can't move to another day. Edit the meal to change its date."
+          : 'Nothing to move'
+      );
+      return;
+    }
 
-      for (const b of targets) {
-        if (b.entityType === 'activity') {
-          await activityService.updateActivity(b.entityId, { startTime: isoTarget });
-        } else if (b.entityType === 'transportation') {
-          await transportationService.updateTransportation(b.entityId, { departureTime: isoTarget });
-        } else if (b.entityType === 'lodging') {
-          await lodgingService.updateLodging(b.entityId, { checkInDate: isoTarget });
-        } else if (b.entityType === 'journal') {
-          await journalEntryService.updateJournalEntry(b.entityId, { entryDate: bulkMoveDay });
-        } else if (b.entityType === 'expense') {
-          await expenseService.updateExpense(trip.id, b.entityId, { date: bulkMoveDay });
-        }
+    setIsBulkBusy(true);
+    let moved = 0;
+    try {
+      for (const patch of patches) {
+        if (patch.kind === 'activity') await activityService.updateActivity(patch.id, patch.data);
+        else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
+        else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
+        else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
+        else await expenseService.updateExpense(trip.id, patch.id, patch.data);
+        moved += 1;
       }
+      const skippedNote =
+        skipped.length > 0
+          ? ` ${skipped.length} meal log${skipped.length === 1 ? '' : 's'} stayed put.`
+          : '';
+      toast.success(
+        `Moved ${moved} item${moved === 1 ? '' : 's'} to ${formatDateOnly(bulkMoveDay)}.${skippedNote}`
+      );
+      setSelectedBulkKeys(new Set());
+      setSelectMode(false);
+    } catch (err) {
+      toast.error(
+        getApiErrorMessage(
+          err,
+          moved > 0
+            ? `Moved ${moved} of ${patches.length} items before something went wrong`
+            : 'Could not move selected items'
+        )
+      );
+    } finally {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
       ]);
-      toast.success(`Moved ${targets.length} item${targets.length === 1 ? '' : 's'} to ${formatDateOnly(bulkMoveDay)}`);
-      setSelectedBulkKeys(new Set());
-      setSelectMode(false);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Could not move selected items'));
-    } finally {
       setIsBulkBusy(false);
     }
   };
 
   // Bulk delete selected stream blocks
   const handleBulkDelete = async () => {
-    if (selectedBulkKeys.size === 0 || isBulkBusy) return;
-    const count = selectedBulkKeys.size;
+    if (bulkTargets.length === 0 || isBulkBusy) return;
+    const targets = bulkTargets;
+    const count = targets.length;
     const confirmed = await confirm({
       title: `Delete ${count} selected item${count === 1 ? '' : 's'}?`,
       message: 'This permanently removes the selected items from this trip.',
@@ -380,7 +426,6 @@ export default function TripChronicleView({
 
     setIsBulkBusy(true);
     try {
-      const targets = visibleBlocks.filter((b) => selectedBulkKeys.has(b.key));
       for (const b of targets) {
         if (b.entityType === 'activity') await activityService.deleteActivity(b.entityId);
         else if (b.entityType === 'transportation') await transportationService.deleteTransportation(b.entityId);
@@ -393,10 +438,10 @@ export default function TripChronicleView({
         queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['foodLog', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['food-log'] }),
         queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
       ]);
       toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
       setSelectedBulkKeys(new Set());
@@ -464,6 +509,20 @@ export default function TripChronicleView({
     );
   };
 
+  const renderInspector = (block: ChronicleBlock | null) => (
+    <ChronicleInspector
+      tripId={trip.id}
+      block={block}
+      dayKey={selectedDay}
+      defaultCurrency={displayCurrency}
+      onOpenLegacyTab={onOpenLegacyTab}
+      onDeleted={() => {
+        setSelectedKey(null);
+        setMobileInspectKey(null);
+      }}
+    />
+  );
+
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
       return (
@@ -482,6 +541,7 @@ export default function TripChronicleView({
                   key={s.id}
                   type="button"
                   onClick={() => setMapScope(s.id)}
+                  aria-pressed={mapScope === s.id}
                   className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
                     mapScope === s.id
                       ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
@@ -498,7 +558,7 @@ export default function TripChronicleView({
                 onClick={() => setRoutePlannerOpen(true)}
                 className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50"
               >
-                Route Planner
+                Route planner
               </button>
               <button
                 type="button"
@@ -524,7 +584,7 @@ export default function TripChronicleView({
                 <p className="text-slate dark:text-dusk-400 mt-0.5">
                   {selectedBlock.point
                     ? 'Synced with numbered map pin.'
-                    : 'No coordinates linked to this item yet.'}
+                    : 'No map coordinates for this item yet.'}
                 </p>
               </div>
               <button
@@ -541,38 +601,29 @@ export default function TripChronicleView({
     }
 
     if (tab === 'inspector') {
-      return (
-        <ChronicleInspector
-          tripId={trip.id}
-          block={selectedBlock}
-          dayKey={selectedDay}
-          defaultCurrency={budgetData?.currency ?? 'USD'}
-          onOpenLegacyTab={onOpenLegacyTab}
-          onDeleted={() => setSelectedKey(null)}
-        />
-      );
+      return renderInspector(selectedBlock);
     }
 
     if (tab === 'budget') {
       const totalSpent = budgetData?.spent ?? 0;
       const totalBudget = budgetData?.budget ?? null;
-      const currency = budgetData?.currency ?? 'USD';
+      const currency = displayCurrency;
       const pct = totalBudget && totalBudget > 0 ? Math.min(100, Math.round((totalSpent / totalBudget) * 100)) : 0;
 
       return (
         <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-3 text-xs">
           <div className="flex items-baseline justify-between">
-            <span className="font-semibold text-slate dark:text-dusk-400">Day Spend</span>
+            <span className="font-semibold text-slate dark:text-dusk-400">Day spend</span>
             <span className="text-base font-bold text-charcoal dark:text-white tabular-nums">
-              {currency} {daySpend.toLocaleString()}
+              {daySpendLabel || formatCurrency(0, currency)}
             </span>
           </div>
           {totalBudget != null && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-slate dark:text-dusk-400">
-                <span>Trip Total</span>
+                <span>Trip total</span>
                 <span className="tabular-nums font-semibold text-charcoal dark:text-white">
-                  {currency} {totalSpent.toLocaleString()} / {totalBudget.toLocaleString()}
+                  {formatCurrency(totalSpent, currency)} / {formatCurrency(totalBudget, currency)}
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-cream dark:bg-navy-900 overflow-hidden">
@@ -589,14 +640,14 @@ export default function TripChronicleView({
               onClick={() => openComposer('expense')}
               className="btn btn-primary text-xs py-1.5 px-3"
             >
-              + Log Expense
+              + Log expense
             </button>
             <button
               type="button"
               onClick={() => onOpenLegacyTab('budget')}
               className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
             >
-              Full Budget &amp; Settle-Up →
+              Full budget and settle-up →
             </button>
           </div>
         </div>
@@ -607,7 +658,7 @@ export default function TripChronicleView({
     return (
       <div className="space-y-3 text-xs">
         <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-2.5">
-          <div className="font-semibold text-charcoal dark:text-white">Trip Checklists</div>
+          <div className="font-semibold text-charcoal dark:text-white">Trip checklists</div>
           {checklists.length === 0 ? (
             <p className="text-slate dark:text-dusk-400">No checklists attached to this trip yet.</p>
           ) : (
@@ -639,14 +690,14 @@ export default function TripChronicleView({
         </div>
 
         <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-2">
-          <div className="font-semibold text-charcoal dark:text-white">Quick Access</div>
+          <div className="font-semibold text-charcoal dark:text-white">Quick access</div>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
                 { tab: 'deadlines', label: 'Deadlines' },
                 { tab: 'companions', label: `People (${companions.length})` },
                 { tab: 'emergency', label: 'Emergency' },
-                { tab: 'local-norms', label: 'Local Norms' },
+                { tab: 'local-norms', label: 'Local norms' },
               ] as Array<{ tab: TabId; label: string }>
             ).map((link) => (
               <button
@@ -727,10 +778,10 @@ export default function TripChronicleView({
       </div>
 
       {/* Bulk Action Bar (when Select mode is active in Plan) */}
-      {selectMode && selectedBulkKeys.size > 0 && (
+      {selectMode && bulkTargets.length > 0 && (
         <div className="rounded-xl border border-primary-500/40 dark:border-gold/40 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="font-semibold text-charcoal dark:text-white">
-            {selectedBulkKeys.size} selected
+            {bulkTargets.length} selected
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {days.length > 1 && (
@@ -815,6 +866,7 @@ export default function TripChronicleView({
               key={s.id}
               type="button"
               onClick={() => setMobileSurface(s.id)}
+              aria-pressed={mobileSurface === s.id}
               className={`min-h-[40px] rounded-lg border text-xs font-semibold transition-colors ${
                 mobileSurface === s.id
                   ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
@@ -834,7 +886,7 @@ export default function TripChronicleView({
           <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate dark:text-dusk-400">
-                {phase === 'relive' ? 'Story Chapters' : 'Trip Days'}
+                {phase === 'relive' ? 'Story chapters' : 'Trip days'}
               </h2>
               <button
                 type="button"
@@ -883,7 +935,7 @@ export default function TripChronicleView({
             <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                  Triage Tray
+                  Triage tray
                 </h3>
                 <button
                   type="button"
@@ -895,7 +947,7 @@ export default function TripChronicleView({
               </div>
               {unscheduledItems.length === 0 && savedLinks.length === 0 ? (
                 <p className="text-xs text-slate dark:text-dusk-400 py-2">
-                  All ideas and saved links are scheduled.
+                  No unscheduled items or saved links. Import a PDF or save a link to fill this tray.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
@@ -929,7 +981,7 @@ export default function TripChronicleView({
                     >
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-slate dark:text-dusk-400">
-                          Saved Link
+                          Saved link
                         </div>
                         <div className="text-xs font-semibold text-charcoal dark:text-white truncate">
                           {link.title || link.url}
@@ -957,7 +1009,7 @@ export default function TripChronicleView({
           {phase === 'go' && (
             <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2 text-xs">
               <div className="font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                Pocket Reference
+                Pocket reference
               </div>
               <div className="flex justify-between">
                 <span className="text-slate dark:text-dusk-400">Timezone</span>
@@ -969,14 +1021,14 @@ export default function TripChronicleView({
                   onClick={() => onOpenLegacyTab('emergency')}
                   className="w-full py-2 px-3 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-left font-semibold text-charcoal dark:text-white"
                 >
-                  Emergency Card →
+                  Emergency card →
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenLegacyTab('local-norms')}
                   className="w-full py-2 px-3 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-left font-semibold text-charcoal dark:text-white"
                 >
-                  Local Norms &amp; Tips →
+                  Local norms and tips →
                 </button>
               </div>
             </div>
@@ -985,7 +1037,7 @@ export default function TripChronicleView({
           {phase === 'relive' && (
             <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2.5 text-xs">
               <div className="font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                Trip Memories
+                Trip memories
               </div>
               <div className="text-slate dark:text-dusk-400">
                 <strong className="text-charcoal dark:text-white">{totalPhotosCount}</strong> photos ·{' '}
@@ -996,7 +1048,7 @@ export default function TripChronicleView({
                 onClick={onShare}
                 className="btn btn-secondary w-full text-xs py-2"
               >
-                Share Trip Story
+                Share trip story
               </button>
             </div>
           )}
@@ -1014,7 +1066,7 @@ export default function TripChronicleView({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
-                    Live Companion · {formatDateOnly(selectedDay)}
+                    Live companion · {formatDateOnly(selectedDay)}
                   </div>
                   <div className="text-base font-display font-bold text-charcoal dark:text-white mt-0.5">
                     {visibleBlocks[0] ? `Next up: ${visibleBlocks[0].title}` : 'Open schedule today'}
@@ -1041,7 +1093,7 @@ export default function TripChronicleView({
                   onClick={() => openComposer('journal')}
                   className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white"
                 >
-                  + Quick Note
+                  + Quick note
                 </button>
               </div>
             </div>
@@ -1060,7 +1112,7 @@ export default function TripChronicleView({
                     disabled={isDraftingAi}
                     className="px-3 py-1.5 rounded-lg border border-primary-500/40 dark:border-gold/40 text-xs font-semibold text-primary-600 dark:text-gold hover:bg-primary-50 dark:hover:bg-gold/10 disabled:opacity-50"
                   >
-                    {isDraftingAi ? 'Drafting…' : 'AI Draft Day Story'}
+                    {isDraftingAi ? 'Drafting…' : 'AI draft day story'}
                   </button>
                 </div>
                 {aiDraft ? (
@@ -1090,7 +1142,7 @@ export default function TripChronicleView({
                   </div>
                 ) : (
                   <p className="text-xs text-slate dark:text-dusk-400">
-                    Review your day's timeline, meals, photos, and notes in editorial order—or generate an AI first draft for this day.
+                    Review your day's timeline, meals, photos, and notes in editorial order, or generate an AI first draft for this day.
                   </p>
                 )}
               </div>
@@ -1124,7 +1176,7 @@ export default function TripChronicleView({
                 onClick={() => (dayBlocks.length === 0 ? openComposer('activity') : setLens('all'))}
                 className="btn btn-primary text-xs"
               >
-                {dayBlocks.length === 0 ? '+ Add First Item' : 'Show All Blocks'}
+                {dayBlocks.length === 0 ? '+ Add first item' : 'Show all blocks'}
               </button>
             </div>
           ) : (
@@ -1134,85 +1186,102 @@ export default function TripChronicleView({
                   ? selectedBulkKeys.has(block.key)
                   : selectedBlock?.key === block.key;
                 return (
-                  <button
-                    key={block.key}
-                    type="button"
-                    onClick={() => handleSelectBlock(block.key)}
-                    className={`w-full text-left p-3.5 rounded-2xl border transition-all ${
-                      isSelected
-                        ? 'border-primary-500 dark:border-gold bg-white dark:bg-navy-800 shadow-md'
-                        : 'border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 hover:border-primary-300 dark:hover:border-dusk-500'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
+                  <Fragment key={block.key}>
+                    <div
+                      className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all ${
+                        isSelected
+                          ? 'border-primary-500 dark:border-gold bg-white dark:bg-navy-800 shadow-md'
+                          : 'border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 hover:border-primary-300 dark:hover:border-dusk-500'
+                      }`}
+                    >
                       {selectMode && (
                         <input
                           type="checkbox"
-                          readOnly
                           checked={selectedBulkKeys.has(block.key)}
-                          className="mt-1 rounded accent-primary-600 dark:accent-gold"
+                          onChange={() => toggleBulkKey(block.key)}
+                          className="mt-1 h-4 w-4 shrink-0 rounded accent-primary-600 dark:accent-gold"
                           aria-label={`Select ${block.title}`}
                         />
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleStreamBlockClick(block.key)}
+                        aria-pressed={isSelected}
+                        className="flex-1 min-w-0 text-left flex items-start gap-3"
+                      >
+                        <div className="flex flex-col items-center shrink-0 w-12">
+                          <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300">
+                            {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
+                          </span>
+                          <span
+                            className={`mt-1.5 w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
+                              isSelected
+                                ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
+                                : 'bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300'
+                            }`}
+                          >
+                            {block.number}
+                          </span>
+                        </div>
 
-                      <div className="flex flex-col items-center shrink-0 w-12">
-                        <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300">
-                          {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
-                        </span>
-                        <span
-                          className={`mt-1.5 w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                            isSelected
-                              ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
-                              : 'bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300'
-                          }`}
-                        >
-                          {block.number}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300 shrink-0">
-                              {TYPE_LABELS[block.entityType]}
-                            </span>
-                            <span className="text-sm font-bold text-charcoal dark:text-white truncate">
-                              {block.title}
-                            </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300 shrink-0">
+                                {TYPE_LABELS[block.entityType]}
+                              </span>
+                              <span className="text-sm font-bold text-charcoal dark:text-white truncate">
+                                {block.title}
+                              </span>
+                            </div>
+                            {block.cost != null && block.cost > 0 && (
+                              <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300 shrink-0">
+                                {formatCurrency(block.cost, block.currency || displayCurrency)}
+                              </span>
+                            )}
                           </div>
-                          {block.cost != null && block.cost > 0 && (
-                            <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300 shrink-0">
-                              {block.currency ?? ''} {block.cost.toLocaleString()}
-                            </span>
+
+                          {block.subtitle && (
+                            <p className="text-xs text-slate dark:text-dusk-400 truncate">
+                              {block.subtitle}
+                            </p>
                           )}
+
+                          {phase === 'relive' && block.notes && (
+                            <p className="text-xs text-charcoal dark:text-warm-gray pt-1 line-clamp-3 leading-relaxed">
+                              {block.notes}
+                            </p>
+                          )}
+
+                          <div className="pt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate dark:text-dusk-400">
+                            {block.rating != null && (
+                              <span className="text-primary-600 dark:text-gold font-semibold">
+                                {'★'.repeat(block.rating)}
+                              </span>
+                            )}
+                            {block.confirmationNumber && (
+                              <span className="font-mono">Ref: {block.confirmationNumber}</span>
+                            )}
+                            {block.point && <span>Mapped</span>}
+                          </div>
                         </div>
-
-                        {block.subtitle && (
-                          <p className="text-xs text-slate dark:text-dusk-400 truncate">
-                            {block.subtitle}
-                          </p>
-                        )}
-
-                        {phase === 'relive' && block.notes && (
-                          <p className="text-xs text-charcoal dark:text-warm-gray pt-1 line-clamp-3 leading-relaxed">
-                            {block.notes}
-                          </p>
-                        )}
-
-                        <div className="pt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate dark:text-dusk-400">
-                          {block.rating != null && (
-                            <span className="text-primary-600 dark:text-gold font-semibold">
-                              {'★'.repeat(block.rating)}
-                            </span>
-                          )}
-                          {block.confirmationNumber && (
-                            <span className="font-mono">Ref: {block.confirmationNumber}</span>
-                          )}
-                          {block.point && <span>Mapped</span>}
-                        </div>
-                      </div>
+                      </button>
                     </div>
-                  </button>
+                    {!selectMode && mobileInspectKey === block.key && (
+                      <div className="lg:hidden rounded-2xl border border-primary-500/40 dark:border-gold/40 bg-cream dark:bg-navy-900 p-2 space-y-2">
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setMobileInspectKey(null)}
+                            className="min-h-[36px] px-3 text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+                          >
+                            Close details
+                          </button>
+                        </div>
+                        {renderInspector(block)}
+                      </div>
+                    )}
+                  </Fragment>
                 );
               })}
             </div>
@@ -1238,6 +1307,7 @@ export default function TripChronicleView({
                 key={t.id}
                 type="button"
                 onClick={() => setRightTab(t.id)}
+                aria-pressed={rightTab === t.id}
                 className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   rightTab === t.id
                     ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
@@ -1263,14 +1333,14 @@ export default function TripChronicleView({
         initialType={composerType}
         initialTitle={composerTitle}
         initialNotes={composerNotes}
-        defaultCurrency={budgetData?.currency ?? 'USD'}
+        defaultCurrency={displayCurrency}
       />
 
       {/* Fullscreen Map Modal */}
       <Modal
         isOpen={mapFullscreen}
         onClose={() => setMapFullscreen(false)}
-        title={mapScope === 'day' ? `Day ${activeDayIndex + 1} Map` : mapScope === 'trip' ? 'Whole Trip Map' : 'Photo Map'}
+        title={mapScope === 'day' ? `Day ${activeDayIndex + 1} Map` : mapScope === 'trip' ? 'Whole trip map' : 'Photo Map'}
         icon="map"
         maxWidth="6xl"
       >
@@ -1283,11 +1353,11 @@ export default function TripChronicleView({
       <Modal
         isOpen={routePlannerOpen}
         onClose={() => setRoutePlannerOpen(false)}
-        title="Multi-City Route Planner"
+        title="Multi-city route planner"
         icon="directions"
         maxWidth="6xl"
       >
-        <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading Route Planner…</div>}>
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading route planner…</div>}>
           <RoutePlanner
             tripId={trip.id}
             tripStartDate={trip.startDate}

@@ -1,8 +1,6 @@
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import photoService from '../../services/photo.service';
 import { getFullAssetUrl } from '../../lib/config';
-import { dayKeyInTimezone } from '../../utils/timezone';
 import Icon from '../ui/Icon';
 
 interface DayPhotoStripProps {
@@ -23,18 +21,12 @@ export default function DayPhotoStrip({
   onOpenPhotos,
 }: DayPhotoStripProps) {
   const { data } = useQuery({
-    queryKey: ['chronicleDayPhotos', tripId],
-    queryFn: () => photoService.getPhotosByTrip(tripId, { skip: 0, take: 120, sortBy: 'date', sortOrder: 'asc' }),
+    queryKey: ['chronicleDayPhotos', tripId, dayKey, tripTimezone],
+    queryFn: () => photoService.getPhotosByDate(tripId, dayKey, tripTimezone),
     staleTime: 60_000,
   });
 
-  const matching = useMemo(() => {
-    const photos = data?.photos ?? [];
-    return photos.filter((p) => {
-      if (!p.takenAt) return false;
-      return dayKeyInTimezone(p.takenAt, tripTimezone) === dayKey;
-    });
-  }, [data?.photos, dayKey, tripTimezone]);
+  const matching = data?.photos ?? [];
 
   if (matching.length === 0) return null;
 
@@ -50,7 +42,7 @@ export default function DayPhotoStrip({
           onClick={onOpenPhotos}
           className="text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
         >
-          Open Gallery →
+          Open gallery →
         </button>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">

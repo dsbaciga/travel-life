@@ -1,0 +1,129 @@
+import type { Activity } from '../types/activity';
+import type { Transportation } from '../types/transportation';
+import type { Lodging } from '../types/lodging';
+import type { ChronicleBlock } from './dayChronicle';
+import { convertDateTimeLocalToISO, convertISOToDateTimeLocal } from './timezone';
+
+/**
+ * Pure planning for the Chronicle's bulk "Move to day".
+ *
+ * Moving an item to another day means shifting the whole item by a whole number
+ * of calendar days, in the zone the item's own times are written in. Start and
+ * end move together (so durations survive), the wall-clock time of day is kept
+ * (so 9pm stays 9pm), and nothing about all-day status changes.
+ */
+
+const MS_PER_DAY = 86_400_000;
+
+function parseDayKey(dayKey: string): number {
+  const match = dayKey.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return Number.NaN;
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+/** Whole calendar days from `fromDay` to `toDay` (both YYYY-MM-DD). */
+export function dayDelta(fromDay: string, toDay: string): number {
+  return Math.round((parseDayKey(toDay) - parseDayKey(fromDay)) / MS_PER_DAY);
+}
+
+/** `dayKey` moved by `delta` calendar days, as YYYY-MM-DD. */
+export function addDaysToDayKey(dayKey: string, delta: number): string {
+  return new Date(parseDayKey(dayKey) + delta * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+/**
+ * Shift an instant by whole calendar days while keeping its wall-clock time in
+ * `timezone`. Returns null when the instant is missing or unparseable.
+ */
+export function shiftInstantByDays(
+  iso: string | null | undefined,
+  deltaDays: number,
+  timezone: string
+): string | null {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return null;
+  if (deltaDays === 0) return iso;
+  // Some engines print midnight as "24:00" under hour12:false.
+  const local = convertISOToDateTimeLocal(iso, timezone).replace(/T24:/, 'T00:');
+  const [datePart, timePart] = local.split('T');
+  return convertDateTimeLocalToISO(`${addDaysToDayKey(datePart, deltaDays)}T${timePart}`, timezone);
+}
+
+export type BulkMovePatch =
+  | { kind: 'activity'; id: number; data: { startTime?: string; endTime?: string | null } }
+  | { kind: 'transportation'; id: number; data: { departureTime?: string; arrivalTime?: string | null } }
+  | { kind: 'lodging'; id: number; data: { checkInDate?: string; checkOutDate?: string | null } }
+  | { kind: 'journal'; id: number; data: { entryDate: string } }
+  | { kind: 'expense'; id: number; data: { date: string } };
+
+export interface BulkMoveEntities {
+  activities: Activity[];
+  transportation: Transportation[];
+  lodging: Lodging[];
+}
+
+export interface BulkMovePlan {
+  patches: BulkMovePatch[];
+  /** Selected blocks that cannot be moved (food logs have no date to change). */
+  skipped: ChronicleBlock[];
+}
+
+export function planBulkMove(
+  blocks: ChronicleBlock[],
+  entities: BulkMoveEntities,
+  fromDay: string,
+  toDay: string,
+  resolveEntityTz: (entityTz: string | null | undefined) => string
+): BulkMovePlan {
+  const delta = dayDelta(fromDay, toDay);
+  const patches: BulkMovePatch[] = [];
+  const skipped: ChronicleBlock[] = [];
+  const seen = new Set<string>();
+
+  for (const block of blocks) {
+    // A stay shows up as check-in, staying and check-out blocks: move it once.
+    const identity = `${block.entityType}:${block.entityId}`;
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+
+    if (block.entityType === 'activity') {
+      const a = entities.activities.find((x) => x.id === block.entityId);
+      if (!a) { skipped.push(block); continue; }
+      const tz = resolveEntityTz(a.timezone);
+      const data: { startTime?: string; endTime?: string | null } = {};
+      const start = shiftInstantByDays(a.startTime, delta, tz);
+      const end = shiftInstantByDays(a.endTime, delta, tz);
+      if (start) data.startTime = start;
+      if (end) data.endTime = end;
+      patches.push({ kind: 'activity', id: a.id, data });
+    } else if (block.entityType === 'transportation') {
+      const t = entities.transportation.find((x) => x.id === block.entityId);
+      if (!t) { skipped.push(block); continue; }
+      const startTz = resolveEntityTz(t.startTimezone);
+      const endTz = resolveEntityTz(t.endTimezone ?? t.startTimezone);
+      const data: { departureTime?: string; arrivalTime?: string | null } = {};
+      const dep = shiftInstantByDays(t.departureTime, delta, startTz);
+      const arr = shiftInstantByDays(t.arrivalTime, delta, endTz);
+      if (dep) data.departureTime = dep;
+      if (arr) data.arrivalTime = arr;
+      patches.push({ kind: 'transportation', id: t.id, data });
+    } else if (block.entityType === 'lodging') {
+      const l = entities.lodging.find((x) => x.id === block.entityId);
+      if (!l) { skipped.push(block); continue; }
+      const tz = resolveEntityTz(l.timezone);
+      const data: { checkInDate?: string; checkOutDate?: string | null } = {};
+      const checkIn = shiftInstantByDays(l.checkInDate, delta, tz);
+      const checkOut = shiftInstantByDays(l.checkOutDate, delta, tz);
+      if (checkIn) data.checkInDate = checkIn;
+      if (checkOut) data.checkOutDate = checkOut;
+      patches.push({ kind: 'lodging', id: l.id, data });
+    } else if (block.entityType === 'journal') {
+      patches.push({ kind: 'journal', id: block.entityId, data: { entryDate: toDay } });
+    } else if (block.entityType === 'expense') {
+      patches.push({ kind: 'expense', id: block.entityId, data: { date: toDay } });
+    } else {
+      skipped.push(block);
+    }
+  }
+
+  return { patches, skipped };
+}
