@@ -269,13 +269,17 @@ export function buildDayChronicle({
     }
   }
 
-  // 4. Food Log entries (matched by linked activity date or createdAt day)
+  // 4. Food Log entries. Day order: the entry's own date, then the linked
+  // activity's day (in its timezone), then the day it was logged as a last resort.
   const activityById = new Map(activities.map((a) => [a.id, a]));
   for (const meal of foodLogs) {
     const linkedAct = meal.activityId != null ? activityById.get(meal.activityId) : undefined;
     const timezone = resolveTimezone(linkedAct?.timezone);
-    const mealInstant = linkedAct?.startTime ?? meal.createdAt;
-    if (dayKeyInTimezone(mealInstant, timezone) !== dayKey) continue;
+    const actDay = linkedAct?.startTime ? dayKeyInTimezone(linkedAct.startTime, timezone) : null;
+    const mealDay = dateOnlyKey(meal.date) ?? actDay ?? dayKeyInTimezone(meal.createdAt, timezone);
+    if (mealDay !== dayKey) continue;
+    // The activity's clock time only applies when the meal sits on the activity's own day.
+    const mealTime = actDay === mealDay ? (linkedAct?.startTime ?? null) : null;
     drafts.push({
       key: `food-${meal.id}`,
       entityType: 'food',
@@ -284,9 +288,9 @@ export function buildDayChronicle({
       title: meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName,
       subtitle: meal.orderAgain ? 'Would order again' : 'Food log',
       notes: meal.notes ?? null,
-      time: linkedAct?.startTime ?? null,
+      time: mealTime,
       timezone,
-      allDay: !linkedAct?.startTime,
+      allDay: !mealTime,
       cost: null,
       currency: null,
       rating: meal.rating ?? null,

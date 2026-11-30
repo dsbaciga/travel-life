@@ -116,6 +116,7 @@ describe('buildDayChronicle', () => {
         rating: 5,
         notes: 'Incredible',
         orderAgain: true,
+        date: null,
         photos: [],
         createdAt: '2026-10-14T18:30:00.000Z',
         updatedAt: '2026-10-14T18:30:00.000Z',
@@ -342,6 +343,79 @@ describe('buildDayChronicle details', () => {
     const [block] = buildDayChronicle({ ...base, activities: [activity], dayKey: '2026-10-14' });
     expect(block.notes).toBe('Along the river');
     expect(block.raw?.notes).toBeNull();
+  });
+});
+
+describe('buildDayChronicle meal placement', () => {
+  const meal = (overrides: Partial<FoodLogEntry>): FoodLogEntry => ({
+    id: 1,
+    tripId: 10,
+    activityId: null,
+    locationId: null,
+    restaurantName: 'Ramen Ya',
+    dish: 'Tonkotsu',
+    rating: 4,
+    notes: null,
+    orderAgain: false,
+    date: null,
+    photos: [],
+    createdAt: '2026-11-29T08:00:00.000Z',
+    updatedAt: '2026-11-29T08:00:00.000Z',
+    ...overrides,
+  });
+
+  const activity = {
+    id: 9,
+    tripId: 10,
+    name: 'Dinner',
+    startTime: '2026-10-14T20:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+  } as Activity;
+
+  const run = (foodLogs: FoodLogEntry[], dayKey: string, activities: Activity[] = []) =>
+    buildDayChronicle({
+      activities,
+      transportation: [],
+      lodging: [],
+      locations: [],
+      locationLinks: [],
+      journalEntries: [],
+      foodLogs,
+      expenses: [],
+      dayKey,
+      resolveTimezone: resolveUtc,
+    }).filter((b) => b.entityType === 'food');
+
+  it('places a meal on its own date, not on the day it was logged', () => {
+    const entry = meal({ date: '2026-10-14T00:00:00.000Z' });
+    expect(run([entry], '2026-10-14')).toHaveLength(1);
+    expect(run([entry], '2026-11-29')).toHaveLength(0);
+  });
+
+  it('lets the entry date win over a linked activity on another day', () => {
+    const entry = meal({ date: '2026-10-16', activityId: 9 });
+    expect(run([entry], '2026-10-16', [activity])).toHaveLength(1);
+    expect(run([entry], '2026-10-15', [activity])).toHaveLength(0);
+  });
+
+  it('uses the linked activity day, measured in its own timezone, when the meal has no date', () => {
+    // 20:00 UTC is already the 15th in Tokyo.
+    const entry = meal({ activityId: 9 });
+    expect(run([entry], '2026-10-15', [activity])).toHaveLength(1);
+    expect(run([entry], '2026-10-14', [activity])).toHaveLength(0);
+    expect(run([entry], '2026-10-15', [activity])[0].time).toBe(activity.startTime);
+  });
+
+  it('drops the activity clock time when the meal date puts it on a different day', () => {
+    const entry = meal({ date: '2026-10-16', activityId: 9 });
+    const [block] = run([entry], '2026-10-16', [activity]);
+    expect(block.time).toBeNull();
+    expect(block.allDay).toBe(true);
+  });
+
+  it('falls back to the day it was logged when there is no date and no activity', () => {
+    const entry = meal({});
+    expect(run([entry], '2026-11-29')).toHaveLength(1);
   });
 });
 

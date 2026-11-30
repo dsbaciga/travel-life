@@ -135,7 +135,7 @@ export default function TripItemComposerModal({
       toast.error('Add a title to save this.');
       return;
     }
-    if (itemType !== 'food' && !date) {
+    if (!date) {
       toast.error('Pick a day to save this.');
       return;
     }
@@ -194,11 +194,12 @@ export default function TripItemComposerModal({
           });
           await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
         } else if (itemType === 'food') {
-          // The food log has no date or day link, so this lands in the log undated.
+          // The meal belongs to the selected day (a calendar date, not an instant).
           await foodLogService.createEntry(tripId, {
             restaurantName: title.trim(),
             dish: secondary.trim() || title.trim(),
             rating,
+            date,
             notes: notes.trim() || undefined,
           });
           await queryClient.invalidateQueries({ queryKey: ['food-log'] });
@@ -228,7 +229,9 @@ export default function TripItemComposerModal({
         }
 
         toast.success(
-          itemType === 'food' ? 'Meal logged' : `Added to ${formatDateOnly(date) || date}`
+          itemType === 'food'
+            ? `Meal logged on ${formatDateOnly(date) || date}`
+            : `Added to ${formatDateOnly(date) || date}`
         );
         if (addAnother.keepOpen()) {
           resetFields();
@@ -381,9 +384,8 @@ export default function TripItemComposerModal({
           </div>
         )}
 
-        {/* Date + time / rating / category row. Food has no day: the food log is undated. */}
+        {/* Date + time / rating / category row. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {itemType !== 'food' && (
             <div>
               <label htmlFor="composer-date" className={labelClass}>
                 {itemType === 'lodging' ? 'Check-in day' : 'Day'}
@@ -396,7 +398,7 @@ export default function TripItemComposerModal({
                 className="input w-full"
               />
             </div>
-          )}
+
 
           {itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging' ? (
             <div>
@@ -412,7 +414,7 @@ export default function TripItemComposerModal({
               />
             </div>
           ) : itemType === 'food' ? (
-            <div className="sm:col-span-2">
+            <div>
               <span className={labelClass}>Rating</span>
               <div className="flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((star) => (

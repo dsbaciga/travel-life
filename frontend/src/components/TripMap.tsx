@@ -116,10 +116,14 @@ export default function TripMap({ transportations, height = "500px" }: TripMapPr
     );
   }
 
+  // A percentage height has nothing to resolve against inside this auto-height
+  // wrapper, so "100%" switches to a flex column that fills the parent instead.
+  const fillParent = height === "100%";
+
   return (
-    <div className="space-y-4">
+    <div className={fillParent ? "flex flex-col gap-2 h-full" : "space-y-4"}>
       {/* Legend */}
-      <div className="flex flex-wrap gap-4 text-sm">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm shrink-0">
         {GROUND_TRANSPORT_TYPES.filter((type) =>
           groundTransportations.some((t) => t.type === type)
         ).map((type) => (
@@ -135,8 +139,10 @@ export default function TripMap({ transportations, height = "500px" }: TripMapPr
 
       {/* Map */}
       <div
-        className="map-container-dynamic rounded-lg overflow-hidden border border-gray-300 dark:border-dusk-600 w-full relative z-0"
-        style={{ "--map-height": height }}
+        className={`${
+          fillParent ? "flex-1 min-h-[200px]" : "map-container-dynamic"
+        } rounded-lg overflow-hidden border border-gray-300 dark:border-dusk-600 w-full relative z-0`}
+        style={fillParent ? undefined : { "--map-height": height }}
       >
         <MapContainer
           bounds={bounds || undefined}

@@ -42,6 +42,8 @@ interface PhotosMapViewProps {
   showLegend?: boolean;
   /** When true, fetches ALL photos for the trip from the API instead of using the photos prop */
   fetchAllPhotos?: boolean;
+  /** When true, fills its parent's height instead of using fixed responsive heights (parent must have a definite height) */
+  fill?: boolean;
 }
 
 // Component to fit map bounds to markers
@@ -144,6 +146,7 @@ export default function PhotosMapView({
   onPhotoClick,
   showLegend = true,
   fetchAllPhotos = false,
+  fill = false,
 }: PhotosMapViewProps) {
   const [thumbnailCache, setThumbnailCache] = useState<Record<number, string>>({});
   const blobUrlsRef = useRef<string[]>([]);
@@ -321,7 +324,7 @@ export default function PhotosMapView({
   // Loading state
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 bg-gray-100 dark:bg-navy-800 rounded-lg">
+      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} bg-gray-100 dark:bg-navy-800 rounded-lg`}>
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mb-4" />
         <p className="text-gray-500 dark:text-dusk-400">Loading photo locations…</p>
       </div>
@@ -331,7 +334,7 @@ export default function PhotosMapView({
   // Empty state
   if (geotaggedPhotos.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 bg-gray-100 dark:bg-navy-800 rounded-lg">
+      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} bg-gray-100 dark:bg-navy-800 rounded-lg`}>
         <Icon name="map" size={64} className="text-gray-400 dark:text-dusk-400 mb-4" />
         <p className="text-gray-500 dark:text-dusk-400 text-lg font-medium">No photos with locations</p>
         <p className="text-gray-400 dark:text-dusk-400 text-sm mt-1 text-center max-w-md px-4">
@@ -349,10 +352,14 @@ export default function PhotosMapView({
     geotaggedPhotos.reduce((sum, p) => sum + (p.resolvedLocation?.longitude ?? 0), 0) / geotaggedPhotos.length;
 
   return (
-    <div className="space-y-2">
+    <div className={fill ? 'flex flex-col h-full' : 'space-y-2'}>
       {showLegend && <LocationSourceLegend stats={stats} />}
 
-      <div className="h-64 sm:h-80 md:h-96 lg:h-[500px] rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
+      <div
+        className={`${
+          fill ? 'flex-1 min-h-0' : 'h-64 sm:h-80 md:h-96 lg:h-[500px]'
+        } rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700`}
+      >
         <MapContainer center={[centerLat, centerLng]} zoom={10} className="h-full w-full" scrollWheelZoom={true}>
           <AppTileLayer />
           <MapBoundsHandler photos={geotaggedPhotos} />

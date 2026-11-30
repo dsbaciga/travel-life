@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import type { ImmichAsset } from '../../types/immich';
 import type { FoodLogEntry } from '../../types/foodLog';
 
@@ -81,17 +82,20 @@ const entry = (over: Partial<FoodLogEntry> = {}): FoodLogEntry => ({
   rating: 5,
   notes: null,
   orderAgain: false,
+  date: null,
   photos: [],
   createdAt: '2026-07-01T00:00:00Z',
   updatedAt: '2026-07-01T00:00:00Z',
   ...over,
 });
 
-function renderManager() {
+function renderManager(url = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FoodLogManager tripId={TRIP_ID} tripStartDate="2026-07-01" tripEndDate="2026-07-10" />
+      <MemoryRouter initialEntries={[url]}>
+        <FoodLogManager tripId={TRIP_ID} tripStartDate="2026-07-01" tripEndDate="2026-07-10" />
+      </MemoryRouter>
     </QueryClientProvider>
   );
 }

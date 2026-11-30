@@ -878,6 +878,7 @@ export async function restoreFromBackup(
                 rating: foodData.rating,
                 notes: foodData.notes ?? null,
                 orderAgain: foodData.orderAgain ?? false,
+                date: foodData.date ? new Date(foodData.date) : null,
                 activityId: foodData.activityId ? activityMap.get(foodData.activityId) ?? null : null,
                 locationId: foodData.locationId ? locationMap.get(foodData.locationId) ?? null : null,
               },

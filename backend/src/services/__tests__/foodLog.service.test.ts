@@ -18,6 +18,8 @@
  * - FL-014: Immich attach checks the per-entry cap BEFORE linking anything to the trip
  * - FL-015: Immich attach surfaces a link failure instead of attaching a partial set
  * - FL-016: Only still images can be attached by photo id
+ * - FL-017: Create stores the calendar day as a UTC-midnight date, or null when none is given
+ * - FL-018: Update sets, changes and clears the day, and leaves it alone when it is not sent
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -87,10 +89,25 @@ describe('FoodLogService', () => {
           rating: 5,
           notes: null,
           orderAgain: false,
+          date: null,
           activityId: 4,
           locationId: 8,
         },
       });
+    });
+
+    it('FL-017: stores the day as a UTC-midnight date', async () => {
+      mockPrisma.foodLogEntry.create.mockResolvedValue({ id: 1, photos: [] });
+
+      await foodLogService.createEntry(1, 10, {
+        restaurantName: 'Trattoria',
+        dish: 'Carbonara',
+        rating: 5,
+        date: '2026-11-29',
+      });
+
+      const call = mockPrisma.foodLogEntry.create.mock.calls[0][0] as { data: { date: Date } };
+      expect(call.data.date).toEqual(new Date('2026-11-29T00:00:00.000Z'));
     });
 
     it('rejects a link outside the trip without writing', async () => {
@@ -115,6 +132,31 @@ describe('FoodLogService', () => {
         include: expect.anything(),
         data: { rating: 2, orderAgain: true, activityId: null },
       });
+    });
+  });
+
+  describe('FL-018: update day', () => {
+    beforeEach(() => {
+      mockPrisma.foodLogEntry.findFirst.mockResolvedValue({ id: 3, tripId: 10 });
+      mockPrisma.foodLogEntry.update.mockResolvedValue({ id: 3, photos: [] });
+    });
+
+    const sentData = () =>
+      (mockPrisma.foodLogEntry.update.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+
+    it('sets or changes the day', async () => {
+      await foodLogService.updateEntry(1, 10, 3, { date: '2026-12-01' });
+      expect(sentData()).toEqual({ date: new Date('2026-12-01T00:00:00.000Z') });
+    });
+
+    it('clears the day with null', async () => {
+      await foodLogService.updateEntry(1, 10, 3, { date: null });
+      expect(sentData()).toEqual({ date: null });
+    });
+
+    it('leaves the day alone when it is not sent', async () => {
+      await foodLogService.updateEntry(1, 10, 3, { rating: 4 });
+      expect(sentData()).not.toHaveProperty('date');
     });
   });
 

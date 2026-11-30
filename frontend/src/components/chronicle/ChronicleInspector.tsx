@@ -72,7 +72,7 @@ function getFieldSupport(block: ChronicleBlock) {
   return {
     name: type !== 'transportation',
     dish: type === 'food',
-    day: type !== 'food' && !isStaying,
+    day: !isStaying,
     time: (type === 'activity' || type === 'transportation' || type === 'lodging') && !isStaying,
     rating: type === 'food',
     cost: type === 'activity' || type === 'transportation' || type === 'lodging' || type === 'expense',
@@ -248,6 +248,7 @@ function InspectorBody({
       if (nameChanged) payload.restaurantName = name;
       if (form.dish !== seed.dish) payload.dish = form.dish.trim();
       if (form.rating !== seed.rating) payload.rating = form.rating;
+      if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
       if (Object.keys(payload).length === 0) return true;
       await foodLogService.updateEntry(tripId, block.entityId, payload);

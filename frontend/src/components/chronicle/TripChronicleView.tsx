@@ -355,7 +355,7 @@ export default function TripChronicleView({
     }
     const { patches, skipped } = planBulkMove(
       bulkTargets,
-      { activities, transportation, lodging },
+      { activities, transportation, lodging, foodLogs },
       selectedDay,
       bulkMoveDay,
       resolveEntityTz
@@ -363,7 +363,7 @@ export default function TripChronicleView({
     if (patches.length === 0) {
       toast.error(
         skipped.length > 0
-          ? "Meal logs can't move to another day. Edit the meal to change its date."
+          ? `${skipped.length === 1 ? 'That meal has' : 'Those meals have'} no day set, so ${skipped.length === 1 ? 'it' : 'they'} can't move. Open ${skipped.length === 1 ? 'it' : 'each'} and pick a day.`
           : 'Nothing to move'
       );
       return;
@@ -377,12 +377,13 @@ export default function TripChronicleView({
         else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
         else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
         else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
+        else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
         else await expenseService.updateExpense(trip.id, patch.id, patch.data);
         moved += 1;
       }
       const skippedNote =
         skipped.length > 0
-          ? ` ${skipped.length} meal log${skipped.length === 1 ? '' : 's'} stayed put.`
+          ? ` ${skipped.length} meal${skipped.length === 1 ? ' has' : 's have'} no day set, so ${skipped.length === 1 ? 'it' : 'they'} stayed put.`
           : '';
       toast.success(
         `Moved ${moved} item${moved === 1 ? '' : 's'} to ${formatDateOnly(bulkMoveDay)}.${skippedNote}`
@@ -495,7 +496,7 @@ export default function TripChronicleView({
     if (mapScope === 'photos') {
       return (
         <Suspense fallback={<div className={`${heightClass} flex items-center justify-center text-xs text-slate dark:text-dusk-400`}>Loading photo map…</div>}>
-          <PhotosMapView tripId={trip.id} />
+          <PhotosMapView tripId={trip.id} fetchAllPhotos fill />
         </Suspense>
       );
     }

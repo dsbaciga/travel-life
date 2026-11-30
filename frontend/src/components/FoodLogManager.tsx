@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { useEditFromUrlParam } from "../hooks/useEditFromUrlParam";
 import foodLogService from "../services/foodLog.service";
 import photoService from "../services/photo.service";
 import immichService from "../services/immich.service";
@@ -8,6 +9,7 @@ import activityService from "../services/activity.service";
 import locationService from "../services/location.service";
 import { FOOD_RATINGS, MAX_FOOD_PHOTOS, type FoodLogEntry } from "../types/foodLog";
 import { groupByRestaurant, ratingStars } from "../utils/foodLog";
+import { extractDatePortion } from "../utils/timezone";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import EmptyState from "./EmptyState";
 import Icon from "./ui/Icon";
@@ -49,6 +51,8 @@ interface FormState {
   rating: number;
   notes: string;
   orderAgain: boolean;
+  /** YYYY-MM-DD, or "" when the dish is not tied to a day. */
+  date: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -58,6 +62,7 @@ const EMPTY_FORM: FormState = {
   rating: 4,
   notes: "",
   orderAgain: false,
+  date: "",
 };
 
 function linkKeyOf(entry: FoodLogEntry): string {
@@ -190,9 +195,13 @@ export default function FoodLogManager({
       rating: entry.rating,
       notes: entry.notes ?? "",
       orderAgain: entry.orderAgain,
+      date: entry.date ? extractDatePortion(entry.date) : "",
     });
     setShowForm(true);
   };
+
+  // Deep link from the Chronicle inspector (?edit=<entry id>) opens that entry's form.
+  useEditFromUrlParam(entries, startEdit, { loading: isLoading });
 
   const handleLinkChange = (key: string) => {
     const option = linkOptions.find((o) => o.key === key);
@@ -264,6 +273,7 @@ export default function FoodLogManager({
       rating: form.rating,
       notes: form.notes.trim() || null,
       orderAgain: form.orderAgain,
+      date: form.date || null,
       activityId: kind === "activity" ? linkedId : null,
       locationId: kind === "location" ? linkedId : null,
     };
@@ -385,6 +395,16 @@ export default function FoodLogManager({
                   <option key={r} value={r}>{ratingStars(r)} ({r})</option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1" htmlFor="food-date">Day (optional)</label>
+              <input
+                id="food-date"
+                type="date"
+                className="input w-full"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+              />
             </div>
             <label className="flex items-center gap-2 text-sm font-medium sm:mt-6">
               <input

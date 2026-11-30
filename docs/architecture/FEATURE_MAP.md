@@ -48,7 +48,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Checklists and packing | `checklist`, `packingSuggestion`, `data/checklist-defaults` | `ChecklistsPage`, `ChecklistDetailPage`, `PackingSuggestions` |
 | Weather | `weather` | `WeatherCard`, `WeatherSettings` |
 | Language phrases | `languagePhrase`, `tripLanguage`, `data/language-phrases*` | `PhraseBank`, `TripLanguageSelector` |
-| Food log / nearby food | `foodLog`, `nearbyFood` | `FoodLogPage`, `FoodLogManager`, `DietaryTagSelector` |
+| Food log / nearby food (an entry has an optional calendar `date`; `?edit=<id>` on the Food log tab opens that entry) | `foodLog`, `nearbyFood` | `FoodLogPage`, `FoodLogManager`, `DietaryTagSelector` |
 | Saved links inbox (+ email ingest) | `savedLink`, `linkMetadata`, `emailIngest`, `emailLinkExtractor` | `SavedLinksInboxPage`, `SavedLinksManager`, `LinkIngestSettings` |
 | Souvenirs | `checklist` (a checklist type) | `SouvenirManager` |
 
@@ -163,6 +163,8 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Per-trip tint for hero surfaces and photo overlays (used by `TripHeroHeader`, `DashboardHero`, `TripCard`) | `useTripTint`, `tintOverlay`, `withAlpha` | `hooks/useTripTint.ts` |
 | Safe post-login redirect / auth-page checks | `lib/authRedirect` | `lib/` |
 | Photo viewer touch gestures (swipe, pinch, double-tap) | `utils/lightboxGestures` | `utils/` |
+| Chronicle bulk move: day difference between two `YYYY-MM-DD` days, shift a date-only value (meals, which have an optional day) | `dayDelta`, `shiftDateOnly` | `utils/chronicleBulkMove.ts` |
+| Authenticated Immich thumbnails for a list of photos (a plain `<img src>` gets a 401) | `useImmichThumbnailCache`, `useImmichThumbnail` | `hooks/useImmichThumbnail.ts` |
 | Entity type metadata (labels, icons, colors) | `lib/entityConfig` | `lib/` |
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |

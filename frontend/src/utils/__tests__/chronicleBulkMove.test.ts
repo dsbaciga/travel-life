@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Activity } from '../../types/activity';
 import type { Transportation } from '../../types/transportation';
 import type { Lodging } from '../../types/lodging';
+import type { FoodLogEntry } from '../../types/foodLog';
 import type { ChronicleBlock } from '../dayChronicle';
 import {
   addDaysToDayKey,
@@ -159,7 +160,7 @@ describe('planBulkMove', () => {
     ]);
   });
 
-  it('reports food logs as skipped instead of moving them', () => {
+  it('reports meals without their own date as skipped instead of moving them', () => {
     const food = block({ entityType: 'food', entityId: 9, lens: 'food' });
     const { patches, skipped } = planBulkMove(
       [food, block({ entityType: 'journal', entityId: 5, lens: 'journal' })],
@@ -170,5 +171,20 @@ describe('planBulkMove', () => {
     );
     expect(skipped).toEqual([food]);
     expect(patches).toEqual([{ kind: 'journal', id: 5, data: { entryDate: '2026-03-02' } }]);
+  });
+
+  it('shifts a dated meal by the day delta and skips a meal that has no date', () => {
+    const meal = (id: number, date: string | null) => ({ id, date }) as unknown as FoodLogEntry;
+    const dated = block({ entityType: 'food', entityId: 1, lens: 'food' });
+    const undated = block({ entityType: 'food', entityId: 2, lens: 'food' });
+    const { patches, skipped } = planBulkMove(
+      [dated, undated],
+      { ...entities, foodLogs: [meal(1, '2026-03-01T00:00:00.000Z'), meal(2, null)] },
+      '2026-03-01',
+      '2026-03-04',
+      resolve
+    );
+    expect(patches).toEqual([{ kind: 'food', id: 1, data: { date: '2026-03-04' } }]);
+    expect(skipped).toEqual([undated]);
   });
 });

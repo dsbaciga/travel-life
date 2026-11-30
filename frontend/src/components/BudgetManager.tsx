@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CurrencySelect from "./CurrencySelect";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEditFromUrlParam } from "../hooks/useEditFromUrlParam";
 import toast from "react-hot-toast";
 import { formatCurrency as sharedFormatCurrency } from "../utils/formatCurrency";
 import expenseService from "../services/expense.service";
@@ -317,6 +318,9 @@ export default function BudgetManager({
     setSplitForm(splitStateFromExpense(expense));
     setShowExpenseForm(true);
   };
+
+  // Deep link from the Chronicle inspector (?edit=<expense id>) opens that expense's form.
+  useEditFromUrlParam(expenses, openEditExpenseForm, { loading: isExpensesLoading });
 
   const closeExpenseForm = () => {
     setShowExpenseForm(false);

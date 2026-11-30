@@ -1,6 +1,7 @@
 import type { Activity } from '../types/activity';
 import type { Transportation } from '../types/transportation';
 import type { Lodging } from '../types/lodging';
+import type { FoodLogEntry } from '../types/foodLog';
 import type { ChronicleBlock } from './dayChronicle';
 import { convertDateTimeLocalToISO, convertISOToDateTimeLocal } from './timezone';
 
@@ -53,17 +54,20 @@ export type BulkMovePatch =
   | { kind: 'transportation'; id: number; data: { departureTime?: string; arrivalTime?: string | null } }
   | { kind: 'lodging'; id: number; data: { checkInDate?: string; checkOutDate?: string | null } }
   | { kind: 'journal'; id: number; data: { entryDate: string } }
-  | { kind: 'expense'; id: number; data: { date: string } };
+  | { kind: 'expense'; id: number; data: { date: string } }
+  | { kind: 'food'; id: number; data: { date: string } };
 
 export interface BulkMoveEntities {
   activities: Activity[];
   transportation: Transportation[];
   lodging: Lodging[];
+  /** Needed to move meals: only meals with their own date can be shifted. */
+  foodLogs?: FoodLogEntry[];
 }
 
 export interface BulkMovePlan {
   patches: BulkMovePatch[];
-  /** Selected blocks that cannot be moved (food logs have no date to change). */
+  /** Selected blocks that cannot be moved (a meal without its own date has none to shift). */
   skipped: ChronicleBlock[];
 }
 
@@ -118,6 +122,11 @@ export function planBulkMove(
       patches.push({ kind: 'lodging', id: l.id, data });
     } else if (block.entityType === 'journal') {
       patches.push({ kind: 'journal', id: block.entityId, data: { entryDate: toDay } });
+    } else if (block.entityType === 'food') {
+      const meal = entities.foodLogs?.find((x) => x.id === block.entityId);
+      const day = meal?.date?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+      if (!meal || !day) { skipped.push(block); continue; }
+      patches.push({ kind: 'food', id: meal.id, data: { date: addDaysToDayKey(day, delta) } });
     } else if (block.entityType === 'expense') {
       patches.push({ kind: 'expense', id: block.entityId, data: { date: toDay } });
     } else {

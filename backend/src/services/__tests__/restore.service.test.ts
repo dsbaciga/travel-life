@@ -594,7 +594,8 @@ describe('RestoreService', () => {
           {
             ...trip,
             foodLogEntries: [
-              { restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: 'Perfect', orderAgain: true, activityId: 1, locationId: 1 },
+              { restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: 'Perfect', orderAgain: true, date: '2026-11-29T00:00:00.000Z', activityId: 1, locationId: 1 },
+              // A backup made before meals had a day has no date key at all
               { restaurantName: 'Cafe', dish: 'Espresso', rating: 3, activityId: 999, locationId: null },
             ],
           },
@@ -611,12 +612,13 @@ describe('RestoreService', () => {
         dish: 'Carbonara',
         rating: 5,
         orderAgain: true,
+        date: new Date('2026-11-29T00:00:00.000Z'),
         activityId: 60,
         locationId: 10,
       });
       const second = mockTx.foodLogEntry.create.mock.calls[1][0] as { data: Record<string, unknown> };
       // an unresolvable link is dropped but the entry survives
-      expect(second.data).toMatchObject({ activityId: null, locationId: null, orderAgain: false, notes: null });
+      expect(second.data).toMatchObject({ activityId: null, locationId: null, orderAgain: false, notes: null, date: null });
     });
 
     it('RST-017: restores standalone deadlines and remaps booked ones, skipping orphans', async () => {

@@ -272,6 +272,8 @@ export interface FoodLogDto extends Timestamps {
   rating: number;
   notes: string | null;
   orderAgain: boolean;
+  /** Date-only (UTC midnight). Optional: older servers and rows omit it, and the app does not edit it. */
+  date?: string | null;
 }
 
 export interface PhotoDto extends Timestamps {
