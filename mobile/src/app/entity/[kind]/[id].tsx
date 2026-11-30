@@ -11,6 +11,7 @@ import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import type { EntityId, EntityType, SyncEntityKind, SyncEntityMap } from '@travel-life/shared';
 import {
   dayKeyInTimezone,
+  deriveCityFromAddress,
   isEntityType,
   isLinkableKind,
   resolveTimezone,
@@ -142,7 +143,8 @@ export default function EntityScreen() {
         ? wallClockToInstant(params.dayKey, 12 * 3600000, tripZone).toISOString()
         : (seed.startTime ?? openedAt.toISOString());
     }
-    if (kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY') {
+    if (kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY' || kind === 'FOOD_LOG') {
+      // A meal belongs to the day it is eaten, which is what puts it in the right city on the right day.
       seed.date = seed.date ?? `${dayKeyInTimezone(openedAt, tripZone)}T00:00:00.000Z`;
     }
     return seed;
@@ -217,13 +219,19 @@ export default function EntityScreen() {
     setSaving(true);
     try {
       const db = await getDb();
+      // A place whose city was left blank sits in the city its address names, the same way the
+      // server works it out, so it is in the right group before it has synced.
+      const submitted: Record<string, unknown> = { ...checked.data };
+      if (kind === 'LOCATION' && !submitted.city) {
+        submitted.city = deriveCityFromAddress(typeof submitted.address === 'string' ? submitted.address : null);
+      }
       if (isNew) {
         const links: LinkSpec[] = suggestions
           .filter((s) => accepted.has(`${s.targetType}:${s.targetId}`))
           .map((s) => ({ targetType: s.targetType, targetId: s.targetId, relationship: s.relationship }));
         // An activity, stay, custom item or meal keeps its place in its own locationId, not in a
         // link: the pin it is created at, else the nearby place that was suggested, goes there.
-        const data: Record<string, unknown> = { ...checked.data };
+        const data: Record<string, unknown> = { ...submitted };
         const ownPlace = hasOwnPlace(kind);
         if (ownPlace && (data.locationId === null || data.locationId === undefined)) {
           const nearby = links.findIndex((link) => link.targetType === 'LOCATION');
@@ -257,7 +265,7 @@ export default function EntityScreen() {
           if (kind === 'FOOD_LOG') await queueMealPhotos(tx, tripId, created.id, photos);
         });
       } else if (entityId !== undefined) {
-        await updateEntity(db, kind, entityId, checked.data as Partial<SyncEntityMap[typeof kind]>);
+        await updateEntity(db, kind, entityId, submitted as Partial<SyncEntityMap[typeof kind]>);
         if (kind === 'FOOD_LOG') await queueMealPhotos(db, tripId, entityId, photos);
       }
       await notifyLocalChange();
@@ -352,6 +360,7 @@ export default function EntityScreen() {
           errors={errors}
           fallbackTimezone={tripZone}
           locations={locations}
+          tripId={tripId}
           onChange={(key, value) => setEdits((prev) => ({ ...prev, [key]: value }))}
         />
 

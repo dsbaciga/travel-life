@@ -135,6 +135,16 @@ const MIGRATIONS: readonly string[] = [
   `
   UPDATE trips SET last_synced_at = NULL;
   `,
+  // "Places by city": locations carry city and countryCode, photos and journal entries carry
+  // locationId, and meals carry date. Entities are mirrored as JSON documents, so there is no
+  // column to add; force one full pull per trip so the new fields are filled in on everything
+  // mirrored before (a delta pull would only bring rows that changed). The server also lists a
+  // photo's or journal entry's place as a synthetic link (negative id) for old app versions; the
+  // app reads locationId now, so drop the ones already mirrored (a pull no longer stores them).
+  `
+  UPDATE trips SET last_synced_at = NULL;
+  DELETE FROM entity_links WHERE CAST(id AS INTEGER) < 0 AND id NOT LIKE 'local_%';
+  `,
 ];
 
 /** Apply any migrations the database has not seen. Safe to call on every launch. */

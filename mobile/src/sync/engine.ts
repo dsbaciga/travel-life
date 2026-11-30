@@ -138,6 +138,9 @@ export function detectConflicts(patch: Row, base: Row | null, server: Row | null
 // PULL
 // =============================================================================
 
+/** Negative ids are the server's synthetic place links (an item's `locationId` shown as a link). */
+export const isSyntheticLinkId = (id: EntityId): boolean => typeof id === 'number' && id < 0;
+
 export interface PullResult {
   upserted: number;
   removed: number;
@@ -189,7 +192,7 @@ export async function applySnapshot(db: SqlDriver, snapshot: MobileSyncSnapshot)
       }
     }
 
-    const aliveLinks = new Set(snapshot.linkIds.map(String));
+    const aliveLinks = new Set(snapshot.linkIds.filter((id) => !isSyntheticLinkId(id)).map(String));
     const mirroredLinks = await db.all<{ id: string }>(
       "SELECT id FROM entity_links WHERE trip_id = ? AND id NOT LIKE 'local_%'",
       [tripId]
@@ -200,6 +203,10 @@ export async function applySnapshot(db: SqlDriver, snapshot: MobileSyncSnapshot)
       await db.run("DELETE FROM outbox WHERE kind = 'LINK' AND entity_id = ?", [id]);
     }
     for (const link of snapshot.links) {
+      // The server also lists an item's own place as a synthetic link (negative id) for old app
+      // versions. The app reads the item's `locationId`, so mirroring the link would show the
+      // place twice, and unlinking it would try to delete a link that does not exist.
+      if (isSyntheticLinkId(link.id)) continue;
       await putLink(db, link);
     }
   });
