@@ -1,7 +1,8 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import Modal from '../Modal';
+import CurrencySelect from '../CurrencySelect';
 import Icon, { type IconName } from '../ui/Icon';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
@@ -9,7 +10,11 @@ import lodgingService from '../../services/lodging.service';
 import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
-import { convertDateTimeLocalToISO, formatDateOnly } from '../../utils/timezone';
+import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useSaveAndAddAnother } from '../../hooks/useSaveAndAddAnother';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import { useAuthStore } from '../../store/authStore';
+import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import type { TransportationType } from '../../types/transportation';
 import type { LodgingType } from '../../types/lodging';
@@ -33,8 +38,11 @@ interface TripItemComposerModalProps {
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
+  /** Currency for costs. Falls back to the signed-in user's base currency. */
   defaultCurrency?: string;
 }
+
+const FORM_ID = 'chronicle-composer-form';
 
 const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }> = [
   { id: 'activity', label: 'Activity', icon: 'activity' },
@@ -45,11 +53,18 @@ const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }>
   { id: 'journal', label: 'Journal', icon: 'journal' },
 ];
 
+/** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
+function addDays(dayKey: string, days: number): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  if (!y || !m || !d) return dayKey;
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 /**
- * Unified "Add to Day" modal for the Living Trip Chronicle.
+ * Unified "Add to day" modal for the Living Trip Chronicle.
  *
  * Keeps creation in-context (pre-filled with the active day and trip timezone)
- * and supports Save & Add Another without navigating away from the stream.
+ * and supports Save & add another without navigating away from the stream.
  */
 export default function TripItemComposerModal({
   isOpen,
@@ -60,31 +75,51 @@ export default function TripItemComposerModal({
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
-  defaultCurrency = 'USD',
+  defaultCurrency,
 }: TripItemComposerModalProps) {
   const queryClient = useQueryClient();
+  const resolveTz = useTimezoneResolver();
+  const baseCurrency = useAuthStore((state) => state.user?.baseCurrency);
+  // Hard-coded USD is a last resort: no caller default and no base currency on the account.
+  const fallbackCurrency = defaultCurrency || baseCurrency || 'USD';
+  const effectiveTz = resolveTz(tripTimezone);
+  const todayKey = () => dayKeyInTimezone(new Date().toISOString(), effectiveTz) ?? '';
+
+  const { isSubmitting, run } = useSubmitLock();
+  const addAnother = useSaveAndAddAnother();
+  const titleRef = useRef<HTMLInputElement>(null);
+
   const [itemType, setItemType] = useState<ComposerItemType>(initialType);
-  const [date, setDate] = useState<string>(dayKey ?? new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState<string>(() => dayKey ?? todayKey());
   const [time, setTime] = useState<string>('10:00');
+  const [checkOutDate, setCheckOutDate] = useState<string>(() => addDays(dayKey ?? todayKey(), 1));
+  const [checkOutTime, setCheckOutTime] = useState<string>('11:00');
   const [title, setTitle] = useState(initialTitle);
   const [secondary, setSecondary] = useState(''); // Dish, destination, or address
   const [cost, setCost] = useState('');
-  const [currency, setCurrency] = useState(defaultCurrency);
+  const [currency, setCurrency] = useState(fallbackCurrency);
   const [transportType, setTransportType] = useState<TransportationType>('flight');
   const [lodgingType, setLodgingType] = useState<LodgingType>('hotel');
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('food');
   const [rating, setRating] = useState<number>(5);
   const [notes, setNotes] = useState(initialNotes);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setItemType(initialType);
-    if (dayKey) setDate(dayKey);
+    if (dayKey) {
+      setDate(dayKey);
+      setCheckOutDate(addDays(dayKey, 1));
+    }
     setTitle(initialTitle);
     setNotes(initialNotes);
-    setCurrency(defaultCurrency);
-  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, defaultCurrency]);
+    setCurrency(fallbackCurrency);
+  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
+
+  const handleDateChange = (next: string) => {
+    setDate(next);
+    if (next && checkOutDate <= next) setCheckOutDate(addDays(next, 1));
+  };
 
   const resetFields = () => {
     setTitle('');
@@ -93,123 +128,154 @@ export default function TripItemComposerModal({
     setNotes('');
   };
 
-  const handleSubmit = async (keepOpen: boolean, e?: FormEvent) => {
+  const handleSubmit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (isSubmitting) return;
+    addAnother.beginSubmit();
     if (!title.trim()) {
-      toast.error('Please enter a title');
+      toast.error('Add a title to save this.');
+      return;
+    }
+    if (itemType !== 'food' && !date) {
+      toast.error('Pick a day to save this.');
       return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const dateTimeLocal = `${date}T${time || '09:00'}`;
-      const isoStart = convertDateTimeLocalToISO(dateTimeLocal, tripTimezone) || `${date}T${time || '09:00'}:00.000Z`;
-      const numericCost = cost.trim() ? Number(cost) : undefined;
+    return run(async () => {
+      try {
+        const isoStart = convertDateTimeLocalToISO(`${date}T${time || '09:00'}`, effectiveTz);
+        const numericCost = cost.trim() ? Number(cost) : undefined;
+        const costCurrency = numericCost != null ? currency : undefined;
 
-      if (itemType === 'activity') {
-        await activityService.createActivity({
-          tripId,
-          name: title.trim(),
-          startTime: isoStart,
-          timezone: tripTimezone,
-          allDay: !time,
-          cost: numericCost,
-          currency: numericCost != null ? currency : undefined,
-          notes: notes.trim() || undefined,
-        });
-        await queryClient.invalidateQueries({ queryKey: ['activities', tripId] });
-      } else if (itemType === 'transportation') {
-        await transportationService.createTransportation({
-          tripId,
-          type: transportType,
-          fromLocationName: title.trim(),
-          toLocationName: secondary.trim() || undefined,
-          departureTime: isoStart,
-          startTimezone: tripTimezone,
-          cost: numericCost,
-          currency: numericCost != null ? currency : undefined,
-          notes: notes.trim() || undefined,
-        });
-        await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
-      } else if (itemType === 'lodging') {
-        await lodgingService.createLodging({
-          tripId,
-          type: lodgingType,
-          name: title.trim(),
-          address: secondary.trim() || undefined,
-          checkInDate: isoStart,
-          timezone: tripTimezone,
-          cost: numericCost,
-          currency: numericCost != null ? currency : undefined,
-          notes: notes.trim() || undefined,
-        });
-        await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
-      } else if (itemType === 'food') {
-        await foodLogService.createEntry(tripId, {
-          restaurantName: title.trim(),
-          dish: secondary.trim() || title.trim(),
-          rating,
-          notes: notes.trim() || undefined,
-        });
-        await queryClient.invalidateQueries({ queryKey: ['foodLog', tripId] });
-      } else if (itemType === 'expense') {
-        await expenseService.createExpense(tripId, {
-          description: title.trim(),
-          category: expenseCategory,
-          amount: numericCost ?? 0,
-          currency,
-          date,
-          notes: notes.trim() || undefined,
-        });
-        await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
-        await queryClient.invalidateQueries({ queryKey: ['budget', tripId] });
-      } else if (itemType === 'journal') {
-        await journalEntryService.createJournalEntry({
-          tripId,
-          title: title.trim(),
-          content: notes.trim() || title.trim(),
-          entryDate: date,
-          entryType: 'daily',
-        });
-        await queryClient.invalidateQueries({ queryKey: ['journal', tripId] });
+        if (itemType === 'activity') {
+          await activityService.createActivity({
+            tripId,
+            name: title.trim(),
+            startTime: isoStart,
+            timezone: effectiveTz,
+            allDay: !time,
+            cost: numericCost,
+            currency: costCurrency,
+            notes: notes.trim() || undefined,
+          });
+          await queryClient.invalidateQueries({ queryKey: ['activities', tripId] });
+        } else if (itemType === 'transportation') {
+          await transportationService.createTransportation({
+            tripId,
+            type: transportType,
+            fromLocationName: title.trim(),
+            toLocationName: secondary.trim() || undefined,
+            departureTime: isoStart,
+            startTimezone: effectiveTz,
+            cost: numericCost,
+            currency: costCurrency,
+            notes: notes.trim() || undefined,
+          });
+          await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
+        } else if (itemType === 'lodging') {
+          const isoCheckOut = convertDateTimeLocalToISO(
+            `${checkOutDate}T${checkOutTime || '11:00'}`,
+            effectiveTz
+          );
+          if (!checkOutDate || isoCheckOut <= isoStart) {
+            toast.error('Check-out has to be after check-in.');
+            return;
+          }
+          await lodgingService.createLodging({
+            tripId,
+            type: lodgingType,
+            name: title.trim(),
+            address: secondary.trim() || undefined,
+            checkInDate: isoStart,
+            checkOutDate: isoCheckOut,
+            timezone: effectiveTz,
+            cost: numericCost,
+            currency: costCurrency,
+            notes: notes.trim() || undefined,
+          });
+          await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
+        } else if (itemType === 'food') {
+          // The food log has no date or day link, so this lands in the log undated.
+          await foodLogService.createEntry(tripId, {
+            restaurantName: title.trim(),
+            dish: secondary.trim() || title.trim(),
+            rating,
+            notes: notes.trim() || undefined,
+          });
+          await queryClient.invalidateQueries({ queryKey: ['food-log'] });
+        } else if (itemType === 'expense') {
+          await expenseService.createExpense(tripId, {
+            description: title.trim(),
+            category: expenseCategory,
+            amount: numericCost ?? 0,
+            currency,
+            date,
+            notes: notes.trim() || undefined,
+          });
+          await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
+        } else if (itemType === 'journal') {
+          await journalEntryService.createJournalEntry({
+            tripId,
+            title: title.trim(),
+            content: notes.trim() || title.trim(),
+            entryDate: date,
+            entryType: 'daily',
+          });
+          await queryClient.invalidateQueries({ queryKey: ['journal', tripId] });
+        }
+
+        if (numericCost != null || itemType === 'expense') {
+          await queryClient.invalidateQueries({ queryKey: ['budget-summary', tripId] });
+        }
+
+        toast.success(
+          itemType === 'food' ? 'Meal logged' : `Added to ${formatDateOnly(date) || date}`
+        );
+        if (addAnother.keepOpen()) {
+          resetFields();
+          titleRef.current?.focus();
+        } else {
+          onClose();
+        }
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, 'Could not save this. Try again.'));
       }
-
-      toast.success(`Added to ${formatDateOnly(date) || date}`);
-      resetFields();
-      if (!keepOpen) onClose();
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Could not save item'));
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
   const titleLabel =
     itemType === 'transportation'
-      ? 'From (Origin / Station / Airport)'
+      ? 'From (origin, station or airport)'
       : itemType === 'food'
-        ? 'Restaurant / Cafe'
+        ? 'Restaurant or cafe'
         : itemType === 'expense'
-          ? 'Expense Description'
+          ? 'Expense description'
           : itemType === 'lodging'
-            ? 'Property Name'
+            ? 'Property name'
             : 'Title';
 
   const secondaryLabel =
     itemType === 'transportation'
-      ? 'To (Destination)'
+      ? 'To (destination)'
       : itemType === 'food'
-        ? 'Dish Ordered'
+        ? 'Dish ordered'
         : itemType === 'lodging'
           ? 'Address (optional)'
           : null;
+
+  const modalTitle =
+    itemType === 'food'
+      ? 'Log a meal'
+      : dayKey
+        ? `Add to ${formatDateOnly(dayKey)}`
+        : 'Add to trip';
+
+  const labelClass = 'block text-xs font-semibold text-slate dark:text-dusk-300 mb-1';
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={dayKey ? `Add to ${formatDateOnly(dayKey)}` : 'Add to Trip'}
+      title={modalTitle}
       icon="add"
       maxWidth="lg"
       focusFirstInput
@@ -225,15 +291,15 @@ export default function TripItemComposerModal({
           </button>
           <button
             type="button"
-            onClick={() => handleSubmit(true)}
+            onClick={() => addAnother.submit(document.getElementById(FORM_ID))}
             className="btn btn-secondary"
             disabled={isSubmitting}
           >
-            Save &amp; Add Another
+            Save &amp; add another
           </button>
           <button
             type="submit"
-            form="chronicle-composer-form"
+            form={FORM_ID}
             className="btn btn-primary"
             disabled={isSubmitting}
           >
@@ -242,11 +308,7 @@ export default function TripItemComposerModal({
         </div>
       }
     >
-      <form
-        id="chronicle-composer-form"
-        onSubmit={(e) => handleSubmit(false, e)}
-        className="space-y-4"
-      >
+      <form id={FORM_ID} onSubmit={handleSubmit} className="space-y-4">
         {/* Type switcher grid (clean on both mobile and desktop) */}
         <div
           role="group"
@@ -276,21 +338,19 @@ export default function TripItemComposerModal({
 
         {/* Title */}
         <div>
-          <label
-            htmlFor="composer-title"
-            className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-          >
+          <label htmlFor="composer-title" className={labelClass}>
             {titleLabel} *
           </label>
           <input
             id="composer-title"
+            ref={titleRef}
             type="text"
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={
               itemType === 'activity'
-                ? 'e.g. Fushimi Inari Sunrise Walk'
+                ? 'e.g. Fushimi Inari sunrise walk'
                 : itemType === 'transportation'
                   ? 'e.g. Tokyo Station'
                   : itemType === 'lodging'
@@ -298,7 +358,7 @@ export default function TripItemComposerModal({
                     : itemType === 'food'
                       ? 'e.g. Nishiki Market'
                       : itemType === 'expense'
-                        ? 'e.g. Shinkansen Bento & Tea'
+                        ? 'e.g. Shinkansen bento and tea'
                         : 'e.g. Evening along Shirakawa Canal'
             }
             className="input w-full"
@@ -308,10 +368,7 @@ export default function TripItemComposerModal({
         {/* Optional secondary field */}
         {secondaryLabel && (
           <div>
-            <label
-              htmlFor="composer-secondary"
-              className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-            >
+            <label htmlFor="composer-secondary" className={labelClass}>
               {secondaryLabel}
             </label>
             <input
@@ -324,31 +381,27 @@ export default function TripItemComposerModal({
           </div>
         )}
 
-        {/* Date + Time / Subtype row */}
+        {/* Date + time / rating / category row. Food has no day: the food log is undated. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="composer-date"
-              className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-            >
-              Day
-            </label>
-            <input
-              id="composer-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="input w-full"
-            />
-          </div>
-
-          {itemType !== 'journal' && itemType !== 'expense' && itemType !== 'food' ? (
+          {itemType !== 'food' && (
             <div>
-              <label
-                htmlFor="composer-time"
-                className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-              >
-                Time ({tripTimezone})
+              <label htmlFor="composer-date" className={labelClass}>
+                {itemType === 'lodging' ? 'Check-in day' : 'Day'}
+              </label>
+              <input
+                id="composer-date"
+                type="date"
+                value={date}
+                onChange={(e) => handleDateChange(e.target.value)}
+                className="input w-full"
+              />
+            </div>
+          )}
+
+          {itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging' ? (
+            <div>
+              <label htmlFor="composer-time" className={labelClass}>
+                {itemType === 'lodging' ? 'Check-in time' : 'Time'} ({effectiveTz})
               </label>
               <input
                 id="composer-time"
@@ -359,10 +412,8 @@ export default function TripItemComposerModal({
               />
             </div>
           ) : itemType === 'food' ? (
-            <div>
-              <span className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1">
-                Rating
-              </span>
+            <div className="sm:col-span-2">
+              <span className={labelClass}>Rating</span>
               <div className="flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
@@ -383,10 +434,7 @@ export default function TripItemComposerModal({
             </div>
           ) : itemType === 'expense' ? (
             <div>
-              <label
-                htmlFor="composer-category"
-                className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-              >
+              <label htmlFor="composer-category" className={labelClass}>
                 Category
               </label>
               <select
@@ -395,7 +443,7 @@ export default function TripItemComposerModal({
                 onChange={(e) => setExpenseCategory(e.target.value as ExpenseCategory)}
                 className="input w-full"
               >
-                <option value="food">Food &amp; Drink</option>
+                <option value="food">Food &amp; drink</option>
                 <option value="transportation">Transport</option>
                 <option value="lodging">Stays</option>
                 <option value="activities">Activities</option>
@@ -406,14 +454,42 @@ export default function TripItemComposerModal({
           ) : null}
         </div>
 
-        {/* Transport / Lodging subtype + Cost */}
+        {/* Stay check-out */}
+        {itemType === 'lodging' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="composer-checkout-date" className={labelClass}>
+                Check-out day
+              </label>
+              <input
+                id="composer-checkout-date"
+                type="date"
+                min={date ? addDays(date, 1) : undefined}
+                value={checkOutDate}
+                onChange={(e) => setCheckOutDate(e.target.value)}
+                className="input w-full"
+              />
+            </div>
+            <div>
+              <label htmlFor="composer-checkout-time" className={labelClass}>
+                Check-out time ({effectiveTz})
+              </label>
+              <input
+                id="composer-checkout-time"
+                type="time"
+                value={checkOutTime}
+                onChange={(e) => setCheckOutTime(e.target.value)}
+                className="input w-full"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Transport / lodging subtype + cost */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {itemType === 'transportation' && (
             <div>
-              <label
-                htmlFor="composer-transport-type"
-                className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-              >
+              <label htmlFor="composer-transport-type" className={labelClass}>
                 Mode
               </label>
               <select
@@ -435,11 +511,8 @@ export default function TripItemComposerModal({
 
           {itemType === 'lodging' && (
             <div>
-              <label
-                htmlFor="composer-lodging-type"
-                className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-              >
-                Stay Type
+              <label htmlFor="composer-lodging-type" className={labelClass}>
+                Stay type
               </label>
               <select
                 id="composer-lodging-type"
@@ -459,33 +532,41 @@ export default function TripItemComposerModal({
           )}
 
           {itemType !== 'journal' && itemType !== 'food' && (
-            <div>
-              <label
-                htmlFor="composer-cost"
-                className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-              >
-                Cost ({currency})
-              </label>
-              <input
-                id="composer-cost"
-                type="number"
-                step="0.01"
-                min="0"
-                value={cost}
-                onChange={(e) => setCost(e.target.value)}
-                placeholder="0.00"
-                className="input w-full"
-              />
-            </div>
+            <>
+              <div>
+                <label htmlFor="composer-cost" className={labelClass}>
+                  Cost
+                </label>
+                <input
+                  id="composer-cost"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={cost}
+                  onChange={(e) => setCost(e.target.value)}
+                  placeholder="0.00"
+                  className="input w-full"
+                />
+              </div>
+              <div>
+                <label htmlFor="composer-currency" className={labelClass}>
+                  Currency
+                </label>
+                <CurrencySelect
+                  id="composer-currency"
+                  value={currency}
+                  onChange={setCurrency}
+                  allowEmpty={false}
+                  className="input w-full"
+                />
+              </div>
+            </>
           )}
         </div>
 
-        {/* Notes / Journal Content */}
+        {/* Notes / journal content */}
         <div>
-          <label
-            htmlFor="composer-notes"
-            className="block text-xs font-semibold text-slate dark:text-dusk-300 mb-1"
-          >
+          <label htmlFor="composer-notes" className={labelClass}>
             {itemType === 'journal' ? 'Entry' : 'Notes (optional)'}
           </label>
           <textarea
