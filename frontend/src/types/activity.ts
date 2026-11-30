@@ -2,6 +2,8 @@ export type ActivityLocation = {
   id: number;
   name: string;
   address: string | null;
+  city?: string | null;
+  countryCode?: string | null;
   latitude: number | null;
   longitude: number | null;
 };

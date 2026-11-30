@@ -1,0 +1,45 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import locationService from '../services/location.service';
+import type { Location } from '../types/location';
+
+/** Query key of a trip's places. Shared by the trip page, the place picker and the city view. */
+export const placesQueryKey = (tripId: number) => ['locations', tripId] as const;
+
+/** Query key of a trip's by-city grouping. */
+export const tripCitiesQueryKey = (tripId: number) => ['tripCities', tripId] as const;
+
+/** A trip's places (the same cache the trip page loads). */
+export function usePlaces(tripId: number) {
+  return useQuery({
+    queryKey: placesQueryKey(tripId),
+    queryFn: () => locationService.getLocationsByTrip(tripId),
+    enabled: Number.isFinite(tripId) && tripId > 0,
+  });
+}
+
+/**
+ * Refreshes everything that shows a trip's places or the items grouped under them. Call it after
+ * an item's place changes, or a place is created, edited or deleted.
+ */
+export function useInvalidatePlaces(tripId: number) {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: placesQueryKey(tripId) });
+    void queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
+  }, [queryClient, tripId]);
+}
+
+/** Adds a freshly created place to the cached list so pickers offer it straight away. */
+export function useAddPlaceToCache(tripId: number) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (place: Location) => {
+      queryClient.setQueryData<Location[]>(placesQueryKey(tripId), (old) =>
+        old && !old.some((p) => p.id === place.id) ? [...old, place] : (old ?? [place])
+      );
+      void queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
+    },
+    [queryClient, tripId]
+  );
+}

@@ -1,3 +1,5 @@
+import type { PlaceRef } from './location';
+
 /**
  * JournalEntry represents a journal entry for a trip.
  *
@@ -9,6 +11,9 @@
 export type JournalEntry = {
   id: number;
   tripId: number;
+  /** The place the entry is about (a place of the same trip), or null. */
+  locationId?: number | null;
+  location?: PlaceRef | null;
   date: string | null;
   title: string | null;
   content: string;
@@ -25,10 +30,12 @@ export type CreateJournalEntryInput = {
   content: string;
   entryDate?: string;
   entryType?: string;
+  locationId?: number | null;
 };
 
 export type UpdateJournalEntryInput = {
   title?: string | null;
   content?: string;
   entryDate?: string | null;
+  locationId?: number | null;
 };

@@ -29,6 +29,9 @@ class PhotoService {
     if (data.longitude !== undefined) {
       formData.append('longitude', data.longitude.toString());
     }
+    if (data.locationId) {
+      formData.append('locationId', data.locationId.toString());
+    }
 
     const response = await api.post('/photos/upload', formData, {
       headers: {
