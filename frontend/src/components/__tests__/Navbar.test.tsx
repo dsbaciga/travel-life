@@ -18,6 +18,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../store/authStore', () => ({
+  useAuthStore: (selector: (state: { user: null }) => unknown) => selector({ user: null }),
   useUser: () => ({ id: 1, username: 'Daniel', email: 'daniel@example.com' }),
   useLogout: () => vi.fn(),
 }));

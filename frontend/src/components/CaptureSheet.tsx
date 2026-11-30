@@ -20,6 +20,8 @@ interface CaptureOption {
   composerType?: ComposerItemType;
   /** Trip-detail tab fallback (used for Photos uploader). */
   tab?: string;
+  /** Whether the destination tab needs ?action=new to open its create form. */
+  opensForm?: boolean;
 }
 
 const CAPTURE_OPTIONS: CaptureOption[] = [
@@ -66,6 +68,14 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
     composerType: 'transportation',
   },
   {
+    id: 'location',
+    label: 'Location',
+    hint: 'A place you visited',
+    icon: 'place',
+    tab: 'locations',
+    opensForm: true,
+  },
+  {
     id: 'photos',
     label: 'Photos',
     hint: 'Upload from camera roll',
@@ -89,11 +99,13 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const { trip, isLoading } = useActiveTrip({ enabled: isOpen || inlineComposerType !== null });
   const sheetRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  // Set when the sheet closes to hand off to the composer, which takes focus itself.
+  const openingComposer = useRef(false);
 
   const dayOfTrip = useMemo(() => getDayOfTrip(trip), [trip]);
   const tripTimezone = resolveTz(trip?.timezone);
   const todayKey = useMemo(
-    () => dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? new Date().toISOString().slice(0, 10),
+    () => dayKeyInTimezone(new Date().toISOString(), tripTimezone),
     [tripTimezone]
   );
 
@@ -131,6 +143,10 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      if (openingComposer.current) {
+        openingComposer.current = false;
+        return;
+      }
       previouslyFocused.current?.focus();
     };
   }, [isOpen, onClose]);
@@ -138,12 +154,13 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const handleCapture = (option: CaptureOption) => {
     if (!trip) return;
     if (option.composerType) {
+      openingComposer.current = true;
       setInlineComposerType(option.composerType);
       onClose();
       return;
     }
     if (option.tab) {
-      navigate(`/trips/${trip.id}?tab=${option.tab}`);
+      navigate(`/trips/${trip.id}?tab=${option.tab}${option.opensForm ? '&action=new' : ''}`);
       onClose();
     }
   };
