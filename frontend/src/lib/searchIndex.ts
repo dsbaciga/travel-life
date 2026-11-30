@@ -531,7 +531,7 @@ export function createResultUrl(
     case 'TRIP':
       return `/trips/${entityId}`;
     case 'LOCATION':
-      return `/trips/${tripId}?tab=locations&highlight=${entityId}`;
+      return `/trips/${tripId}?tab=cities&highlight=${entityId}`;
     case 'ACTIVITY':
       return `/trips/${tripId}?tab=activities&highlight=${entityId}`;
     case 'JOURNAL':

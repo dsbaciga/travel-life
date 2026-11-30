@@ -6,11 +6,12 @@ import foodLogService from "../services/foodLog.service";
 import photoService from "../services/photo.service";
 import immichService from "../services/immich.service";
 import activityService from "../services/activity.service";
-import locationService from "../services/location.service";
 import { FOOD_RATINGS, MAX_FOOD_PHOTOS, type FoodLogEntry } from "../types/foodLog";
 import { groupByRestaurant, ratingStars } from "../utils/foodLog";
 import { extractDatePortion } from "../utils/timezone";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
+import { tripCitiesQueryKey, usePlaces } from "../hooks/usePlaces";
+import PlacePicker from "./PlacePicker";
 import EmptyState from "./EmptyState";
 import Icon from "./ui/Icon";
 import FoodLogPhotoStrip from "./FoodLogPhotoStrip";
@@ -44,8 +45,10 @@ interface FoodLogManagerProps {
 }
 
 interface FormState {
-  /** "activity:<id>" | "location:<id>" | "" */
-  link: string;
+  /** The dining stop (an activity) the meal belongs to, or null. */
+  activityId: number | null;
+  /** The place the meal was at, or null. */
+  locationId: number | null;
   restaurantName: string;
   dish: string;
   rating: number;
@@ -56,7 +59,8 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-  link: "",
+  activityId: null,
+  locationId: null,
   restaurantName: "",
   dish: "",
   rating: 4,
@@ -64,12 +68,6 @@ const EMPTY_FORM: FormState = {
   orderAgain: false,
   date: "",
 };
-
-function linkKeyOf(entry: FoodLogEntry): string {
-  if (entry.activityId) return `activity:${entry.activityId}`;
-  if (entry.locationId) return `location:${entry.locationId}`;
-  return "";
-}
 
 export default function FoodLogManager({
   tripId,
@@ -98,10 +96,7 @@ export default function FoodLogManager({
     queryKey: ["activities", tripId],
     queryFn: () => activityService.getActivitiesByTrip(tripId),
   });
-  const { data: locations = [] } = useQuery({
-    queryKey: ["locations", tripId],
-    queryFn: () => locationService.getLocationsByTrip(tripId),
-  });
+  const { data: places = [] } = usePlaces(tripId);
 
   const { data: immichSettings } = useQuery({
     queryKey: ["immich", "settings"],
@@ -110,13 +105,6 @@ export default function FoodLogManager({
   });
   const immichConfigured = immichSettings?.immichConfigured === true;
 
-  const linkOptions = useMemo(
-    () => [
-      ...activities.map((a) => ({ key: `activity:${a.id}`, label: `Activity: ${a.name}`, name: a.name })),
-      ...locations.map((l) => ({ key: `location:${l.id}`, label: `Location: ${l.name}`, name: l.name })),
-    ],
-    [activities, locations]
-  );
   const groups = useMemo(() => groupByRestaurant(entries), [entries]);
 
   const editingEntry = useMemo(
@@ -170,6 +158,7 @@ export default function FoodLogManager({
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["food-log"] });
+    queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
     onUpdate?.();
   };
 
@@ -189,7 +178,8 @@ export default function FoodLogManager({
     setRemovedPhotoIds([]);
     setImmichAssets([]);
     setForm({
-      link: linkKeyOf(entry),
+      activityId: entry.activityId,
+      locationId: entry.locationId,
       restaurantName: entry.restaurantName,
       dish: entry.dish,
       rating: entry.rating,
@@ -203,13 +193,24 @@ export default function FoodLogManager({
   // Deep link from the Chronicle inspector (?edit=<entry id>) opens that entry's form.
   useEditFromUrlParam(entries, startEdit, { loading: isLoading });
 
-  const handleLinkChange = (key: string) => {
-    const option = linkOptions.find((o) => o.key === key);
-    // Pre-fill the restaurant name from the chosen stop, but never overwrite what was typed.
+  const handleActivityChange = (value: string) => {
+    const activity = activities.find((a) => String(a.id) === value) ?? null;
+    // Pre-fill the restaurant name and place from the chosen stop, but never overwrite what was
+    // typed or picked.
     setForm((prev) => ({
       ...prev,
-      link: key,
-      restaurantName: prev.restaurantName.trim() || !option ? prev.restaurantName : option.name,
+      activityId: activity ? activity.id : null,
+      restaurantName: prev.restaurantName.trim() || !activity ? prev.restaurantName : activity.name,
+      locationId: prev.locationId ?? activity?.locationId ?? null,
+    }));
+  };
+
+  const handlePlaceChange = (placeId: number | null) => {
+    const place = placeId != null ? places.find((p) => p.id === placeId) ?? null : null;
+    setForm((prev) => ({
+      ...prev,
+      locationId: placeId,
+      restaurantName: prev.restaurantName.trim() || !place ? prev.restaurantName : place.name,
     }));
   };
 
@@ -265,8 +266,6 @@ export default function FoodLogManager({
       toast.error("Enter a restaurant and a dish");
       return;
     }
-    const [kind, rawId] = form.link.split(":");
-    const linkedId = rawId ? Number(rawId) : null;
     const payload = {
       restaurantName,
       dish,
@@ -274,8 +273,8 @@ export default function FoodLogManager({
       notes: form.notes.trim() || null,
       orderAgain: form.orderAgain,
       date: form.date || null,
-      activityId: kind === "activity" ? linkedId : null,
-      locationId: kind === "location" ? linkedId : null,
+      activityId: form.activityId,
+      locationId: form.locationId,
     };
     setIsSaving(true);
     try {
@@ -340,7 +339,7 @@ export default function FoodLogManager({
 
       {showForm && (
         <form onSubmit={handleSave} className="mb-6 space-y-4 rounded-xl border border-gray-200 dark:border-dusk-700 p-4">
-          {linkOptions.length > 0 && (
+          {activities.length > 0 && (
             <div>
               <label className="block text-sm font-medium mb-1" htmlFor="food-link">
                 Dining stop (optional)
@@ -348,16 +347,28 @@ export default function FoodLogManager({
               <select
                 id="food-link"
                 className="input w-full"
-                value={form.link}
-                onChange={(e) => handleLinkChange(e.target.value)}
+                value={form.activityId ?? ""}
+                onChange={(e) => handleActivityChange(e.target.value)}
               >
                 <option value="">Not linked</option>
-                {linkOptions.map((o) => (
-                  <option key={o.key} value={o.key}>{o.label}</option>
+                {activities.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
               </select>
             </div>
           )}
+          <div>
+            <label className="block text-sm font-medium mb-1" htmlFor="food-place">
+              Place (optional)
+            </label>
+            <PlacePicker
+              id="food-place"
+              tripId={tripId}
+              value={form.locationId}
+              onChange={handlePlaceChange}
+              disabled={isSaving}
+            />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1" htmlFor="food-restaurant">Restaurant</label>

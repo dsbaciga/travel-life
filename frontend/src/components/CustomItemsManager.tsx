@@ -3,10 +3,10 @@ import CurrencySelect from "./CurrencySelect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import customItemService from "../services/customItem.service";
-import locationService from "../services/location.service";
 import type { CustomItem } from "../types/customItem";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { useTripLinkSummary } from "../hooks/useTripLinkSummary";
+import { tripCitiesQueryKey } from "../hooks/usePlaces";
 import { useBulkSelection } from "../hooks/useBulkSelection";
 import { useTimezoneResolver } from "../hooks/useTimezoneResolver";
 import BulkActionBar from "./BulkActionBar";
@@ -15,6 +15,7 @@ import LinkButton from "./LinkButton";
 import { ListItemSkeleton } from "./SkeletonLoader";
 import CustomItemTypeManager from "./CustomItemTypeManager";
 import ExpandableText from "./shared/ExpandableText";
+import PlacePicker from "./PlacePicker";
 import Icon from "./ui/Icon";
 import { formatCurrency } from "../utils/formatCurrency";
 import { getApiErrorMessage } from '../lib/errors';
@@ -109,14 +110,9 @@ export default function CustomItemsManager({
     queryFn: () => customItemService.getTypes(),
   });
 
-  const { data: locations } = useQuery({
-    queryKey: ["locations", tripId],
-    queryFn: () => locationService.getLocationsByTrip(tripId),
-    enabled: !!tripId,
-  });
-
   const refreshData = () => {
     queryClient.invalidateQueries({ queryKey: ["customItems", tripId] });
+    queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
     queryClient.invalidateQueries({ queryKey: ["tripLinkSummary", tripId] });
     onUpdate?.();
   };
@@ -433,21 +429,16 @@ export default function CustomItemsManager({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="label" htmlFor="custom-item-location">
-                Location
+                Place
               </label>
-              <select
+              <PlacePicker
                 id="custom-item-location"
-                className="input"
-                value={form.locationId}
-                onChange={(e) => setForm({ ...form, locationId: e.target.value })}
-              >
-                <option value="">No location</option>
-                {locations?.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.name}
-                  </option>
-                ))}
-              </select>
+                tripId={tripId}
+                value={form.locationId ? Number(form.locationId) : null}
+                onChange={(placeId) =>
+                  setForm({ ...form, locationId: placeId != null ? String(placeId) : "" })
+                }
+              />
             </div>
 
             <div>

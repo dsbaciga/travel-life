@@ -22,7 +22,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   mockActivity,
   mockUser,
-  mockLocations,
   createMockActivity,
 } from "../../test/fixtures";
 import type { Activity } from "../../types/activity";
@@ -88,7 +87,6 @@ describe("ActivityManager", () => {
         <BrowserRouter>
           <ActivityManager
             tripId={tripId}
-            locations={mockLocations}
             tripTimezone="Europe/Paris"
             tripStartDate="2024-06-01"
             {...props}
@@ -178,7 +176,7 @@ describe("ActivityManager", () => {
       rerender(
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
-            <ActivityManager tripId={tripId} locations={mockLocations} />
+            <ActivityManager tripId={tripId} />
           </BrowserRouter>
         </QueryClientProvider>
       );

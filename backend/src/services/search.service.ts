@@ -67,7 +67,7 @@ export class SearchService {
             type: 'location' as const,
             title: loc.name,
             subtitle: loc.city ? `${loc.city} · Trip: ${loc.trip.title}` : `Trip: ${loc.trip.title}`,
-            url: `/trips/${loc.tripId}#locations`,
+            url: `/trips/${loc.tripId}?tab=cities&highlight=${loc.id}`,
             date: loc.visitDatetime?.toISOString(),
           }))
         )

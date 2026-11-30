@@ -26,6 +26,8 @@ import { useAutoSaveDraft } from "../hooks/useAutoSaveDraft";
 import { useUnsavedChangesWarning } from "../hooks/useUnsavedChangesWarning";
 import MarkdownRenderer from "./MarkdownRenderer";
 import MarkdownEditor from "./MarkdownEditor";
+import PlacePicker from "./PlacePicker";
+import { useInvalidatePlaces } from "../hooks/usePlaces";
 import { stripMarkdown } from "../utils/stripMarkdown";
 import { formatDate } from "../utils/dateFormat";
 import { extractDatePortion, formatDateOnly } from "../utils/timezone";
@@ -116,6 +118,7 @@ export default function JournalManager({
   });
 
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+  const invalidatePlaces = useInvalidatePlaces(tripId);
 
   // Link summary hook for displaying link counts
   const { getLinkSummary, invalidate: invalidateLinkSummary } = useTripLinkSummary(tripId);
@@ -131,6 +134,8 @@ export default function JournalManager({
     title: "",
     content: "",
     entryDate: defaultEntryDate,
+    // The place the entry is about (one per entry), or null.
+    locationId: null as number | null,
   }), [defaultEntryDate]);
 
   const { values: formValues, setField, setAllFields } = useFormFields(initialFormValues);
@@ -212,6 +217,7 @@ export default function JournalManager({
   // Generate IDs for accessibility
   const titleFieldId = useId();
   const entryDateFieldId = useId();
+  const placeFieldId = useId();
   const draftHintId = useId();
 
   // Capture initial form values for dirty tracking when form opens or switches mode.
@@ -239,6 +245,7 @@ export default function JournalManager({
       // Date-only field: take the calendar day as-is rather than routing it
       // through a UTC datetime, which would shift the day for western viewers.
       entryDate: entry.date ? extractDatePortion(entry.date) : "",
+      locationId: entry.locationId ?? null,
     });
     manager.openEditForm(entry.id);
     setExpandedId(null);
@@ -299,10 +306,13 @@ export default function JournalManager({
         title: formValues.title,
         content: formValues.content,
         entryDate: formValues.entryDate || null,
+        // null clears the place
+        locationId: formValues.locationId ?? null,
       };
       const success = await manager.handleUpdate(manager.editingId, updateData);
       if (success) {
         markSaved();
+        invalidatePlaces();
         invalidateLinkSummary(); // Refresh link counts
         resetForm();
         manager.closeForm();
@@ -314,10 +324,12 @@ export default function JournalManager({
         title: formValues.title,
         content: formValues.content,
         entryDate: formValues.entryDate || undefined,
+        locationId: formValues.locationId ?? undefined,
       };
       const success = await manager.handleCreate(createData);
       if (success) {
         markSaved();
+        invalidatePlaces();
         invalidateLinkSummary(); // Refresh link counts
         if (addAnother.keepOpen()) {
           // Reset form but keep modal open for quick successive entries
@@ -633,6 +645,22 @@ export default function JournalManager({
                 over and add your own voice. Nothing is saved until you press Create Entry.
               </div>
             )}
+
+            <div>
+              <label
+                htmlFor={placeFieldId}
+                className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1"
+              >
+                Place
+              </label>
+              <PlacePicker
+                id={placeFieldId}
+                tripId={tripId}
+                value={formValues.locationId}
+                onChange={(placeId) => setField('locationId', placeId)}
+                disabled={isSubmitting}
+              />
+            </div>
 
             <div>
               <MarkdownEditor

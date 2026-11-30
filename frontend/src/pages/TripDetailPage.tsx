@@ -37,10 +37,12 @@ import TripHeroHeader from "../components/trip-detail/TripHeroHeader";
 import TripPhotosTab from "../components/trip-detail/TripPhotosTab";
 import {
   type TabId,
-  isTabId,
+  isLegacyTabAlias,
+  toTabId,
   useTripTabGroups,
 } from "../components/trip-detail/tripDetailTabs";
 import { useTripDetailQueries } from "../components/trip-detail/useTripDetailQueries";
+import type { CityItemType } from "../utils/tripCities";
 
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const PhotosMapView = lazy(() => import("../components/PhotosMapView"));
@@ -56,7 +58,7 @@ const TransportationManager = lazy(() => import("../components/TransportationMan
 const LodgingManager = lazy(() => import("../components/LodgingManager"));
 const JournalManager = lazy(() => import("../components/JournalManager"));
 const CompanionManager = lazy(() => import("../components/CompanionManager"));
-const LocationManager = lazy(() => import("../components/LocationManager"));
+const TripCitiesView = lazy(() => import("../components/cities/TripCitiesView"));
 const BudgetManager = lazy(() => import("../components/BudgetManager"));
 const DeadlinesManager = lazy(() => import("../components/DeadlinesManager"));
 const FoodLogManager = lazy(() => import("../components/FoodLogManager"));
@@ -67,6 +69,16 @@ const LocalNormsCard = lazy(() => import("../components/LocalNormsCard"));
 const TagsModal = lazy(() => import("../components/TagsModal"));
 const TripDashboard = lazy(() => import("../components/trip-dashboard/TripDashboard"));
 const TripChronicleView = lazy(() => import("../components/chronicle/TripChronicleView"));
+
+/** The tab whose form opens (with `?edit=`) for an item clicked in the city view. */
+const CITY_ITEM_TABS: Record<CityItemType, TabId> = {
+  activity: "activities",
+  lodging: "lodging",
+  transportation: "transportation",
+  food: "food-log",
+  journal: "journal",
+  custom: "custom",
+};
 
 export default function TripDetailPage() {
   const { id } = useParams();
@@ -85,7 +97,7 @@ export default function TripDetailPage() {
 
   // Initialize activeTab from URL parameter or default to 'dashboard'
   const tabParam = searchParams.get("tab");
-  const initialTab: TabId = isTabId(tabParam) ? tabParam : "dashboard";
+  const initialTab: TabId = toTabId(tabParam) ?? "dashboard";
   // `?edit=<id>` deep link, written by the timeline/daily-view Edit buttons.
   const editParam = searchParams.get("edit");
   const editItemId =
@@ -96,11 +108,39 @@ export default function TripDetailPage() {
 
   // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
   useEffect(() => {
-    const urlTab = searchParams.get("tab");
-    if (isTabId(urlTab) && urlTab !== activeTab) {
+    const urlTab = toTabId(searchParams.get("tab"));
+    if (urlTab && urlTab !== activeTab) {
       setActiveTab(urlTab);
     }
   }, [searchParams, activeTab]);
+
+  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
+  // `highlight` and `edit` so the link still lands on that place.
+  useEffect(() => {
+    const rawTab = searchParams.get("tab");
+    if (!isLegacyTabAlias(rawTab)) return;
+    const canonical = toTabId(rawTab);
+    if (!canonical) return;
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set("tab", canonical);
+        return next;
+      },
+      { replace: true }
+    );
+  }, [searchParams, setSearchParams]);
+
+  // The `#locations` hash an old global-search link carries also opens Cities.
+  const hash = typeof window !== "undefined" ? window.location.hash : "";
+  useEffect(() => {
+    if (hash === "#locations") {
+      setActiveTab("cities");
+      setSearchParams({ tab: "cities" }, { replace: true });
+    }
+    // Only a hash on arrival matters; `setSearchParams` clears nothing else.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash]);
 
   // Redirect to trips list if the URL param is not a valid numeric ID
   useEffect(() => {
@@ -140,7 +180,6 @@ export default function TripDetailPage() {
     trip,
     isTripLoading,
     locations,
-    isLocationsLoading,
     activitiesData,
     isActivitiesLoading,
     transportationData,
@@ -182,7 +221,7 @@ export default function TripDetailPage() {
   useEffect(() => {
     if (!tripLoaded || hasScrolledToTabsRef.current) return;
     hasScrolledToTabsRef.current = true;
-    if (!isTabId(searchParams.get("tab"))) return;
+    if (!toTabId(searchParams.get("tab"))) return;
     // Widgets above the tabs finish loading after the first pass and shift
     // them, so the scroll is repeated once unless the user has scrolled since.
     let lastTop: number | null = null;
@@ -339,7 +378,6 @@ export default function TripDetailPage() {
     unscheduledCount,
     totalPhotosCount,
     journalCount,
-    locationsCount: locations.length,
     companionsCount,
   });
 
@@ -410,7 +448,7 @@ export default function TripDetailPage() {
       activity: "activities",
       transportation: "transportation",
       lodging: "lodging",
-      location: "locations",
+      location: "cities",
       photo: "photos",
       journal: "journal",
     };
@@ -554,7 +592,8 @@ export default function TripDetailPage() {
               tabs={tabGroups}
               activeTab={activeTab}
               onTabChange={(tabId) => {
-                if (isTabId(tabId)) changeTab(tabId);
+                const tab = toTabId(tabId);
+                if (tab) changeTab(tab);
               }}
               className="sticky top-32 h-[calc(100vh-8rem)] rounded-lg shadow flex-shrink-0"
             />
@@ -572,7 +611,8 @@ export default function TripDetailPage() {
               tabs={tabGroups}
               activeTab={activeTab}
               onTabChange={(tabId) => {
-                if (isTabId(tabId)) changeTab(tabId);
+                const target = toTabId(tabId);
+                if (target) changeTab(target);
               }}
               className={`mb-6 sticky top-[65px] sm:top-32 [@media(max-height:600px)]:static bg-cream dark:bg-navy-900 z-20 ${
                 effectiveLayout === "sidebar" ? "md:hidden" : ""
@@ -606,7 +646,8 @@ export default function TripDetailPage() {
                             setShowDuplicateDialog(true);
                             return;
                           }
-                          if (isTabId(tab)) changeTab(tab);
+                          const target = toTabId(tab);
+                          if (target) changeTab(target);
                           if (tab === "itinerary") {
                             setItineraryDay(options?.scrollToDate ?? null);
                           }
@@ -678,7 +719,8 @@ export default function TripDetailPage() {
                           tripType={trip.tripType || undefined}
                           tripTypeEmoji={trip.tripTypeEmoji || undefined}
                           onNavigateToTab={(tab) => {
-                            if (isTabId(tab)) changeTab(tab);
+                            const target = toTabId(tab);
+                            if (target) changeTab(target);
                           }}
                           onRefresh={() =>
                             queryClient.invalidateQueries({
@@ -768,29 +810,27 @@ export default function TripDetailPage() {
                 </div>
               )}
 
-              {/* Locations Tab */}
-              {activeTab === "locations" && (
+              {/* Cities Tab: places grouped by city, with the items at each */}
+              {activeTab === "cities" && (
                 <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-4 sm:p-6 animate-fadeIn">
                   <ErrorBoundary>
-                    {isLocationsLoading ? (
-                      <Skeleton />
-                    ) : (
-                      <Suspense
-                        fallback={
-                          <LoadingSpinner.FullPage message="Loading locations…" />
-                        }
-                      >
-                        <LocationManager
-                          tripId={trip.id}
-                          tripTimezone={trip.timezone}
-                          onUpdate={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["locations", tripId],
-                            })
-                          }
-                        />
-                      </Suspense>
-                    )}
+                    <Suspense
+                      fallback={
+                        <LoadingSpinner.FullPage message="Loading cities…" />
+                      }
+                    >
+                      <TripCitiesView
+                        tripId={trip.id}
+                        tripTimezone={trip.timezone}
+                        useUrlParams
+                        onOpenPhotos={() => changeTab("photos")}
+                        onOpenItem={({ type, id }) => {
+                          const tab = CITY_ITEM_TABS[type];
+                          setActiveTab(tab);
+                          setSearchParams({ tab, edit: String(id) });
+                        }}
+                      />
+                    </Suspense>
                   </ErrorBoundary>
                 </div>
               )}
@@ -886,7 +926,6 @@ export default function TripDetailPage() {
                       >
                         <ActivityManager
                           tripId={trip.id}
-                          locations={locations}
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>
@@ -917,7 +956,6 @@ export default function TripDetailPage() {
                       >
                         <UnscheduledItems
                           tripId={trip.id}
-                          locations={locations}
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>
@@ -946,7 +984,6 @@ export default function TripDetailPage() {
                       >
                         <TransportationManager
                           tripId={trip.id}
-                          locations={locations}
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>
@@ -975,7 +1012,6 @@ export default function TripDetailPage() {
                       >
                         <LodgingManager
                           tripId={trip.id}
-                          locations={locations}
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>

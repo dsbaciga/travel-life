@@ -179,7 +179,7 @@ function StopRow({
         {stop.locationId !== null && (
           <p className="text-xs text-slate dark:text-dusk-400 truncate">
             <Link
-              to={`/trips/${tripId}?tab=locations&highlight=${stop.locationId}`}
+              to={`/trips/${tripId}?tab=cities&highlight=${stop.locationId}`}
               className="inline-flex items-center gap-1 underline hover:text-charcoal dark:hover:text-white"
               aria-label={`Open ${stop.name} in this trip's places`}
             >

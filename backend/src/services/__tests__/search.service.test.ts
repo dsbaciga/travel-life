@@ -180,6 +180,8 @@ describe('SearchService', () => {
       expect(result.results[0].type).toBe('location');
       expect(result.results[0].title).toBe('Eiffel Tower');
       expect(result.results[0].subtitle).toBe('Trip: Paris Trip');
+      // Places live in the Cities view; the link opens it on that place.
+      expect(result.results[0].url).toBe('/trips/1?tab=cities&highlight=5');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
   });

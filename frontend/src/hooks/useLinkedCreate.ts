@@ -5,6 +5,7 @@ import locationService from '../services/location.service';
 import activityService from '../services/activity.service';
 import lodgingService from '../services/lodging.service';
 import { useInvalidateEntityLinks } from './useInvalidateEntityLinks';
+import { placesQueryKey, useAddPlaceToCache } from './usePlaces';
 import type { Location } from '../types/location';
 
 /** What a new Place can bring along with it. */
@@ -21,6 +22,7 @@ export type PlaceCompanion = 'none' | 'activity' | 'lodging';
 export function useLinkedCreate(tripId: number) {
   const queryClient = useQueryClient();
   const invalidateEntityLinks = useInvalidateEntityLinks();
+  const addPlaceToCache = useAddPlaceToCache(tripId);
 
   /**
    * Create a Place with the given name. The caller links it, through the
@@ -36,7 +38,9 @@ export function useLinkedCreate(tripId: number) {
           name: trimmed,
           address: address?.trim() || undefined,
         });
-        queryClient.invalidateQueries({ queryKey: ['locations', tripId] });
+        // Offer the new place in every place picker straight away.
+        addPlaceToCache(place);
+        queryClient.invalidateQueries({ queryKey: placesQueryKey(tripId) });
         return place;
       } catch (error) {
         console.error('Failed to create place:', error);
@@ -44,7 +48,7 @@ export function useLinkedCreate(tripId: number) {
         return null;
       }
     },
-    [tripId, queryClient]
+    [tripId, queryClient, addPlaceToCache]
   );
 
   /**

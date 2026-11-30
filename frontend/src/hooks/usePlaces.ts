@@ -36,7 +36,8 @@ export function useAddPlaceToCache(tripId: number) {
   return useCallback(
     (place: Location) => {
       queryClient.setQueryData<Location[]>(placesQueryKey(tripId), (old) =>
-        old && !old.some((p) => p.id === place.id) ? [...old, place] : (old ?? [place])
+        // Returning undefined leaves a list that was never loaded alone; the invalidate below loads it.
+        old && !old.some((p) => p.id === place.id) ? [...old, place] : old
       );
       void queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
     },
