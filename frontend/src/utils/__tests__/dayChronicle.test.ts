@@ -315,6 +315,7 @@ describe('buildDayChronicle details', () => {
       rating: 4,
       notes: 'Great',
       orderAgain: false,
+      date: null,
       photos: [],
       createdAt: '2026-10-14T18:30:00.000Z',
       updatedAt: '2026-10-14T18:30:00.000Z',

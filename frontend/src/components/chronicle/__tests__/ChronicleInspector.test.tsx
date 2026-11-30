@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ChronicleInspector from '../ChronicleInspector';
@@ -118,10 +118,30 @@ describe('ChronicleInspector', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Restaurant')).toHaveValue('Gion Karyo');
-    expect(screen.queryByLabelText('Day')).toBeNull();
+    expect(screen.getByLabelText('Day')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Notes'), 'Lovely');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
     expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { notes: 'Lovely' });
+  });
+
+  it('sends the new day of a meal as a calendar date, and nothing else', async () => {
+    const user = userEvent.setup();
+    renderInspector({
+      ...checkOutBlock,
+      key: 'food-5',
+      entityType: 'food',
+      entityId: 5,
+      lens: 'food',
+      title: 'Kaiseki at Gion Karyo',
+      stayRole: undefined,
+      rating: 4,
+      raw: { name: 'Gion Karyo', dish: 'Kaiseki', notes: null, cost: null, currency: null, start: null },
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-10-16' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
+    expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { date: '2026-10-16' });
   });
 });

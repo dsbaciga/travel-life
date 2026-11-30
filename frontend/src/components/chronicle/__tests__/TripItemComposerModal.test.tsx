@@ -86,14 +86,15 @@ describe('TripItemComposerModal', () => {
     expect(mocks.createActivity).toHaveBeenCalledTimes(1);
   });
 
-  it('does not offer a day or claim one when logging food', async () => {
+  it('saves a meal on the selected day and says so', async () => {
     renderComposer({ initialType: 'food' });
-    expect(screen.queryByLabelText('Day')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Day')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Restaurant or cafe/), 'Trattoria');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(mocks.createEntry).toHaveBeenCalledTimes(1));
-    expect(toast.success).toHaveBeenCalledWith('Meal logged');
+    expect(mocks.createEntry.mock.calls[0][1]).toMatchObject({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Meal logged on /));
   });
 
   it('files the cost under the chosen currency', async () => {
