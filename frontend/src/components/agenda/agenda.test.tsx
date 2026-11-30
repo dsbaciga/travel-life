@@ -87,7 +87,7 @@ describe('AgendaMap', () => {
       <AgendaMap items={[item({ point: null })]} className="h-64" />
     );
     expect(container.querySelector('.leaflet-container')).toBeNull();
-    expect(screen.getByText(/has a place attached/)).toBeInTheDocument();
+    expect(screen.getByText(/No pins to show yet/)).toBeInTheDocument();
   });
 });
 

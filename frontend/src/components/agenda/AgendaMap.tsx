@@ -102,7 +102,7 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
         <p className="text-sm text-slate dark:text-dusk-400 max-w-xs">
           {items.length === 0
             ? 'Nothing to show on the map for this day.'
-            : 'None of these items has a place attached, so there is nothing to pin. Link a place to an item to see it here.'}
+            : 'No pins to show yet. Link a place with map coordinates to an item and it will appear here.'}
         </p>
       </div>
     );
