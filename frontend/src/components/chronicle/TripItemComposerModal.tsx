@@ -58,8 +58,12 @@ const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }>
   { id: 'custom', label: 'Custom', icon: 'custom' },
 ];
 
-/** Types that can be saved with no day yet and scheduled later from the Triage tray. */
-const CAN_SKIP_DAY: ComposerItemType[] = ['activity', 'transportation', 'lodging', 'custom'];
+/**
+ * Types that can be saved with no day yet and scheduled later from the Triage tray. Only where the
+ * database start is nullable and the create path leaves it empty: a stay's check-in and check-out are
+ * required (the backend would default them to now), so a stay always needs a day.
+ */
+const CAN_SKIP_DAY: ComposerItemType[] = ['activity', 'transportation', 'custom'];
 
 const TITLE_PLACEHOLDERS: Record<ComposerItemType, string> = {
   activity: 'e.g. Fushimi Inari sunrise walk',
@@ -161,6 +165,15 @@ export default function TripItemComposerModal({
     setTitle(initialTitle);
     setNotes(initialNotes);
     setCurrency(fallbackCurrency);
+    // Every fresh open starts clean; nothing from a previous save carries over.
+    setSecondary('');
+    setCost('');
+    setTime('10:00');
+    setCheckOutTime('11:00');
+    setTransportType('flight');
+    setLodgingType('hotel');
+    setExpenseCategory('food');
+    setRating(5);
     setPlaceId(null);
     setEndPlaceId(null);
     setNoDay(false);
@@ -173,6 +186,23 @@ export default function TripItemComposerModal({
 
   // "No day yet" only applies to the types that can wait unscheduled.
   const skipDay = noDay && CAN_SKIP_DAY.includes(itemType);
+
+  // Switching type keeps what every type shares (title, notes, day, time, currency) and clears the
+  // fields that only meant something for the previous type.
+  const changeType = (next: ComposerItemType) => {
+    if (next === itemType) return;
+    setItemType(next);
+    setSecondary('');
+    setCost('');
+    setPlaceId(null);
+    setEndPlaceId(null);
+    setNoDay(false);
+    setCustomTypeId(null);
+    setUrl('');
+    setConfirmation('');
+    setEndTime('');
+    setAllDay(false);
+  };
 
   const handleDateChange = (next: string) => {
     setDate(next);
@@ -242,10 +272,11 @@ export default function TripItemComposerModal({
           });
           await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
         } else if (itemType === 'lodging') {
-          const isoCheckOut = skipDay
-            ? ''
-            : convertDateTimeLocalToISO(`${checkOutDate}T${checkOutTime || '11:00'}`, effectiveTz);
-          if (!skipDay && (!checkOutDate || isoCheckOut <= isoStart)) {
+          const isoCheckOut = convertDateTimeLocalToISO(
+            `${checkOutDate}T${checkOutTime || '11:00'}`,
+            effectiveTz
+          );
+          if (!checkOutDate || isoCheckOut <= isoStart) {
             toast.error('Check-out has to be after check-in.');
             return;
           }
@@ -255,9 +286,9 @@ export default function TripItemComposerModal({
             name: title.trim(),
             address: secondary.trim() || undefined,
             locationId: placeId,
-            ...(skipDay
-              ? {}
-              : { checkInDate: isoStart, checkOutDate: isoCheckOut, timezone: effectiveTz }),
+            checkInDate: isoStart,
+            checkOutDate: isoCheckOut,
+            timezone: effectiveTz,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
@@ -426,7 +457,7 @@ export default function TripItemComposerModal({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setItemType(t.id)}
+                onClick={() => changeType(t.id)}
                 aria-pressed={active}
                 className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
                   active
@@ -625,7 +656,7 @@ export default function TripItemComposerModal({
         )}
 
         {/* Stay check-out */}
-        {itemType === 'lodging' && !skipDay && (
+        {itemType === 'lodging' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="composer-checkout-date" className={labelClass}>

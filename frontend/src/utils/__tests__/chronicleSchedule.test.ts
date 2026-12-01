@@ -55,15 +55,17 @@ describe('planScheduleOnDay', () => {
     expect(plan && 'timezone' in plan.data).toBe(false);
   });
 
-  it('gives transport and stays the start of the day and asks for a time', () => {
+  it('gives transport the start of the day and asks for a time', () => {
     const transport = planScheduleOnDay(block('transportation'), '2026-10-14');
     expect(transport).toMatchObject({
       kind: 'transportation',
       needsTime: true,
       data: { departureTime: '2026-10-13T15:00:00.000Z', startTimezone: 'Asia/Tokyo' },
     });
-    const stay = planScheduleOnDay(block('lodging'), '2026-10-14');
-    expect(stay).toMatchObject({ kind: 'lodging', needsTime: true, data: { checkInDate: '2026-10-13T15:00:00.000Z' } });
+  });
+
+  it('has no plan for a stay: its check-in and check-out are required, so it is never unscheduled', () => {
+    expect(planScheduleOnDay(block('lodging'), '2026-10-14')).toBeNull();
   });
 
   it('has no plan for a type that is not scheduled this way', () => {

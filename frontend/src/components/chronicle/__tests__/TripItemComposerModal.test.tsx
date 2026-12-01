@@ -228,7 +228,6 @@ describe('TripItemComposerModal', () => {
     it.each([
       ['activity', /Title/, 'createActivity', ['startTime', 'timezone']],
       ['transportation', /From \(origin/, 'createTransportation', ['departureTime', 'startTimezone']],
-      ['lodging', /Property name/, 'createLodging', ['checkInDate', 'checkOutDate', 'timezone']],
       ['custom', /Title/, 'createCustomItem', ['startTime', 'endTime', 'timezone']],
     ] as const)('saves %s with no day or time', async (type, label, mockName, absent) => {
       const user = userEvent.setup();
@@ -244,8 +243,8 @@ describe('TripItemComposerModal', () => {
       expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/no day yet/i));
     });
 
-    it('does not offer it for a meal, expense or journal entry', () => {
-      for (const type of ['food', 'expense', 'journal'] as const) {
+    it('does not offer it for a stay, meal, expense or journal entry', () => {
+      for (const type of ['lodging', 'food', 'expense', 'journal'] as const) {
         const { unmount } = renderComposer({ initialType: type });
         expect(screen.queryByLabelText(/No day yet/)).toBeNull();
         unmount();
@@ -269,6 +268,64 @@ describe('TripItemComposerModal', () => {
     it('never calls a meal note a booking note', () => {
       renderComposer({ initialType: 'food' });
       expect(screen.getByLabelText(/Notes/)).not.toHaveAttribute('placeholder', expect.stringMatching(/booking/i));
+    });
+  });
+  describe('clean defaults', () => {
+    it('starts every open from empty values: nothing from a saved custom item carries over to a stay', async () => {
+      const user = userEvent.setup();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (isOpen: boolean) => (
+        <QueryClientProvider client={client}>
+          <TripItemComposerModal
+            isOpen={isOpen}
+            onClose={vi.fn()}
+            tripId={7}
+            tripTimezone="Europe/Rome"
+            dayKey="2026-12-20"
+            defaultCurrency="EUR"
+            initialType="custom"
+          />
+        </QueryClientProvider>
+      );
+      const { rerender } = render(ui(true));
+      await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.type(screen.getByLabelText('Link'), 'https://example.com');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+
+      rerender(ui(false));
+      rerender(ui(true));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText('Link')).toHaveValue('');
+      await user.click(screen.getByRole('button', { name: /Stay/ }));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText(/Property name/)).toHaveValue('');
+    });
+
+    it('clears the fields that belong to the previous type when the type changes, and keeps the shared ones', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Spa');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.type(screen.getByLabelText('Link'), 'https://example.com');
+      await user.click(screen.getByRole('button', { name: /Stay/ }));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText(/Property name/)).toHaveValue('Spa');
+      await user.click(screen.getByRole('button', { name: /^Custom/ }));
+      expect(screen.getByLabelText('Link')).toHaveValue('');
+    });
+
+    it('keeps the shared fields after Save and add another, and empties the rest', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Spa');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.click(screen.getByRole('button', { name: /Save & add another/ }));
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByLabelText(/Title/)).toHaveValue(''));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText('Day')).toHaveValue('2026-12-20');
     });
   });
 });

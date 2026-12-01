@@ -178,10 +178,10 @@ function TriageTray(props: ChroniclePhasePanelProps) {
           ))}
         </div>
       )}
-      {unscheduled.some((block) => block.entityType === 'transportation' || block.entityType === 'lodging') && (
+      {unscheduled.some((block) => block.entityType === 'transportation') && (
         <p className="text-[11px] text-slate dark:text-dusk-400">
-          Activities and custom items go on the day as all-day. Transport and stays start at 12:00 AM, so
-          set their time in the Inspector.
+          Activities and custom items go on the day as all-day. Transport starts at 12:00 AM, so set its
+          time in the Inspector.
         </p>
       )}
       <div className="text-xs">
