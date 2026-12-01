@@ -5,6 +5,7 @@ import type { Location } from '../types/location';
 import type { JournalEntry } from '../types/journalEntry';
 import type { FoodLogEntry } from '../types/foodLog';
 import type { TripExpense } from '../types/expense';
+import type { CustomItem } from '../types/customItem';
 import {
   createLinkedPointResolver,
   titleCase,
@@ -30,7 +31,8 @@ export type ChronicleEntityType =
   | 'lodging'
   | 'food'
   | 'journal'
-  | 'expense';
+  | 'expense'
+  | 'custom';
 
 /** The place a block is at, as shown on its chip: the place's name and the city it is in. */
 export interface ChroniclePlace {
@@ -69,6 +71,8 @@ export interface ChronicleBlock {
   legacyTab: TabId;
   /** Lodging only: which part of the stay this block shows. */
   stayRole?: StayRole;
+  /** True for an item with no day yet. Never part of a day's stream; the Triage tray lists these. */
+  unscheduled?: boolean;
   /**
    * The entity's own stored values, before any display shaping. The Inspector
    * seeds its form from these so saving never writes a display string back.
@@ -95,6 +99,37 @@ export interface ChronicleRawValues {
   locationId?: number | null;
   /** Transport only: the stored end place id. */
   endLocationId?: number | null;
+  /** The entity's own stored time zone (a transport's departure zone), or null when it follows the trip. */
+  timezone?: string | null;
+  /** Activity and custom item: the stored end instant. */
+  endTime?: string | null;
+  /** Activity: its category. Expense: its budget category. */
+  category?: string | null;
+  /** Activity only. */
+  description?: string | null;
+  /** Activity and stay: the booking link. A custom item's link goes here too. */
+  bookingUrl?: string | null;
+  /** Activity only. */
+  bookingReference?: string | null;
+  /** Transport, stay and custom item. */
+  confirmationNumber?: string | null;
+  /** Transport only. */
+  transportType?: string;
+  fromName?: string | null;
+  toName?: string | null;
+  arrivalTime?: string | null;
+  /** Transport only: the arrival zone, or null when it follows the departure. */
+  endTimezone?: string | null;
+  carrier?: string | null;
+  vehicleNumber?: string | null;
+  /** Stay only: both stored instants, so a zone change can move them together. */
+  checkIn?: string | null;
+  checkOut?: string | null;
+  stayType?: string;
+  /** Food only. */
+  orderAgain?: boolean;
+  /** Custom item only. */
+  customTypeId?: number | null;
 }
 
 export interface DayChronicleInput {
@@ -106,6 +141,8 @@ export interface DayChronicleInput {
   journalEntries: JournalEntry[];
   foodLogs: FoodLogEntry[];
   expenses: TripExpense[];
+  /** The trip's custom items. Optional so a caller that has none yet still builds a stream. */
+  customItems?: CustomItem[];
   /** YYYY-MM-DD calendar day to build. */
   dayKey: string;
   resolveTimezone: (entityTimezone: string | null | undefined) => string;
@@ -120,25 +157,13 @@ function dateOnlyKey(value: string | null | undefined): string | null {
   return match ? match[1] : null;
 }
 
-/**
- * Builds the unified chronological stream for one calendar day of a trip.
- *
- * Unifies Activities, Transportation, Lodging, Journal Entries, Food Logs, and
- * standalone Expenses (booking-linked expenses are omitted because their parent
- * activity/transport/lodging block already carries the cost).
- */
-export function buildDayChronicle({
-  activities,
-  transportation,
-  lodging,
+type Draft = Omit<ChronicleBlock, 'number'>;
+
+/** The lookups and per-entity block builders the day stream and the unscheduled list share. */
+function createDraftFactories({
   locations,
   locationLinks,
-  journalEntries,
-  foodLogs,
-  expenses,
-  dayKey,
-  resolveTimezone,
-}: DayChronicleInput): ChronicleBlock[] {
+}: Pick<DayChronicleInput, 'locations' | 'locationLinks'>) {
   const locationById = new Map(locations.map((loc) => [loc.id, loc]));
 
   /** The chip data for a place id: the trip's place list first, then the place embedded in the item. */
@@ -153,55 +178,48 @@ export function buildDayChronicle({
 
   const linkedPoint = createLinkedPointResolver(locations, locationLinks);
 
-  type Draft = Omit<ChronicleBlock, 'number'>;
-  const drafts: Draft[] = [];
-
-  // 1. Activities
-  for (const activity of activities) {
-    if (!activity.startTime) continue;
-    const timezone = resolveTimezone(activity.timezone);
-    if (dayKeyInTimezone(activity.startTime, timezone) !== dayKey) continue;
-    drafts.push({
-      key: `activity-${activity.id}`,
-      entityType: 'activity',
-      entityId: activity.id,
-      lens: 'activity',
-      title: activity.name,
-      subtitle: [activity.category, activity.location?.name].filter(Boolean).join(' · ') || null,
-      notes: activity.notes || activity.description || null,
-      time: activity.allDay ? null : activity.startTime,
-      timezone,
-      allDay: activity.allDay,
+  const activityDraft = (activity: Activity, timezone: string): Draft => ({
+    key: `activity-${activity.id}`,
+    entityType: 'activity',
+    entityId: activity.id,
+    lens: 'activity',
+    title: activity.name,
+    subtitle: [activity.category, activity.location?.name].filter(Boolean).join(' · ') || null,
+    notes: activity.notes || activity.description || null,
+    time: activity.allDay ? null : activity.startTime,
+    timezone,
+    allDay: activity.allDay || !activity.startTime,
+    cost: activity.cost ?? null,
+    currency: activity.currency ?? null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: activity.bookingReference ?? null,
+    point: linkedPoint('ACTIVITY', activity.id, activity.locationId) ?? toPoint(activity.location),
+    endPoint: null,
+    place: placeOf(activity.locationId, activity.location),
+    endPlace: null,
+    legacyTab: 'activities',
+    raw: {
+      name: activity.name,
+      notes: activity.notes ?? null,
       cost: activity.cost ?? null,
       currency: activity.currency ?? null,
-      rating: null,
-      photoCount: 0,
-      confirmationNumber: activity.bookingReference ?? null,
-      point: linkedPoint('ACTIVITY', activity.id, activity.locationId) ?? toPoint(activity.location),
-      endPoint: null,
-      place: placeOf(activity.locationId, activity.location),
-      endPlace: null,
-      legacyTab: 'activities',
-      raw: {
-        name: activity.name,
-        notes: activity.notes ?? null,
-        cost: activity.cost ?? null,
-        currency: activity.currency ?? null,
-        start: activity.startTime,
-        locationId: activity.locationId ?? null,
-      },
-    });
-  }
+      start: activity.startTime,
+      locationId: activity.locationId ?? null,
+      timezone: activity.timezone ?? null,
+      endTime: activity.endTime ?? null,
+      category: activity.category ?? null,
+      description: activity.description ?? null,
+      bookingUrl: activity.bookingUrl ?? null,
+      bookingReference: activity.bookingReference ?? null,
+    },
+  });
 
-  // 2. Transportation
-  for (const leg of transportation) {
-    if (!leg.departureTime) continue;
-    const timezone = resolveTimezone(leg.startTimezone);
-    if (dayKeyInTimezone(leg.departureTime, timezone) !== dayKey) continue;
+  const transportDraft = (leg: Transportation, timezone: string): Draft => {
     const from = leg.fromLocation?.name || leg.fromLocationName;
     const to = leg.toLocation?.name || leg.toLocationName;
     const carrier = [leg.carrier, leg.vehicleNumber].filter(Boolean).join(' ');
-    drafts.push({
+    return {
       key: `transportation-${leg.id}`,
       entityType: 'transportation',
       entityId: leg.id,
@@ -236,8 +254,142 @@ export function buildDayChronicle({
         start: leg.departureTime,
         locationId: leg.fromLocationId ?? null,
         endLocationId: leg.toLocationId ?? null,
+        timezone: leg.startTimezone ?? null,
+        endTimezone: leg.endTimezone ?? null,
+        transportType: leg.type,
+        fromName: leg.fromLocationName ?? null,
+        toName: leg.toLocationName ?? null,
+        arrivalTime: leg.arrivalTime ?? null,
+        carrier: leg.carrier ?? null,
+        vehicleNumber: leg.vehicleNumber ?? null,
+        confirmationNumber: leg.confirmationNumber ?? null,
       },
-    });
+    };
+  };
+
+  const lodgingDraft = (stay: Lodging, timezone: string, stayRole: StayRole): Draft => {
+    const time =
+      stayRole === 'check-in' ? stay.checkInDate : stayRole === 'check-out' ? stay.checkOutDate : null;
+    const roleLabel =
+      stayRole === 'check-in' ? 'Check-in' : stayRole === 'check-out' ? 'Check-out' : 'Staying';
+    return {
+      key: `lodging-${stay.id}-${stayRole}`,
+      entityType: 'lodging',
+      entityId: stay.id,
+      lens: 'logistics',
+      title: `${roleLabel}: ${stay.name}`,
+      subtitle: [titleCase(stay.type), stay.address].filter(Boolean).join(' · ') || null,
+      notes: stay.notes ?? null,
+      time,
+      timezone,
+      allDay: stayRole === 'staying',
+      // The cost is shown once per stay, on check-in, so the money lens does not double count it.
+      cost: stayRole === 'check-in' ? (stay.cost ?? null) : null,
+      currency: stayRole === 'check-in' ? (stay.currency ?? null) : null,
+      rating: null,
+      photoCount: 0,
+      confirmationNumber: stay.confirmationNumber ?? null,
+      point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
+      endPoint: null,
+      place: placeOf(stay.locationId, stay.location),
+      endPlace: null,
+      legacyTab: 'lodging',
+      stayRole,
+      raw: {
+        name: stay.name,
+        notes: stay.notes ?? null,
+        cost: stay.cost ?? null,
+        currency: stay.currency ?? null,
+        start: time,
+        locationId: stay.locationId ?? null,
+        timezone: stay.timezone ?? null,
+        confirmationNumber: stay.confirmationNumber ?? null,
+        bookingUrl: stay.bookingUrl ?? null,
+        stayType: stay.type,
+        checkIn: stay.checkInDate ?? null,
+        checkOut: stay.checkOutDate ?? null,
+      },
+    };
+  };
+
+  const customDraft = (item: CustomItem, timezone: string): Draft => ({
+    key: `custom-${item.id}`,
+    entityType: 'custom',
+    entityId: item.id,
+    lens: 'activity',
+    title: item.name,
+    subtitle: [item.type?.name, item.location?.name].filter(Boolean).join(' · ') || null,
+    notes: item.notes ?? null,
+    time: item.allDay ? null : item.startTime,
+    timezone,
+    allDay: item.allDay || !item.startTime,
+    cost: item.cost ?? null,
+    currency: item.currency ?? null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: item.confirmationNumber ?? null,
+    point: linkedPoint('CUSTOM_ITEM', item.id, item.locationId) ?? toPoint(item.location),
+    endPoint: null,
+    place: placeOf(item.locationId, item.location),
+    endPlace: null,
+    legacyTab: 'custom',
+    raw: {
+      name: item.name,
+      notes: item.notes ?? null,
+      cost: item.cost ?? null,
+      currency: item.currency ?? null,
+      start: item.startTime,
+      locationId: item.locationId ?? null,
+      timezone: item.timezone ?? null,
+      endTime: item.endTime ?? null,
+      bookingUrl: item.url ?? null,
+      confirmationNumber: item.confirmationNumber ?? null,
+      customTypeId: item.typeId ?? null,
+    },
+  });
+
+  return { locationById, placeOf, linkedPoint, activityDraft, transportDraft, lodgingDraft, customDraft };
+}
+
+/**
+ * Builds the unified chronological stream for one calendar day of a trip.
+ *
+ * Unifies Activities, Transportation, Lodging, Custom items, Journal Entries, Food Logs, and
+ * standalone Expenses (booking-linked expenses are omitted because their parent
+ * activity/transport/lodging/custom block already carries the cost).
+ */
+export function buildDayChronicle({
+  activities,
+  transportation,
+  lodging,
+  locations,
+  locationLinks,
+  journalEntries,
+  foodLogs,
+  expenses,
+  customItems = [],
+  dayKey,
+  resolveTimezone,
+}: DayChronicleInput): ChronicleBlock[] {
+  const { locationById, placeOf, activityDraft, transportDraft, lodgingDraft, customDraft } =
+    createDraftFactories({ locations, locationLinks });
+
+  const drafts: Draft[] = [];
+
+  // 1. Activities
+  for (const activity of activities) {
+    if (!activity.startTime) continue;
+    const timezone = resolveTimezone(activity.timezone);
+    if (dayKeyInTimezone(activity.startTime, timezone) !== dayKey) continue;
+    drafts.push(activityDraft(activity, timezone));
+  }
+
+  // 2. Transportation
+  for (const leg of transportation) {
+    if (!leg.departureTime) continue;
+    const timezone = resolveTimezone(leg.startTimezone);
+    if (dayKeyInTimezone(leg.departureTime, timezone) !== dayKey) continue;
+    drafts.push(transportDraft(leg, timezone));
   }
 
   // 3. Lodging (check-in, check-out, or ongoing stay)
@@ -253,55 +405,15 @@ export function buildDayChronicle({
     if (checkInDay && checkOutDay && checkInDay < dayKey && dayKey < checkOutDay) {
       roles.push('staying');
     }
+    for (const stayRole of roles) drafts.push(lodgingDraft(stay, timezone, stayRole));
+  }
 
-    for (const stayRole of roles) {
-      const time =
-        stayRole === 'check-in'
-          ? stay.checkInDate
-          : stayRole === 'check-out'
-            ? stay.checkOutDate
-            : null;
-
-      const roleLabel =
-        stayRole === 'check-in'
-          ? 'Check-in'
-          : stayRole === 'check-out'
-            ? 'Check-out'
-            : 'Staying';
-
-      drafts.push({
-        key: `lodging-${stay.id}-${stayRole}`,
-        entityType: 'lodging',
-        entityId: stay.id,
-        lens: 'logistics',
-        title: `${roleLabel}: ${stay.name}`,
-        subtitle: [titleCase(stay.type), stay.address].filter(Boolean).join(' · ') || null,
-        notes: stay.notes ?? null,
-        time,
-        timezone,
-        allDay: stayRole === 'staying',
-        // The cost is shown once per stay, on check-in, so the money lens does not double count it.
-        cost: stayRole === 'check-in' ? (stay.cost ?? null) : null,
-        currency: stayRole === 'check-in' ? (stay.currency ?? null) : null,
-        rating: null,
-        photoCount: 0,
-        confirmationNumber: stay.confirmationNumber ?? null,
-        point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
-        endPoint: null,
-        place: placeOf(stay.locationId, stay.location),
-        endPlace: null,
-        legacyTab: 'lodging',
-        stayRole,
-        raw: {
-          name: stay.name,
-          notes: stay.notes ?? null,
-          cost: stay.cost ?? null,
-          currency: stay.currency ?? null,
-          start: time,
-          locationId: stay.locationId ?? null,
-        },
-      });
-    }
+  // 3b. Custom items (timed or all-day, in their own zone)
+  for (const item of customItems) {
+    if (!item.startTime) continue;
+    const timezone = resolveTimezone(item.timezone);
+    if (dayKeyInTimezone(item.startTime, timezone) !== dayKey) continue;
+    drafts.push(customDraft(item, timezone));
   }
 
   // 4. Food Log entries. Day order: the entry's own date, then the linked
@@ -344,6 +456,7 @@ export function buildDayChronicle({
         currency: null,
         start: null,
         locationId: meal.locationId ?? null,
+        orderAgain: meal.orderAgain ?? false,
       },
     });
   }
@@ -385,14 +498,17 @@ export function buildDayChronicle({
     });
   }
 
-  // 6. Standalone Expenses (skip booking-linked ones so they aren't double-shown)
+  // 6. Standalone Expenses (skip booking-linked ones so they aren't double-shown). An expense
+  // linked to a custom item is skipped only when that item is in the stream's data: the item's
+  // block carries its cost, but while the items are missing the expense still counts as spend.
+  const customItemIds = new Set(customItems.map((item) => item.id));
   for (const expense of expenses) {
     if (
       expense.linkedEntity ||
       expense.activityId ||
       expense.transportationId ||
       expense.lodgingId ||
-      expense.customItemId
+      (expense.customItemId != null && customItemIds.has(expense.customItemId))
     ) {
       continue;
     }
@@ -426,6 +542,7 @@ export function buildDayChronicle({
         currency: expense.currency ?? null,
         start: null,
         dateOnly: expDay,
+        category: expense.category,
       },
     });
   }
@@ -444,9 +561,49 @@ export function buildDayChronicle({
   }));
 }
 
+export type UnscheduledChronicleInput = Pick<
+  DayChronicleInput,
+  'activities' | 'transportation' | 'lodging' | 'locations' | 'locationLinks' | 'resolveTimezone'
+> & { customItems?: CustomItem[] };
+
 /**
- * The key of the stream block an item shows as, or null when the Chronicle has no block for it
- * (custom items). A stay is selected on its check-in block.
+ * The items that have no day yet, as Inspector-ready blocks: activities and custom items with no
+ * start, transport with no departure, stays with neither a check-in nor a check-out. They are
+ * numbered 0 and flagged `unscheduled`, and never join a day's stream or the map.
+ */
+export function buildUnscheduledChronicle({
+  activities,
+  transportation,
+  lodging,
+  customItems = [],
+  locations,
+  locationLinks,
+  resolveTimezone,
+}: UnscheduledChronicleInput): ChronicleBlock[] {
+  const { activityDraft, transportDraft, lodgingDraft, customDraft } = createDraftFactories({
+    locations,
+    locationLinks,
+  });
+  const drafts: Draft[] = [];
+  for (const a of activities) {
+    if (!a.startTime) drafts.push(activityDraft(a, resolveTimezone(a.timezone)));
+  }
+  for (const t of transportation) {
+    if (!t.departureTime) drafts.push(transportDraft(t, resolveTimezone(t.startTimezone)));
+  }
+  for (const stay of lodging) {
+    if (!stay.checkInDate && !stay.checkOutDate) {
+      drafts.push(lodgingDraft(stay, resolveTimezone(stay.timezone), 'check-in'));
+    }
+  }
+  for (const item of customItems) {
+    if (!item.startTime) drafts.push(customDraft(item, resolveTimezone(item.timezone)));
+  }
+  return drafts.map((draft) => ({ ...draft, number: 0, unscheduled: true, time: null, allDay: true }));
+}
+
+/**
+ * The key of the stream block an item shows as. A stay is selected on its check-in block.
  */
 export function chronicleBlockKey(
   type: 'activity' | 'lodging' | 'transportation' | 'food' | 'journal' | 'custom',
@@ -463,6 +620,8 @@ export function chronicleBlockKey(
       return `journal-${id}`;
     case 'lodging':
       return `lodging-${id}-check-in`;
+    case 'custom':
+      return `custom-${id}`;
     default:
       return null;
   }
