@@ -1,8 +1,24 @@
 import axios from '../lib/axios';
 
+export type SearchResultType =
+  | 'trip'
+  | 'location'
+  | 'photo'
+  | 'journal'
+  | 'trip-series'
+  | 'activity'
+  | 'transportation'
+  | 'lodging'
+  | 'custom'
+  | 'food'
+  | 'expense';
+
 export interface SearchResult {
   id: number;
-  type: 'trip' | 'location' | 'photo' | 'journal';
+  type: SearchResultType;
+  /** Set for everything that lives inside a trip. */
+  tripId?: number;
+  tripTitle?: string;
   title: string;
   subtitle?: string;
   url: string;
@@ -15,6 +31,9 @@ export interface GlobalSearchResponse {
   total: number;
 }
 
+
+
+
 class SearchService {
   /**
    * @param signal Optional AbortSignal so callers can cancel a superseded
@@ -23,10 +42,12 @@ class SearchService {
   async globalSearch(
     query: string,
     type: string = 'all',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** The palette shows every type, so it asks for more than the API's default of 20. */
+    limit?: number
   ): Promise<GlobalSearchResponse> {
     const response = await axios.get('/search', {
-      params: { q: query, type },
+      params: { q: query, type, ...(limit ? { limit } : {}) },
       // Only set the key when a signal is supplied, so callers that pass none
       // send exactly the request shape they always did.
       ...(signal ? { signal } : {}),
@@ -36,4 +57,3 @@ class SearchService {
 }
 
 export default new SearchService();
-

@@ -15,7 +15,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useNetworkStatus } from './useNetworkStatus';
 import offlineSearchService, { type SearchOptions } from '../services/offlineSearch.service';
-import searchService, { type SearchResult as OnlineSearchResult } from '../services/search.service';
+import searchService, { type SearchResult as OnlineSearchResult, type SearchResultType } from '../services/search.service';
 import {
   type SearchResultItem,
   type GroupedSearchResults,
@@ -32,7 +32,7 @@ export interface UnifiedSearchResult {
   /** Unique identifier for the result */
   id: string;
   /** Type of entity */
-  type: 'trip' | 'location' | 'photo' | 'journal' | 'activity' | 'transportation' | 'lodging';
+  type: SearchResultType;
   /** Display title */
   title: string;
   /** Optional subtitle/description */

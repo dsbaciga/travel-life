@@ -43,5 +43,6 @@ export function clearLegacyParams(current: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(current);
   next.delete('tab');
   next.delete('edit');
+  next.delete('photo');
   return next;
 }

@@ -62,6 +62,7 @@ import ChroniclePrintHost from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
+import { useTripCommands } from '../../hooks/useTripCommands';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
@@ -422,6 +423,15 @@ export default function TripChronicleView({
     setComposerNotes(prefill?.notes ?? '');
     setComposerOpen(true);
   };
+
+  // ⌘K palette commands: "Add to today", "Add to day N", "Go to day N".
+  useTripCommands({
+    tripId: trip.id,
+    days,
+    todayKey,
+    onSelectDay: setSelectedDay,
+    onCompose: () => openComposer('activity'),
+  });
 
   const toggleBulkKey = (key: string) => {
     setSelectedBulkKeys((prev) => {

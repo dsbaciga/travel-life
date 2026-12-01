@@ -120,7 +120,7 @@ function formatTimestamp(timestamp: number): string {
  * Gets the icon name for an entity type.
  */
 function getIconName(type: UnifiedSearchResult['type']): IconName {
-  const typeMap: Record<UnifiedSearchResult['type'], SearchableEntityType> = {
+  const typeMap: Partial<Record<UnifiedSearchResult['type'], SearchableEntityType>> = {
     trip: 'TRIP',
     location: 'LOCATION',
     photo: 'LOCATION', // Photos use location icon as fallback
@@ -129,14 +129,14 @@ function getIconName(type: UnifiedSearchResult['type']): IconName {
     transportation: 'TRANSPORTATION',
     lodging: 'LODGING',
   };
-  return ENTITY_TYPE_ICONS[typeMap[type]] || ENTITY_TYPE_ICONS.TRIP;
+  return ENTITY_TYPE_ICONS[typeMap[type] ?? 'TRIP'] || ENTITY_TYPE_ICONS.TRIP;
 }
 
 /**
  * Gets the label for a result type.
  */
 function getTypeLabel(type: UnifiedSearchResult['type']): string {
-  const labels: Record<UnifiedSearchResult['type'], string> = {
+  const labels: Partial<Record<UnifiedSearchResult['type'], string>> = {
     trip: 'Trip',
     location: 'Location',
     photo: 'Photo',

@@ -92,6 +92,20 @@ export default function TripDetailPage() {
   const editParam = searchParams.get("edit");
   const editItemId =
     editParam != null && /^\d+$/.test(editParam) ? Number(editParam) : null;
+  // `?photo=<id>` deep link (global search): opens that photo in the lightbox.
+  const photoParam = searchParams.get("photo");
+  const openPhotoId =
+    photoParam != null && /^\d+$/.test(photoParam) ? Number(photoParam) : null;
+  const handleOpenPhotoHandled = useCallback(() => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("photo");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   // Day the Day Plan view should open on, set when arriving from the Overview.
   const [itineraryDay, setItineraryDay] = useState<string | null>(null);
@@ -851,6 +865,8 @@ export default function TripDetailPage() {
                       existingImmichAssetIds={existingImmichAssetIds}
                       onRefreshImmichAssetIds={() => loadImmichAssetIds(trip.id)}
                       confirm={confirm}
+                      openPhotoId={openPhotoId}
+                      onOpenPhotoHandled={handleOpenPhotoHandled}
                     />
                   </Suspense>
                 </ErrorBoundary>
