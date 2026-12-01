@@ -10,6 +10,8 @@ import { useConfetti } from "../hooks/useConfetti";
 import toast from "react-hot-toast";
 import { parseDuration } from "../utils/duration";
 import Icon from "./ui/Icon";
+import PlacePicker from "./PlacePicker";
+import { useInvalidatePlaces } from "../hooks/usePlaces";
 
 /**
  * A pending file paired with a stable id. The id is used as the React key so
@@ -47,6 +49,9 @@ export default function PhotoUpload({
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
+  // One optional place that applies to every photo in this upload or import.
+  const [locationId, setLocationId] = useState<number | null>(null);
+  const invalidatePlaces = useInvalidatePlaces(tripId);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [showImmichBrowser, setShowImmichBrowser] = useState(false);
@@ -56,6 +61,12 @@ export default function PhotoUpload({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef(true);
+
+  // Photos at a place show up under its city, so refresh the by-city view too.
+  const finishUpload = useCallback(() => {
+    invalidatePlaces();
+    onPhotoUploaded();
+  }, [invalidatePlaces, onPhotoUploaded]);
 
   // Cleanup: abort pending requests on unmount
   useEffect(() => {
@@ -175,6 +186,7 @@ export default function PhotoUpload({
           try {
             const result = await photoService.linkImmichPhotosBatch({
               tripId,
+              locationId,
               assets: chunk,
             });
 
@@ -218,6 +230,7 @@ export default function PhotoUpload({
 
           await photoService.linkImmichPhoto({
             tripId,
+            locationId,
             immichAssetId: asset.id,
             mediaType: asset.type === 'VIDEO' ? 'video' : 'image',
             duration: parseDuration(asset.duration),
@@ -233,7 +246,7 @@ export default function PhotoUpload({
       setCaption("");
       setUploadProgress(0);
       setShowImmichBrowser(false);
-      onPhotoUploaded();
+      finishUpload();
     } catch (err) {
       console.error("Failed to link Immich photos:", err);
       toast.dismiss();
@@ -303,6 +316,7 @@ export default function PhotoUpload({
         try {
           const result = await photoService.linkImmichPhotosBatch({
             tripId,
+            locationId,
             assets: chunk,
           });
 
@@ -358,7 +372,7 @@ export default function PhotoUpload({
           `Imported album "${album.albumName}" with ${totalSuccessful} photos`
         );
       }
-      onPhotoUploaded();
+      finishUpload();
     } catch (err) {
       console.error("Failed to import album:", err);
       toast.dismiss('album-import');
@@ -391,6 +405,7 @@ export default function PhotoUpload({
         await photoService.uploadPhoto(file, {
           tripId,
           caption: selectedFiles.length === 1 ? caption : undefined,
+          locationId: locationId ?? undefined,
         }, { signal: controller.signal });
 
         if (!isMountedRef.current) return;
@@ -407,7 +422,7 @@ export default function PhotoUpload({
       // Celebrate successful upload
       triggerConfetti('photo');
 
-      onPhotoUploaded();
+      finishUpload();
     } catch {
       if (!isMountedRef.current || controller.signal.aborted) return;
       toast.error("Couldn't upload photos. Try again.");
@@ -419,7 +434,7 @@ export default function PhotoUpload({
         abortControllerRef.current = null;
       }
     }
-  }, [selectedFiles, tripId, caption, triggerConfetti, onPhotoUploaded]);
+  }, [selectedFiles, tripId, caption, locationId, triggerConfetti, finishUpload]);
 
   return (
     <>
@@ -525,6 +540,23 @@ export default function PhotoUpload({
             </div>
           )}
 
+          {/* Place: applies to every photo in this upload or Immich import */}
+          <div>
+            <label
+              htmlFor="photo-upload-place"
+              className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+            >
+              Place (optional)
+            </label>
+            <PlacePicker
+              id="photo-upload-place"
+              tripId={tripId}
+              value={locationId}
+              onChange={(placeId) => setLocationId(placeId)}
+              disabled={isUploading}
+            />
+          </div>
+
           {/* Caption (only for single upload) */}
           {selectedFiles.length === 1 && (
             <div>
@@ -590,7 +622,7 @@ export default function PhotoUpload({
           tripId={tripId}
           onBulkImported={(summary) => {
             // Refresh the gallery but keep the browser open so the user can see the result.
-            if (summary.linked > 0) onPhotoUploaded();
+            if (summary.linked > 0) finishUpload();
           }}
         />
       )}

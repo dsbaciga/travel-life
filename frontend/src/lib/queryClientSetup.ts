@@ -114,6 +114,7 @@ export const PERSISTABLE_QUERY_KEYS = [
   'locations',
   'location',
   'locationLinks',
+  'tripCities',
   'activities',
   'activity',
   'lodging',
