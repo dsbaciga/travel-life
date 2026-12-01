@@ -167,6 +167,7 @@ export function InspectorTimingFields({ uid, fields, form, setField }: SectionPr
           onChange={(value) => setField('timezone', value)}
           label="Time zone"
           helpText=""
+          compact
         />
       )}
     </>

@@ -79,21 +79,15 @@ function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
 }
 
 describe('Triage tray', () => {
-  it('lists unscheduled activities, transport, stays and custom items, not just the first few', () => {
+  it('lists unscheduled activities, transport and custom items, not just the first few', () => {
     const items = [
       unscheduled('activity', 1, 'Hike'),
       unscheduled('transportation', 2, 'Tokyo → Kyoto'),
-      unscheduled('lodging', 3, 'Check-in: Hotel Alfama', {
-        raw: { name: 'Hotel Alfama', notes: null, cost: null, currency: null, start: null },
-      }),
       unscheduled('custom', 4, 'Spa'),
       ...Array.from({ length: 8 }, (_, i) => unscheduled('activity', 10 + i, `Extra ${i}`)),
     ];
     setup({ unscheduled: items });
-    expect(within(screen.getByTestId('triage-items')).getAllByRole('button', { name: /^Open / })).toHaveLength(12);
-    // A stay reads as its name, not "Check-in: name".
-    expect(screen.getByRole('button', { name: 'Open Hotel Alfama' })).toBeInTheDocument();
-    expect(screen.getByText('Stay')).toBeInTheDocument();
+    expect(within(screen.getByTestId('triage-items')).getAllByRole('button', { name: /^Open / })).toHaveLength(11);
     expect(screen.getByText('Custom')).toBeInTheDocument();
   });
 
@@ -119,9 +113,9 @@ describe('Triage tray', () => {
     expect(screen.getByText('Inspector for Spa')).toBeInTheDocument();
   });
 
-  it('says what happens to transport and stays that are scheduled with one click', () => {
+  it('says what happens to transport that is scheduled with one click', () => {
     setup({ unscheduled: [unscheduled('transportation', 2, 'Tokyo → Kyoto')] });
-    expect(screen.getByText(/set their time in the Inspector/)).toBeInTheDocument();
+    expect(screen.getByText(/set its time in the Inspector/)).toBeInTheDocument();
   });
 
   it('keeps the empty state and the PDF import', async () => {

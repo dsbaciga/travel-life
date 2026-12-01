@@ -1,6 +1,5 @@
 import type { UpdateActivityInput } from '../types/activity';
 import type { UpdateTransportationInput } from '../types/transportation';
-import type { UpdateLodgingInput } from '../types/lodging';
 import type { UpdateCustomItemInput } from '../types/customItem';
 import type { ChronicleBlock } from './dayChronicle';
 import { convertDateTimeLocalToISO } from './timezone';
@@ -10,7 +9,7 @@ import { convertDateTimeLocalToISO } from './timezone';
  *
  * An unscheduled item has no time of day to keep, so nothing is invented:
  * - activities and custom items are scheduled as all-day (they can have no clock time);
- * - transport and stays need an instant, so they take the start of the day in the item's zone
+ * - transport needs an instant, so it takes the start of the day in its zone
  *   (shown as 12:00 AM) and the caller tells the person to set the real time.
  * The item's own stored zone is kept; an item with none gets the zone it is shown in.
  */
@@ -18,8 +17,7 @@ import { convertDateTimeLocalToISO } from './timezone';
 export type SchedulePlan =
   | { kind: 'activity'; id: number; data: UpdateActivityInput; needsTime: false }
   | { kind: 'custom'; id: number; data: UpdateCustomItemInput; needsTime: false }
-  | { kind: 'transportation'; id: number; data: UpdateTransportationInput; needsTime: true }
-  | { kind: 'lodging'; id: number; data: UpdateLodgingInput; needsTime: true };
+  | { kind: 'transportation'; id: number; data: UpdateTransportationInput; needsTime: true };
 
 /** Plans scheduling `block` on `dayKey` (YYYY-MM-DD), or null for a type that cannot be scheduled. */
 export function planScheduleOnDay(block: ChronicleBlock, dayKey: string): SchedulePlan | null {
@@ -48,13 +46,6 @@ export function planScheduleOnDay(block: ChronicleBlock, dayKey: string): Schedu
         id: block.entityId,
         needsTime: true,
         data: { departureTime: startOfDay, ...(ownZone ? {} : { startTimezone: zone }) },
-      };
-    case 'lodging':
-      return {
-        kind: 'lodging',
-        id: block.entityId,
-        needsTime: true,
-        data: { checkInDate: startOfDay, ...(ownZone ? {} : { timezone: zone }) },
       };
     default:
       return null;

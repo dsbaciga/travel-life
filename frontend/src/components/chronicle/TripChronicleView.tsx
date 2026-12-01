@@ -299,13 +299,12 @@ export default function TripChronicleView({
       buildUnscheduledChronicle({
         activities,
         transportation,
-        lodging,
         customItems,
         locations,
         locationLinks,
         resolveTimezone: resolveEntityTz,
       }),
-    [activities, transportation, lodging, customItems, locations, locationLinks, resolveEntityTz]
+    [activities, transportation, customItems, locations, locationLinks, resolveEntityTz]
   );
 
   const selectedBlock = useMemo(
@@ -396,7 +395,7 @@ export default function TripChronicleView({
   };
 
   // 1-click schedule an unscheduled item onto the active day. Activities and custom items go on as
-  // all-day; transport and stays have no all-day, so they start at midnight and the toast says so.
+  // all-day; transport has no all-day, so it starts at midnight and the toast says so.
   const handleQuickSchedule = async (block: ChronicleBlock) => {
     const plan = planScheduleOnDay(block, selectedDay);
     if (!plan) return;
@@ -411,9 +410,6 @@ export default function TripChronicleView({
       } else if (plan.kind === 'transportation') {
         await transportationService.updateTransportation(plan.id, plan.data);
         await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
-      } else {
-        await lodgingService.updateLodging(plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] });
       }
       if (plan.needsTime) {
         // The item now sits on the day: open it so its time can be set.

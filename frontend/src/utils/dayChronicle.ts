@@ -568,24 +568,24 @@ export function unscheduledTitle(block: ChronicleBlock): string {
 
 export type UnscheduledChronicleInput = Pick<
   DayChronicleInput,
-  'activities' | 'transportation' | 'lodging' | 'locations' | 'locationLinks' | 'resolveTimezone'
+  'activities' | 'transportation' | 'locations' | 'locationLinks' | 'resolveTimezone'
 > & { customItems?: CustomItem[] };
 
 /**
  * The items that have no day yet, as Inspector-ready blocks: activities and custom items with no
- * start, transport with no departure, stays with neither a check-in nor a check-out. They are
+ * start, transport with no departure. Stays are never here: their check-in and check-out are
+ * required in the database, so a stay always has a day. They are
  * numbered 0 and flagged `unscheduled`, and never join a day's stream or the map.
  */
 export function buildUnscheduledChronicle({
   activities,
   transportation,
-  lodging,
   customItems = [],
   locations,
   locationLinks,
   resolveTimezone,
 }: UnscheduledChronicleInput): ChronicleBlock[] {
-  const { activityDraft, transportDraft, lodgingDraft, customDraft } = createDraftFactories({
+  const { activityDraft, transportDraft, customDraft } = createDraftFactories({
     locations,
     locationLinks,
   });
@@ -595,11 +595,6 @@ export function buildUnscheduledChronicle({
   }
   for (const t of transportation) {
     if (!t.departureTime) drafts.push(transportDraft(t, resolveTimezone(t.startTimezone)));
-  }
-  for (const stay of lodging) {
-    if (!stay.checkInDate && !stay.checkOutDate) {
-      drafts.push(lodgingDraft(stay, resolveTimezone(stay.timezone), 'check-in'));
-    }
   }
   for (const item of customItems) {
     if (!item.startTime) drafts.push(customDraft(item, resolveTimezone(item.timezone)));

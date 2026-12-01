@@ -664,26 +664,6 @@ describe('buildUnscheduledChronicle', () => {
         startTimezone: null,
       } as Transportation,
     ],
-    lodging: [
-      {
-        id: 4,
-        tripId: 10,
-        type: 'hotel',
-        name: 'Hotel',
-        checkInDate: null,
-        checkOutDate: null,
-        timezone: null,
-      } as Lodging,
-      {
-        id: 5,
-        tripId: 10,
-        type: 'hotel',
-        name: 'Half dated',
-        checkInDate: null,
-        checkOutDate: '2026-10-17T11:00:00.000Z',
-        timezone: 'UTC',
-      } as Lodging,
-    ],
     customItems: [
       { id: 6, tripId: 10, name: 'Spa', startTime: null, allDay: false, timezone: null, typeId: null } as CustomItem,
     ],
@@ -692,12 +672,11 @@ describe('buildUnscheduledChronicle', () => {
     resolveTimezone: resolveUtc,
   };
 
-  it('lists items with no day: activities, transport, stays and custom items', () => {
+  it('lists items with no day: activities, transport and custom items, never stays', () => {
     const blocks = buildUnscheduledChronicle(input);
     expect(blocks.map((b) => b.key)).toEqual([
       'activity-1',
       'transportation-3',
-      'lodging-4-check-in',
       'custom-6',
     ]);
     expect(blocks.every((b) => b.unscheduled && b.time === null && b.allDay)).toBe(true);

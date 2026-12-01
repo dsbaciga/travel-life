@@ -165,16 +165,14 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     expect(screen.getByText('Day spend').nextSibling).not.toHaveTextContent(/8,000/);
   });
 
-  it('lists unscheduled stays and custom items in the Triage tray and opens one in the Inspector', async () => {
+  it('lists unscheduled activities and custom items in the Triage tray and opens one in the Inspector', async () => {
     const user = userEvent.setup();
     renderChronicle({
-      lodging: [
-        { id: 4, tripId: 10, type: 'hotel', name: 'Hotel Alfama', checkInDate: null, checkOutDate: null, timezone: null } as Lodging,
-      ],
+      activities: [{ id: 3, tripId: 10, name: 'Hike', startTime: null, endTime: null, allDay: false, timezone: null } as Activity],
     });
     const tray = await screen.findByTestId('triage-items');
     expect(await within(tray).findByRole('button', { name: 'Open Spa day' })).toBeInTheDocument();
-    expect(within(tray).getByRole('button', { name: 'Open Hotel Alfama' })).toBeInTheDocument();
+    expect(within(tray).getByRole('button', { name: 'Open Hike' })).toBeInTheDocument();
     expect(within(tray).getByText('Ramen guide')).toBeInTheDocument();
 
     await user.click(within(tray).getByRole('button', { name: 'Open Spa day' }));
