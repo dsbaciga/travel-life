@@ -17,6 +17,8 @@ import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import entityLinkService from '../../services/entityLink.service';
 import savedLinkService from '../../services/savedLink.service';
+import customItemService from '../../services/customItem.service';
+import bookingDeadlineService from '../../services/bookingDeadline.service';
 import journalEntryService, { type JournalDayDraft } from '../../services/journalEntry.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
@@ -24,6 +26,7 @@ import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import {
   buildDayChronicle,
+  buildUnscheduledChronicle,
   chronicleBlockKey,
   chronicleBlocksToAgendaItems,
   filterChronicleBlocks,
@@ -33,9 +36,9 @@ import {
 import { tripDayKeys } from '../../utils/dayAgenda';
 import { CITY_ITEM_TABS, type CityItemRef } from '../../utils/tripCities';
 import { planBulkMove } from '../../utils/chronicleBulkMove';
+import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import {
-  convertDateTimeLocalToISO,
   dayKeyInTimezone,
   formatDateOnly,
   formatTimeInTimezone,
@@ -50,6 +53,7 @@ import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
+import ChroniclePhasePanel from './ChroniclePhasePanel';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
@@ -81,7 +85,7 @@ interface TripChronicleViewProps {
 }
 
 type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
-type MobileSurface = 'stream' | 'cities' | 'map' | 'budget' | 'essentials';
+type MobileSurface = 'stream' | 'cities' | 'phase' | 'map' | 'budget' | 'essentials';
 type MapScope = 'day' | 'trip' | 'photos';
 
 const PHASE_OPTIONS: Array<{ id: TripPhase; label: string }> = [
@@ -171,6 +175,15 @@ export default function TripChronicleView({
     queryKey: ['savedLinks', trip.id],
     queryFn: () => savedLinkService.getSavedLinksByTrip(trip.id),
   });
+  // Same keys as the trip page and the Deadlines tab, so nothing is fetched twice.
+  const { data: customItems = [] } = useQuery({
+    queryKey: ['customItems', trip.id],
+    queryFn: () => customItemService.getCustomItemsByTrip(trip.id),
+  });
+  const { data: deadlines = [] } = useQuery({
+    queryKey: ['deadlines', 'trip', trip.id],
+    queryFn: () => bookingDeadlineService.getDeadlinesByTrip(trip.id),
+  });
 
   const resolveEntityTz = useMemo(
     () => (entityTz: string | null | undefined) => resolveTz(entityTz, trip.timezone),
@@ -190,12 +203,22 @@ export default function TripChronicleView({
       addInstant(l.checkInDate, l.timezone);
       addInstant(l.checkOutDate, l.timezone);
     });
+    customItems.forEach((c) => addInstant(c.startTime, c.timezone));
     journalEntries.forEach((j) => {
       const m = j.date?.match(/^(\d{4}-\d{2}-\d{2})/);
       if (m) keys.add(m[1]);
     });
     return Array.from(keys).sort();
-  }, [trip.startDate, trip.endDate, activities, transportation, lodging, journalEntries, resolveEntityTz]);
+  }, [
+    trip.startDate,
+    trip.endDate,
+    activities,
+    transportation,
+    lodging,
+    customItems,
+    journalEntries,
+    resolveEntityTz,
+  ]);
 
   const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone);
   const [selectedDay, setSelectedDay] = useState<string>(() => {
@@ -247,6 +270,7 @@ export default function TripChronicleView({
         journalEntries,
         foodLogs,
         expenses,
+        customItems,
         dayKey: selectedDay,
         resolveTimezone: resolveEntityTz,
       }),
@@ -259,6 +283,7 @@ export default function TripChronicleView({
       journalEntries,
       foodLogs,
       expenses,
+      customItems,
       selectedDay,
       resolveEntityTz,
     ]
@@ -267,42 +292,38 @@ export default function TripChronicleView({
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
   const agendaItems = useMemo(() => chronicleBlocksToAgendaItems(visibleBlocks), [visibleBlocks]);
 
-  const selectedBlock = useMemo(
-    () => dayBlocks.find((b) => b.key === selectedKey) ?? visibleBlocks[0] ?? null,
-    [dayBlocks, visibleBlocks, selectedKey]
+  // Items with no day yet: the Triage tray lists them and opens each in the Inspector.
+  const unscheduledBlocks = useMemo(
+    () =>
+      buildUnscheduledChronicle({
+        activities,
+        transportation,
+        lodging,
+        customItems,
+        locations,
+        locationLinks,
+        resolveTimezone: resolveEntityTz,
+      }),
+    [activities, transportation, lodging, customItems, locations, locationLinks, resolveEntityTz]
   );
 
-  // Unscheduled items for the Plan Triage Tray
-  const unscheduledItems = useMemo(() => {
-    const items: Array<{
-      id: number;
-      key: string;
-      title: string;
-      kind: 'activity' | 'transportation';
-      kindLabel: string;
-      tab: TabId;
-    }> = [];
-    activities
-      .filter((a) => !a.startTime)
-      .forEach((a) =>
-        items.push({ id: a.id, key: `u-act-${a.id}`, title: a.name, kind: 'activity', kindLabel: 'Activity', tab: 'activities' })
-      );
-    transportation
-      .filter((t) => !t.departureTime)
-      .forEach((t) =>
-        items.push({
-          id: t.id,
-          key: `u-tr-${t.id}`,
-          title: t.fromLocationName && t.toLocationName ? `${t.fromLocationName} → ${t.toLocationName}` : t.type,
-          kind: 'transportation',
-          kindLabel: 'Transport',
-          tab: 'transportation',
-        })
-      );
-    return items;
-  }, [activities, transportation]);
+  const selectedBlock = useMemo(
+    () =>
+      dayBlocks.find((b) => b.key === selectedKey) ??
+      unscheduledBlocks.find((b) => b.key === selectedKey) ??
+      visibleBlocks[0] ??
+      null,
+    [dayBlocks, unscheduledBlocks, visibleBlocks, selectedKey]
+  );
 
   const activeDayIndex = Math.max(0, days.indexOf(selectedDay));
+  // The phase's side card, reached on a phone through its own surface.
+  const phaseSurfaceLabel =
+    phase === 'plan'
+      ? `Triage${unscheduledBlocks.length > 0 ? ` (${unscheduledBlocks.length})` : ''}`
+      : phase === 'go'
+        ? 'Pocket'
+        : 'Memories';
   // Amounts in different currencies are never added together.
   const daySpendLabel = useMemo(
     () => formatCurrencyTotals(sumByCurrency(dayBlocks, displayCurrency)),
@@ -366,19 +387,42 @@ export default function TripChronicleView({
     if (!selectMode) setMobileInspectKey((prev) => (prev === key ? null : key));
   };
 
-  // 1-click schedule an unscheduled item directly onto the active day
-  const handleQuickSchedule = async (item: (typeof unscheduledItems)[number]) => {
+  // Open an unscheduled item in the Inspector (the side panel, or inline under its row on a phone).
+  const handleInspectUnscheduled = (block: ChronicleBlock) => {
+    setSelectedKey(block.key);
+    setRightTab('inspector');
+    setMobileInspectKey((prev) => (prev === block.key ? null : block.key));
+  };
+
+  // 1-click schedule an unscheduled item onto the active day. Activities and custom items go on as
+  // all-day; transport and stays have no all-day, so they start at midnight and the toast says so.
+  const handleQuickSchedule = async (block: ChronicleBlock) => {
+    const plan = planScheduleOnDay(block, selectedDay);
+    if (!plan) return;
+    const title = block.entityType === 'lodging' ? block.raw?.name || block.title : block.title;
     try {
-      // An unscheduled item has no zone of its own yet: use the trip's.
-      const isoStart = convertDateTimeLocalToISO(`${selectedDay}T10:00`, tripTimezone);
-      if (item.kind === 'activity') {
-        await activityService.updateActivity(item.id, { startTime: isoStart, timezone: tripTimezone });
+      if (plan.kind === 'activity') {
+        await activityService.updateActivity(plan.id, plan.data);
         await queryClient.invalidateQueries({ queryKey: ['activities', trip.id] });
-      } else if (item.kind === 'transportation') {
-        await transportationService.updateTransportation(item.id, { departureTime: isoStart, startTimezone: tripTimezone });
+      } else if (plan.kind === 'custom') {
+        await customItemService.updateCustomItem(plan.id, plan.data);
+        await queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] });
+      } else if (plan.kind === 'transportation') {
+        await transportationService.updateTransportation(plan.id, plan.data);
         await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
+      } else {
+        await lodgingService.updateLodging(plan.id, plan.data);
+        await queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] });
       }
-      toast.success(`Scheduled "${item.title}" on Day ${activeDayIndex + 1}`);
+      if (plan.needsTime) {
+        // The item now sits on the day: open it so its time can be set.
+        setSelectedKey(block.key);
+        setRightTab('inspector');
+        toast.success(`Scheduled "${title}" on Day ${activeDayIndex + 1}. Set its time in the Inspector.`);
+      } else {
+        toast.success(`Scheduled "${title}" on Day ${activeDayIndex + 1} as all-day`);
+      }
+      setMobileInspectKey(null);
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Could not schedule item'));
     }
@@ -394,7 +438,7 @@ export default function TripChronicleView({
     }
     const { patches, skipped } = planBulkMove(
       bulkTargets,
-      { activities, transportation, lodging, foodLogs },
+      { activities, transportation, lodging, foodLogs, customItems },
       selectedDay,
       bulkMoveDay,
       resolveEntityTz
@@ -415,6 +459,7 @@ export default function TripChronicleView({
         if (patch.kind === 'activity') await activityService.updateActivity(patch.id, patch.data);
         else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
         else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
+        else if (patch.kind === 'custom') await customItemService.updateCustomItem(patch.id, patch.data);
         else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
         else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
         else await expenseService.updateExpense(trip.id, patch.id, patch.data);
@@ -443,6 +488,7 @@ export default function TripChronicleView({
         queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
@@ -473,11 +519,13 @@ export default function TripChronicleView({
         else if (b.entityType === 'food') await foodLogService.deleteEntry(trip.id, b.entityId);
         else if (b.entityType === 'journal') await journalEntryService.deleteJournalEntry(b.entityId);
         else if (b.entityType === 'expense') await expenseService.deleteExpense(trip.id, b.entityId);
+        else if (b.entityType === 'custom') await customItemService.deleteCustomItem(b.entityId);
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['food-log'] }),
         queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
         queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
@@ -555,6 +603,7 @@ export default function TripChronicleView({
       block={block}
       dayKey={selectedDay}
       defaultCurrency={displayCurrency}
+      tripTimezone={tripTimezone}
       onOpenLegacyTab={onOpenLegacyTab}
       onDeleted={() => {
         setSelectedKey(null);
@@ -735,6 +784,7 @@ export default function TripChronicleView({
             {(
               [
                 { tab: 'deadlines', label: 'Deadlines' },
+                { tab: 'links', label: `Links (${savedLinks.length})` },
                 { tab: 'companions', label: `People (${companions.length})` },
                 { tab: 'emergency', label: 'Emergency' },
                 { tab: 'local-norms', label: 'Local norms' },
@@ -754,6 +804,33 @@ export default function TripChronicleView({
       </div>
     );
   };
+
+  const phasePanel = (
+    <ChroniclePhasePanel
+      phase={phase}
+      tripTimezone={tripTimezone}
+      activeDayIndex={activeDayIndex}
+      unscheduled={unscheduledBlocks}
+      savedLinks={savedLinks}
+      deadlines={deadlines}
+      totalPhotosCount={totalPhotosCount}
+      journalCount={journalEntries.length}
+      inspectedKey={selectedKey}
+      inlineInspectKey={mobileInspectKey}
+      renderInspector={renderInspector}
+      onInspect={handleInspectUnscheduled}
+      onSchedule={handleQuickSchedule}
+      onUseSavedLink={(link) =>
+        openComposer('activity', {
+          title: link.title || '',
+          notes: [link.url, link.notes].filter(Boolean).join('\n'),
+        })
+      }
+      onImportPdf={() => setPdfUploadOpen(true)}
+      onOpenLegacyTab={onOpenLegacyTab}
+      onShare={onShare}
+    />
+  );
 
   return (
     <div className="space-y-4">
@@ -893,11 +970,12 @@ export default function TripChronicleView({
           </div>
         )}
 
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
           {(
             [
               { id: 'stream', label: 'Stream' },
               { id: 'cities', label: 'Cities' },
+              { id: 'phase', label: phaseSurfaceLabel },
               { id: 'map', label: 'Map' },
               { id: 'budget', label: 'Budget' },
               { id: 'essentials', label: 'Essentials' },
@@ -1007,128 +1085,24 @@ export default function TripChronicleView({
           </div>
 
           {/* Phase-Specific Left Card */}
-          {phase === 'plan' && (
-            <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                  Triage tray
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setPdfUploadOpen(true)}
-                  className="text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-                >
-                  + Import PDF
-                </button>
-              </div>
-              {unscheduledItems.length === 0 && savedLinks.length === 0 ? (
-                <p className="text-xs text-slate dark:text-dusk-400 py-2">
-                  No unscheduled items or saved links. Import a PDF or save a link to fill this tray.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-                  {unscheduledItems.slice(0, 6).map((item) => (
-                    <div
-                      key={item.key}
-                      className="p-2.5 rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate dark:text-dusk-400">
-                          {item.kindLabel}
-                        </div>
-                        <div className="text-xs font-semibold text-charcoal dark:text-white truncate">
-                          {item.title}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickSchedule(item)}
-                        className="shrink-0 px-2 py-1 rounded-lg text-xs font-semibold bg-primary-600 dark:bg-gold text-white dark:text-navy-900"
-                        title={`Schedule on Day ${activeDayIndex + 1}`}
-                      >
-                        + Day {activeDayIndex + 1}
-                      </button>
-                    </div>
-                  ))}
-                  {savedLinks.slice(0, 4).map((link) => (
-                    <div
-                      key={`sl-${link.id}`}
-                      className="p-2.5 rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate dark:text-dusk-400">
-                          Saved link
-                        </div>
-                        <div className="text-xs font-semibold text-charcoal dark:text-white truncate">
-                          {link.title || link.url}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openComposer('activity', {
-                            title: link.title || '',
-                            notes: [link.url, link.notes].filter(Boolean).join('\n'),
-                          })
-                        }
-                        className="shrink-0 px-2 py-1 rounded-lg text-xs font-semibold bg-primary-600 dark:bg-gold text-white dark:text-navy-900"
-                      >
-                        + Day {activeDayIndex + 1}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {phasePanel}
+        </aside>
 
-          {phase === 'go' && (
-            <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2 text-xs">
-              <div className="font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                Pocket reference
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate dark:text-dusk-400">Timezone</span>
-                <span className="font-semibold text-charcoal dark:text-white">{tripTimezone}</span>
-              </div>
-              <div className="pt-2 flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenLegacyTab('emergency')}
-                  className="w-full py-2 px-3 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-left font-semibold text-charcoal dark:text-white"
-                >
-                  Emergency card →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenLegacyTab('local-norms')}
-                  className="w-full py-2 px-3 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-left font-semibold text-charcoal dark:text-white"
-                >
-                  Local norms and tips →
-                </button>
-              </div>
-            </div>
-          )}
-
-          {phase === 'relive' && (
-            <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2.5 text-xs">
-              <div className="font-semibold uppercase tracking-wider text-primary-600 dark:text-gold">
-                Trip memories
-              </div>
-              <div className="text-slate dark:text-dusk-400">
-                <strong className="text-charcoal dark:text-white">{totalPhotosCount}</strong> photos ·{' '}
-                <strong className="text-charcoal dark:text-white">{journalEntries.length}</strong> journal entries
-              </div>
+        {/* Phase surface on a phone: the left aside's essentials, which the desktop aside hides below lg */}
+        {!showCities && mobileSurface === 'phase' && (
+          <section className="lg:hidden space-y-3" aria-label="Trip essentials">
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={onShare}
-                className="btn btn-secondary w-full text-xs py-2"
+                onClick={() => onOpenLegacyTab('dashboard')}
+                className="min-h-[36px] px-3 text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
               >
-                Share trip story
+                Overview
               </button>
             </div>
-          )}
-        </aside>
+            {phasePanel}
+          </section>
+        )}
 
         {/* Cities: the trip browsed by city, in place of the day stream and its side panel */}
         {showCities && (
@@ -1385,7 +1359,7 @@ export default function TripChronicleView({
         {!showCities && (
         <aside
           className={`lg:col-span-4 space-y-3 lg:sticky lg:top-24 ${
-            mobileSurface === 'stream' ? 'hidden lg:block' : ''
+            mobileSurface === 'stream' || mobileSurface === 'phase' ? 'hidden lg:block' : ''
           }`}
         >
           <div className="hidden lg:grid grid-cols-4 gap-1 p-1 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800">
@@ -1413,7 +1387,9 @@ export default function TripChronicleView({
             ))}
           </div>
 
-          {renderContextBody(mobileSurface === 'stream' ? rightTab : (mobileSurface as ContextTab))}
+          {renderContextBody(
+            mobileSurface === 'stream' || mobileSurface === 'phase' ? rightTab : (mobileSurface as ContextTab)
+          )}
         </aside>
         )}
       </div>

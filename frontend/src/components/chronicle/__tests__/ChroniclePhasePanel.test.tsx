@@ -1,0 +1,179 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ChroniclePhasePanel, { type ChroniclePhasePanelProps } from '../ChroniclePhasePanel';
+import type { ChronicleBlock } from '../../../utils/dayChronicle';
+import type { BookingDeadline } from '../../../types/bookingDeadline';
+import type { SavedLink } from '../../../types/savedLink';
+
+function unscheduled(
+  entityType: ChronicleBlock['entityType'],
+  id: number,
+  title: string,
+  extra: Partial<ChronicleBlock> = {}
+): ChronicleBlock {
+  return {
+    key: entityType === 'lodging' ? `lodging-${id}-check-in` : `${entityType}-${id}`,
+    number: 0,
+    entityType,
+    entityId: id,
+    lens: 'activity',
+    title,
+    subtitle: null,
+    notes: null,
+    time: null,
+    timezone: 'UTC',
+    allDay: true,
+    cost: null,
+    currency: null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    legacyTab: 'activities',
+    unscheduled: true,
+    ...extra,
+  };
+}
+
+const future = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+const deadline = (id: number, dueAt: string, title: string | null = null): BookingDeadline => ({
+  id,
+  tripId: 10,
+  entityType: null,
+  entityId: null,
+  title,
+  kind: 'cancellation',
+  dueAt,
+  note: null,
+  dismissedAt: null,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  updatedAt: '2026-10-01T00:00:00.000Z',
+});
+
+function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
+  const props: ChroniclePhasePanelProps = {
+    phase: 'plan',
+    tripTimezone: 'UTC',
+    activeDayIndex: 1,
+    unscheduled: [],
+    savedLinks: [],
+    deadlines: [],
+    totalPhotosCount: 4,
+    journalCount: 2,
+    inspectedKey: null,
+    inlineInspectKey: null,
+    renderInspector: (block) => <div>Inspector for {block.title}</div>,
+    onInspect: vi.fn(),
+    onSchedule: vi.fn(),
+    onUseSavedLink: vi.fn(),
+    onImportPdf: vi.fn(),
+    onOpenLegacyTab: vi.fn(),
+    onShare: vi.fn(),
+    ...overrides,
+  };
+  render(<ChroniclePhasePanel {...props} />);
+  return props;
+}
+
+describe('Triage tray', () => {
+  it('lists unscheduled activities, transport, stays and custom items, not just the first few', () => {
+    const items = [
+      unscheduled('activity', 1, 'Hike'),
+      unscheduled('transportation', 2, 'Tokyo → Kyoto'),
+      unscheduled('lodging', 3, 'Check-in: Hotel Alfama', {
+        raw: { name: 'Hotel Alfama', notes: null, cost: null, currency: null, start: null },
+      }),
+      unscheduled('custom', 4, 'Spa'),
+      ...Array.from({ length: 8 }, (_, i) => unscheduled('activity', 10 + i, `Extra ${i}`)),
+    ];
+    setup({ unscheduled: items });
+    expect(within(screen.getByTestId('triage-items')).getAllByRole('button', { name: /^Open / })).toHaveLength(12);
+    // A stay reads as its name, not "Check-in: name".
+    expect(screen.getByRole('button', { name: 'Open Hotel Alfama' })).toBeInTheDocument();
+    expect(screen.getByText('Stay')).toBeInTheDocument();
+    expect(screen.getByText('Custom')).toBeInTheDocument();
+  });
+
+  it('shows every saved link too', () => {
+    const links = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, title: `Link ${i}`, url: 'https://x.test' }) as SavedLink);
+    setup({ savedLinks: links });
+    expect(screen.getAllByText('Saved link')).toHaveLength(6);
+  });
+
+  it('opens an item in the Inspector and schedules it on the day shown', async () => {
+    const user = userEvent.setup();
+    const block = unscheduled('custom', 4, 'Spa');
+    const props = setup({ unscheduled: [block] });
+    await user.click(screen.getByRole('button', { name: 'Open Spa' }));
+    expect(props.onInspect).toHaveBeenCalledWith(block);
+    await user.click(screen.getByRole('button', { name: 'Schedule Spa on Day 2' }));
+    expect(props.onSchedule).toHaveBeenCalledWith(block);
+  });
+
+  it('shows the Inspector inline under the open item', () => {
+    const block = unscheduled('custom', 4, 'Spa');
+    setup({ unscheduled: [block], inlineInspectKey: block.key });
+    expect(screen.getByText('Inspector for Spa')).toBeInTheDocument();
+  });
+
+  it('says what happens to transport and stays that are scheduled with one click', () => {
+    setup({ unscheduled: [unscheduled('transportation', 2, 'Tokyo → Kyoto')] });
+    expect(screen.getByText(/set their time in the Inspector/)).toBeInTheDocument();
+  });
+
+  it('keeps the empty state and the PDF import', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    expect(screen.getByText(/No unscheduled items or saved links/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Import PDF' }));
+    expect(props.onImportPdf).toHaveBeenCalled();
+  });
+
+  it('lists upcoming booking deadlines and links to the Deadlines tab', async () => {
+    const user = userEvent.setup();
+    const props = setup({
+      deadlines: [
+        deadline(1, future(9), 'Cancel the Kyoto ryokan'),
+        deadline(2, future(3)),
+        deadline(3, new Date(Date.now() - 86_400_000).toISOString(), 'Already passed'),
+      ],
+    });
+    const list = within(screen.getByTestId('chronicle-deadlines'));
+    const rows = list.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Free cancellation ends');
+    expect(rows[1]).toHaveTextContent('Cancel the Kyoto ryokan');
+    expect(list.queryByText('Already passed')).toBeNull();
+    await user.click(list.getByRole('button', { name: 'All deadlines →' }));
+    expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
+  });
+});
+
+describe('Pocket reference', () => {
+  it('shows the trip zone, upcoming deadlines and the emergency and local norms links', async () => {
+    const user = userEvent.setup();
+    const props = setup({ phase: 'go', deadlines: [deadline(1, future(2))], tripTimezone: 'Asia/Tokyo' });
+    expect(screen.getByText('Pocket reference')).toBeInTheDocument();
+    expect(screen.getByText('Asia/Tokyo')).toBeInTheDocument();
+    expect(within(screen.getByTestId('chronicle-deadlines')).getAllByRole('listitem')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Emergency card →' }));
+    await user.click(screen.getByRole('button', { name: 'Local norms and tips →' }));
+    await user.click(screen.getByRole('button', { name: 'All deadlines →' }));
+    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(1, 'emergency');
+    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(2, 'local-norms');
+    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(3, 'deadlines');
+  });
+});
+
+describe('Trip memories', () => {
+  it('counts photos and journal entries and shares the story', async () => {
+    const user = userEvent.setup();
+    const props = setup({ phase: 'relive' });
+    expect(screen.getByText('Trip memories')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share trip story' }));
+    expect(props.onShare).toHaveBeenCalled();
+  });
+});
