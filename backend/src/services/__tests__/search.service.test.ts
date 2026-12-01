@@ -52,6 +52,13 @@ const mockPrisma = {
   tripSeries: {
     findMany: jest.fn(),
   },
+  activity: { findMany: jest.fn() },
+  transportation: { findMany: jest.fn() },
+  lodging: { findMany: jest.fn() },
+  customItem: { findMany: jest.fn() },
+  foodLogEntry: { findMany: jest.fn() },
+  tripExpense: { findMany: jest.fn() },
+  user: { findUnique: jest.fn() },
 };
 
 jest.mock('../../config/database', () => ({
@@ -70,6 +77,13 @@ describe('SearchService', () => {
     mockPrisma.journalEntry.findMany.mockResolvedValue([]);
     mockPrisma.photo.findMany.mockResolvedValue([]);
     mockPrisma.tripSeries.findMany.mockResolvedValue([]);
+    mockPrisma.activity.findMany.mockResolvedValue([]);
+    mockPrisma.transportation.findMany.mockResolvedValue([]);
+    mockPrisma.lodging.findMany.mockResolvedValue([]);
+    mockPrisma.customItem.findMany.mockResolvedValue([]);
+    mockPrisma.foodLogEntry.findMany.mockResolvedValue([]);
+    mockPrisma.tripExpense.findMany.mockResolvedValue([]);
+    mockPrisma.user.findUnique.mockResolvedValue({ timezone: 'Asia/Tokyo' });
   });
 
   // ============================================================
@@ -179,7 +193,8 @@ describe('SearchService', () => {
       expect(result.results).toHaveLength(1);
       expect(result.results[0].type).toBe('location');
       expect(result.results[0].title).toBe('Eiffel Tower');
-      expect(result.results[0].subtitle).toBe('Trip: Paris Trip');
+      expect(result.results[0].tripId).toBe(1);
+      expect(result.results[0].tripTitle).toBe('Paris Trip');
       // Places live in the Cities view; the link opens it on that place.
       expect(result.results[0].url).toBe('/trips/1?tab=cities&highlight=5');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
@@ -212,6 +227,8 @@ describe('SearchService', () => {
       expect(result.results).toHaveLength(1);
       expect(result.results[0].type).toBe('journal');
       expect(result.results[0].title).toBe('Day at the Museum');
+      // Opens the journal tab's editor, not a route that does not exist.
+      expect(result.results[0].url).toBe('/trips/1?tab=journal&edit=3');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
 
@@ -266,6 +283,7 @@ describe('SearchService', () => {
       expect(result.results[0].type).toBe('photo');
       expect(result.results[0].title).toBe('Sunset at the beach');
       expect(result.results[0].thumbnail).toBe('/uploads/thumb.jpg');
+      expect(result.results[0].url).toBe('/trips/1?tab=photos&photo=10');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
 
@@ -429,6 +447,144 @@ describe('SearchService', () => {
           : 0;
         expect(firstDate).toBeGreaterThanOrEqual(secondDate);
       }
+    });
+  });
+
+  // ============================================================
+  // SRC-010: Trip items (activities, bookings, food, expenses)
+  // ============================================================
+  describe('SRC-010: Trip item types', () => {
+    const trip = { title: 'Japan', timezone: 'Asia/Tokyo' };
+
+    it('finds activities, in the activity timezone, with the place city', async () => {
+      mockPrisma.activity.findMany.mockResolvedValue([
+        {
+          id: 7, tripId: 3, name: 'Sushi class', bookingReference: null,
+          // 23:30 UTC on Mar 3 is already Mar 4 in Tokyo.
+          startTime: new Date('2026-03-03T23:30:00Z'), timezone: 'Asia/Tokyo',
+          trip, location: { city: 'Tokyo', name: 'Kitchen' }, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'sushi', type: 'activity', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'activity', id: 7, tripId: 3, tripTitle: 'Japan', title: 'Sushi class',
+        subtitle: 'Mar 4, 2026 · Tokyo', url: '/trips/3?tab=activities&edit=7',
+      });
+      const args = mockPrisma.activity.findMany.mock.calls[0][0];
+      expect(args.where.trip).toEqual({ userId: 1 });
+      expect(JSON.stringify(args.where.OR)).toContain('bookingReference');
+    });
+
+    it('finds transportation by route, carrier, number and confirmation', async () => {
+      mockPrisma.transportation.findMany.mockResolvedValue([
+        {
+          id: 8, tripId: 3, type: 'Flight', startLocationText: 'SFO', endLocationText: 'NRT',
+          company: 'ANA', referenceNumber: 'NH7', bookingReference: 'ABC123',
+          scheduledStart: new Date('2026-03-01T18:00:00Z'), startTimezone: 'America/Los_Angeles',
+          trip, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'NH7', type: 'transportation', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'transportation', title: 'SFO → NRT',
+        subtitle: 'Mar 1, 2026 · Flight · ANA · NH7',
+        url: '/trips/3?tab=transportation&edit=8',
+      });
+      const fields = mockPrisma.transportation.findMany.mock.calls[0][0].where.OR
+        .map((c: Record<string, unknown>) => Object.keys(c)[0]);
+      expect(fields).toEqual(
+        expect.arrayContaining(['startLocationText', 'endLocationText', 'company', 'referenceNumber', 'bookingReference'])
+      );
+    });
+
+    it('finds lodging by name or confirmation', async () => {
+      mockPrisma.lodging.findMany.mockResolvedValue([
+        {
+          id: 9, tripId: 3, name: 'Park Hotel', confirmationNumber: 'ZX9',
+          checkInDate: new Date('2026-03-02T15:00:00Z'), timezone: null,
+          trip, location: { city: 'Tokyo', name: 'Park Hotel' }, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'zx9', type: 'lodging', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'lodging', title: 'Park Hotel', subtitle: 'Mar 3, 2026 · Tokyo',
+        url: '/trips/3?tab=lodging&edit=9',
+      });
+    });
+
+    it('finds custom items', async () => {
+      mockPrisma.customItem.findMany.mockResolvedValue([
+        {
+          id: 11, tripId: 3, name: 'Rail pass pickup', confirmationNumber: null,
+          startTime: null, timezone: null, trip, location: null, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'rail', type: 'custom', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'custom', title: 'Rail pass pickup', url: '/trips/3?tab=custom&edit=11',
+      });
+      expect(result.results[0].subtitle).toBeUndefined();
+    });
+
+    it('finds food log entries by restaurant or dish; the day is a calendar date', async () => {
+      mockPrisma.foodLogEntry.findMany.mockResolvedValue([
+        {
+          id: 12, tripId: 3, restaurantName: 'Ichiran', dish: 'Tonkotsu ramen',
+          date: new Date('2026-03-04T00:00:00Z'), trip, location: null, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'ramen', type: 'food', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'food', title: 'Ichiran', subtitle: 'Tonkotsu ramen · Mar 4, 2026',
+        url: '/trips/3?tab=food-log&edit=12',
+      });
+    });
+
+    it('finds expenses by description', async () => {
+      mockPrisma.tripExpense.findMany.mockResolvedValue([
+        {
+          id: 13, tripId: 3, description: 'Taxi to hotel',
+          date: new Date('2026-03-02T00:00:00Z'), trip, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'taxi', type: 'expense', limit: '20' });
+      expect(result.results[0]).toMatchObject({
+        type: 'expense', title: 'Taxi to hotel', subtitle: 'Mar 2, 2026',
+        url: '/trips/3?tab=budget&edit=13',
+      });
+    });
+
+    it('uses the user timezone when neither the item nor its trip has one', async () => {
+      mockPrisma.lodging.findMany.mockResolvedValue([
+        {
+          id: 9, tripId: 3, name: 'Hostel', confirmationNumber: null,
+          checkInDate: new Date('2026-03-02T20:00:00Z'), timezone: null,
+          trip: { title: 'Japan', timezone: null }, location: null, updatedAt: new Date(),
+        },
+      ]);
+      const result = await searchService.globalSearch(1, { q: 'hostel', type: 'lodging', limit: '20' });
+      // User zone is Asia/Tokyo (mocked): 20:00Z is already Mar 3 there.
+      expect(result.results[0].subtitle).toBe('Mar 3, 2026');
+    });
+
+    it('only queries trips the user owns, for every item type', async () => {
+      await searchService.globalSearch(42, { q: 'x', type: 'all', limit: '20' });
+      const models = [
+        mockPrisma.location, mockPrisma.journalEntry, mockPrisma.photo, mockPrisma.activity,
+        mockPrisma.transportation, mockPrisma.lodging, mockPrisma.customItem,
+        mockPrisma.foodLogEntry, mockPrisma.tripExpense,
+      ];
+      for (const model of models) {
+        expect(model.findMany).toHaveBeenCalledTimes(1);
+        expect(model.findMany.mock.calls[0][0].where.trip).toEqual({ userId: 42 });
+      }
+      expect(mockPrisma.trip.findMany.mock.calls[0][0].where.userId).toBe(42);
+    });
+
+    it('does not query item tables when searching one other type', async () => {
+      await searchService.globalSearch(1, { q: 'x', type: 'trip', limit: '20' });
+      expect(mockPrisma.activity.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.tripExpense.findMany).not.toHaveBeenCalled();
     });
   });
 });

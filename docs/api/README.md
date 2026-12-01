@@ -651,10 +651,26 @@ The search endpoint is rate limited to 30 requests per minute.
 Query parameters for `GET /api/search` (`backend/src/types/search.types.ts`):
 
 - `q` (required) - search query string
-- `type` - a single entity type to search: one of `all` (default), `trip`, `location`, `photo`, `journal`, `trip-series`. Only one value is accepted (not comma-separated). Activities, lodging, and albums are not searchable through this endpoint.
+- `type` - a single entity type to search: one of `all` (default), `trip`, `location`, `photo`, `journal`, `trip-series`, `activity`, `transportation`, `lodging`, `custom`, `food`, `expense`. Only one value is accepted (not comma-separated). Albums are not searchable through this endpoint.
 - `limit` - maximum total results (string-encoded number, default `20`)
 
-There is no `tripId` parameter — search is always across all of the current user's trips.
+There is no `tripId` parameter — search is always across all of the current user's own trips (collaborator trips are not searched).
+
+Each result is `{ id, type, title, subtitle?, url, thumbnail?, date?, tripId?, tripTitle? }`; `tripId` and `tripTitle` are set for everything inside a trip. The `subtitle` of a dated item is its date in the item's own timezone (then the trip's, then the user's), plus its place's city. What each type matches, and the `url` it opens:
+
+| `type` | Matches | `url` |
+|--------|---------|-------|
+| `trip` | title, description, trip type | `/trips/:id` |
+| `activity` | name, booking reference | `/trips/:tripId?tab=activities&edit=:id` |
+| `transportation` | from and to text, carrier, flight or vehicle number, booking reference | `/trips/:tripId?tab=transportation&edit=:id` |
+| `lodging` | name, confirmation number | `/trips/:tripId?tab=lodging&edit=:id` |
+| `custom` | name, confirmation number | `/trips/:tripId?tab=custom&edit=:id` |
+| `food` | restaurant, dish | `/trips/:tripId?tab=food-log&edit=:id` |
+| `expense` | description | `/trips/:tripId?tab=budget&edit=:id` |
+| `location` | name, address, city, notes | `/trips/:tripId?tab=cities&highlight=:id` |
+| `journal` | title, content | `/trips/:tripId?tab=journal&edit=:id` |
+| `photo` | caption | `/trips/:tripId?tab=photos&photo=:id` (opens the lightbox) |
+| `trip-series` | name, description | `/trip-series/:id` |
 
 ### Collaboration
 
