@@ -73,6 +73,10 @@ const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityT
   custom: 'CUSTOM_ITEM',
 };
 
+function sameTags(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((tag, index) => tag === b[index]);
+}
+
 function isExpenseCategory(value: string): value is ExpenseCategory {
   return EXPENSE_CATEGORIES.some((category) => category === value);
 }
@@ -139,6 +143,8 @@ function InspectorBody({
   const uid = useId();
   const [isEditing, setIsEditing] = useState(false);
   const [showLinks, setShowLinks] = useState(false);
+  // "Move to no day": the save clears the item's start (and end) so it waits in the Triage tray.
+  const [clearDay, setClearDay] = useState(false);
 
   const initial = buildInitialForm(block, dayKey, defaultCurrency);
   const [seed, setSeed] = useState(initial);
@@ -181,8 +187,8 @@ function InspectorBody({
   const tzChanged = form.timezone !== seed.timezone;
   const dayTimeChanged = form.date !== seed.date || form.time !== seed.time;
   // Changing the zone keeps the wall clock and moves the instant, as the full form does.
-  const startChanged = form.date !== '' && (dayTimeChanged || tzChanged);
-  const endChanged = form.endAt !== seed.endAt || (tzChanged && form.endAt !== '');
+  const startChanged = !clearDay && form.date !== '' && (dayTimeChanged || tzChanged);
+  const endChanged = !clearDay && (form.endAt !== seed.endAt || (tzChanged && form.endAt !== ''));
   const toIso = () => convertDateTimeLocalToISO(`${form.date}T${form.time || '00:00'}`, formZone);
   const endIso = () => (form.endAt ? convertDateTimeLocalToISO(form.endAt, formZone) : null);
   const text = (value: string) => value.trim() || null;
@@ -196,7 +202,7 @@ function InspectorBody({
     const notesValue = form.notes.trim() || null;
     const name = form.name.trim();
 
-    if (fields.time) {
+    if (fields.time && !clearDay) {
       if (seed.date && !form.date) {
         toast.error('Pick a day to save this.');
         return false;
@@ -218,6 +224,11 @@ function InspectorBody({
         payload.startTime = toIso();
         payload.allDay = !form.time;
       }
+      if (clearDay) {
+        payload.startTime = null;
+        payload.allDay = false;
+        if (seed.endAt) payload.endTime = null;
+      }
       if (endChanged) payload.endTime = endIso();
       if (tzChanged) payload.timezone = form.timezone || null;
       if (textChanged('category')) payload.category = text(form.category);
@@ -226,17 +237,25 @@ function InspectorBody({
       if (textChanged('bookingReference')) payload.bookingReference = text(form.bookingReference);
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
+      if (form.parentId !== seed.parentId) payload.parentId = form.parentId;
+      if (!sameTags(form.dietaryTags, seed.dietaryTags)) {
+        payload.dietaryTags = form.dietaryTags.length > 0 ? form.dietaryTags : null;
+      }
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await activityService.updateActivity(block.entityId, payload);
     } else if (block.entityType === 'transportation') {
       const payload: UpdateTransportationInput = {};
       if (startChanged) payload.departureTime = toIso();
+      if (clearDay) {
+        payload.departureTime = null;
+        if (seed.arrivalAt) payload.arrivalTime = null;
+      }
       if (tzChanged) payload.startTimezone = form.timezone || null;
       // An arrival with no zone of its own follows the departure zone, so it moves with it.
       const arrivalZone = block.raw?.endTimezone || formZone;
       const arrivalFollowsZone = tzChanged && !block.raw?.endTimezone && form.arrivalAt !== '';
-      if (form.arrivalAt !== seed.arrivalAt || arrivalFollowsZone) {
+      if (!clearDay && (form.arrivalAt !== seed.arrivalAt || arrivalFollowsZone)) {
         payload.arrivalTime = form.arrivalAt
           ? convertDateTimeLocalToISO(form.arrivalAt, arrivalZone)
           : null;
@@ -252,6 +271,9 @@ function InspectorBody({
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.fromLocationId = form.locationId;
       if (form.endLocationId !== seed.endLocationId) payload.toLocationId = form.endLocationId;
+      if (form.loyaltyProgramId !== seed.loyaltyProgramId) {
+        payload.loyaltyProgramId = form.loyaltyProgramId;
+      }
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await transportationService.updateTransportation(block.entityId, payload);
@@ -274,6 +296,9 @@ function InspectorBody({
       if (textChanged('bookingUrl')) payload.bookingUrl = text(form.bookingUrl);
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
+      if (form.loyaltyProgramId !== seed.loyaltyProgramId) {
+        payload.loyaltyProgramId = form.loyaltyProgramId;
+      }
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await lodgingService.updateLodging(block.entityId, payload);
@@ -283,6 +308,11 @@ function InspectorBody({
       if (startChanged) {
         payload.startTime = toIso();
         payload.allDay = !form.time;
+      }
+      if (clearDay) {
+        payload.startTime = null;
+        payload.allDay = false;
+        if (seed.endAt) payload.endTime = null;
       }
       if (endChanged) payload.endTime = endIso();
       if (tzChanged) payload.timezone = form.timezone || null;
@@ -354,7 +384,8 @@ function InspectorBody({
         const saved = await saveChanges();
         if (!saved) return;
         await invalidateBlockQueries();
-        toast.success('Saved');
+        toast.success(clearDay ? 'Moved to no day. Find it in the Triage tray.' : 'Saved');
+        setClearDay(false);
         setIsEditing(false);
       } catch (err) {
         toast.error(getApiErrorMessage(err, "Couldn't save your changes. Try again."));
@@ -363,6 +394,7 @@ function InspectorBody({
 
   const handleCancel = () => {
     setForm(seed);
+    setClearDay(false);
     setIsEditing(false);
   };
 
@@ -477,7 +509,7 @@ function InspectorBody({
 
           {(fields.day || fields.time || fields.rating) && (
             <div className="grid grid-cols-2 gap-2">
-              {fields.day && (
+              {fields.day && !clearDay && (
                 <div>
                   <label htmlFor={`${uid}-day`} className={labelClass}>
                     {dayLabel}
@@ -492,7 +524,7 @@ function InspectorBody({
                 </div>
               )}
 
-              {fields.time && (
+              {fields.time && !clearDay && (
                 <div>
                   <label htmlFor={`${uid}-time`} className={labelClass}>
                     {timeLabel}
@@ -530,10 +562,43 @@ function InspectorBody({
           )}
 
           {block.unscheduled && fields.day && !form.date && (
-            <p className="text-slate dark:text-dusk-400">No day yet. Pick a day to put this on the schedule.</p>
+            <p className="text-slate dark:text-dusk-400">
+              {block.entityType === 'journal'
+                ? 'Whole trip, no specific day. Pick a day to tie this entry to it.'
+                : 'No day yet. Pick a day to put this on the schedule.'}
+            </p>
           )}
 
-          <InspectorTimingFields uid={uid} fields={fields} form={form} setField={setField} />
+          {fields.clearDay && !block.unscheduled && !clearDay && (
+            <button
+              type="button"
+              onClick={() => setClearDay(true)}
+              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+            >
+              Move to no day
+            </button>
+          )}
+          {clearDay && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 p-2">
+              <p className="text-slate dark:text-dusk-400">
+                Saving takes this off its day and into the Triage tray.
+              </p>
+              <button
+                type="button"
+                onClick={() => setClearDay(false)}
+                className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+              >
+                Keep on its day
+              </button>
+            </div>
+          )}
+
+          <InspectorTimingFields
+            uid={uid}
+            fields={clearDay ? { ...fields, endAt: false, transport: false } : fields}
+            form={form}
+            setField={setField}
+          />
 
           {fields.cost && (
             <div>
@@ -589,7 +654,14 @@ function InspectorBody({
             </div>
           )}
 
-          <InspectorDetailFields uid={uid} fields={fields} form={form} setField={setField} />
+          <InspectorDetailFields
+            uid={uid}
+            fields={fields}
+            form={form}
+            setField={setField}
+            tripId={tripId}
+            entityId={block.entityId}
+          />
 
           <div>
             <label htmlFor={`${uid}-notes`} className={labelClass}>

@@ -130,6 +130,12 @@ export interface ChronicleRawValues {
   orderAgain?: boolean;
   /** Custom item only. */
   customTypeId?: number | null;
+  /** Transport and stay: the loyalty program the booking was made under. */
+  loyaltyProgramId?: number | null;
+  /** Activity only: the activity this one sits under. */
+  parentId?: number | null;
+  /** Activity only. */
+  dietaryTags?: string[] | null;
 }
 
 export interface DayChronicleInput {
@@ -212,6 +218,8 @@ function createDraftFactories({
       description: activity.description ?? null,
       bookingUrl: activity.bookingUrl ?? null,
       bookingReference: activity.bookingReference ?? null,
+      parentId: activity.parentId ?? null,
+      dietaryTags: activity.dietaryTags ?? null,
     },
   });
 
@@ -263,6 +271,7 @@ function createDraftFactories({
         carrier: leg.carrier ?? null,
         vehicleNumber: leg.vehicleNumber ?? null,
         confirmationNumber: leg.confirmationNumber ?? null,
+        loyaltyProgramId: leg.loyaltyProgramId ?? null,
       },
     };
   };
@@ -308,6 +317,7 @@ function createDraftFactories({
         stayType: stay.type,
         checkIn: stay.checkInDate ?? null,
         checkOut: stay.checkOutDate ?? null,
+        loyaltyProgramId: stay.loyaltyProgramId ?? null,
       },
     };
   };
@@ -348,7 +358,140 @@ function createDraftFactories({
     },
   });
 
-  return { locationById, placeOf, linkedPoint, activityDraft, transportDraft, lodgingDraft, customDraft };
+  /** `day` is the calendar day the meal sits on, or null when it has none yet. */
+  const foodDraft = (
+    meal: FoodLogEntry,
+    timezone: string,
+    day: string | null,
+    time: string | null
+  ): Draft => ({
+    key: `food-${meal.id}`,
+    entityType: 'food',
+    entityId: meal.id,
+    lens: 'food',
+    title: meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName,
+    subtitle: meal.orderAgain ? 'Would order again' : 'Food log',
+    notes: meal.notes ?? null,
+    time,
+    timezone,
+    allDay: !time,
+    cost: null,
+    currency: null,
+    rating: meal.rating ?? null,
+    photoCount: meal.photos?.length ?? 0,
+    confirmationNumber: null,
+    point: meal.locationId != null ? toPoint(locationById.get(meal.locationId)) : null,
+    endPoint: null,
+    place: placeOf(meal.locationId, meal.location),
+    endPlace: null,
+    legacyTab: 'food-log',
+    raw: {
+      name: meal.restaurantName,
+      dish: meal.dish,
+      notes: meal.notes ?? null,
+      cost: null,
+      currency: null,
+      start: null,
+      dateOnly: day,
+      locationId: meal.locationId ?? null,
+      orderAgain: meal.orderAgain ?? false,
+    },
+  });
+
+  /** `day` is the entry's calendar day, or null for a trip-level entry. */
+  const journalDraft = (entry: JournalEntry, timezone: string, day: string | null): Draft => ({
+    key: `journal-${entry.id}`,
+    entityType: 'journal',
+    entityId: entry.id,
+    lens: 'journal',
+    title: entry.title || 'Journal Entry',
+    subtitle:
+      [entry.mood, entry.weatherNotes].filter(Boolean).join(' · ') || (day ? 'Journal' : 'Whole trip'),
+    notes: entry.content || null,
+    time: null,
+    timezone,
+    allDay: true,
+    cost: null,
+    currency: null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    place: placeOf(entry.locationId, entry.location),
+    endPlace: null,
+    legacyTab: 'journal',
+    raw: {
+      name: entry.title ?? '',
+      notes: entry.content || null,
+      cost: null,
+      currency: null,
+      start: null,
+      dateOnly: day,
+      locationId: entry.locationId ?? null,
+    },
+  });
+
+  /** `day` is the expense's calendar day, or null when it has none yet. */
+  const expenseDraft = (expense: TripExpense, timezone: string, day: string | null): Draft => ({
+    key: `expense-${expense.id}`,
+    entityType: 'expense',
+    entityId: expense.id,
+    lens: expense.category === 'food' ? 'food' : 'activity',
+    title: expense.description,
+    subtitle: `Expense · ${titleCase(expense.category)}`,
+    notes: expense.notes ?? null,
+    time: null,
+    timezone,
+    allDay: true,
+    cost: expense.amount,
+    currency: expense.currency ?? null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    place: null,
+    endPlace: null,
+    legacyTab: 'budget',
+    raw: {
+      name: expense.description,
+      notes: expense.notes ?? null,
+      cost: expense.amount,
+      currency: expense.currency ?? null,
+      start: null,
+      dateOnly: day,
+      category: expense.category,
+    },
+  });
+
+  return {
+    locationById,
+    placeOf,
+    linkedPoint,
+    activityDraft,
+    transportDraft,
+    lodgingDraft,
+    customDraft,
+    foodDraft,
+    journalDraft,
+    expenseDraft,
+  };
+}
+
+/**
+ * A standalone expense: not tied to a booking. Booking-linked expenses are left out because the
+ * booking's own block carries the cost. An expense linked to a custom item is left out only when
+ * that item is in the data, so while the items are missing it still counts as spend.
+ */
+function isStandaloneExpense(expense: TripExpense, customItemIds: Set<number>): boolean {
+  return !(
+    expense.linkedEntity ||
+    expense.activityId ||
+    expense.transportationId ||
+    expense.lodgingId ||
+    (expense.customItemId != null && customItemIds.has(expense.customItemId))
+  );
 }
 
 /**
@@ -371,7 +514,7 @@ export function buildDayChronicle({
   dayKey,
   resolveTimezone,
 }: DayChronicleInput): ChronicleBlock[] {
-  const { locationById, placeOf, activityDraft, transportDraft, lodgingDraft, customDraft } =
+  const { activityDraft, transportDraft, lodgingDraft, customDraft, foodDraft, journalDraft, expenseDraft } =
     createDraftFactories({ locations, locationLinks });
 
   const drafts: Draft[] = [];
@@ -416,135 +559,34 @@ export function buildDayChronicle({
     drafts.push(customDraft(item, timezone));
   }
 
-  // 4. Food Log entries. Day order: the entry's own date, then the linked
-  // activity's day (in its timezone), then the day it was logged as a last resort.
+  // 4. Food Log entries. Day order: the entry's own date, then the linked activity's day (in its
+  // timezone). A meal with neither has no day yet and waits in the Triage tray.
   const activityById = new Map(activities.map((a) => [a.id, a]));
   for (const meal of foodLogs) {
     const linkedAct = meal.activityId != null ? activityById.get(meal.activityId) : undefined;
     const timezone = resolveTimezone(linkedAct?.timezone);
     const actDay = linkedAct?.startTime ? dayKeyInTimezone(linkedAct.startTime, timezone) : null;
-    const mealDay = dateOnlyKey(meal.date) ?? actDay ?? dayKeyInTimezone(meal.createdAt, timezone);
+    const mealDay = dateOnlyKey(meal.date) ?? actDay;
     if (mealDay !== dayKey) continue;
     // The activity's clock time only applies when the meal sits on the activity's own day.
     const mealTime = actDay === mealDay ? (linkedAct?.startTime ?? null) : null;
-    drafts.push({
-      key: `food-${meal.id}`,
-      entityType: 'food',
-      entityId: meal.id,
-      lens: 'food',
-      title: meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName,
-      subtitle: meal.orderAgain ? 'Would order again' : 'Food log',
-      notes: meal.notes ?? null,
-      time: mealTime,
-      timezone,
-      allDay: !mealTime,
-      cost: null,
-      currency: null,
-      rating: meal.rating ?? null,
-      photoCount: meal.photos?.length ?? 0,
-      confirmationNumber: null,
-      point: meal.locationId != null ? toPoint(locationById.get(meal.locationId)) : null,
-      endPoint: null,
-      place: placeOf(meal.locationId, meal.location),
-      endPlace: null,
-      legacyTab: 'food-log',
-      raw: {
-        name: meal.restaurantName,
-        dish: meal.dish,
-        notes: meal.notes ?? null,
-        cost: null,
-        currency: null,
-        start: null,
-        locationId: meal.locationId ?? null,
-        orderAgain: meal.orderAgain ?? false,
-      },
-    });
+    drafts.push(foodDraft(meal, timezone, dateOnlyKey(meal.date), mealTime));
   }
 
   // 5. Journal Entries
   for (const entry of journalEntries) {
     const entryDay = dateOnlyKey(entry.date);
     if (entryDay !== dayKey) continue;
-    drafts.push({
-      key: `journal-${entry.id}`,
-      entityType: 'journal',
-      entityId: entry.id,
-      lens: 'journal',
-      title: entry.title || 'Journal Entry',
-      subtitle: [entry.mood, entry.weatherNotes].filter(Boolean).join(' Â· ') || 'Journal',
-      notes: entry.content || null,
-      time: null,
-      timezone: resolveTimezone(null),
-      allDay: true,
-      cost: null,
-      currency: null,
-      rating: null,
-      photoCount: 0,
-      confirmationNumber: null,
-      point: null,
-      endPoint: null,
-      place: placeOf(entry.locationId, entry.location),
-      endPlace: null,
-      legacyTab: 'journal',
-      raw: {
-        name: entry.title ?? '',
-        notes: entry.content || null,
-        cost: null,
-        currency: null,
-        start: null,
-        dateOnly: entryDay,
-        locationId: entry.locationId ?? null,
-      },
-    });
+    drafts.push(journalDraft(entry, resolveTimezone(null), entryDay));
   }
 
-  // 6. Standalone Expenses (skip booking-linked ones so they aren't double-shown). An expense
-  // linked to a custom item is skipped only when that item is in the stream's data: the item's
-  // block carries its cost, but while the items are missing the expense still counts as spend.
+  // 6. Standalone Expenses
   const customItemIds = new Set(customItems.map((item) => item.id));
   for (const expense of expenses) {
-    if (
-      expense.linkedEntity ||
-      expense.activityId ||
-      expense.transportationId ||
-      expense.lodgingId ||
-      (expense.customItemId != null && customItemIds.has(expense.customItemId))
-    ) {
-      continue;
-    }
+    if (!isStandaloneExpense(expense, customItemIds)) continue;
     const expDay = dateOnlyKey(expense.date);
     if (expDay !== dayKey) continue;
-    drafts.push({
-      key: `expense-${expense.id}`,
-      entityType: 'expense',
-      entityId: expense.id,
-      lens: expense.category === 'food' ? 'food' : 'activity',
-      title: expense.description,
-      subtitle: `Expense Â· ${titleCase(expense.category)}`,
-      notes: expense.notes ?? null,
-      time: null,
-      timezone: resolveTimezone(null),
-      allDay: true,
-      cost: expense.amount,
-      currency: expense.currency ?? null,
-      rating: null,
-      photoCount: 0,
-      confirmationNumber: null,
-      point: null,
-      endPoint: null,
-      place: null,
-      endPlace: null,
-      legacyTab: 'budget',
-      raw: {
-        name: expense.description,
-        notes: expense.notes ?? null,
-        cost: expense.amount,
-        currency: expense.currency ?? null,
-        start: null,
-        dateOnly: expDay,
-        category: expense.category,
-      },
-    });
+    drafts.push(expenseDraft(expense, resolveTimezone(null), expDay));
   }
 
   // Sort: timed blocks chronologically first, then all-day blocks in stable order
@@ -569,26 +611,34 @@ export function unscheduledTitle(block: ChronicleBlock): string {
 export type UnscheduledChronicleInput = Pick<
   DayChronicleInput,
   'activities' | 'transportation' | 'locations' | 'locationLinks' | 'resolveTimezone'
-> & { customItems?: CustomItem[] };
+> & {
+  customItems?: CustomItem[];
+  /** Meals, journal entries and expenses with no day are listed too when these are given. */
+  foodLogs?: FoodLogEntry[];
+  journalEntries?: JournalEntry[];
+  expenses?: TripExpense[];
+};
 
 /**
  * The items that have no day yet, as Inspector-ready blocks: activities and custom items with no
- * start, transport with no departure. Stays are never here: their check-in and check-out are
- * required in the database, so a stay always has a day. They are
+ * start, transport with no departure, meals and expenses with no date (a meal linked to a dated
+ * activity still has that day), and trip-level journal entries. Stays are never here: their
+ * check-in and check-out are required in the database, so a stay always has a day. They are
  * numbered 0 and flagged `unscheduled`, and never join a day's stream or the map.
  */
 export function buildUnscheduledChronicle({
   activities,
   transportation,
   customItems = [],
+  foodLogs = [],
+  journalEntries = [],
+  expenses = [],
   locations,
   locationLinks,
   resolveTimezone,
 }: UnscheduledChronicleInput): ChronicleBlock[] {
-  const { activityDraft, transportDraft, customDraft } = createDraftFactories({
-    locations,
-    locationLinks,
-  });
+  const { activityDraft, transportDraft, customDraft, foodDraft, journalDraft, expenseDraft } =
+    createDraftFactories({ locations, locationLinks });
   const drafts: Draft[] = [];
   for (const a of activities) {
     if (!a.startTime) drafts.push(activityDraft(a, resolveTimezone(a.timezone)));
@@ -598,6 +648,23 @@ export function buildUnscheduledChronicle({
   }
   for (const item of customItems) {
     if (!item.startTime) drafts.push(customDraft(item, resolveTimezone(item.timezone)));
+  }
+  const activityById = new Map(activities.map((a) => [a.id, a]));
+  for (const meal of foodLogs) {
+    if (dateOnlyKey(meal.date)) continue;
+    const linkedAct = meal.activityId != null ? activityById.get(meal.activityId) : undefined;
+    // A meal that follows a dated activity has a day: it shows in the stream.
+    if (linkedAct?.startTime) continue;
+    drafts.push(foodDraft(meal, resolveTimezone(linkedAct?.timezone), null, null));
+  }
+  for (const entry of journalEntries) {
+    if (!dateOnlyKey(entry.date)) drafts.push(journalDraft(entry, resolveTimezone(null), null));
+  }
+  const customItemIds = new Set(customItems.map((item) => item.id));
+  for (const expense of expenses) {
+    if (isStandaloneExpense(expense, customItemIds) && !dateOnlyKey(expense.date)) {
+      drafts.push(expenseDraft(expense, resolveTimezone(null), null));
+    }
   }
   return drafts.map((draft) => ({ ...draft, number: 0, unscheduled: true, time: null, allDay: true }));
 }

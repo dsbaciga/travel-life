@@ -300,11 +300,24 @@ export default function TripChronicleView({
         activities,
         transportation,
         customItems,
+        foodLogs,
+        journalEntries,
+        expenses,
         locations,
         locationLinks,
         resolveTimezone: resolveEntityTz,
       }),
-    [activities, transportation, customItems, locations, locationLinks, resolveEntityTz]
+    [
+      activities,
+      transportation,
+      customItems,
+      foodLogs,
+      journalEntries,
+      expenses,
+      locations,
+      locationLinks,
+      resolveEntityTz,
+    ]
   );
 
   const selectedBlock = useMemo(
@@ -410,6 +423,15 @@ export default function TripChronicleView({
       } else if (plan.kind === 'transportation') {
         await transportationService.updateTransportation(plan.id, plan.data);
         await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
+      } else if (plan.kind === 'food') {
+        await foodLogService.updateEntry(trip.id, plan.id, plan.data);
+        await queryClient.invalidateQueries({ queryKey: ['food-log'] });
+      } else if (plan.kind === 'journal') {
+        await journalEntryService.updateJournalEntry(plan.id, plan.data);
+        await queryClient.invalidateQueries({ queryKey: ['journal', trip.id] });
+      } else if (plan.kind === 'expense') {
+        await expenseService.updateExpense(trip.id, plan.id, plan.data);
+        await queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] });
       }
       if (plan.needsTime) {
         // The item now sits on the day: open it so its time can be set.

@@ -38,6 +38,12 @@ export interface InspectorFormState {
   orderAgain: boolean;
   /** Custom item: its type id, or null. */
   customTypeId: number | null;
+  /** Transport and stay: the loyalty program the booking was made under, or null. */
+  loyaltyProgramId: number | null;
+  /** Activity: the activity this one sits under, or null for a top-level one. */
+  parentId: number | null;
+  /** Activity: the dietary options on offer. */
+  dietaryTags: string[];
 }
 
 /** Which inputs a block offers. Only inputs that actually save are shown. */
@@ -65,6 +71,12 @@ export function getFieldSupport(block: ChronicleBlock) {
     stayType: type === 'lodging',
     orderAgain: type === 'food',
     customType: type === 'custom',
+    loyalty: type === 'transportation' || type === 'lodging',
+    dietaryTags: type === 'activity',
+    parent: type === 'activity',
+    // Only where the start is optional in the database and the update path accepts null. A stay's
+    // check-in and check-out are required, so a stay always keeps a day.
+    clearDay: type === 'activity' || type === 'transportation' || type === 'custom',
   };
 }
 
@@ -126,9 +138,19 @@ export function buildInitialForm(
     stayType: raw.stayType ?? 'hotel',
     orderAgain: raw.orderAgain ?? false,
     customTypeId: raw.customTypeId ?? null,
+    loyaltyProgramId: raw.loyaltyProgramId ?? null,
+    parentId: raw.parentId ?? null,
+    dietaryTags: raw.dietaryTags ?? [],
   };
 }
 
 export function sameForm(a: InspectorFormState, b: InspectorFormState): boolean {
-  return (Object.keys(a) as Array<keyof InspectorFormState>).every((key) => a[key] === b[key]);
+  return (Object.keys(a) as Array<keyof InspectorFormState>).every((key) => {
+    const left = a[key];
+    const right = b[key];
+    if (Array.isArray(left) && Array.isArray(right)) {
+      return left.length === right.length && left.every((value, index) => value === right[index]);
+    }
+    return left === right;
+  });
 }

@@ -28,7 +28,8 @@ export const createJournalEntrySchema = z.object({
   tripId: z.number(),
   title: requiredStringWithMax(500),
   content: z.string().min(1),
-  entryDate: z.string().optional(),
+  // Null makes a trip-level entry that belongs to no day; omitted means today.
+  entryDate: z.string().nullable().optional(),
   // Alias for entryDate: the response shape uses `date`, so accept it as an
   // input alias too and allow round-tripping without breaking entryDate callers.
   date: z.string().optional(),

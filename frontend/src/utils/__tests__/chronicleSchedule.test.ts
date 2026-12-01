@@ -68,7 +68,23 @@ describe('planScheduleOnDay', () => {
     expect(planScheduleOnDay(block('lodging'), '2026-10-14')).toBeNull();
   });
 
-  it('has no plan for a type that is not scheduled this way', () => {
-    expect(planScheduleOnDay(block('journal'), '2026-10-14')).toBeNull();
+  it('puts a meal, a journal entry and an expense on the day as a calendar date', () => {
+    expect(planScheduleOnDay(block('food'), '2026-10-14')).toMatchObject({
+      kind: 'food',
+      needsTime: false,
+      data: { date: '2026-10-14' },
+    });
+    expect(planScheduleOnDay(block('journal'), '2026-10-14')).toMatchObject({
+      kind: 'journal',
+      data: { entryDate: '2026-10-14' },
+    });
+    expect(planScheduleOnDay(block('expense'), '2026-10-14')).toMatchObject({
+      kind: 'expense',
+      data: { date: '2026-10-14' },
+    });
+  });
+
+  it('has no plan for a stay, which always has a day', () => {
+    expect(planScheduleOnDay(block('lodging'), '2026-10-14')).toBeNull();
   });
 });

@@ -1,6 +1,9 @@
 import type { UpdateActivityInput } from '../types/activity';
 import type { UpdateTransportationInput } from '../types/transportation';
 import type { UpdateCustomItemInput } from '../types/customItem';
+import type { UpdateFoodLogEntryInput } from '../types/foodLog';
+import type { UpdateJournalEntryInput } from '../types/journalEntry';
+import type { UpdateExpenseInput } from '../types/expense';
 import type { ChronicleBlock } from './dayChronicle';
 import { convertDateTimeLocalToISO } from './timezone';
 
@@ -12,12 +15,16 @@ import { convertDateTimeLocalToISO } from './timezone';
  * - transport needs an instant, so it takes the start of the day in its zone
  *   (shown as 12:00 AM) and the caller tells the person to set the real time.
  * The item's own stored zone is kept; an item with none gets the zone it is shown in.
+ * Meals, journal entries and expenses only hold a calendar date, so they take the day itself.
  */
 
 export type SchedulePlan =
   | { kind: 'activity'; id: number; data: UpdateActivityInput; needsTime: false }
   | { kind: 'custom'; id: number; data: UpdateCustomItemInput; needsTime: false }
-  | { kind: 'transportation'; id: number; data: UpdateTransportationInput; needsTime: true };
+  | { kind: 'transportation'; id: number; data: UpdateTransportationInput; needsTime: true }
+  | { kind: 'food'; id: number; data: UpdateFoodLogEntryInput; needsTime: false }
+  | { kind: 'journal'; id: number; data: UpdateJournalEntryInput; needsTime: false }
+  | { kind: 'expense'; id: number; data: UpdateExpenseInput; needsTime: false };
 
 /** Plans scheduling `block` on `dayKey` (YYYY-MM-DD), or null for a type that cannot be scheduled. */
 export function planScheduleOnDay(block: ChronicleBlock, dayKey: string): SchedulePlan | null {
@@ -47,6 +54,12 @@ export function planScheduleOnDay(block: ChronicleBlock, dayKey: string): Schedu
         needsTime: true,
         data: { departureTime: startOfDay, ...(ownZone ? {} : { startTimezone: zone }) },
       };
+    case 'food':
+      return { kind: 'food', id: block.entityId, needsTime: false, data: { date: dayKey } };
+    case 'journal':
+      return { kind: 'journal', id: block.entityId, needsTime: false, data: { entryDate: dayKey } };
+    case 'expense':
+      return { kind: 'expense', id: block.entityId, needsTime: false, data: { date: dayKey } };
     default:
       return null;
   }
