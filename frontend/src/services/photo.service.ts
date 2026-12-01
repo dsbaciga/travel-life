@@ -49,6 +49,8 @@ class PhotoService {
 
   async linkImmichPhotosBatch(data: {
     tripId: number;
+    /** Optional place applied to every photo in the batch. */
+    locationId?: number | null;
     assets: Array<{
       immichAssetId: string;
       mediaType?: 'image' | 'video';

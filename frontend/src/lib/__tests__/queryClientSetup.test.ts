@@ -21,6 +21,7 @@ describe('queryClientSetup', () => {
       'trips',
       'trip',
       'locations',
+      'tripCities',
       'activities',
       'lodging',
       'transportation',
@@ -52,6 +53,7 @@ describe('queryClientSetup', () => {
     expect(shouldPersistQuery(['expenses', 123])).toBe(true);
     expect(shouldPersistQuery(['emergency-card', 123])).toBe(true);
     expect(shouldPersistQuery(['tripSeries', 5])).toBe(true);
+    expect(shouldPersistQuery(['tripCities', 5])).toBe(true);
     expect(shouldPersistQuery(['trip-stats', 123])).toBe(true);
   });
 
