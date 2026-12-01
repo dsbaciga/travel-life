@@ -39,6 +39,7 @@ import { CITY_ITEM_TABS, type CityItemRef } from '../../utils/tripCities';
 import { planBulkMove } from '../../utils/chronicleBulkMove';
 import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
+import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
 import {
   dayKeyInTimezone,
   formatDateOnly,
@@ -55,6 +56,12 @@ import ChronicleInspector from './ChronicleInspector';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
+import ChronicleAttentionCard from './ChronicleAttentionCard';
+import ChronicleOverlapChip from './ChronicleOverlapChip';
+import ChroniclePrintHost from './ChroniclePrintable';
+import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
+import ChronicleTripStream from './ChronicleTripStream';
+import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
@@ -140,6 +147,8 @@ export default function TripChronicleView({
   // An item opened from the city view: select its block once the stream is on its day.
   const [pendingJump, setPendingJump] = useState<{ day: string; key: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ChronicleViewMode>('day');
+  const [printRequest, setPrintRequest] = useState<{ scope: ChroniclePrintScope; id: number } | null>(null);
   // Mobile has no side Inspector: the tapped block expands its Inspector inline.
   const [mobileInspectKey, setMobileInspectKey] = useState<string | null>(null);
 
@@ -291,6 +300,66 @@ export default function TripChronicleView({
   );
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
+  const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
+
+  // Every day's blocks: the whole-trip view, the attention links and printing all read them. Built
+  // once per data change (one pass per day), and only when one of those needs them.
+  const needAllDays = viewMode === 'trip' || phase === 'plan' || printRequest !== null;
+  const allDayBlocks = useMemo(() => {
+    const byDay = new Map<string, ChronicleBlock[]>();
+    if (!needAllDays) return byDay;
+    for (const day of days) {
+      byDay.set(
+        day,
+        buildDayChronicle({
+          activities,
+          transportation,
+          lodging,
+          locations,
+          locationLinks,
+          journalEntries,
+          foodLogs,
+          expenses,
+          customItems,
+          dayKey: day,
+          resolveTimezone: resolveEntityTz,
+        })
+      );
+    }
+    return byDay;
+  }, [
+    needAllDays,
+    days,
+    activities,
+    transportation,
+    lodging,
+    locations,
+    locationLinks,
+    journalEntries,
+    foodLogs,
+    expenses,
+    customItems,
+    resolveEntityTz,
+  ]);
+  const tripVisibleByDay = useMemo(() => {
+    const byDay = new Map<string, ChronicleBlock[]>();
+    if (viewMode !== 'trip') return byDay;
+    allDayBlocks.forEach((blocks, day) => byDay.set(day, filterChronicleBlocks(blocks, lens)));
+    return byDay;
+  }, [viewMode, allDayBlocks, lens]);
+  const tripOverlapsByDay = useMemo(() => {
+    const byDay = new Map<string, Map<string, string[]>>();
+    if (viewMode !== 'trip') return byDay;
+    allDayBlocks.forEach((blocks, day) => byDay.set(day, findOverlappingBlocks(blocks)));
+    return byDay;
+  }, [viewMode, allDayBlocks]);
+  const allBlocksFlat = useMemo(() => Array.from(allDayBlocks.values()).flat(), [allDayBlocks]);
+  // Which day a block sits on (a stay's repeating blocks map to the first day they appear).
+  const blockDayByKey = useMemo(() => {
+    const byKey = new Map<string, string>();
+    allDayBlocks.forEach((blocks, day) => blocks.forEach((b) => !byKey.has(b.key) && byKey.set(b.key, day)));
+    return byKey;
+  }, [allDayBlocks]);
   const agendaItems = useMemo(() => chronicleBlocksToAgendaItems(visibleBlocks), [visibleBlocks]);
 
   // Items with no day yet: the Triage tray lists them and opens each in the Inspector.
@@ -386,6 +455,50 @@ export default function TripChronicleView({
     handleSelectBlock(key);
     if (!selectMode) setMobileInspectKey((prev) => (prev === key ? null : key));
   };
+
+  // A block clicked in the whole-trip view: select it and move the day to it.
+  const handleTripBlockSelect = (day: string, key: string) => {
+    if (day === selectedDay) {
+      handleStreamBlockClick(key);
+      return;
+    }
+    setSelectedDay(day);
+    setPendingJump({ day, key });
+  };
+
+  // Jump to a block from elsewhere (an attention link): show it whatever the lens, in the stream.
+  const handleJumpToBlock = (day: string, key: string) => {
+    setShowCities(false);
+    setMobileSurface('stream');
+    setLens('all');
+    setSelectedDay(day);
+    setPendingJump({ day, key });
+  };
+
+  const handleJumpToDay = (day: string) => {
+    setShowCities(false);
+    setMobileSurface('stream');
+    setSelectedDay(day);
+    if (viewMode === 'trip') {
+      document.querySelector<HTMLElement>(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'start' });
+    }
+  };
+
+  const handleChangeViewMode = (mode: ChronicleViewMode) => {
+    setViewMode(mode);
+    if (mode === 'trip') {
+      setSelectMode(false);
+      setSelectedBulkKeys(new Set());
+    }
+  };
+
+  const printDays = useMemo(() => {
+    if (!printRequest) return [];
+    if (printRequest.scope === 'day') {
+      return [{ day: selectedDay, dayNumber: activeDayIndex + 1, blocks: dayBlocks }];
+    }
+    return days.map((day, index) => ({ day, dayNumber: index + 1, blocks: allDayBlocks.get(day) ?? [] }));
+  }, [printRequest, selectedDay, activeDayIndex, dayBlocks, days, allDayBlocks]);
 
   // Open an unscheduled item in the Inspector (the side panel, or inline under its row on a phone).
   const handleInspectUnscheduled = (block: ChronicleBlock) => {
@@ -826,6 +939,16 @@ export default function TripChronicleView({
       onImportPdf={() => setPdfUploadOpen(true)}
       onOpenLegacyTab={onOpenLegacyTab}
       onShare={onShare}
+      attention={
+        <ChronicleAttentionCard
+          tripId={trip.id}
+          days={days}
+          blockDay={(key) => blockDayByKey.get(key) ?? null}
+          onSelectBlock={handleJumpToBlock}
+          onSelectDay={handleJumpToDay}
+          onOpenLegacyTab={onOpenLegacyTab}
+        />
+      }
     />
   );
 
@@ -859,7 +982,7 @@ export default function TripChronicleView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {phase === 'plan' && visibleBlocks.length > 0 && (
+          {phase === 'plan' && viewMode === 'day' && visibleBlocks.length > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -872,6 +995,10 @@ export default function TripChronicleView({
               {selectMode ? 'Done' : 'Select'}
             </button>
           )}
+          <ChroniclePrintMenu
+            dayLabel={`Day ${activeDayIndex + 1}`}
+            onPrint={(scope) => setPrintRequest({ scope, id: Date.now() })}
+          />
           <button
             type="button"
             onClick={() => onOpenLegacyTab('photos')}
@@ -937,6 +1064,9 @@ export default function TripChronicleView({
       {/* Mobile Day Stepper + Surface Switcher */}
       <div className="lg:hidden space-y-2.5">
         {days.length > 0 && !showCities && (
+          <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
+        )}
+        {days.length > 0 && !showCities && viewMode === 'day' && (
           <div className="flex items-center justify-between gap-2 p-2 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800">
             <button
               type="button"
@@ -1122,8 +1252,12 @@ export default function TripChronicleView({
             mobileSurface !== 'stream' ? 'hidden lg:block' : ''
           }`}
         >
+          <div className="hidden lg:block">
+            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
+          </div>
+
           {/* Phase Hero */}
-          {phase === 'go' && (
+          {viewMode === 'day' && phase === 'go' && (
             <div className="rounded-2xl border-2 border-primary-500/40 dark:border-gold/40 bg-white dark:bg-navy-800 p-4 space-y-3 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -1161,7 +1295,7 @@ export default function TripChronicleView({
             </div>
           )}
 
-          {phase === 'relive' && (
+          {viewMode === 'day' && phase === 'relive' && (
             <>
               <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4 space-y-2.5 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1220,13 +1354,26 @@ export default function TripChronicleView({
 
           {/* Responsive Lens Filter */}
           <ChronicleLensFilter
-            blocks={dayBlocks}
+            blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
             activeLens={lens}
             onChange={setLens}
           />
 
           {/* Stream Blocks */}
-          {visibleBlocks.length === 0 ? (
+          {viewMode === 'trip' ? (
+            <ChronicleTripStream
+              days={days}
+              blocksByDay={tripVisibleByDay}
+              overlapsByDay={tripOverlapsByDay}
+              todayKey={todayKey}
+              selectedDay={selectedDay}
+              selectedKey={selectedBlock?.key ?? null}
+              displayCurrency={displayCurrency}
+              inlineInspectKey={mobileInspectKey}
+              renderInspector={renderInspector}
+              onSelectBlock={handleTripBlockSelect}
+            />
+          ) : visibleBlocks.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-gray-300 dark:border-dusk-700 bg-white/70 dark:bg-navy-800/60 p-8 text-center space-y-3">
               <p className="text-sm font-medium text-charcoal dark:text-white">
                 {dayBlocks.length === 0
@@ -1325,6 +1472,7 @@ export default function TripChronicleView({
                               <span className="font-mono">Ref: {block.confirmationNumber}</span>
                             )}
                             {block.point && <span>Mapped</span>}
+                            <ChronicleOverlapChip with={dayOverlaps.get(block.key)} />
                             <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
                           </div>
                         </div>
@@ -1443,6 +1591,17 @@ export default function TripChronicleView({
       />
 
       <ConfirmDialogComponent />
+      {printRequest && (
+        <ChroniclePrintHost
+          key={printRequest.id}
+          tripTitle={trip.title}
+          tripTimezone={tripTimezone}
+          days={printDays}
+          unscheduled={printRequest.scope === 'trip' ? unscheduledBlocks : undefined}
+          defaultCurrency={displayCurrency}
+          onDone={() => setPrintRequest(null)}
+        />
+      )}
     </div>
   );
 }

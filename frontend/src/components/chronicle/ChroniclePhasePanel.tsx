@@ -38,6 +38,8 @@ export interface ChroniclePhasePanelProps {
   onImportPdf: () => void;
   onOpenLegacyTab: (tab: TabId) => void;
   onShare: () => void;
+  /** Plan only: shown above the Triage tray (the "things need attention" card). */
+  attention?: ReactNode;
 }
 
 const cardClass =
@@ -246,7 +248,14 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
 
 /** The phase's side card: the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive). */
 export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
-  if (props.phase === 'plan') return <TriageTray {...props} />;
+  if (props.phase === 'plan') {
+    return (
+      <div className="space-y-3">
+        {props.attention}
+        <TriageTray {...props} />
+      </div>
+    );
+  }
   if (props.phase === 'go') return <PocketReference {...props} />;
   return <MemoriesCard {...props} />;
 }
