@@ -55,7 +55,8 @@ import ChronicleInspector from './ChronicleInspector';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
-import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
+import { useTripCommands } from '../../hooks/useTripCommands';
+import TripItemComposerModal,{ type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
 const PhotosMapView = lazy(() => import('../PhotosMapView'));
@@ -340,6 +341,15 @@ export default function TripChronicleView({
     setComposerNotes(prefill?.notes ?? '');
     setComposerOpen(true);
   };
+
+  // ⌘K palette commands: "Add to today", "Add to day N", "Go to day N".
+  useTripCommands({
+    tripId: trip.id,
+    days,
+    todayKey,
+    onSelectDay: setSelectedDay,
+    onCompose: () => openComposer('activity'),
+  });
 
   const toggleBulkKey = (key: string) => {
     setSelectedBulkKeys((prev) => {

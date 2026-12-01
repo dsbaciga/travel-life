@@ -53,6 +53,9 @@ interface TripPhotosTabProps {
   existingImmichAssetIds: Set<string>;
   onRefreshImmichAssetIds: () => Promise<void>;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
+  /** A photo to open in the lightbox on arrival (the `?photo=` deep link). */
+  openPhotoId?: number | null;
+  onOpenPhotoHandled?: () => void;
 }
 
 export default function TripPhotosTab({
@@ -73,6 +76,8 @@ export default function TripPhotosTab({
   existingImmichAssetIds,
   onRefreshImmichAssetIds,
   confirm,
+  openPhotoId = null,
+  onOpenPhotoHandled,
 }: TripPhotosTabProps) {
   const queryClient = useQueryClient();
   const tripId = trip.id;
@@ -359,6 +364,8 @@ export default function TripPhotosTab({
           <>
           <PhotoGallery
             photos={favoritesOnly ? favorites.photos : filteredPhotos}
+            openPhotoId={openPhotoId}
+            onOpenPhotoHandled={onOpenPhotoHandled}
             canEdit={canEdit}
             favoritesOnly={favoritesOnly}
             onFavoritesOnlyChange={(value) => {
