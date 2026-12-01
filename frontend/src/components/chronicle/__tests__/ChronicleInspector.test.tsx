@@ -7,6 +7,11 @@ import type { ChronicleBlock } from '../../../utils/dayChronicle';
 
 const updateLodging = vi.fn().mockResolvedValue({});
 const updateFoodEntry = vi.fn().mockResolvedValue({});
+const updateActivity = vi.fn().mockResolvedValue({});
+const updateTransportation = vi.fn().mockResolvedValue({});
+const updateCustomItem = vi.fn().mockResolvedValue({});
+const deleteCustomItem = vi.fn().mockResolvedValue(undefined);
+const updateExpense = vi.fn().mockResolvedValue({});
 
 vi.mock('../../../services/lodging.service', () => ({
   default: { updateLodging: (...args: unknown[]) => updateLodging(...args), deleteLodging: vi.fn() },
@@ -25,9 +30,38 @@ vi.mock('../../../services/location.service', () => ({
     ]),
   },
 }));
-vi.mock('../../../services/activity.service', () => ({ default: {} }));
-vi.mock('../../../services/transportation.service', () => ({ default: {} }));
-vi.mock('../../../services/expense.service', () => ({ expenseService: {} }));
+vi.mock('../../../services/activity.service', () => ({
+  default: { updateActivity: (...args: unknown[]) => updateActivity(...args), deleteActivity: vi.fn() },
+}));
+vi.mock('../../../services/transportation.service', () => ({
+  default: {
+    updateTransportation: (...args: unknown[]) => updateTransportation(...args),
+    deleteTransportation: vi.fn(),
+  },
+}));
+vi.mock('../../../services/expense.service', () => ({
+  expenseService: { updateExpense: (...args: unknown[]) => updateExpense(...args), deleteExpense: vi.fn() },
+}));
+vi.mock('../../../services/customItem.service', () => ({
+  default: {
+    updateCustomItem: (...args: unknown[]) => updateCustomItem(...args),
+    deleteCustomItem: (...args: unknown[]) => deleteCustomItem(...args),
+    getTypes: vi.fn().mockResolvedValue([
+      { id: 2, name: 'Experience' },
+      { id: 3, name: 'Wellness' },
+    ]),
+  },
+}));
+vi.mock('../../../services/user.service', () => ({
+  default: {
+    getMe: vi.fn().mockResolvedValue({
+      activityCategories: [
+        { name: 'Culture', emoji: 'C' },
+        { name: 'Dining', emoji: 'D' },
+      ],
+    }),
+  },
+}));
 vi.mock('../../../services/journalEntry.service', () => ({ default: {} }));
 vi.mock('../../LinkPanel', () => ({ default: () => null }));
 
@@ -202,5 +236,323 @@ describe('ChronicleInspector', () => {
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
       expect(updateFoodEntry).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('ChronicleInspector core fields', () => {
+  const base: ChronicleBlock = {
+    key: 'x',
+    number: 1,
+    entityType: 'activity',
+    entityId: 1,
+    lens: 'activity',
+    title: 'Tea ceremony',
+    subtitle: null,
+    notes: null,
+    time: '2026-10-14T05:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+    allDay: false,
+    cost: null,
+    currency: null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    legacyTab: 'activities',
+  };
+  const rawBase = { name: 'Tea ceremony', notes: null, cost: null, currency: null };
+
+  beforeEach(() => {
+    updateActivity.mockClear();
+    updateTransportation.mockClear();
+    updateCustomItem.mockClear();
+    deleteCustomItem.mockClear();
+    updateExpense.mockClear();
+    updateFoodEntry.mockClear();
+    updateLodging.mockClear();
+  });
+
+  const edit = async (block: ChronicleBlock) => {
+    const user = userEvent.setup();
+    renderInspector(block);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    return user;
+  };
+  const save = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: 'Save' }));
+
+  const activityBlock: ChronicleBlock = {
+    ...base,
+    key: 'activity-1',
+    raw: {
+      ...rawBase,
+      start: '2026-10-14T05:00:00.000Z',
+      timezone: 'Asia/Tokyo',
+      endTime: '2026-10-14T06:00:00.000Z',
+      category: 'Culture',
+      description: 'Matcha and sweets',
+      bookingUrl: 'https://example.com/tea',
+      bookingReference: 'REF-1',
+    },
+  };
+
+  it('shows an activity with its end time, category, description, link and reference', async () => {
+    await edit(activityBlock);
+    expect(screen.getByLabelText('End time')).toHaveValue('2026-10-14T15:00');
+    expect(screen.getByLabelText('Description')).toHaveValue('Matcha and sweets');
+    expect(screen.getByLabelText('Booking link')).toHaveValue('https://example.com/tea');
+    expect(screen.getByLabelText('Booking reference')).toHaveValue('REF-1');
+    // The stored category stays selectable before the user list has loaded.
+    expect(await screen.findByLabelText('Category')).toHaveValue('Culture');
+  });
+
+  it('sends only the end time when it is the only change', async () => {
+    const user = await edit(activityBlock);
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2026-10-14T16:30' } });
+    await save(user);
+    await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+    expect(updateActivity).toHaveBeenCalledWith(1, { endTime: '2026-10-14T07:30:00.000Z' });
+  });
+
+  it('sends the description, booking link and reference when they change', async () => {
+    const user = await edit(activityBlock);
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Seasonal sweets' } });
+    fireEvent.change(screen.getByLabelText('Booking link'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Booking reference'), { target: { value: 'REF-2' } });
+    await save(user);
+    await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+    expect(updateActivity).toHaveBeenCalledWith(1, {
+      description: 'Seasonal sweets',
+      bookingUrl: null,
+      bookingReference: 'REF-2',
+    });
+  });
+
+  it('refuses an end time that is not after the start', async () => {
+    const user = await edit(activityBlock);
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2026-10-14T13:00' } });
+    await save(user);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(updateActivity).not.toHaveBeenCalled();
+  });
+
+  it('keeps the wall clock and moves the instants when the time zone changes', async () => {
+    const user = await edit(activityBlock);
+    fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'Europe/London' } });
+    await save(user);
+    await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+    // 14:00 and 15:00 as written, now read in London (UTC+1 in October before the 25th).
+    expect(updateActivity).toHaveBeenCalledWith(1, {
+      startTime: '2026-10-14T13:00:00.000Z',
+      allDay: false,
+      endTime: '2026-10-14T14:00:00.000Z',
+      timezone: 'Europe/London',
+    });
+  });
+
+  const transportBlock: ChronicleBlock = {
+    ...base,
+    key: 'transportation-4',
+    entityType: 'transportation',
+    entityId: 4,
+    lens: 'logistics',
+    title: 'Tokyo → Kyoto',
+    legacyTab: 'transportation',
+    raw: {
+      ...rawBase,
+      name: '',
+      start: '2026-10-14T05:00:00.000Z',
+      timezone: 'Asia/Tokyo',
+      endTimezone: null,
+      transportType: 'train',
+      fromName: 'Tokyo',
+      toName: 'Kyoto',
+      arrivalTime: '2026-10-14T07:15:00.000Z',
+      carrier: 'JR',
+      vehicleNumber: 'Nozomi 24',
+      confirmationNumber: 'JR-123',
+    },
+  };
+
+  it('edits transport type, names, carrier, number, confirmation and arrival, changed fields only', async () => {
+    const user = await edit(transportBlock);
+    expect(screen.getByLabelText('Mode')).toHaveValue('train');
+    expect(screen.getByLabelText('Arrival time')).toHaveValue('2026-10-14T16:15');
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'bus' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'Shinagawa' } });
+    fireEvent.change(screen.getByLabelText('Carrier'), { target: { value: 'JR East' } });
+    fireEvent.change(screen.getByLabelText('Flight or vehicle number'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Confirmation number'), { target: { value: 'JR-999' } });
+    fireEvent.change(screen.getByLabelText('Arrival time'), { target: { value: '2026-10-14T17:00' } });
+    await save(user);
+    await waitFor(() => expect(updateTransportation).toHaveBeenCalledTimes(1));
+    expect(updateTransportation).toHaveBeenCalledWith(4, {
+      type: 'bus',
+      fromLocationName: 'Shinagawa',
+      carrier: 'JR East',
+      vehicleNumber: null,
+      confirmationNumber: 'JR-999',
+      arrivalTime: '2026-10-14T08:00:00.000Z',
+    });
+  });
+
+  it('edits a stay type, confirmation number and booking link', async () => {
+    const user = await edit({
+      ...checkOutBlock,
+      raw: {
+        ...checkOutBlock.raw!,
+        timezone: 'UTC',
+        stayType: 'hotel',
+        confirmationNumber: null,
+        bookingUrl: null,
+        checkIn: '2026-10-14T15:00:00.000Z',
+        checkOut: '2026-10-17T11:00:00.000Z',
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Stay type'), { target: { value: 'resort' } });
+    fireEvent.change(screen.getByLabelText('Confirmation number'), { target: { value: 'ALF-9' } });
+    fireEvent.change(screen.getByLabelText('Booking link'), { target: { value: 'https://example.com/alfama' } });
+    await save(user);
+    await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
+    expect(updateLodging).toHaveBeenCalledWith(3, {
+      type: 'resort',
+      confirmationNumber: 'ALF-9',
+      bookingUrl: 'https://example.com/alfama',
+    });
+  });
+
+  it('moves both stay instants together when the time zone changes', async () => {
+    const user = await edit({
+      ...checkOutBlock,
+      raw: {
+        ...checkOutBlock.raw!,
+        timezone: 'UTC',
+        checkIn: '2026-10-14T15:00:00.000Z',
+        checkOut: '2026-10-17T11:00:00.000Z',
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'Asia/Tokyo' } });
+    await save(user);
+    await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
+    expect(updateLodging).toHaveBeenCalledWith(3, {
+      checkInDate: '2026-10-14T06:00:00.000Z',
+      checkOutDate: '2026-10-17T02:00:00.000Z',
+      timezone: 'Asia/Tokyo',
+    });
+  });
+
+  it('toggles order again on a meal and sends only that', async () => {
+    const user = await edit({
+      ...checkOutBlock,
+      key: 'food-5',
+      entityType: 'food',
+      entityId: 5,
+      lens: 'food',
+      stayRole: undefined,
+      rating: 4,
+      raw: { name: 'Gion Karyo', dish: 'Kaiseki', notes: null, cost: null, currency: null, start: null, orderAgain: false },
+    });
+    await user.click(screen.getByLabelText('Would order again'));
+    await save(user);
+    await waitFor(() => expect(updateFoodEntry).toHaveBeenCalledTimes(1));
+    expect(updateFoodEntry).toHaveBeenCalledWith(10, 5, { orderAgain: true });
+  });
+
+  it('changes an expense category and sends only the category', async () => {
+    const user = await edit({
+      ...base,
+      key: 'expense-9',
+      entityType: 'expense',
+      entityId: 9,
+      time: null,
+      allDay: true,
+      cost: 12,
+      currency: 'USD',
+      raw: { name: 'Tea', notes: null, cost: 12, currency: 'USD', start: null, dateOnly: '2026-10-14', category: 'food' },
+    });
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'shopping' } });
+    await save(user);
+    await waitFor(() => expect(updateExpense).toHaveBeenCalledTimes(1));
+    expect(updateExpense).toHaveBeenCalledWith(10, 9, { category: 'shopping' });
+  });
+
+  const customBlock: ChronicleBlock = {
+    ...base,
+    key: 'custom-8',
+    entityType: 'custom',
+    entityId: 8,
+    legacyTab: 'custom',
+    cost: 40,
+    currency: 'JPY',
+    raw: {
+      ...rawBase,
+      cost: 40,
+      currency: 'JPY',
+      start: '2026-10-14T05:00:00.000Z',
+      timezone: 'Asia/Tokyo',
+      endTime: null,
+      bookingUrl: null,
+      confirmationNumber: null,
+      customTypeId: 2,
+    },
+  };
+
+  it('edits a custom item: type, link, confirmation and end time', async () => {
+    const user = await edit(customBlock);
+    expect(await screen.findByLabelText('Item type')).toHaveValue('2');
+    fireEvent.change(screen.getByLabelText('Item type'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'https://example.com/spa' } });
+    fireEvent.change(screen.getByLabelText('Confirmation number'), { target: { value: 'SPA-1' } });
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2026-10-14T16:00' } });
+    await save(user);
+    await waitFor(() => expect(updateCustomItem).toHaveBeenCalledTimes(1));
+    expect(updateCustomItem).toHaveBeenCalledWith(8, {
+      endTime: '2026-10-14T07:00:00.000Z',
+      typeId: 3,
+      url: 'https://example.com/spa',
+      confirmationNumber: 'SPA-1',
+    });
+  });
+
+  it('deletes a custom item through its own service', async () => {
+    const user = await edit(customBlock);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete custom' }));
+    await waitFor(() => expect(deleteCustomItem).toHaveBeenCalledWith(8));
+  });
+
+  it('opens an unscheduled item with no day, and schedules it as all-day when only a day is picked', async () => {
+    const user = await edit({
+      ...activityBlock,
+      key: 'activity-1',
+      unscheduled: true,
+      time: null,
+      allDay: true,
+      raw: { ...rawBase, start: null, timezone: null, endTime: null },
+    });
+    expect(screen.getByLabelText('Day')).toHaveValue('');
+    expect(screen.getByText(/No day yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-10-15' } });
+    await save(user);
+    await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+    // Midnight in Tokyo on the 15th.
+    expect(updateActivity).toHaveBeenCalledWith(1, {
+      startTime: '2026-10-14T15:00:00.000Z',
+      allDay: true,
+    });
+  });
+
+  it('saves an unscheduled item untouched without sending anything', async () => {
+    const user = await edit({
+      ...activityBlock,
+      unscheduled: true,
+      time: null,
+      allDay: true,
+      raw: { ...rawBase, start: null, timezone: null, endTime: null },
+    });
+    await save(user);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(updateActivity).not.toHaveBeenCalled();
   });
 });

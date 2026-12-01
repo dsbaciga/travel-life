@@ -97,6 +97,7 @@ const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
   food: 'Food',
   journal: 'Journal',
   expense: 'Expense',
+  custom: 'Custom',
 };
 
 export default function TripChronicleView({

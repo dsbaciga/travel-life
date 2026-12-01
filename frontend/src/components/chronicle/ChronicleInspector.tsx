@@ -9,18 +9,19 @@ import type { UpdateTransportationInput } from '../../types/transportation';
 import type { UpdateLodgingInput } from '../../types/lodging';
 import type { UpdateFoodLogEntryInput } from '../../types/foodLog';
 import type { UpdateJournalEntryInput } from '../../types/journalEntry';
-import type { UpdateExpenseInput } from '../../types/expense';
+import type { UpdateExpenseInput, ExpenseCategory } from '../../types/expense';
+import { EXPENSE_CATEGORIES } from '../../types/expense';
+import type { UpdateCustomItemInput } from '../../types/customItem';
+import { isTransportationType } from '../../types/transportation';
+import { isLodgingType } from '../../types/lodging';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
 import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
-import {
-  convertDateTimeLocalToISO,
-  convertISOToDateTimeLocal,
-  formatTimeInTimezone,
-} from '../../utils/timezone';
+import customItemService from '../../services/customItem.service';
+import { convertDateTimeLocalToISO, formatTimeInTimezone } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
@@ -30,12 +31,26 @@ import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
 import { placeLabel } from '../../utils/placeFromGeocode';
+import {
+  buildInitialForm,
+  getFieldSupport,
+  reinterpretInstant,
+  sameForm,
+  type InspectorFormState,
+} from './inspectorForm';
+import {
+  InspectorDetailFields,
+  InspectorKindFields,
+  InspectorTimingFields,
+} from './InspectorExtraFields';
 
 interface ChronicleInspectorProps {
   tripId: number;
   block: ChronicleBlock | null;
   dayKey: string;
   defaultCurrency: string;
+  /** The trip's zone (resolved). What "follow the trip" means when the time zone is cleared. */
+  tripTimezone?: string;
   onOpenLegacyTab: (tab: TabId, editId?: number) => void;
   onDeleted?: () => void;
 }
@@ -47,6 +62,7 @@ const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
   food: 'Food',
   journal: 'Journal',
   expense: 'Expense',
+  custom: 'Custom',
 };
 
 const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityType>> = {
@@ -54,72 +70,11 @@ const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityT
   transportation: 'TRANSPORTATION',
   lodging: 'LODGING',
   journal: 'JOURNAL_ENTRY',
+  custom: 'CUSTOM_ITEM',
 };
 
-/** The values the edit form holds. Compared against the seed to find what changed. */
-interface FormState {
-  name: string;
-  dish: string;
-  date: string;
-  time: string;
-  cost: string;
-  currency: string;
-  notes: string;
-  rating: number;
-  /** The item's place (a transport's start), or null. */
-  locationId: number | null;
-  /** Transport only: where the journey ends. */
-  endLocationId: number | null;
-}
-
-/** Which inputs a block offers. Only inputs that actually save are shown. */
-function getFieldSupport(block: ChronicleBlock) {
-  const type = block.entityType;
-  const isStaying = block.stayRole === 'staying';
-  return {
-    name: type !== 'transportation',
-    dish: type === 'food',
-    day: !isStaying,
-    time: (type === 'activity' || type === 'transportation' || type === 'lodging') && !isStaying,
-    rating: type === 'food',
-    cost: type === 'activity' || type === 'transportation' || type === 'lodging' || type === 'expense',
-    place: type !== 'expense',
-    endPlace: type === 'transportation',
-  };
-}
-
-function buildInitialForm(
-  block: ChronicleBlock,
-  dayKey: string,
-  defaultCurrency: string
-): FormState {
-  const raw = block.raw ?? {
-    name: block.title,
-    notes: block.notes,
-    cost: block.cost,
-    currency: block.currency,
-    start: block.time,
-  };
-  const local = raw.start ? convertISOToDateTimeLocal(raw.start, block.timezone) : null;
-  // The shared helper can render midnight as 24:00 with the 24-hour clock.
-  const localTime = local ? local.slice(11, 16).replace(/^24/, '00') : '';
-  return {
-    name: raw.name,
-    dish: raw.dish ?? '',
-    date: local ? local.slice(0, 10) : (raw.dateOnly ?? dayKey),
-    // An all-day activity keeps a start instant but has no time of day to edit.
-    time: block.entityType === 'activity' && block.allDay ? '' : localTime,
-    cost: raw.cost != null ? String(raw.cost) : '',
-    currency: raw.currency ?? defaultCurrency,
-    notes: raw.notes ?? '',
-    rating: block.rating ?? 5,
-    locationId: raw.locationId ?? null,
-    endLocationId: raw.endLocationId ?? null,
-  };
-}
-
-function sameForm(a: FormState, b: FormState): boolean {
-  return (Object.keys(a) as Array<keyof FormState>).every((key) => a[key] === b[key]);
+function isExpenseCategory(value: string): value is ExpenseCategory {
+  return EXPENSE_CATEGORIES.some((category) => category === value);
 }
 
 /** Query keys that change when a block is saved or deleted. Matches the keys the trip page reads. */
@@ -144,6 +99,8 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
       return [['journal', tripId], ...cities];
     case 'expense':
       return [...money, ['trip', tripId]];
+    case 'custom':
+      return [['customItems', tripId], ...money, ...cities];
   }
 }
 
@@ -172,6 +129,7 @@ function InspectorBody({
   block,
   dayKey,
   defaultCurrency,
+  tripTimezone,
   onOpenLegacyTab,
   onDeleted,
 }: Omit<ChronicleInspectorProps, 'block'> & { block: ChronicleBlock }) {
@@ -197,7 +155,7 @@ function InspectorBody({
   const linkEntityType = LINKABLE_ENTITY_TYPE[block.entityType];
   const typeLabel = TYPE_LABELS[block.entityType];
   const typeNoun = typeLabel.toLowerCase();
-  const setField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+  const setField = <K extends keyof InspectorFormState>(key: K, value: InspectorFormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
   const invalidateBlockQueries = async () => {
@@ -218,9 +176,17 @@ function InspectorBody({
     return { currency: form.currency || null };
   };
 
-  const dateTimeChanged = form.date !== seed.date || form.time !== seed.time;
-  const toIso = () =>
-    convertDateTimeLocalToISO(`${form.date}T${form.time || '00:00'}`, block.timezone);
+  // The zone the typed times are read in: the one picked in the form, else the trip's.
+  const formZone = form.timezone || tripTimezone || block.timezone;
+  const tzChanged = form.timezone !== seed.timezone;
+  const dayTimeChanged = form.date !== seed.date || form.time !== seed.time;
+  // Changing the zone keeps the wall clock and moves the instant, as the full form does.
+  const startChanged = form.date !== '' && (dayTimeChanged || tzChanged);
+  const endChanged = form.endAt !== seed.endAt || (tzChanged && form.endAt !== '');
+  const toIso = () => convertDateTimeLocalToISO(`${form.date}T${form.time || '00:00'}`, formZone);
+  const endIso = () => (form.endAt ? convertDateTimeLocalToISO(form.endAt, formZone) : null);
+  const text = (value: string) => value.trim() || null;
+  const textChanged = (key: keyof InspectorFormState) => form[key] !== seed[key];
 
   /** Builds the update for the block's entity, holding only what changed. */
   const saveChanges = async (): Promise<boolean> => {
@@ -230,13 +196,34 @@ function InspectorBody({
     const notesValue = form.notes.trim() || null;
     const name = form.name.trim();
 
+    if (fields.time) {
+      if (seed.date && !form.date) {
+        toast.error('Pick a day to save this.');
+        return false;
+      }
+      if (!form.date && (form.time || form.endAt || form.arrivalAt)) {
+        toast.error('Pick a day before setting a time.');
+        return false;
+      }
+      if (form.date && form.endAt && endIso() && endIso()! <= toIso()) {
+        toast.error('The end time has to be after the start.');
+        return false;
+      }
+    }
+
     if (block.entityType === 'activity') {
       const payload: UpdateActivityInput = {};
       if (nameChanged) payload.name = name;
-      if (dateTimeChanged) {
+      if (startChanged) {
         payload.startTime = toIso();
         payload.allDay = !form.time;
       }
+      if (endChanged) payload.endTime = endIso();
+      if (tzChanged) payload.timezone = form.timezone || null;
+      if (textChanged('category')) payload.category = text(form.category);
+      if (textChanged('description')) payload.description = text(form.description);
+      if (textChanged('bookingUrl')) payload.bookingUrl = text(form.bookingUrl);
+      if (textChanged('bookingReference')) payload.bookingReference = text(form.bookingReference);
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
       Object.assign(payload, buildCostChanges());
@@ -244,7 +231,24 @@ function InspectorBody({
       await activityService.updateActivity(block.entityId, payload);
     } else if (block.entityType === 'transportation') {
       const payload: UpdateTransportationInput = {};
-      if (dateTimeChanged) payload.departureTime = toIso();
+      if (startChanged) payload.departureTime = toIso();
+      if (tzChanged) payload.startTimezone = form.timezone || null;
+      // An arrival with no zone of its own follows the departure zone, so it moves with it.
+      const arrivalZone = block.raw?.endTimezone || formZone;
+      const arrivalFollowsZone = tzChanged && !block.raw?.endTimezone && form.arrivalAt !== '';
+      if (form.arrivalAt !== seed.arrivalAt || arrivalFollowsZone) {
+        payload.arrivalTime = form.arrivalAt
+          ? convertDateTimeLocalToISO(form.arrivalAt, arrivalZone)
+          : null;
+      }
+      if (textChanged('transportType') && isTransportationType(form.transportType)) {
+        payload.type = form.transportType;
+      }
+      if (textChanged('fromName')) payload.fromLocationName = text(form.fromName);
+      if (textChanged('toName')) payload.toLocationName = text(form.toName);
+      if (textChanged('carrier')) payload.carrier = text(form.carrier);
+      if (textChanged('vehicleNumber')) payload.vehicleNumber = text(form.vehicleNumber);
+      if (textChanged('confirmationNumber')) payload.confirmationNumber = text(form.confirmationNumber);
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.fromLocationId = form.locationId;
       if (form.endLocationId !== seed.endLocationId) payload.toLocationId = form.endLocationId;
@@ -253,19 +257,49 @@ function InspectorBody({
       await transportationService.updateTransportation(block.entityId, payload);
     } else if (block.entityType === 'lodging') {
       const payload: UpdateLodgingInput = {};
+      const raw = block.raw;
       if (nameChanged) payload.name = name;
-      if (dateTimeChanged && block.stayRole === 'check-out') payload.checkOutDate = toIso();
-      if (dateTimeChanged && block.stayRole === 'check-in') payload.checkInDate = toIso();
+      // Both instants move together when the zone changes, so a stay never straddles two zones.
+      const otherInstant = (iso: string | null | undefined) =>
+        tzChanged && iso ? reinterpretInstant(iso, block.timezone, formZone) : undefined;
+      const checkIn =
+        block.stayRole === 'check-in' && startChanged ? toIso() : otherInstant(raw?.checkIn);
+      const checkOut =
+        block.stayRole === 'check-out' && startChanged ? toIso() : otherInstant(raw?.checkOut);
+      if (checkIn !== undefined) payload.checkInDate = checkIn;
+      if (checkOut !== undefined) payload.checkOutDate = checkOut;
+      if (tzChanged) payload.timezone = form.timezone || null;
+      if (textChanged('stayType') && isLodgingType(form.stayType)) payload.type = form.stayType;
+      if (textChanged('confirmationNumber')) payload.confirmationNumber = text(form.confirmationNumber);
+      if (textChanged('bookingUrl')) payload.bookingUrl = text(form.bookingUrl);
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await lodgingService.updateLodging(block.entityId, payload);
+    } else if (block.entityType === 'custom') {
+      const payload: UpdateCustomItemInput = {};
+      if (nameChanged) payload.name = name;
+      if (startChanged) {
+        payload.startTime = toIso();
+        payload.allDay = !form.time;
+      }
+      if (endChanged) payload.endTime = endIso();
+      if (tzChanged) payload.timezone = form.timezone || null;
+      if (form.customTypeId !== seed.customTypeId) payload.typeId = form.customTypeId;
+      if (textChanged('bookingUrl')) payload.url = text(form.bookingUrl);
+      if (textChanged('confirmationNumber')) payload.confirmationNumber = text(form.confirmationNumber);
+      if (notesChanged) payload.notes = notesValue;
+      if (placeChanged) payload.locationId = form.locationId;
+      Object.assign(payload, buildCostChanges());
+      if (Object.keys(payload).length === 0) return true;
+      await customItemService.updateCustomItem(block.entityId, payload);
     } else if (block.entityType === 'food') {
       const payload: UpdateFoodLogEntryInput = {};
       if (nameChanged) payload.restaurantName = name;
       if (form.dish !== seed.dish) payload.dish = form.dish.trim();
       if (form.rating !== seed.rating) payload.rating = form.rating;
+      if (form.orderAgain !== seed.orderAgain) payload.orderAgain = form.orderAgain;
       if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
@@ -299,6 +333,7 @@ function InspectorBody({
         if (costChanges.cost != null) payload.amount = costChanges.cost;
         if ('currency' in costChanges) payload.currency = costChanges.currency;
       }
+      if (textChanged('category') && isExpenseCategory(form.category)) payload.category = form.category;
       if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
       if (Object.keys(payload).length === 0) return true;
@@ -353,6 +388,8 @@ function InspectorBody({
         await journalEntryService.deleteJournalEntry(block.entityId);
       } else if (block.entityType === 'expense') {
         await expenseService.deleteExpense(tripId, block.entityId);
+      } else if (block.entityType === 'custom') {
+        await customItemService.deleteCustomItem(block.entityId);
       }
 
       await invalidateBlockQueries();
@@ -436,6 +473,8 @@ function InspectorBody({
             </div>
           )}
 
+          <InspectorKindFields uid={uid} fields={fields} form={form} setField={setField} />
+
           {(fields.day || fields.time || fields.rating) && (
             <div className="grid grid-cols-2 gap-2">
               {fields.day && (
@@ -490,6 +529,12 @@ function InspectorBody({
             </div>
           )}
 
+          {block.unscheduled && fields.day && !form.date && (
+            <p className="text-slate dark:text-dusk-400">No day yet. Pick a day to put this on the schedule.</p>
+          )}
+
+          <InspectorTimingFields uid={uid} fields={fields} form={form} setField={setField} />
+
           {fields.cost && (
             <div>
               <label htmlFor={`${uid}-cost`} className={labelClass}>
@@ -543,6 +588,8 @@ function InspectorBody({
               />
             </div>
           )}
+
+          <InspectorDetailFields uid={uid} fields={fields} form={form} setField={setField} />
 
           <div>
             <label htmlFor={`${uid}-notes`} className={labelClass}>
@@ -600,9 +647,11 @@ function InspectorBody({
             <div>
               <dt className="text-slate dark:text-dusk-400">Time</dt>
               <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
-                {block.time
-                  ? formatTimeInTimezone(block.time, block.timezone)
-                  : 'All day'}
+                {block.unscheduled
+                  ? 'No day yet'
+                  : block.time
+                    ? formatTimeInTimezone(block.time, block.timezone)
+                    : 'All day'}
               </dd>
             </div>
             <div>
@@ -629,6 +678,21 @@ function InspectorBody({
                 <dt className="text-slate dark:text-dusk-400">Confirmation</dt>
                 <dd className="font-mono font-semibold text-charcoal dark:text-white mt-0.5">
                   {block.confirmationNumber}
+                </dd>
+              </div>
+            )}
+            {block.raw?.bookingUrl && /^https?:\/\//i.test(block.raw.bookingUrl) && (
+              <div className="col-span-2">
+                <dt className="text-slate dark:text-dusk-400">Link</dt>
+                <dd className="mt-0.5 truncate">
+                  <a
+                    href={block.raw.bookingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+                  >
+                    {block.raw.bookingUrl}
+                  </a>
                 </dd>
               </div>
             )}
