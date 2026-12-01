@@ -30,6 +30,7 @@ import {
   chronicleBlockKey,
   chronicleBlocksToAgendaItems,
   filterChronicleBlocks,
+  unscheduledTitle,
   type ChronicleBlock,
   type ChronicleLens,
 } from '../../utils/dayChronicle';
@@ -399,7 +400,7 @@ export default function TripChronicleView({
   const handleQuickSchedule = async (block: ChronicleBlock) => {
     const plan = planScheduleOnDay(block, selectedDay);
     if (!plan) return;
-    const title = block.entityType === 'lodging' ? block.raw?.name || block.title : block.title;
+    const title = unscheduledTitle(block);
     try {
       if (plan.kind === 'activity') {
         await activityService.updateActivity(plan.id, plan.data);

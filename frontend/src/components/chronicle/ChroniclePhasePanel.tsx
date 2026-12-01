@@ -3,7 +3,7 @@ import type { TripPhase } from '../../hooks/useTripPhase';
 import type { SavedLink } from '../../types/savedLink';
 import type { BookingDeadline } from '../../types/bookingDeadline';
 import type { TabId } from '../trip-detail/tripDetailTabs';
-import type { ChronicleBlock } from '../../utils/dayChronicle';
+import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
 import { deadlineLabel, upcomingDeadlines } from '../../utils/chronicleDeadlines';
 import { formatDateTimeInTimezone } from '../../utils/timezone';
 
@@ -16,11 +16,6 @@ const KIND_LABELS: Record<ChronicleBlock['entityType'], string> = {
   expense: 'Expense',
   custom: 'Custom',
 };
-
-/** What an unscheduled row calls itself: a stay by its name, not "Check-in: name". */
-export function unscheduledTitle(block: ChronicleBlock): string {
-  return block.entityType === 'lodging' ? block.raw?.name || block.title : block.title;
-}
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;

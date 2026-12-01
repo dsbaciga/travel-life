@@ -561,6 +561,11 @@ export function buildDayChronicle({
   }));
 }
 
+/** What an unscheduled item is called in a list: a stay by its name, not "Check-in: name". */
+export function unscheduledTitle(block: ChronicleBlock): string {
+  return block.entityType === 'lodging' ? block.raw?.name || block.title : block.title;
+}
+
 export type UnscheduledChronicleInput = Pick<
   DayChronicleInput,
   'activities' | 'transportation' | 'lodging' | 'locations' | 'locationLinks' | 'resolveTimezone'

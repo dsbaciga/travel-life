@@ -72,7 +72,7 @@ const TITLE_PLACEHOLDERS: Record<ComposerItemType, string> = {
 };
 
 /** What the notes box invites, for each type. */
-export const NOTES_PLACEHOLDERS: Record<ComposerItemType, string> = {
+const NOTES_PLACEHOLDERS: Record<ComposerItemType, string> = {
   activity: 'Tips, what to bring, or who is coming',
   transportation: 'Seat, platform, baggage, or how to get to the station',
   lodging: 'Check-in instructions, door codes, or the host contact',
