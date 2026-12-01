@@ -39,6 +39,14 @@ describe('ChronicleTripStream', () => {
     expect(screen.getByText('Today')).toBeInTheDocument();
   });
 
+  it('sticks day headers below the navbar plus the floating trip header', () => {
+    setup();
+    const header = screen.getByRole('button', { name: /Day 1 · /i }).closest('h3');
+    expect(header).toHaveClass('sticky');
+    expect(header?.className).toContain('top-[calc(4rem+var(--trip-floating-header-h,0px))]');
+    expect(header?.className).toContain('sm:top-[calc(5rem+var(--trip-floating-header-h,0px))]');
+  });
+
   it('shows each time in the block own zone', () => {
     setup();
     // 01:00 UTC is 10:00 in Tokyo.

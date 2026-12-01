@@ -471,7 +471,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           {!resultsFirst && renderedResults}
 
           {/* No Results */}
-          {query && !isLoading && results.length === 0 && (
+          {query && !isLoading && results.length === 0 && quickActions.length === 0 && (
             <div className="p-6 text-center">
               <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
               <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;. Try a different spelling.</p>

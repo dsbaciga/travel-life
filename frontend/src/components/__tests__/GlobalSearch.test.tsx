@@ -93,6 +93,7 @@ describe('GlobalSearch', () => {
     renderPalette();
     const input = await search('day 3');
     expect(await screen.findByText('Add to day 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing matches/)).not.toBeInTheDocument();
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });

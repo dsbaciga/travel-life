@@ -51,6 +51,35 @@ describe('ChroniclePrintable', () => {
     expect(within(root).getByText(/Hike/)).toBeInTheDocument();
   });
 
+  it('prints a time range for items with an end, each end in its own zone', () => {
+    const activity = testBlock('activity-3', {
+      title: 'Tour',
+      time: '2027-03-01T09:00:00.000Z',
+      allDay: false,
+      timezone: 'Europe/London',
+      raw: { name: 'Tour', notes: null, cost: null, currency: null, start: '2027-03-01T09:00:00.000Z', endTime: '2027-03-01T10:00:00.000Z' },
+    });
+    const train = testBlock('transportation-4', {
+      entityType: 'transportation',
+      title: 'Train',
+      time: '2027-03-01T09:00:00.000Z',
+      allDay: false,
+      timezone: 'Europe/London',
+      raw: { name: '', notes: null, cost: null, currency: null, start: '2027-03-01T09:00:00.000Z', arrivalTime: '2027-03-01T11:30:00.000Z', endTimezone: 'Europe/Paris' },
+    });
+    render(
+      <ChroniclePrintable
+        tripTitle="Trip"
+        tripTimezone="Europe/London"
+        defaultCurrency="GBP"
+        days={[{ day: '2027-03-01', dayNumber: 1, blocks: [activity, train] }]}
+      />
+    );
+    const times = Array.from(document.querySelectorAll('.print-item-time')).map((n) => n.textContent ?? '');
+    expect(times[0]).toMatch(/^9:00 AM to 10:00 AM \S+$/);
+    expect(times[1]).toMatch(/^9:00 AM \S+ to 12:30 PM \S+$/);
+  });
+
   it('labels a single-day print with its day', () => {
     render(
       <ChroniclePrintable

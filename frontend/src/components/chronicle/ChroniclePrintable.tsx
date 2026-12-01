@@ -33,6 +33,18 @@ export interface ChroniclePrintableProps {
   defaultCurrency: string;
 }
 
+/** An item's time for print: "start to end" when it has an end, each in its own zone. */
+function printTimeLabel(block: ChronicleBlock): string {
+  if (!block.time) return 'All day';
+  const isTransport = block.entityType === 'transportation';
+  const end = isTransport ? block.raw?.arrivalTime : block.raw?.endTime;
+  if (!end) return formatTimeInTimezone(block.time, block.timezone);
+  const endZone = (isTransport && block.raw?.endTimezone) || block.timezone;
+  // One zone label when both ends share it; otherwise each end names its own.
+  const sameZone = endZone === block.timezone;
+  return `${formatTimeInTimezone(block.time, block.timezone, null, !sameZone)} to ${formatTimeInTimezone(end, endZone)}`;
+}
+
 /**
  * The paper version of the Chronicle: a day's blocks, or every day's, in the same print styles the
  * Timeline and Daily itineraries use. Each time is shown in its own item's zone.
@@ -68,7 +80,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
                   <div className="print-item-header">
                     <span className="print-item-type">{TYPE_LABELS[block.entityType]}</span>
                     <span className="print-item-time">
-                      {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
+                      {printTimeLabel(block)}
                     </span>
                   </div>
                   <div className="print-item-title">{block.title}</div>

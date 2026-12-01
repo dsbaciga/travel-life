@@ -72,7 +72,7 @@ function DaySection({
       data-day={day}
       className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800"
     >
-      <h3 className="sticky top-16 lg:top-20 z-10 m-0 rounded-t-2xl border-b border-gray-100 dark:border-dusk-700 bg-white/95 dark:bg-navy-800/95 backdrop-blur">
+      <h3 className="sticky top-[calc(4rem+var(--trip-floating-header-h,0px))] sm:top-[calc(5rem+var(--trip-floating-header-h,0px))] z-10 m-0 rounded-t-2xl border-b border-gray-100 dark:border-dusk-700 bg-white/95 dark:bg-navy-800/95 backdrop-blur">
         <button
           type="button"
           onClick={() => onToggle(day)}
