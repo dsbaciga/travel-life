@@ -186,6 +186,27 @@ describe('JournalEntryService', () => {
     });
   });
 
+  describe('explicit null entry date', () => {
+    it('stores no date when entryDate is null, and still defaults to today when it is omitted', async () => {
+      mockPrisma.journalEntry.create.mockResolvedValue(mockJournalEntry);
+
+      await journalEntryService.createJournalEntry(mockUserId, {
+        tripId: mockTripId,
+        title: 'Whole trip',
+        content: 'x',
+        entryDate: null,
+      });
+      expect(mockPrisma.journalEntry.create.mock.calls[0][0].data.date).toBeNull();
+
+      await journalEntryService.createJournalEntry(mockUserId, {
+        tripId: mockTripId,
+        title: 'Today',
+        content: 'x',
+      });
+      expect(mockPrisma.journalEntry.create.mock.calls[1][0].data.date).toBeInstanceOf(Date);
+    });
+  });
+
   describe('JOUR-001: Create trip-level entry', () => {
     it('should create a trip-level journal entry without a specific date', async () => {
       const createInput = {

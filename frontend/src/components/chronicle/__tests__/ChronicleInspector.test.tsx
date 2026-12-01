@@ -31,7 +31,30 @@ vi.mock('../../../services/location.service', () => ({
   },
 }));
 vi.mock('../../../services/activity.service', () => ({
-  default: { updateActivity: (...args: unknown[]) => updateActivity(...args), deleteActivity: vi.fn() },
+  default: {
+    updateActivity: (...args: unknown[]) => updateActivity(...args),
+    deleteActivity: vi.fn(),
+    getActivitiesByTrip: vi.fn().mockResolvedValue([
+      { id: 1, name: 'Tea ceremony', parentId: null },
+      { id: 2, name: 'Day trip', parentId: null },
+      { id: 3, name: 'Fushimi Inari', parentId: 2 },
+      { id: 4, name: 'Kyoto walk', parentId: null },
+    ]),
+  },
+}));
+vi.mock('../../../services/loyaltyProgram.service', () => ({
+  LOYALTY_PROGRAMS_QUERY_KEY: ['loyalty-programs'],
+  default: {
+    getAll: vi.fn().mockResolvedValue([
+      {
+        id: 9,
+        type: 'airline',
+        providerName: 'ANA',
+        name: 'Mileage Club',
+        membershipNumber: '123',
+      },
+    ]),
+  },
 }));
 vi.mock('../../../services/transportation.service', () => ({
   default: {
@@ -554,5 +577,144 @@ describe('ChronicleInspector core fields', () => {
     await save(user);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     expect(updateActivity).not.toHaveBeenCalled();
+  });
+
+  describe('move to no day', () => {
+    const clear = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: 'Move to no day' }));
+
+    it('clears an activity start and end, and leaves everything else alone', async () => {
+      const user = await edit(activityBlock);
+      await clear(user);
+      expect(screen.queryByLabelText('Day')).toBeNull();
+      await save(user);
+      await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+      expect(updateActivity).toHaveBeenCalledWith(1, { startTime: null, allDay: false, endTime: null });
+    });
+
+    it('sends no end time when the activity had none', async () => {
+      const user = await edit({ ...activityBlock, raw: { ...activityBlock.raw!, endTime: null } });
+      await clear(user);
+      await save(user);
+      await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+      expect(updateActivity).toHaveBeenCalledWith(1, { startTime: null, allDay: false });
+    });
+
+    it('clears a custom item the same way', async () => {
+      const user = await edit({
+        ...base,
+        key: 'custom-8',
+        entityType: 'custom',
+        entityId: 8,
+        legacyTab: 'custom',
+        raw: { ...rawBase, start: '2026-10-14T05:00:00.000Z', endTime: '2026-10-14T06:00:00.000Z' },
+      });
+      await clear(user);
+      await save(user);
+      await waitFor(() => expect(updateCustomItem).toHaveBeenCalledTimes(1));
+      expect(updateCustomItem).toHaveBeenCalledWith(8, { startTime: null, allDay: false, endTime: null });
+    });
+
+    it('clears a transport departure and arrival', async () => {
+      const user = await edit({
+        ...base,
+        key: 'transportation-5',
+        entityType: 'transportation',
+        entityId: 5,
+        legacyTab: 'transportation',
+        raw: {
+          ...rawBase,
+          start: '2026-10-14T05:00:00.000Z',
+          arrivalTime: '2026-10-14T07:00:00.000Z',
+          transportType: 'train',
+        },
+      });
+      await clear(user);
+      expect(screen.queryByLabelText('Arrival time')).toBeNull();
+      await save(user);
+      await waitFor(() => expect(updateTransportation).toHaveBeenCalledTimes(1));
+      expect(updateTransportation).toHaveBeenCalledWith(5, { departureTime: null, arrivalTime: null });
+    });
+
+    it('can be taken back before saving', async () => {
+      const user = await edit(activityBlock);
+      await clear(user);
+      await user.click(screen.getByRole('button', { name: 'Keep on its day' }));
+      expect(screen.getByLabelText('Day')).toBeInTheDocument();
+      await save(user);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+      expect(updateActivity).not.toHaveBeenCalled();
+    });
+
+    it('is not offered for a stay', async () => {
+      await edit(checkOutBlock);
+      expect(screen.queryByRole('button', { name: 'Move to no day' })).toBeNull();
+    });
+
+    it('is not offered on an item with no day yet', async () => {
+      await edit({
+        ...activityBlock,
+        unscheduled: true,
+        time: null,
+        raw: { ...rawBase, start: null, timezone: null, endTime: null },
+      });
+      expect(screen.queryByRole('button', { name: 'Move to no day' })).toBeNull();
+    });
+  });
+
+  describe('booking extras', () => {
+    it('picks a loyalty program on a transport and sends only that', async () => {
+      const user = await edit({
+        ...base,
+        key: 'transportation-5',
+        entityType: 'transportation',
+        entityId: 5,
+        legacyTab: 'transportation',
+        raw: { ...rawBase, start: '2026-10-14T05:00:00.000Z', transportType: 'flight' },
+      });
+      await user.selectOptions(await screen.findByLabelText('Loyalty program'), '9');
+      await save(user);
+      await waitFor(() => expect(updateTransportation).toHaveBeenCalledTimes(1));
+      expect(updateTransportation).toHaveBeenCalledWith(5, { loyaltyProgramId: 9 });
+    });
+
+    it('clears the loyalty program of a stay with null', async () => {
+      const user = await edit({
+        ...checkOutBlock,
+        raw: { ...checkOutBlock.raw!, loyaltyProgramId: 9 },
+      });
+      const select = await screen.findByLabelText('Loyalty program');
+      await waitFor(() => expect(select).toHaveValue('9'));
+      await user.selectOptions(select, '');
+      await save(user);
+      await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
+      expect(updateLodging).toHaveBeenCalledWith(3, { loyaltyProgramId: null });
+    });
+
+    it('sets dietary tags on an activity and sends only the tags', async () => {
+      const user = await edit(activityBlock);
+      await user.click(screen.getByRole('checkbox', { name: /vegetarian/i }));
+      await save(user);
+      await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+      expect(updateActivity).toHaveBeenCalledWith(1, { dietaryTags: ['vegetarian'] });
+    });
+
+    it('moves an activity under another, never offering itself or a sub-activity', async () => {
+      const user = await edit(activityBlock);
+      const select = await screen.findByLabelText('Parent activity');
+      await waitFor(() => expect(screen.getByRole('option', { name: 'Day trip' })).toBeInTheDocument());
+      const names = Array.from((select as HTMLSelectElement).options).map((o) => o.text);
+      expect(names).toEqual(['No parent (top level)', 'Day trip', 'Kyoto walk']);
+      await user.selectOptions(select, '2');
+      await save(user);
+      await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
+      expect(updateActivity).toHaveBeenCalledWith(1, { parentId: 2 });
+    });
+
+    it('locks the parent of an activity that has sub-activities', async () => {
+      await edit({ ...activityBlock, entityId: 2, key: 'activity-2' });
+      const select = await screen.findByLabelText('Parent activity');
+      await waitFor(() => expect(select).toBeDisabled());
+    });
   });
 });

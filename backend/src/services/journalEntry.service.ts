@@ -35,14 +35,16 @@ class JournalEntryService {
 
     // `date` is accepted as an alias for `entryDate` so the input shape can
     // round-trip the `date` field the API returns on read.
-    const entryDateInput = data.entryDate ?? data.date;
+    // An explicit null means a trip-level entry with no day; omitting both means today.
+    const entryDateInput = data.entryDate === null ? null : (data.entryDate ?? data.date);
 
     if (data.locationId) {
       await verifyEntityInTrip('location', data.locationId, data.tripId);
     }
 
     // The entry date is a calendar day, stored at UTC midnight (see parseEntryDate).
-    const entryDate = entryDateInput ? parseEntryDate(entryDateInput) : new Date();
+    const entryDate =
+      entryDateInput === null ? null : entryDateInput ? parseEntryDate(entryDateInput) : new Date();
 
     const journalEntry = await prisma.journalEntry.create({
       data: {

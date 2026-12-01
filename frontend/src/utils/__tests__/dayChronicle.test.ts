@@ -120,7 +120,7 @@ describe('buildDayChronicle', () => {
         rating: 5,
         notes: 'Incredible',
         orderAgain: true,
-        date: null,
+        date: '2026-10-14',
         photos: [],
         createdAt: '2026-10-14T18:30:00.000Z',
         updatedAt: '2026-10-14T18:30:00.000Z',
@@ -319,7 +319,7 @@ describe('buildDayChronicle details', () => {
       rating: 4,
       notes: 'Great',
       orderAgain: false,
-      date: null,
+      date: '2026-10-14',
       photos: [],
       createdAt: '2026-10-14T18:30:00.000Z',
       updatedAt: '2026-10-14T18:30:00.000Z',
@@ -418,9 +418,9 @@ describe('buildDayChronicle meal placement', () => {
     expect(block.allDay).toBe(true);
   });
 
-  it('falls back to the day it was logged when there is no date and no activity', () => {
+  it('has no day when there is no date and no linked activity, whatever day it was logged', () => {
     const entry = meal({});
-    expect(run([entry], '2026-11-29')).toHaveLength(1);
+    expect(run([entry], '2026-11-29')).toHaveLength(0);
   });
 });
 
@@ -685,5 +685,110 @@ describe('buildUnscheduledChronicle', () => {
   it('keeps the stored values the Inspector edits, so a block can be opened as is', () => {
     const [activity] = buildUnscheduledChronicle(input);
     expect(activity.raw).toMatchObject({ name: 'Hike', start: null, timezone: null });
+  });
+});
+
+describe('buildUnscheduledChronicle: meals, journal entries and expenses with no day', () => {
+  const entry = (overrides: Partial<JournalEntry>) =>
+    ({
+      id: 20,
+      tripId: 10,
+      date: null,
+      title: 'The whole trip',
+      content: 'Looking back.',
+      entryType: 'trip',
+      locationId: null,
+      ...overrides,
+    }) as JournalEntry;
+  const food = (overrides: Partial<FoodLogEntry>) =>
+    ({
+      id: 21,
+      tripId: 10,
+      activityId: null,
+      locationId: null,
+      restaurantName: 'Ramen Ya',
+      dish: 'Tonkotsu',
+      rating: 4,
+      notes: null,
+      orderAgain: false,
+      date: null,
+      photos: [],
+      createdAt: '2026-11-29T08:00:00.000Z',
+      updatedAt: '2026-11-29T08:00:00.000Z',
+      ...overrides,
+    }) as FoodLogEntry;
+  const expense = (overrides: Partial<TripExpense>) =>
+    ({
+      id: 22,
+      tripId: 10,
+      description: 'Souvenirs',
+      category: 'shopping',
+      amount: 30,
+      currency: 'USD',
+      date: null,
+      notes: null,
+      activityId: null,
+      transportationId: null,
+      lodgingId: null,
+      customItemId: null,
+      linkedEntity: null,
+      ...overrides,
+    }) as TripExpense;
+  const base = {
+    activities: [] as Activity[],
+    transportation: [] as Transportation[],
+    locations: [] as Location[],
+    locationLinks: [],
+    resolveTimezone: resolveUtc,
+  };
+
+  it('lists an undated meal, a trip-level journal entry and an undated expense', () => {
+    const blocks = buildUnscheduledChronicle({
+      ...base,
+      foodLogs: [food({})],
+      journalEntries: [entry({})],
+      expenses: [expense({})],
+    });
+    expect(blocks.map((b) => b.key)).toEqual(['food-21', 'journal-20', 'expense-22']);
+    expect(blocks.every((b) => b.unscheduled && b.raw?.dateOnly === null)).toBe(true);
+    expect(blocks[1].subtitle).toBe('Whole trip');
+  });
+
+  it('leaves out anything that has a day', () => {
+    const dated = '2026-10-14T00:00:00.000Z';
+    const blocks = buildUnscheduledChronicle({
+      ...base,
+      foodLogs: [food({ date: dated })],
+      journalEntries: [entry({ date: dated })],
+      expenses: [expense({ date: dated })],
+    });
+    expect(blocks).toEqual([]);
+  });
+
+  it('keeps a meal that follows a dated activity in the stream, not the tray', () => {
+    const activity = { id: 9, tripId: 10, name: 'Dinner', startTime: '2026-10-14T20:00:00.000Z' } as Activity;
+    const blocks = buildUnscheduledChronicle({
+      ...base,
+      activities: [activity],
+      foodLogs: [food({ activityId: 9 })],
+    });
+    expect(blocks).toEqual([]);
+  });
+
+  it('leaves out a booking-linked expense, which its booking already carries', () => {
+    const blocks = buildUnscheduledChronicle({ ...base, expenses: [expense({ activityId: 4 })] });
+    expect(blocks).toEqual([]);
+  });
+
+  it('never puts an undated journal entry or expense in a day stream', () => {
+    const stream = buildDayChronicle({
+      ...base,
+      lodging: [],
+      journalEntries: [entry({})],
+      foodLogs: [],
+      expenses: [expense({})],
+      dayKey: '2026-10-14',
+    });
+    expect(stream).toEqual([]);
   });
 });
