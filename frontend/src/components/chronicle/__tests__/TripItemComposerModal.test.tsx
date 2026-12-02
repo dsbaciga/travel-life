@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TripItemComposerModal from '../TripItemComposerModal';
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   createLodging: vi.fn(),
   createEntry: vi.fn(),
   createExpense: vi.fn(),
+  createCustomItem: vi.fn(),
+  createTransportation: vi.fn(),
 }));
 
 vi.mock('../../../services/location.service', () => ({
@@ -26,7 +28,16 @@ vi.mock('../../../services/lodging.service', () => ({
   default: { createLodging: mocks.createLodging },
 }));
 vi.mock('../../../services/transportation.service', () => ({
-  default: { createTransportation: vi.fn() },
+  default: { createTransportation: mocks.createTransportation },
+}));
+vi.mock('../../../services/customItem.service', () => ({
+  default: {
+    createCustomItem: mocks.createCustomItem,
+    getTypes: vi.fn().mockResolvedValue([
+      { id: 2, name: 'Experience' },
+      { id: 3, name: 'Wellness' },
+    ]),
+  },
 }));
 vi.mock('../../../services/foodLog.service', () => ({
   foodLogService: { createEntry: mocks.createEntry },
@@ -67,6 +78,8 @@ describe('TripItemComposerModal', () => {
     mocks.createLodging.mockResolvedValue({});
     mocks.createEntry.mockResolvedValue({});
     mocks.createExpense.mockResolvedValue({});
+    mocks.createCustomItem.mockResolvedValue({});
+    mocks.createTransportation.mockResolvedValue({});
   });
 
   it('sends a check-out after check-in when adding a stay', async () => {
@@ -156,5 +169,163 @@ describe('TripItemComposerModal', () => {
   it('defaults the currency to the caller-supplied one', () => {
     renderComposer({ initialType: 'expense' });
     expect((screen.getByLabelText('Currency') as HTMLSelectElement).value).toBe('EUR');
+  });
+  describe('custom items', () => {
+    it('adds a timed custom item with its type, end time, link, confirmation and cost', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
+      await user.selectOptions(await screen.findByLabelText('Custom item type'), '2');
+      fireEvent.change(screen.getByLabelText('Time (Europe/Rome)'), { target: { value: '15:00' } });
+      fireEvent.change(screen.getByLabelText('End time (Europe/Rome)'), { target: { value: '16:30' } });
+      await user.type(screen.getByLabelText('Confirmation number'), 'TEA-1');
+      await user.type(screen.getByLabelText('Link'), 'https://example.com/tea');
+      await user.type(screen.getByLabelText('Cost'), '40');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+      expect(mocks.createCustomItem.mock.calls[0][0]).toMatchObject({
+        tripId: 7,
+        typeId: 2,
+        name: 'Tea ceremony',
+        allDay: false,
+        timezone: 'Europe/Rome',
+        // 15:00 and 16:30 in Rome on 2026-12-20 (UTC+1).
+        startTime: '2026-12-20T14:00:00.000Z',
+        endTime: '2026-12-20T15:30:00.000Z',
+        confirmationNumber: 'TEA-1',
+        url: 'https://example.com/tea',
+        cost: 40,
+        currency: 'EUR',
+      });
+    });
+
+    it('adds an all-day custom item at the start of the day with no end', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Rest day');
+      await user.click(screen.getByLabelText('All day'));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+      const input = mocks.createCustomItem.mock.calls[0][0];
+      expect(input).toMatchObject({ allDay: true, startTime: '2026-12-19T23:00:00.000Z' });
+      expect(input.endTime).toBeUndefined();
+    });
+
+    it('refuses an end time that is not after the start', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
+      fireEvent.change(screen.getByLabelText('End time (Europe/Rome)'), { target: { value: '09:00' } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The end time has to be after the start.'));
+      expect(mocks.createCustomItem).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('no day yet', () => {
+    it.each([
+      ['activity', /Title/, 'createActivity', ['startTime', 'timezone']],
+      ['transportation', /From \(origin/, 'createTransportation', ['departureTime', 'startTimezone']],
+      ['custom', /Title/, 'createCustomItem', ['startTime', 'endTime', 'timezone']],
+    ] as const)('saves %s with no day or time', async (type, label, mockName, absent) => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: type });
+      await user.type(screen.getByLabelText(label), 'Something');
+      await user.click(screen.getByLabelText(/No day yet/));
+      expect(screen.queryByLabelText(/^Day$|Check-in day/)).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(mocks[mockName]).toHaveBeenCalledTimes(1));
+      const input = mocks[mockName].mock.calls[0][0];
+      for (const key of absent) expect(input).not.toHaveProperty(key);
+      expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/no day yet/i));
+    });
+
+    it('does not offer it for a stay, meal, expense or journal entry', () => {
+      for (const type of ['lodging', 'food', 'expense', 'journal'] as const) {
+        const { unmount } = renderComposer({ initialType: type });
+        expect(screen.queryByLabelText(/No day yet/)).toBeNull();
+        unmount();
+      }
+    });
+  });
+
+  describe('notes placeholder', () => {
+    it.each([
+      ['activity', 'Tips, what to bring, or who is coming'],
+      ['transportation', 'Seat, platform, baggage, or how to get to the station'],
+      ['lodging', 'Check-in instructions, door codes, or the host contact'],
+      ['food', 'What stood out, who you were with, or what to order next time'],
+      ['expense', 'What it was for, or who paid'],
+      ['custom', 'Details, reminders, or what to bring'],
+    ] as const)('fits a %s', (type, placeholder) => {
+      renderComposer({ initialType: type });
+      expect(screen.getByLabelText(/Notes/)).toHaveAttribute('placeholder', placeholder);
+    });
+
+    it('never calls a meal note a booking note', () => {
+      renderComposer({ initialType: 'food' });
+      expect(screen.getByLabelText(/Notes/)).not.toHaveAttribute('placeholder', expect.stringMatching(/booking/i));
+    });
+  });
+  describe('clean defaults', () => {
+    it('starts every open from empty values: nothing from a saved custom item carries over to a stay', async () => {
+      const user = userEvent.setup();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (isOpen: boolean) => (
+        <QueryClientProvider client={client}>
+          <TripItemComposerModal
+            isOpen={isOpen}
+            onClose={vi.fn()}
+            tripId={7}
+            tripTimezone="Europe/Rome"
+            dayKey="2026-12-20"
+            defaultCurrency="EUR"
+            initialType="custom"
+          />
+        </QueryClientProvider>
+      );
+      const { rerender } = render(ui(true));
+      await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.type(screen.getByLabelText('Link'), 'https://example.com');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+
+      rerender(ui(false));
+      rerender(ui(true));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText('Link')).toHaveValue('');
+      await user.click(screen.getByRole('button', { name: /Stay/ }));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText(/Property name/)).toHaveValue('');
+    });
+
+    it('clears the fields that belong to the previous type when the type changes, and keeps the shared ones', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Spa');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.type(screen.getByLabelText('Link'), 'https://example.com');
+      await user.click(screen.getByRole('button', { name: /Stay/ }));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText(/Property name/)).toHaveValue('Spa');
+      await user.click(screen.getByRole('button', { name: /^Custom/ }));
+      expect(screen.getByLabelText('Link')).toHaveValue('');
+    });
+
+    it('keeps the shared fields after Save and add another, and empties the rest', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'custom' });
+      await user.type(screen.getByLabelText(/Title/), 'Spa');
+      await user.type(screen.getByLabelText('Cost'), '25');
+      await user.click(screen.getByRole('button', { name: /Save & add another/ }));
+      await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByLabelText(/Title/)).toHaveValue(''));
+      expect(screen.getByLabelText('Cost')).toHaveValue(null);
+      expect(screen.getByLabelText('Day')).toHaveValue('2026-12-20');
+    });
   });
 });

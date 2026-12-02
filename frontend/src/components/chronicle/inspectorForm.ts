@@ -1,0 +1,134 @@
+import type { ChronicleBlock } from '../../utils/dayChronicle';
+import { convertDateTimeLocalToISO, convertISOToDateTimeLocal } from '../../utils/timezone';
+
+/** The values the Inspector's edit form holds. Compared against the seed to find what changed. */
+export interface InspectorFormState {
+  name: string;
+  dish: string;
+  date: string;
+  time: string;
+  cost: string;
+  currency: string;
+  notes: string;
+  rating: number;
+  /** The item's place (a transport's start), or null. */
+  locationId: number | null;
+  /** Transport only: where the journey ends. */
+  endLocationId: number | null;
+  /** The entity's own time zone; empty follows the trip. */
+  timezone: string;
+  /** Activity and custom item: end as a `YYYY-MM-DDTHH:mm` wall clock, or empty. */
+  endAt: string;
+  /** Activity: its category. Expense: its budget category. */
+  category: string;
+  description: string;
+  /** Activity, stay and custom item: the booking link. */
+  bookingUrl: string;
+  bookingReference: string;
+  /** Transport, stay and custom item. */
+  confirmationNumber: string;
+  transportType: string;
+  fromName: string;
+  toName: string;
+  /** Transport: arrival as a `YYYY-MM-DDTHH:mm` wall clock in the arrival zone, or empty. */
+  arrivalAt: string;
+  carrier: string;
+  vehicleNumber: string;
+  stayType: string;
+  orderAgain: boolean;
+  /** Custom item: its type id, or null. */
+  customTypeId: number | null;
+}
+
+/** Which inputs a block offers. Only inputs that actually save are shown. */
+export function getFieldSupport(block: ChronicleBlock) {
+  const type = block.entityType;
+  const isStaying = block.stayRole === 'staying';
+  const timedType = type === 'activity' || type === 'transportation' || type === 'lodging' || type === 'custom';
+  return {
+    name: type !== 'transportation',
+    dish: type === 'food',
+    day: !isStaying,
+    time: timedType && !isStaying,
+    rating: type === 'food',
+    cost: timedType || type === 'expense',
+    place: type !== 'expense',
+    endPlace: type === 'transportation',
+    timezone: timedType,
+    endAt: type === 'activity' || type === 'custom',
+    category: type === 'activity' || type === 'expense',
+    description: type === 'activity',
+    bookingUrl: type === 'activity' || type === 'lodging' || type === 'custom',
+    bookingReference: type === 'activity',
+    confirmationNumber: type === 'transportation' || type === 'lodging' || type === 'custom',
+    transport: type === 'transportation',
+    stayType: type === 'lodging',
+    orderAgain: type === 'food',
+    customType: type === 'custom',
+  };
+}
+
+/** `YYYY-MM-DDTHH:mm` of `iso` on the wall clock of `zone`, never 24:00. */
+export function toWallClock(iso: string, zone: string): string {
+  return convertISOToDateTimeLocal(iso, zone).slice(0, 16).replace(/T24:/, 'T00:');
+}
+
+/** The same wall clock, read in another zone. */
+export function reinterpretInstant(iso: string, fromZone: string, toZone: string): string {
+  return convertDateTimeLocalToISO(toWallClock(iso, fromZone), toZone);
+}
+
+export function buildInitialForm(
+  block: ChronicleBlock,
+  dayKey: string,
+  defaultCurrency: string
+): InspectorFormState {
+  const raw = block.raw ?? {
+    name: block.title,
+    notes: block.notes,
+    cost: block.cost,
+    currency: block.currency,
+    start: block.time,
+  };
+  const local = raw.start ? toWallClock(raw.start, block.timezone) : null;
+  const arrivalZone = raw.endTimezone || block.timezone;
+  return {
+    name: raw.name,
+    dish: raw.dish ?? '',
+    // An item with no day yet starts with an empty day; picking one schedules it.
+    date: local ? local.slice(0, 10) : (raw.dateOnly ?? (block.unscheduled ? '' : dayKey)),
+    // An all-day item keeps a start instant but has no time of day to edit.
+    time:
+      (block.entityType === 'activity' || block.entityType === 'custom') && block.allDay
+        ? ''
+        : local
+          ? local.slice(11, 16)
+          : '',
+    cost: raw.cost != null ? String(raw.cost) : '',
+    currency: raw.currency ?? defaultCurrency,
+    notes: raw.notes ?? '',
+    rating: block.rating ?? 5,
+    locationId: raw.locationId ?? null,
+    endLocationId: raw.endLocationId ?? null,
+    timezone: raw.timezone ?? '',
+    endAt: raw.endTime ? toWallClock(raw.endTime, block.timezone) : '',
+    category: raw.category ?? '',
+    description: raw.description ?? '',
+    bookingUrl: raw.bookingUrl ?? '',
+    bookingReference: raw.bookingReference ?? '',
+    confirmationNumber: raw.confirmationNumber ?? '',
+    transportType: raw.transportType ?? 'other',
+    fromName: raw.fromName ?? '',
+    toName: raw.toName ?? '',
+    arrivalAt: raw.arrivalTime ? toWallClock(raw.arrivalTime, arrivalZone) : '',
+    carrier: raw.carrier ?? '',
+    vehicleNumber: raw.vehicleNumber ?? '',
+    stayType: raw.stayType ?? 'hotel',
+    orderAgain: raw.orderAgain ?? false,
+    customTypeId: raw.customTypeId ?? null,
+  };
+}
+
+export function sameForm(a: InspectorFormState, b: InspectorFormState): boolean {
+  return (Object.keys(a) as Array<keyof InspectorFormState>).every((key) => a[key] === b[key]);
+}

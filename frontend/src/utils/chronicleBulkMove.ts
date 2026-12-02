@@ -2,6 +2,7 @@ import type { Activity } from '../types/activity';
 import type { Transportation } from '../types/transportation';
 import type { Lodging } from '../types/lodging';
 import type { FoodLogEntry } from '../types/foodLog';
+import type { CustomItem } from '../types/customItem';
 import type { ChronicleBlock } from './dayChronicle';
 import { convertDateTimeLocalToISO, convertISOToDateTimeLocal } from './timezone';
 
@@ -53,6 +54,7 @@ export type BulkMovePatch =
   | { kind: 'activity'; id: number; data: { startTime?: string; endTime?: string | null } }
   | { kind: 'transportation'; id: number; data: { departureTime?: string; arrivalTime?: string | null } }
   | { kind: 'lodging'; id: number; data: { checkInDate?: string; checkOutDate?: string | null } }
+  | { kind: 'custom'; id: number; data: { startTime?: string; endTime?: string | null } }
   | { kind: 'journal'; id: number; data: { entryDate: string } }
   | { kind: 'expense'; id: number; data: { date: string } }
   | { kind: 'food'; id: number; data: { date: string } };
@@ -63,6 +65,8 @@ export interface BulkMoveEntities {
   lodging: Lodging[];
   /** Needed to move meals: only meals with their own date can be shifted. */
   foodLogs?: FoodLogEntry[];
+  /** Needed to move custom items. */
+  customItems?: CustomItem[];
 }
 
 export interface BulkMovePlan {
@@ -120,6 +124,16 @@ export function planBulkMove(
       if (checkIn) data.checkInDate = checkIn;
       if (checkOut) data.checkOutDate = checkOut;
       patches.push({ kind: 'lodging', id: l.id, data });
+    } else if (block.entityType === 'custom') {
+      const c = entities.customItems?.find((x) => x.id === block.entityId);
+      if (!c) { skipped.push(block); continue; }
+      const tz = resolveEntityTz(c.timezone);
+      const data: { startTime?: string; endTime?: string | null } = {};
+      const start = shiftInstantByDays(c.startTime, delta, tz);
+      const end = shiftInstantByDays(c.endTime, delta, tz);
+      if (start) data.startTime = start;
+      if (end) data.endTime = end;
+      patches.push({ kind: 'custom', id: c.id, data });
     } else if (block.entityType === 'journal') {
       patches.push({ kind: 'journal', id: block.entityId, data: { entryDate: toDay } });
     } else if (block.entityType === 'food') {

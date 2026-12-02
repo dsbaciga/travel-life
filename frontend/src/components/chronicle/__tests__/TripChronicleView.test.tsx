@@ -1,0 +1,230 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import TripChronicleView from '../TripChronicleView';
+import type { Trip } from '../../../types/trip';
+import type { Activity } from '../../../types/activity';
+import type { Lodging } from '../../../types/lodging';
+import type { CustomItem } from '../../../types/customItem';
+import type { TripExpense } from '../../../types/expense';
+
+const mocks = vi.hoisted(() => ({
+  updateActivity: vi.fn(),
+  updateLodging: vi.fn(),
+  updateCustomItem: vi.fn(),
+  getCustomItems: vi.fn(),
+  getExpenses: vi.fn(),
+  getDeadlines: vi.fn(),
+}));
+
+vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
+vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
+vi.mock('../TripItemComposerModal', () => ({ default: () => null }));
+vi.mock('../DayPhotoStrip', () => ({ default: () => null }));
+vi.mock('../../../services/activity.service', () => ({
+  default: { updateActivity: mocks.updateActivity, deleteActivity: vi.fn() },
+}));
+vi.mock('../../../services/transportation.service', () => ({
+  default: { updateTransportation: vi.fn(), deleteTransportation: vi.fn() },
+}));
+vi.mock('../../../services/lodging.service', () => ({
+  default: { updateLodging: mocks.updateLodging, deleteLodging: vi.fn() },
+}));
+vi.mock('../../../services/foodLog.service', () => ({
+  foodLogService: { getEntriesByTrip: vi.fn().mockResolvedValue([]), updateEntry: vi.fn(), deleteEntry: vi.fn() },
+}));
+vi.mock('../../../services/expense.service', () => ({
+  expenseService: {
+    getExpensesByTrip: (...args: unknown[]) => mocks.getExpenses(...args),
+    updateExpense: vi.fn(),
+    deleteExpense: vi.fn(),
+  },
+}));
+vi.mock('../../../services/entityLink.service', () => ({
+  default: { getLinksByTargetType: vi.fn().mockResolvedValue([]) },
+}));
+vi.mock('../../../services/savedLink.service', () => ({
+  default: {
+    getSavedLinksByTrip: vi.fn().mockResolvedValue([{ id: 1, title: 'Ramen guide', url: 'https://ramen.test' }]),
+  },
+}));
+vi.mock('../../../services/journalEntry.service', () => ({
+  default: { updateJournalEntry: vi.fn(), deleteJournalEntry: vi.fn(), createJournalEntry: vi.fn() },
+}));
+vi.mock('../../../services/customItem.service', () => ({
+  default: {
+    getCustomItemsByTrip: (...args: unknown[]) => mocks.getCustomItems(...args),
+    updateCustomItem: (...args: unknown[]) => mocks.updateCustomItem(...args),
+    deleteCustomItem: vi.fn(),
+    getTypes: vi.fn().mockResolvedValue([]),
+  },
+}));
+vi.mock('../../../services/bookingDeadline.service', () => ({
+  default: { getDeadlinesByTrip: (...args: unknown[]) => mocks.getDeadlines(...args) },
+}));
+vi.mock('../../../services/location.service', () => ({
+  default: { getLocationsByTrip: vi.fn().mockResolvedValue([]) },
+}));
+
+const trip = {
+  id: 10,
+  title: 'Japan',
+  status: 'Planning',
+  startDate: '2027-03-01',
+  endDate: '2027-03-03',
+  timezone: 'Asia/Tokyo',
+} as unknown as Trip;
+
+const custom = (overrides: Partial<CustomItem>): CustomItem =>
+  ({
+    id: 8,
+    tripId: 10,
+    typeId: null,
+    name: 'Tea ceremony',
+    notes: null,
+    allDay: false,
+    startTime: '2027-03-01T05:00:00.000Z',
+    endTime: null,
+    timezone: 'Asia/Tokyo',
+    locationId: null,
+    cost: 4000,
+    currency: 'JPY',
+    url: null,
+    confirmationNumber: null,
+    createdAt: '2027-01-01T00:00:00.000Z',
+    updatedAt: '2027-01-01T00:00:00.000Z',
+    ...overrides,
+  }) as CustomItem;
+
+function renderChronicle(props: { activities?: Activity[]; lodging?: Lodging[]; onOpenLegacyTab?: () => void } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const onOpenLegacyTab = props.onOpenLegacyTab ?? vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <TripChronicleView
+        trip={trip}
+        activities={props.activities ?? []}
+        transportation={[]}
+        lodging={props.lodging ?? []}
+        locations={[]}
+        journalEntries={[]}
+        checklists={[]}
+        companions={[]}
+        totalPhotosCount={0}
+        budgetData={{ budget: null, spent: 0, currency: 'JPY' }}
+        onToggleChecklistItem={vi.fn()}
+        onOpenLegacyTab={onOpenLegacyTab}
+        onShare={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+  return { onOpenLegacyTab };
+}
+
+describe('TripChronicleView parity with the tabbed layout', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([
+      custom({}),
+      custom({ id: 9, name: 'Spa day', startTime: null, cost: null, currency: null }),
+    ]);
+    mocks.getExpenses.mockResolvedValue([
+      // The linked expense of the tea ceremony: its cost lives on the custom block, so this row is not a second one.
+      { id: 70, customItemId: 8, description: 'Tea ceremony', amount: 4000, currency: 'JPY', category: 'other', date: '2027-03-01' } as TripExpense,
+    ]);
+    mocks.getDeadlines.mockResolvedValue([
+      {
+        id: 1,
+        tripId: 10,
+        entityType: null,
+        entityId: null,
+        title: 'Cancel the ryokan',
+        kind: 'cancellation',
+        dueAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+        note: null,
+        dismissedAt: null,
+        createdAt: '2027-01-01T00:00:00.000Z',
+        updatedAt: '2027-01-01T00:00:00.000Z',
+      },
+    ]);
+    mocks.updateActivity.mockResolvedValue({});
+    mocks.updateLodging.mockResolvedValue({});
+    mocks.updateCustomItem.mockResolvedValue({});
+  });
+
+  it('shows a custom item as a block on its day, and counts its cost once in the day spend', async () => {
+    renderChronicle();
+    const block = await screen.findByRole('button', { name: /Tea ceremony/ });
+    expect(within(block).getByText('Custom')).toBeInTheDocument();
+    expect(within(block).getByText(/¥4,000|JP¥4,000/)).toBeInTheDocument();
+    // Budget tab (desktop side panel): the day spend is the item cost, not doubled by its linked expense.
+    // The side panel's tab is the last of the two Budget buttons (the first is the phone switcher).
+    await userEvent.click(screen.getAllByRole('button', { name: 'Budget' }).at(-1)!);
+    expect(screen.getByText('Day spend').nextSibling).toHaveTextContent(/4,000/);
+    expect(screen.getByText('Day spend').nextSibling).not.toHaveTextContent(/8,000/);
+  });
+
+  it('lists unscheduled activities and custom items in the Triage tray and opens one in the Inspector', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      activities: [{ id: 3, tripId: 10, name: 'Hike', startTime: null, endTime: null, allDay: false, timezone: null } as Activity],
+    });
+    const tray = await screen.findByTestId('triage-items');
+    expect(await within(tray).findByRole('button', { name: 'Open Spa day' })).toBeInTheDocument();
+    expect(within(tray).getByRole('button', { name: 'Open Hike' })).toBeInTheDocument();
+    expect(within(tray).getByText('Ramen guide')).toBeInTheDocument();
+
+    await user.click(within(tray).getByRole('button', { name: 'Open Spa day' }));
+    // The Inspector is in the side panel (and inline on phones): both name the item and offer Edit and Delete.
+    expect(screen.getAllByRole('heading', { name: 'Spa day' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Edit' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBeGreaterThan(0);
+  });
+
+  it('schedules an unscheduled custom item as all-day, not at 10:00', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    const tray = await screen.findByTestId('triage-items');
+    await user.click(await within(tray).findByRole('button', { name: 'Schedule Spa day on Day 1' }));
+    // Midnight in Tokyo on 2027-03-01.
+    expect(mocks.updateCustomItem).toHaveBeenCalledWith(9, {
+      startTime: '2027-02-28T15:00:00.000Z',
+      allDay: true,
+    });
+  });
+
+  it('schedules an unscheduled activity as all-day', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      activities: [{ id: 3, tripId: 10, name: 'Hike', startTime: null, endTime: null, allDay: false, timezone: null } as Activity],
+    });
+    const tray = await screen.findByTestId('triage-items');
+    await user.click(await within(tray).findByRole('button', { name: 'Schedule Hike on Day 1' }));
+    expect(mocks.updateActivity).toHaveBeenCalledWith(3, {
+      startTime: '2027-02-28T15:00:00.000Z',
+      allDay: true,
+      timezone: 'Asia/Tokyo',
+    });
+  });
+
+  it('reaches the Triage tray and deadlines from the phone surface switcher', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    const surface = await screen.findByRole('button', { name: /^Triage \(1\)$/ });
+    await user.click(surface);
+    const section = screen.getByRole('region', { name: 'Trip essentials' });
+    expect(within(section).getByText('Triage tray')).toBeInTheDocument();
+    expect(await within(section).findByText('Cancel the ryokan')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: '+ Import PDF' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Overview' })).toBeInTheDocument();
+  });
+
+  it('puts Links in the Quick access grid', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    await user.click(screen.getAllByRole('button', { name: 'Essentials' }).at(-1)!);
+    await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
+    expect(onOpenLegacyTab).toHaveBeenCalledWith('links');
+  });
+});

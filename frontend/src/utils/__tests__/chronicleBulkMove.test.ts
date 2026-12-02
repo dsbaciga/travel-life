@@ -3,6 +3,7 @@ import type { Activity } from '../../types/activity';
 import type { Transportation } from '../../types/transportation';
 import type { Lodging } from '../../types/lodging';
 import type { FoodLogEntry } from '../../types/foodLog';
+import type { CustomItem } from '../../types/customItem';
 import type { ChronicleBlock } from '../dayChronicle';
 import {
   addDaysToDayKey,
@@ -186,5 +187,43 @@ describe('planBulkMove', () => {
     );
     expect(patches).toEqual([{ kind: 'food', id: 1, data: { date: '2026-03-04' } }]);
     expect(skipped).toEqual([undated]);
+  });
+});
+
+describe('planBulkMove custom items', () => {
+  const item = {
+    id: 9,
+    startTime: '2026-03-01T12:30:00.000Z',
+    endTime: '2026-03-01T14:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+  } as CustomItem;
+
+  it('shifts a custom item start and end together by whole days', () => {
+    const plan = planBulkMove(
+      [block({ entityType: 'custom', entityId: 9 })],
+      { activities: [], transportation: [], lodging: [], customItems: [item] },
+      '2026-03-01',
+      '2026-03-03',
+      resolve
+    );
+    expect(plan.patches).toEqual([
+      {
+        kind: 'custom',
+        id: 9,
+        data: { startTime: '2026-03-03T12:30:00.000Z', endTime: '2026-03-03T14:00:00.000Z' },
+      },
+    ]);
+  });
+
+  it('skips a custom item it has no data for', () => {
+    const plan = planBulkMove(
+      [block({ entityType: 'custom', entityId: 9 })],
+      { activities: [], transportation: [], lodging: [] },
+      '2026-03-01',
+      '2026-03-03',
+      resolve
+    );
+    expect(plan.patches).toEqual([]);
+    expect(plan.skipped).toHaveLength(1);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildDayChronicle,
+  buildUnscheduledChronicle,
   filterChronicleBlocks,
   chronicleBlocksToAgendaItems,
   chronicleBlockKey,
@@ -14,6 +15,7 @@ import type { JournalEntry } from '../../types/journalEntry';
 import type { FoodLogEntry } from '../../types/foodLog';
 import type { TripExpense } from '../../types/expense';
 import type { Location } from '../../types/location';
+import type { CustomItem } from '../../types/customItem';
 
 const resolveUtc = (tz: string | null | undefined) => tz || 'UTC';
 
@@ -526,6 +528,162 @@ describe('buildDayChronicle places', () => {
     expect(chronicleBlockKey('transportation', 4)).toBe('transportation-4');
     expect(chronicleBlockKey('food', 4)).toBe('food-4');
     expect(chronicleBlockKey('journal', 4)).toBe('journal-4');
-    expect(chronicleBlockKey('custom', 4)).toBeNull();
+    expect(chronicleBlockKey('custom', 4)).toBe('custom-4');
+  });
+});
+
+describe('custom items in the Chronicle', () => {
+  const custom = (overrides: Partial<CustomItem> = {}): CustomItem =>
+    ({
+      id: 8,
+      tripId: 10,
+      typeId: 2,
+      name: 'Tea ceremony',
+      notes: 'Bring cash',
+      allDay: false,
+      startTime: '2026-10-14T05:00:00.000Z',
+      endTime: '2026-10-14T06:30:00.000Z',
+      timezone: 'Asia/Tokyo',
+      locationId: null,
+      cost: 40,
+      currency: 'JPY',
+      url: 'https://example.com/tea',
+      confirmationNumber: 'TEA-1',
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      type: { id: 2, name: 'Experience', icon: null, color: null },
+      ...overrides,
+    }) as CustomItem;
+
+  const input = {
+    activities: [] as Activity[],
+    transportation: [] as Transportation[],
+    lodging: [] as Lodging[],
+    locations: [] as Location[],
+    locationLinks: [],
+    journalEntries: [] as JournalEntry[],
+    foodLogs: [] as FoodLogEntry[],
+    expenses: [] as TripExpense[],
+    resolveTimezone: resolveUtc,
+  };
+
+  it('puts a timed custom item on its own day, measured in its own zone', () => {
+    // 20:00Z on the 14th is already 05:00 on the 15th in Tokyo.
+    const late = custom({ startTime: '2026-10-14T20:00:00.000Z' });
+    expect(buildDayChronicle({ ...input, customItems: [late], dayKey: '2026-10-14' })).toHaveLength(0);
+    const [block] = buildDayChronicle({ ...input, customItems: [late], dayKey: '2026-10-15' });
+    expect(block).toMatchObject({
+      key: 'custom-8',
+      entityType: 'custom',
+      lens: 'activity',
+      timezone: 'Asia/Tokyo',
+      cost: 40,
+      currency: 'JPY',
+      confirmationNumber: 'TEA-1',
+      legacyTab: 'custom',
+      subtitle: 'Experience',
+    });
+    expect(block.raw).toMatchObject({
+      customTypeId: 2,
+      bookingUrl: 'https://example.com/tea',
+      endTime: late.endTime,
+    });
+  });
+
+  it('shows an all-day custom item without a time', () => {
+    const [block] = buildDayChronicle({
+      ...input,
+      customItems: [custom({ allDay: true })],
+      dayKey: '2026-10-14',
+    });
+    expect(block.time).toBeNull();
+    expect(block.allDay).toBe(true);
+  });
+
+  it('counts the item cost once: its linked expense is not a second block', () => {
+    const linked = {
+      id: 50,
+      customItemId: 8,
+      description: 'Tea ceremony',
+      amount: 40,
+      currency: 'JPY',
+      category: 'other',
+      date: '2026-10-14',
+    } as TripExpense;
+    const blocks = buildDayChronicle({
+      ...input,
+      customItems: [custom()],
+      expenses: [linked],
+      dayKey: '2026-10-14',
+    });
+    expect(blocks.map((b) => b.key)).toEqual(['custom-8']);
+  });
+
+  it('keeps a custom-linked expense in the day while the items have not loaded', () => {
+    const linked = {
+      id: 50,
+      customItemId: 8,
+      description: 'Tea ceremony',
+      amount: 40,
+      currency: 'JPY',
+      category: 'other',
+      date: '2026-10-14',
+    } as TripExpense;
+    const blocks = buildDayChronicle({ ...input, expenses: [linked], dayKey: '2026-10-14' });
+    expect(blocks.map((b) => b.key)).toEqual(['expense-50']);
+  });
+
+  it('puts custom items in the activities lens and the money lens when they cost something', () => {
+    const blocks = buildDayChronicle({ ...input, customItems: [custom()], dayKey: '2026-10-14' });
+    expect(filterChronicleBlocks(blocks, 'activity')).toHaveLength(1);
+    expect(filterChronicleBlocks(blocks, 'money')).toHaveLength(1);
+  });
+});
+
+describe('buildUnscheduledChronicle', () => {
+  const input = {
+    activities: [
+      { id: 1, tripId: 10, name: 'Hike', startTime: null, allDay: false, timezone: null } as Activity,
+      {
+        id: 2,
+        tripId: 10,
+        name: 'Dated',
+        startTime: '2026-10-14T07:00:00.000Z',
+        allDay: false,
+        timezone: 'UTC',
+      } as Activity,
+    ],
+    transportation: [
+      {
+        id: 3,
+        tripId: 10,
+        type: 'train',
+        fromLocationName: 'A',
+        toLocationName: 'B',
+        departureTime: null,
+        startTimezone: null,
+      } as Transportation,
+    ],
+    customItems: [
+      { id: 6, tripId: 10, name: 'Spa', startTime: null, allDay: false, timezone: null, typeId: null } as CustomItem,
+    ],
+    locations: [] as Location[],
+    locationLinks: [],
+    resolveTimezone: resolveUtc,
+  };
+
+  it('lists items with no day: activities, transport and custom items, never stays', () => {
+    const blocks = buildUnscheduledChronicle(input);
+    expect(blocks.map((b) => b.key)).toEqual([
+      'activity-1',
+      'transportation-3',
+      'custom-6',
+    ]);
+    expect(blocks.every((b) => b.unscheduled && b.time === null && b.allDay)).toBe(true);
+  });
+
+  it('keeps the stored values the Inspector edits, so a block can be opened as is', () => {
+    const [activity] = buildUnscheduledChronicle(input);
+    expect(activity.raw).toMatchObject({ name: 'Hike', start: null, timezone: null });
   });
 });

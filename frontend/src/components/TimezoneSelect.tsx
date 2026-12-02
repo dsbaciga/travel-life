@@ -7,6 +7,8 @@ interface TimezoneSelectProps {
   label?: string;
   helpText?: string;
   id?: string;
+  /** Fits a compact form: small label, full width. */
+  compact?: boolean;
 }
 
 /**
@@ -18,16 +20,21 @@ export default function TimezoneSelect({
   label = 'Timezone',
   helpText = 'If not specified, the trip\'s timezone will be used',
   id: providedId,
+  compact = false,
 }: TimezoneSelectProps) {
   const generatedId = useId();
   const fieldId = providedId || generatedId;
 
   return (
     // Capped: a timezone name never needs the full width of a form.
-    <div className="max-w-sm">
+    <div className={compact ? undefined : 'max-w-sm'}>
       <label
         htmlFor={fieldId}
-        className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+        className={
+          compact
+            ? 'block font-semibold text-slate dark:text-dusk-400 mb-1'
+            : 'block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1'
+        }
       >
         {label}
       </label>
@@ -35,7 +42,7 @@ export default function TimezoneSelect({
         id={fieldId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="input"
+        className={compact ? 'input w-full text-xs' : 'input'}
       >
         <option value="">-- Use Trip Timezone --</option>
         {timezoneOptionsFor(value).map(({ value: tzValue, label: tzLabel }) => (
