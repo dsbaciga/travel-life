@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-02
+
 ### Added
 
 - **Weather and flight status in the Chronicle.** Each day header (Day view and every sticky header in the whole-trip view) shows a small weather chip with the high and low in your units, and the Go phase's Pocket reference shows today's weather and the next flight with a Refresh flights button. Flight blocks carry a compact status badge, and the Inspector shows the full status (gate, terminal, delays, baggage) with a Refresh status button.
@@ -58,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **The "Keep on phone" button on the Android Trips screen.** Its taps were lost inside the tappable trip card, and it did almost nothing: a trip you download from "Not on this phone" already stays until you swipe it away, and upcoming and recent trips download by themselves. Trips kept earlier stay kept. Needs a new APK.
+
+### Upgrade notes
+
+- **Trips open in the Chronicle.** New users and anyone who never picked a layout get the Chronicle; anyone who chose Tabs or Sidebar keeps it. The layout toggle on the trip page switches at any time.
+- **Back up the database before deploying.** This release adds two migrations, `20261129000000_add_food_log_entry_date` (one nullable column) and `20261130000000_add_places_by_city` (new columns, and it moves one photo or journal place link per item onto the new column). `npx prisma migrate deploy` applies both.
+- **Cities fill in by themselves.** After the migration a background job looks up the city of each place that has none, one a second, using public OpenStreetMap Nominatim unless `CITY_BACKFILL_URL` or `PLACE_SEARCH_URL` points at your own. Set `CITY_BACKFILL_ENABLED=false` to turn it off.
+- **Install the new Android APK** from this release for places and the Cities view on the phone. The installed app keeps working until then.
 
 ## [8.3.1] - 2026-11-23
 
