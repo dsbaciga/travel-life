@@ -128,7 +128,7 @@ class TrackService {
 
   /**
    * Geotag photos that have a timestamp but no coordinates by matching
-   * `takenAt` against the caller's GPS trail, and propose a TAKEN_AT link to
+   * `takenAt` against the caller's GPS trail, and set their place to
    * the itinerary location they were standing at.
    *
    * Read-only unless `apply` is set. Applying needs edit permission and runs
@@ -214,19 +214,13 @@ class TrackService {
             data: { latitude: proposal.latitude, longitude: proposal.longitude },
           });
         }
-        const links = proposals
-          .filter((p) => p.location !== null)
-          .map((p) => ({
-            tripId,
-            sourceType: 'PHOTO' as const,
-            sourceId: p.photoId,
-            targetType: 'LOCATION' as const,
-            targetId: (p.location as { id: number }).id,
-            relationship: 'TAKEN_AT' as const,
-          }));
-        if (links.length > 0) {
-          // A photo may already be linked to that location by hand.
-          await tx.entityLink.createMany({ data: links, skipDuplicates: true });
+        // The place a photo was taken at is its own FK. A photo that already has a place keeps it.
+        for (const proposal of proposals) {
+          if (!proposal.location) continue;
+          await tx.photo.updateMany({
+            where: { id: proposal.photoId, tripId, locationId: null },
+            data: { locationId: proposal.location.id },
+          });
         }
       });
       applied = proposals.length;

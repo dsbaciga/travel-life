@@ -6,7 +6,9 @@ import {
 import {
   verifyTripAccessWithPermission,
   verifyEntityAccessWithPermission,
+  verifyEntityInTrip,
 } from '../services/_shared/tripAccess';
+import { locationBriefSelect } from '../prisma/prismaIncludes';
 import { buildConditionalUpdateData } from '../services/_shared/prismaUpdateData';
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
@@ -35,12 +37,17 @@ class JournalEntryService {
     // round-trip the `date` field the API returns on read.
     const entryDateInput = data.entryDate ?? data.date;
 
+    if (data.locationId) {
+      await verifyEntityInTrip('location', data.locationId, data.tripId);
+    }
+
     // The entry date is a calendar day, stored at UTC midnight (see parseEntryDate).
     const entryDate = entryDateInput ? parseEntryDate(entryDateInput) : new Date();
 
     const journalEntry = await prisma.journalEntry.create({
       data: {
         tripId: data.tripId,
+        locationId: data.locationId || null,
         title: data.title || null,
         content: data.content,
         date: entryDate,
@@ -48,6 +55,7 @@ class JournalEntryService {
         mood: data.mood || null,
         weatherNotes: data.weatherNotes || null,
       },
+      include: { location: { select: locationBriefSelect } },
     });
 
     return convertDecimals(journalEntry);
@@ -59,6 +67,7 @@ class JournalEntryService {
 
     const entries = await prisma.journalEntry.findMany({
       where: { tripId },
+      include: { location: { select: locationBriefSelect } },
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
     });
 
@@ -73,6 +82,7 @@ class JournalEntryService {
       where: { id: entryId },
       include: {
         trip: true,
+        location: { select: locationBriefSelect },
       },
     });
 
@@ -85,7 +95,17 @@ class JournalEntryService {
     data: UpdateJournalEntryInput
   ) {
     // Verify user has edit permission on the journal entry's trip
-    await verifyEntityAccessWithPermission('journalEntry', entryId, userId, 'edit');
+    const { entity: existing } = await verifyEntityAccessWithPermission<{ tripId: number }>(
+      'journalEntry',
+      entryId,
+      userId,
+      'edit'
+    );
+
+    // The place must be one of this trip's (null clears it).
+    if (data.locationId) {
+      await verifyEntityInTrip('location', data.locationId, existing.tripId);
+    }
 
     // The entry date is a calendar day, pinned to UTC midnight (see parseEntryDate).
     const entryDateTransformer = (dateStr: string | null) =>
@@ -94,10 +114,10 @@ class JournalEntryService {
     // Extract only the fields that are valid for JournalEntry model.
     // `date` is accepted as an alias for `entryDate`; when both are omitted the
     // date is left unchanged, and `entryDate` takes precedence if both are sent.
-    const { title, content, entryDate, date, mood, weatherNotes } = data;
+    const { title, content, entryDate, date, mood, weatherNotes, locationId } = data;
     const dateInput = entryDate !== undefined ? entryDate : date;
     const updateData = buildConditionalUpdateData(
-      { title, content, date: dateInput, mood, weatherNotes },
+      { title, content, date: dateInput, mood, weatherNotes, locationId },
       {
         transformers: {
           title: (val: string | null) => val || null,
@@ -109,6 +129,7 @@ class JournalEntryService {
     const updatedEntry = await prisma.journalEntry.update({
       where: { id: entryId },
       data: updateData,
+      include: { location: { select: locationBriefSelect } },
     });
 
     return convertDecimals(updatedEntry);

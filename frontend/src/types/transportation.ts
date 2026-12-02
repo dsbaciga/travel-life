@@ -72,6 +72,7 @@ export type Transportation = {
     id: number;
     name: string;
     address?: string | null;
+    city?: string | null;
     latitude?: number | null;
     longitude?: number | null;
   };
@@ -79,6 +80,7 @@ export type Transportation = {
     id: number;
     name: string;
     address?: string | null;
+    city?: string | null;
     latitude?: number | null;
     longitude?: number | null;
   };

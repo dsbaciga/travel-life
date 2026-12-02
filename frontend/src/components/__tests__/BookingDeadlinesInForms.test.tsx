@@ -33,7 +33,7 @@ import entityLinkService from '../../services/entityLink.service';
 import userService from '../../services/user.service';
 import bookingDeadlineService from '../../services/bookingDeadline.service';
 import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
-import { mockActivity, mockLocations, mockUser, createMockActivity } from '../../test/fixtures';
+import { mockActivity, mockUser, createMockActivity } from '../../test/fixtures';
 import type { BookingDeadline } from '../../types/bookingDeadline';
 
 vi.mock('../../services/activity.service', () => {
@@ -113,7 +113,7 @@ describe('deadlines in the activity form', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <ActivityManager tripId={TRIP_ID} locations={mockLocations} tripTimezone="Europe/Paris" tripStartDate="2024-06-01" />
+          <ActivityManager tripId={TRIP_ID} tripTimezone="Europe/Paris" tripStartDate="2024-06-01" />
         </BrowserRouter>
       </QueryClientProvider>
     );
@@ -357,9 +357,9 @@ describe('deadlines in the lodging and transportation forms', () => {
     );
 
   const renderLodging = () =>
-    wrap(<LodgingManager tripId={TRIP_ID} locations={mockLocations} tripTimezone="Europe/Paris" tripStartDate="2026-12-01" />);
+    wrap(<LodgingManager tripId={TRIP_ID} tripTimezone="Europe/Paris" tripStartDate="2026-12-01" />);
   const renderTransportation = () =>
-    wrap(<TransportationManager tripId={TRIP_ID} locations={mockLocations} tripTimezone="Europe/Paris" tripStartDate="2026-12-01" />);
+    wrap(<TransportationManager tripId={TRIP_ID} tripTimezone="Europe/Paris" tripStartDate="2026-12-01" />);
 
   const openLodging = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click((await screen.findAllByRole('button', { name: /add stay/i }))[0]);

@@ -7,8 +7,6 @@ import type {
   CreateTransportationInput,
   UpdateTransportationInput,
 } from "../types/transportation";
-import type { Location } from "../types/location";
-import { createLocationStub } from "../utils/locationHelpers";
 import type { EntityType, EntityLinkSummary } from "../types/entityLink";
 import transportationService from "../services/transportation.service";
 import LinkButton from "./LinkButton";
@@ -44,7 +42,7 @@ import TransportationStats from "./TransportationStats";
 import ExpandableText from "./shared/ExpandableText";
 import FormModalFooter from "./shared/FormModalFooter";
 import { chainedLegTimes } from "../utils/transportChaining";
-import LocationQuickAdd from "./LocationQuickAdd";
+import PlacePicker from "./PlacePicker";
 import BulkActionBar from "./BulkActionBar";
 import BulkEditModal, { type BulkEditField } from "./BulkEditModal";
 
@@ -74,7 +72,6 @@ import { useUnits } from "../hooks/useUnits";
  *
  * @param props - Component props
  * @param props.tripId - The ID of the trip
- * @param props.locations - Array of trip locations for from/to selection
  * @param props.tripTimezone - Default timezone for the trip (used when no specific timezone set)
  * @param props.tripStartDate - Trip start date for default form values
  * @param props.onUpdate - Callback triggered after CRUD operations to refresh parent data
@@ -83,7 +80,6 @@ import { useUnits } from "../hooks/useUnits";
  * ```tsx
  * <TransportationManager
  *   tripId={123}
- *   locations={tripLocations}
  *   tripTimezone="Europe/Paris"
  *   tripStartDate="2024-06-01"
  *   onUpdate={() => refetchTrip()}
@@ -92,7 +88,6 @@ import { useUnits } from "../hooks/useUnits";
  */
 interface TransportationManagerProps {
   tripId: number;
-  locations: Location[];
   tripTimezone?: string | null;
   tripStartDate?: string | null;
   onUpdate?: () => void;
@@ -413,7 +408,6 @@ function TransportationItem({
 
 export default function TransportationManager({
   tripId,
-  locations,
   tripTimezone,
   tripStartDate,
   onUpdate,
@@ -484,9 +478,6 @@ export default function TransportationManager({
     setShowForm,
   });
 
-  const [showFromLocationQuickAdd, setShowFromLocationQuickAdd] = useState(false);
-  const [showToLocationQuickAdd, setShowToLocationQuickAdd] = useState(false);
-  const [localLocations, setLocalLocations] = useState<Location[]>(locations);
   // Not React state: the submit handler runs before a state change would be visible.
   const addAnother = useSaveAndAddAnother();
   const editingTransportation = manager.editingId ? manager.items.find((item) => item.id === manager.editingId) ?? null : null;
@@ -631,11 +622,6 @@ export default function TransportationManager({
       handleChange("endTimezone", tripTimezone);
     }
   }, [values.toLocationId, values.endTimezone, tripTimezone, handleChange]);
-
-  // Sync localLocations with locations prop
-  useEffect(() => {
-    setLocalLocations(locations);
-  }, [locations]);
 
   // Auto-fill: Transportation Connection Chaining - next from location = previous to location
   useEffect(() => {
@@ -789,22 +775,6 @@ export default function TransportationManager({
     const derivedValue = derived ? joinDateTimeLocal(derived) : "";
     if (derivedValue) handleChange("departureTime", derivedValue);
   }, [handleChange, deriveStart, values.departureTime]);
-
-  const handleFromLocationCreated = (locationId: number, locationName: string) => {
-    // Add the new location to local state
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
-    handleChange("fromLocationId", locationId);
-    setShowFromLocationQuickAdd(false);
-  };
-
-  const handleToLocationCreated = (locationId: number, locationName: string) => {
-    // Add the new location to local state
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
-    handleChange("toLocationId", locationId);
-    setShowToLocationQuickAdd(false);
-  };
 
   // A second click while the first submit is still running (the request, then a list
   // reload, happen before the modal closes) would add the same thing twice.
@@ -1305,42 +1275,12 @@ export default function TransportationManager({
               >
                 From
               </label>
-              <select
+              <PlacePicker
                 id="transportation-from-location"
-                name="from-location"
-                autoComplete="off"
-                value={values.fromLocationId || ""}
-                onChange={(e) =>
-                  handleChange(
-                    "fromLocationId",
-                    e.target.value ? parseInt(e.target.value) : undefined
-                  )
-                }
-                className="input"
-              >
-                <option value="">-- Select Location --</option>
-                {localLocations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setShowFromLocationQuickAdd(!showFromLocationQuickAdd)}
-                className="mt-2 text-sm text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                {showFromLocationQuickAdd ? "Cancel" : "+ Add new location"}
-              </button>
-              {showFromLocationQuickAdd && (
-                <div className="mt-2">
-                  <LocationQuickAdd
-                    tripId={tripId}
-                    onLocationCreated={handleFromLocationCreated}
-                    onCancel={() => setShowFromLocationQuickAdd(false)}
-                  />
-                </div>
-              )}
+                tripId={tripId}
+                value={values.fromLocationId}
+                onChange={(placeId) => handleChange("fromLocationId", placeId ?? undefined)}
+              />
             </div>
 
             {/* To Location */}
@@ -1351,42 +1291,12 @@ export default function TransportationManager({
               >
                 To
               </label>
-              <select
+              <PlacePicker
                 id="transportation-to-location"
-                name="to-location"
-                autoComplete="off"
-                value={values.toLocationId || ""}
-                onChange={(e) =>
-                  handleChange(
-                    "toLocationId",
-                    e.target.value ? parseInt(e.target.value) : undefined
-                  )
-                }
-                className="input"
-              >
-                <option value="">-- Select Location --</option>
-                {localLocations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setShowToLocationQuickAdd(!showToLocationQuickAdd)}
-                className="mt-2 text-sm text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                {showToLocationQuickAdd ? "Cancel" : "+ Add new location"}
-              </button>
-              {showToLocationQuickAdd && (
-                <div className="mt-2">
-                  <LocationQuickAdd
-                    tripId={tripId}
-                    onLocationCreated={handleToLocationCreated}
-                    onCancel={() => setShowToLocationQuickAdd(false)}
-                  />
-                </div>
-              )}
+                tripId={tripId}
+                value={values.toLocationId}
+                onChange={(placeId) => handleChange("toLocationId", placeId ?? undefined)}
+              />
             </div>
           </FormSection>
 

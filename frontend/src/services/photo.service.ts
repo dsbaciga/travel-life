@@ -29,6 +29,9 @@ class PhotoService {
     if (data.longitude !== undefined) {
       formData.append('longitude', data.longitude.toString());
     }
+    if (data.locationId) {
+      formData.append('locationId', data.locationId.toString());
+    }
 
     const response = await api.post('/photos/upload', formData, {
       headers: {
@@ -46,6 +49,8 @@ class PhotoService {
 
   async linkImmichPhotosBatch(data: {
     tripId: number;
+    /** Optional place applied to every photo in the batch. */
+    locationId?: number | null;
     assets: Array<{
       immichAssetId: string;
       mediaType?: 'image' | 'video';

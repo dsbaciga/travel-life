@@ -4,6 +4,7 @@ import pushNotificationService from '../services/pushNotification.service';
 import emailIngestService from '../services/emailIngest.service';
 import { pdfImportService } from '../services/pdfImport.service';
 import scheduledBackupService from '../services/scheduledBackup.service';
+import { runCityBackfill } from '../services/cityBackfill.service';
 import config from './index';
 import logger from './logger';
 
@@ -99,6 +100,17 @@ export function initCronJobs(): void {
       }
     });
     logger.info(`Scheduled backups enabled (schedule: ${config.scheduledBackup.cron}).`);
+  }
+
+  // Fill in the city of places that have none (address text first, then a slow reverse
+  // geocode, one request a second). Resumable and idempotent; each run is bounded, so a big
+  // backlog drains over several runs. Not awaited: it never delays startup.
+  if (config.cityBackfill.enabled) {
+    const runBackfill = () => {
+      runCityBackfill().catch((error) => logger.error('City backfill run failed:', error));
+    };
+    cron.schedule('*/30 * * * *', runBackfill);
+    setTimeout(runBackfill, 60_000).unref();
   }
 
   // Run once on startup to ensure data is fresh

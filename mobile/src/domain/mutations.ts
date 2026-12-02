@@ -104,10 +104,20 @@ export async function createEntity<K extends SyncEntityKind>(
     tripId,
   } as unknown as SyncEntityMap[K];
 
+  // An item has one place, kept in its own `locationId`: a place link handed in with the new
+  // entity (a nearby suggestion, the camera roll's closest place) becomes that instead.
+  let remaining = links;
+  if (hasOwnPlace(kind)) {
+    const own = entity as unknown as Row;
+    const place = links.find((link) => link.targetType === 'LOCATION');
+    if (place && (own.locationId === null || own.locationId === undefined)) own.locationId = place.targetId;
+    remaining = links.filter((link) => link.targetType !== 'LOCATION');
+  }
+
   await db.transaction(async (db) => {
     await putEntity(db, kind, tripId, entity, null);
     await enqueueCreate(db, tripId, kind, entity.id, entity as unknown as Row);
-    for (const link of links) {
+    for (const link of remaining) {
       if (isEntityType(kind)) {
         await createLink(db, tripId, kind, entity.id, link);
       }
@@ -179,7 +189,58 @@ export async function deleteEntity(db: SqlDriver, kind: SyncEntityKind, id: Enti
     }
     await deleteEntityRow(db, kind, id);
     await enqueueDelete(db, tripId, kind, id);
+    if (kind === 'LOCATION') await clearPlaceReferences(db, tripId, id);
   });
+}
+
+/** Every column that holds a place, by the kind that has it. */
+const PLACE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  ACTIVITY: ['locationId'],
+  LODGING: ['locationId'],
+  CUSTOM_ITEM: ['locationId'],
+  FOOD_LOG: ['locationId'],
+  PHOTO: ['locationId'],
+  JOURNAL_ENTRY: ['locationId'],
+  TRANSPORTATION: ['startLocationId', 'endLocationId'],
+};
+
+/**
+ * The server clears a deleted place from everything that pointed at it (ON DELETE SET NULL) without
+ * touching those rows' `updatedAt`, so a delta pull would never say so. Do it here too, in the view
+ * and in the baseline, so the items show as having no place and a later edit is not a false conflict.
+ */
+async function clearPlaceReferences(db: SqlDriver, tripId: number, locationId: EntityId): Promise<void> {
+  const gone = idKey(locationId);
+  for (const [kind, fields] of Object.entries(PLACE_FIELDS)) {
+    const rows = await db.all<{ id: string; data: string; server_data: string | null }>(
+      'SELECT id, data, server_data FROM entities WHERE trip_id = ? AND kind = ?',
+      [tripId, kind]
+    );
+    for (const row of rows) {
+      const clear = (json: string | null): string | null => {
+        if (json === null) return null;
+        const value = JSON.parse(json) as Row;
+        let touched = false;
+        for (const field of fields) {
+          if (value[field] !== null && value[field] !== undefined && String(value[field]) === gone) {
+            value[field] = null;
+            touched = true;
+          }
+        }
+        return touched ? JSON.stringify(value) : json;
+      };
+      const data = clear(row.data);
+      const serverData = clear(row.server_data);
+      if (data !== row.data || serverData !== row.server_data) {
+        await db.run('UPDATE entities SET data = ?, server_data = ? WHERE kind = ? AND id = ?', [
+          data,
+          serverData,
+          kind,
+          row.id,
+        ]);
+      }
+    }
+  }
 }
 
 // =============================================================================
@@ -286,8 +347,11 @@ export async function createAndLink<K extends SyncEntityKind & EntityType>(
   });
 }
 
-/** Kinds whose place is their own `locationId` rather than a link. */
-export const OWN_PLACE_KINDS = ['ACTIVITY', 'LODGING', 'CUSTOM_ITEM', 'FOOD_LOG'] as const;
+/**
+ * Kinds that have one place, kept in their own `locationId` rather than in a link. (A transport
+ * leg has two: `startLocationId` and `endLocationId`.)
+ */
+export const OWN_PLACE_KINDS = ['ACTIVITY', 'LODGING', 'CUSTOM_ITEM', 'FOOD_LOG', 'PHOTO', 'JOURNAL_ENTRY'] as const;
 export type OwnPlaceKind = (typeof OWN_PLACE_KINDS)[number];
 
 export function hasOwnPlace(kind: string): kind is OwnPlaceKind {
@@ -295,8 +359,8 @@ export function hasOwnPlace(kind: string): kind is OwnPlaceKind {
 }
 
 /**
- * "This is at that place". An activity or stay keeps its place in its own `locationId`, so the
- * first place it is given goes there; any further place (and every place of other kinds) is an
+ * "This is at that place". An item has one place, so for an activity, stay, custom item, meal,
+ * photo or journal entry this sets (or replaces) its own `locationId`; any other kind gets an
  * ordinary link.
  *
  * @returns `'place'` when the entity's `locationId` was set, `'link'` when a link was created
@@ -305,19 +369,16 @@ export async function attachPlace(
   db: SqlDriver,
   tripId: number,
   source: { type: EntityType; id: EntityId },
-  locationId: EntityId
+  locationId: EntityId | null
 ): Promise<'place' | 'link'> {
   return db.transaction(async (db) => {
-    if (source.type === 'ACTIVITY' || source.type === 'LODGING') {
-      const current = await getEntity(db, source.type, source.id);
-      if (current && (current.locationId === null || current.locationId === undefined)) {
-        await updateEntity(db, source.type, source.id, { locationId });
-        return 'place';
-      }
-      // Already there: nothing to add.
-      if (current && idKey(current.locationId as EntityId) === idKey(locationId)) return 'place';
+    if (hasOwnPlace(source.type)) {
+      await updateEntity(db, source.type, source.id, { locationId } as Partial<SyncEntityMap[OwnPlaceKind]>);
+      return 'place';
     }
-    await createLink(db, tripId, source.type, source.id, { targetType: 'LOCATION', targetId: locationId });
+    if (locationId !== null) {
+      await createLink(db, tripId, source.type, source.id, { targetType: 'LOCATION', targetId: locationId });
+    }
     return 'link';
   });
 }
@@ -332,6 +393,14 @@ export async function bulkLinkPhotos(
   let created = 0;
   await db.transaction(async (db) => {
     for (const photoId of photoIds) {
+      // A place is the photo's own `locationId`, not a link.
+      if (target.targetType === 'LOCATION') {
+        const photo = await getEntity(db, 'PHOTO', photoId);
+        if (photo && photo.locationId !== undefined && String(photo.locationId) === String(target.targetId)) continue;
+        await attachPlace(db, tripId, { type: 'PHOTO', id: photoId }, target.targetId);
+        created += 1;
+        continue;
+      }
       const before = await findLink(db, tripId, 'PHOTO', photoId, target.targetType, target.targetId);
       await createLink(db, tripId, 'PHOTO', photoId, target);
       if (!before) created += 1;

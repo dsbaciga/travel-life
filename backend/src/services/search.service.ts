@@ -54,6 +54,7 @@ export class SearchService {
             OR: [
               { name: { contains: q, mode: 'insensitive' } },
               { address: { contains: q, mode: 'insensitive' } },
+              { city: { contains: q, mode: 'insensitive' } },
               { notes: { contains: q, mode: 'insensitive' } },
             ],
           },
@@ -65,8 +66,8 @@ export class SearchService {
             id: loc.id,
             type: 'location' as const,
             title: loc.name,
-            subtitle: `Trip: ${loc.trip.title}`,
-            url: `/trips/${loc.tripId}#locations`,
+            subtitle: loc.city ? `${loc.city} · Trip: ${loc.trip.title}` : `Trip: ${loc.trip.title}`,
+            url: `/trips/${loc.tripId}?tab=cities&highlight=${loc.id}`,
             date: loc.visitDatetime?.toISOString(),
           }))
         )

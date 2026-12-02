@@ -99,7 +99,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { section: 'When and where', key: 'allDay', label: 'All day', type: 'boolean' },
       { key: 'startTime', label: 'Starts', type: 'datetime', timezoneKey: 'timezone' },
       { key: 'endTime', label: 'Ends', type: 'datetime', timezoneKey: 'timezone' },
-      { key: 'locationId', label: 'Location', type: 'location' },
+      { key: 'locationId', label: 'Place', type: 'location' },
       { section: 'Booking', key: 'cost', label: 'Cost', type: 'number' },
       { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
       { key: 'bookingReference', label: 'Booking reference', type: 'text' },
@@ -116,6 +116,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
     fields: [
       { section: 'Place', key: 'name', label: 'Name', type: 'text', placeholder: 'Where is this?' },
       { key: 'address', label: 'Address', type: 'multiline' },
+      { key: 'city', label: 'City', type: 'text', placeholder: 'Filled in from the address when blank' },
       { key: 'latitude', label: 'Latitude', type: 'number' },
       { key: 'longitude', label: 'Longitude', type: 'number' },
       { key: 'isFavorite', label: 'Favourite', type: 'boolean' },
@@ -133,9 +134,9 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
     defaults: { type: 'train', status: 'on_time' },
     fields: [
       { section: 'Route', key: 'type', label: 'Type', type: 'select', options: TRANSPORTATION_TYPES },
-      { key: 'startLocationId', label: 'From (saved location)', type: 'location' },
+      { key: 'startLocationId', label: 'From place', type: 'location' },
       { key: 'startLocationText', label: 'From (text)', type: 'text' },
-      { key: 'endLocationId', label: 'To (saved location)', type: 'location' },
+      { key: 'endLocationId', label: 'To place', type: 'location' },
       { key: 'endLocationText', label: 'To (text)', type: 'text' },
       { section: 'Schedule', key: 'scheduledStart', label: 'Scheduled departure', type: 'datetime', timezoneKey: 'startTimezone' },
       { key: 'scheduledEnd', label: 'Scheduled arrival', type: 'datetime', timezoneKey: 'endTimezone' },
@@ -162,7 +163,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { section: 'Stay', key: 'type', label: 'Type', type: 'select', options: LODGING_TYPES },
       { key: 'name', label: 'Name', type: 'text' },
       { key: 'address', label: 'Address', type: 'multiline' },
-      { key: 'locationId', label: 'Location', type: 'location' },
+      { key: 'locationId', label: 'Place', type: 'location' },
       { section: 'Dates', key: 'checkInDate', label: 'Check-in', type: 'datetime', timezoneKey: 'timezone' },
       { key: 'checkOutDate', label: 'Check-out', type: 'datetime', timezoneKey: 'timezone' },
       { section: 'Booking', key: 'confirmationNumber', label: 'Confirmation', type: 'text' },
@@ -181,6 +182,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
     fields: [
       { key: 'title', label: 'Title', type: 'text' },
       { key: 'date', label: 'Date', type: 'date' },
+      { key: 'locationId', label: 'Place', type: 'location' },
       { key: 'content', label: 'Entry', type: 'multiline', placeholder: 'Markdown is supported' },
       { key: 'mood', label: 'Mood', type: 'select', options: MOODS },
       { key: 'weatherNotes', label: 'Weather', type: 'text' },
@@ -209,7 +211,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { section: 'When and where', key: 'allDay', label: 'All day', type: 'boolean' },
       { key: 'startTime', label: 'Starts', type: 'datetime', timezoneKey: 'timezone' },
       { key: 'endTime', label: 'Ends', type: 'datetime', timezoneKey: 'timezone' },
-      { key: 'locationId', label: 'Location', type: 'location' },
+      { key: 'locationId', label: 'Place', type: 'location' },
       { section: 'Booking', key: 'cost', label: 'Cost', type: 'number' },
       { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
       { key: 'confirmationNumber', label: 'Confirmation', type: 'text' },
@@ -243,7 +245,8 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'dish', label: 'Dish', type: 'text' },
       { key: 'rating', label: 'Rating', type: 'rating' },
       { key: 'orderAgain', label: 'Order again?', type: 'boolean' },
-      { key: 'locationId', label: 'Location', type: 'location' },
+      { key: 'date', label: 'Day', type: 'date' },
+      { key: 'locationId', label: 'Place', type: 'location' },
       { key: 'notes', label: 'Notes', type: 'multiline' },
     ],
   },
@@ -264,17 +267,18 @@ export function completeEntity(kind: FormKind, values: Record<string, unknown>):
   }
   const extras: Partial<Record<FormKind, Record<string, unknown>>> = {
     ACTIVITY: { parentId: null, locationId: null, description: null, timezone: null, manualOrder: null },
-    LOCATION: { parentId: null, categoryId: null, timezone: null },
+    LOCATION: { parentId: null, categoryId: null, timezone: null, countryCode: null },
     TRANSPORTATION: { startTimezone: null, endTimezone: null },
     LODGING: { locationId: null, timezone: null },
     CUSTOM_ITEM: { typeId: null, timezone: null },
     FOOD_LOG: { activityId: null },
+    JOURNAL_ENTRY: { locationId: null },
     SAVED_LINK: { description: null, siteName: null, imageUrl: null },
     EXPENSE: { exchangeRate: null, baseAmount: null, baseCurrency: null },
   };
   const merged = { ...blank, ...extras[kind], ...ENTITY_FORMS[kind].defaults, ...values };
   // Date-only kinds store UTC midnight, matching what the server returns.
-  if ((kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY') && typeof merged.date === 'string') {
+  if ((kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY' || kind === 'FOOD_LOG') && typeof merged.date === 'string') {
     merged.date = `${merged.date.slice(0, 10)}T00:00:00.000Z`;
   }
   return merged;

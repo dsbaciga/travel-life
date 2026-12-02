@@ -19,6 +19,24 @@ describe('PhotoService', () => {
     vi.clearAllMocks();
   });
 
+  describe('place on upload', () => {
+    it('sends locationId with an upload', async () => {
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} });
+      await photoService.uploadPhoto(new File(['x'], 'a.jpg'), { tripId: 1, locationId: 7 });
+      const [, formData] = (api.post as ReturnType<typeof vi.fn>).mock.calls[0];
+      expect(formData.get('locationId')).toBe('7');
+    });
+
+    it('passes locationId through the Immich batch link', async () => {
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} });
+      await photoService.linkImmichPhotosBatch({ tripId: 1, locationId: 7, assets: [{ immichAssetId: 'a' }] });
+      expect(api.post).toHaveBeenCalledWith(
+        '/photos/immich/batch',
+        expect.objectContaining({ locationId: 7 })
+      );
+    });
+  });
+
   describe('uploadPhoto', () => {
     it('should call POST /photos/upload with FormData containing file and trip data', async () => {
       const mockFile = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });

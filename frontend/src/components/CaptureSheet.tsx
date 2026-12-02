@@ -72,7 +72,7 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
     label: 'Location',
     hint: 'A place you visited',
     icon: 'place',
-    tab: 'locations',
+    tab: 'cities',
     opensForm: true,
   },
   {

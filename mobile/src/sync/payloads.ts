@@ -34,8 +34,9 @@ export const REFERENCE_FIELDS: Readonly<
   TRANSPORTATION: { startLocationId: 'LOCATION', endLocationId: 'LOCATION' },
   CUSTOM_ITEM: { locationId: 'LOCATION' },
   FOOD_LOG: { activityId: 'ACTIVITY', locationId: 'LOCATION' },
+  JOURNAL_ENTRY: { locationId: 'LOCATION' },
   // A meal photo uploads only once its meal has a server id, then gets attached to it.
-  PHOTO: { foodLogId: 'FOOD_LOG' },
+  PHOTO: { foodLogId: 'FOOD_LOG', locationId: 'LOCATION' },
   CHECKLIST_ITEM: { checklistId: 'CHECKLIST' },
   // A link's endpoints name their own kinds in sourceType / targetType.
   LINK: { sourceId: 'BY_TYPE_FIELD', targetId: 'BY_TYPE_FIELD' },
@@ -73,6 +74,7 @@ const CREATE_FIELDS: Readonly<Record<SyncEntityKind, readonly string[]>> = {
     'parentId',
     'name',
     'address',
+    'city',
     'countryCode',
     'latitude',
     'longitude',
@@ -130,7 +132,7 @@ const CREATE_FIELDS: Readonly<Record<SyncEntityKind, readonly string[]>> = {
     'bookingUrl',
     'notes',
   ],
-  JOURNAL_ENTRY: ['title', 'content', 'date', 'entryType', 'mood', 'weatherNotes'],
+  JOURNAL_ENTRY: ['title', 'content', 'date', 'entryType', 'mood', 'weatherNotes', 'locationId'],
   SAVED_LINK: ['url', 'title', 'notes'],
   CUSTOM_ITEM: [
     'typeId',
@@ -147,8 +149,8 @@ const CREATE_FIELDS: Readonly<Record<SyncEntityKind, readonly string[]>> = {
     'confirmationNumber',
   ],
   EXPENSE: ['description', 'category', 'amount', 'currency', 'date', 'notes'],
-  FOOD_LOG: ['restaurantName', 'dish', 'rating', 'notes', 'orderAgain', 'activityId', 'locationId'],
-  PHOTO: ['caption', 'takenAt', 'latitude', 'longitude'],
+  FOOD_LOG: ['restaurantName', 'dish', 'rating', 'notes', 'orderAgain', 'activityId', 'locationId', 'date'],
+  PHOTO: ['caption', 'takenAt', 'latitude', 'longitude', 'locationId'],
   PHOTO_ALBUM: ['name', 'description'],
   CHECKLIST: ['name', 'description', 'type', 'sortOrder'],
   CHECKLIST_ITEM: ['name', 'description', 'isChecked', 'sortOrder'],
@@ -225,7 +227,7 @@ const toWire = (kind: SyncEntityKind, row: Row): Row => {
 
 /** Date-only columns go over the wire as `YYYY-MM-DD`. */
 const normalizeDates = (kind: SyncEntityKind, row: Row): Row => {
-  if ((kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY') && typeof row.date === 'string') {
+  if ((kind === 'EXPENSE' || kind === 'JOURNAL_ENTRY' || kind === 'FOOD_LOG') && typeof row.date === 'string') {
     return { ...row, date: row.date.slice(0, 10) };
   }
   return row;

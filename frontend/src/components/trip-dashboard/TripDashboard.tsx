@@ -299,7 +299,7 @@ export default function TripDashboard({
             <MapPreviewWidget
               locations={mapLocations}
               legs={routeLegs}
-              onNavigateToMap={() => onNavigateToTab('locations')}
+              onNavigateToMap={() => onNavigateToTab('cities')}
               onLocationClick={handleLocationClick}
             />
           )}

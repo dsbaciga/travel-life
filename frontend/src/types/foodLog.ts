@@ -1,3 +1,5 @@
+import type { PlaceRef } from './location';
+
 export const FOOD_RATINGS = [1, 2, 3, 4, 5] as const;
 
 /** The subset of a trip Photo needed to show it on a food log entry. */
@@ -19,6 +21,8 @@ export type FoodLogEntry = {
   tripId: number;
   activityId: number | null;
   locationId: number | null;
+  /** The place the meal was at, when the server sends it. */
+  location?: PlaceRef | null;
   restaurantName: string;
   dish: string;
   /** 1-5 */

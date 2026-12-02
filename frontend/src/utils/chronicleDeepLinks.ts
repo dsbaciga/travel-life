@@ -1,4 +1,4 @@
-import { isTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
+import { toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
 import type { NavigationLayout } from '../store/navigationStore';
 
 /**
@@ -20,7 +20,7 @@ export function resolveLegacyOverride(
   storedLayout: NavigationLayout,
   searchParams: URLSearchParams
 ): LegacyOverrideState {
-  const hasTab = isTabId(searchParams.get('tab'));
+  const hasTab = toTabId(searchParams.get('tab')) !== null;
   const isOverride = storedLayout === 'chronicle' && hasTab;
   return { isOverride, effectiveLayout: isOverride ? 'tabs' : storedLayout };
 }

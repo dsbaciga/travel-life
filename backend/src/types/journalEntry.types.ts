@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   optionalNullable,
+  optionalNumericId,
   requiredStringWithMax,
   optionalDatetime,
   optionalStringWithMax,
@@ -10,6 +11,8 @@ import {
 export interface JournalEntry {
   id: number;
   tripId: number;
+  /** The place the entry is about (a place of the same trip), or null. */
+  locationId: number | null;
   date: Date | null;
   title: string | null;
   content: string;
@@ -32,6 +35,8 @@ export const createJournalEntrySchema = z.object({
   entryType: z.string().optional(), // Optional, defaults to 'daily' in service
   mood: z.string().max(50).optional(),
   weatherNotes: z.string().optional(),
+  // The place the entry is about: a place of the same trip.
+  locationId: z.number().int().positive().optional().nullable(),
 });
 
 export const updateJournalEntrySchema = z.object({
@@ -42,6 +47,8 @@ export const updateJournalEntrySchema = z.object({
   date: optionalDatetime(),
   mood: optionalStringWithMax(50),
   weatherNotes: optionalNotes(),
+  // Null clears the place. It must be a place of the entry's trip.
+  locationId: optionalNumericId(),
 });
 
 export type CreateJournalEntryInput = z.infer<typeof createJournalEntrySchema>;

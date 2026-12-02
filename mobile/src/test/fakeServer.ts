@@ -51,7 +51,10 @@ const TRANSPORT_FROM_WIRE: Readonly<Record<string, string>> = {
 
 const REFERENCES: Readonly<Partial<Record<SyncEntityKind, Readonly<Record<string, SyncEntityKind>>>>> = {
   LOCATION: { parentId: 'LOCATION' },
-  ACTIVITY: { parentId: 'ACTIVITY' },
+  ACTIVITY: { parentId: 'ACTIVITY', locationId: 'LOCATION' },
+  LODGING: { locationId: 'LOCATION' },
+  JOURNAL_ENTRY: { locationId: 'LOCATION' },
+  PHOTO: { locationId: 'LOCATION' },
   TRANSPORTATION: { startLocationId: 'LOCATION', endLocationId: 'LOCATION' },
   CUSTOM_ITEM: { locationId: 'LOCATION' },
   FOOD_LOG: { activityId: 'ACTIVITY', locationId: 'LOCATION' },

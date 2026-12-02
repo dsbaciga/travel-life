@@ -9,6 +9,8 @@ interface BatchPhotoToolbarProps {
   onExitSelectionMode: () => void;
   onAddToAlbum: () => void;
   onLinkToEntity: () => void;
+  /** Set the place of the selected photos. The button shows only when this is given. */
+  onSetPlace?: () => void;
   onDelete: () => void;
   onRemoveFromAlbum?: () => void;
   isDeleting?: boolean;
@@ -24,6 +26,7 @@ export default function BatchPhotoToolbar({
   onExitSelectionMode,
   onAddToAlbum,
   onLinkToEntity,
+  onSetPlace,
   onDelete,
   onRemoveFromAlbum,
   isDeleting = false,
@@ -154,6 +157,19 @@ export default function BatchPhotoToolbar({
                     <Icon name="link" size={16} />
                     <span className="text-[11px] leading-none sm:text-sm whitespace-nowrap">Link</span>
                   </button>
+
+                  {/* Set place */}
+                  {onSetPlace && (
+                    <button
+                      onClick={onSetPlace}
+                      className="inline-flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 px-1.5 sm:px-4 py-1.5 sm:py-2.5 text-sm font-medium rounded-lg bg-gray-100 dark:bg-dusk-800 text-gray-700 dark:text-dusk-300 hover:bg-gray-200 dark:hover:bg-dusk-700 transition-colors min-w-[44px] justify-center"
+                      title="Set the place of the selected photos"
+                      aria-label="Set place"
+                    >
+                      <Icon name="place" size={16} />
+                      <span className="text-[11px] leading-none sm:text-sm whitespace-nowrap">Place</span>
+                    </button>
+                  )}
 
                   {/* Delete */}
                   <button

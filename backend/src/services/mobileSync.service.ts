@@ -140,6 +140,7 @@ class MobileSyncService {
           latitude: true,
           longitude: true,
           takenAt: true,
+          locationId: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -148,9 +149,10 @@ class MobileSyncService {
       prisma.checklistItem.findMany({
         where: { checklistId: { in: checklistIds }, ...changed },
       }),
-      // The place of an activity/lodging is its own `locationId` (carried on the rows). It is also
-      // listed here as a synthetic OCCURRED_AT link (negative id) so app versions that read the
-      // place from the link graph keep working; newer code prefers `locationId`.
+      // The place of an activity, lodging, photo or journal entry is its own `locationId` (carried
+      // on the rows). It is also listed here as a synthetic link (negative id; OCCURRED_AT, TAKEN_AT
+      // or DOCUMENTS) so app versions that read the place from the link graph keep working; newer
+      // code prefers `locationId`.
       Promise.all([
         findSyntheticLocationLinks(tripId),
         prisma.entityLink.findMany({ where: tripScope }),

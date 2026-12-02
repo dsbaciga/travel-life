@@ -14,6 +14,9 @@ const adapter = new PrismaPg(pool);
 // Initialize Prisma Client with the adapter
 const prismaClient = new PrismaClient({
   adapter,
+  // Bookkeeping of the background city lookup; never part of an API response, backup or sync
+  // row. Queries that need it say `omit: { cityLookedUpAt: false }` (none do today).
+  omit: { location: { cityLookedUpAt: true } },
   log: [
     { level: 'query', emit: 'event' },
     { level: 'error', emit: 'stdout' },

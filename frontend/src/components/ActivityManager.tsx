@@ -1,8 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSaveAndAddAnother } from "../hooks/useSaveAndAddAnother";
 import type { Activity, CreateActivityInput, UpdateActivityInput } from "../types/activity";
-import type { Location } from "../types/location";
-import { createLocationStub } from "../utils/locationHelpers";
 import type { ActivityCategory } from "../types/user";
 import activityService from "../services/activity.service";
 import userService from "../services/user.service";
@@ -54,7 +52,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  *
  * @param props - Component props
  * @param props.tripId - The ID of the trip
- * @param props.locations - Array of trip locations for activity location selection
  * @param props.tripTimezone - Default timezone for the trip
  * @param props.tripStartDate - Trip start date for default form values
  * @param props.onUpdate - Callback triggered after CRUD operations to refresh parent data
@@ -63,7 +60,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  * ```tsx
  * <ActivityManager
  *   tripId={123}
- *   locations={tripLocations}
  *   tripTimezone="Europe/Paris"
  *   tripStartDate="2024-06-01"
  *   onUpdate={() => refetchTrip()}
@@ -72,7 +68,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  */
 interface ActivityManagerProps {
   tripId: number;
-  locations: Location[];
   tripTimezone?: string | null;
   tripStartDate?: string | null;
   onUpdate?: () => void;
@@ -80,7 +75,6 @@ interface ActivityManagerProps {
 
 export default function ActivityManager({
   tripId,
-  locations,
   tripTimezone,
   tripStartDate,
   onUpdate,
@@ -109,7 +103,6 @@ export default function ActivityManager({
   const [isBulkEditing, setIsBulkEditing] = useState(false);
 
   const [activityCategories, setActivityCategories] = useState<ActivityCategory[]>([]);
-  const [localLocations, setLocalLocations] = useState<Location[]>(locations);
   // Not React state: the submit handler runs before a state change would be visible.
   const addAnother = useSaveAndAddAnother();
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
@@ -159,11 +152,6 @@ export default function ActivityManager({
     loadUserSettings();
   }, [tripId]);
 
-  // Sync localLocations with locations prop
-  useEffect(() => {
-    setLocalLocations(locations);
-  }, [locations]);
-
   // handleEdit must be defined before handleEditFromUrl since it's used as a dependency
   const handleEdit = useCallback((activity: Activity) => {
     setEditingActivity(activity);
@@ -189,11 +177,6 @@ export default function ActivityManager({
     } catch {
       console.error("Failed to load user settings");
     }
-  };
-
-  const handleLocationCreated = (locationId: number, locationName: string) => {
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
   };
 
   // Extended reset that also clears additional local state
@@ -709,7 +692,6 @@ export default function ActivityManager({
             key={formKey}
             formId="activity-form"
             tripId={tripId}
-            locations={localLocations}
             activityCategories={activityCategories}
             tripTimezone={tripTimezone}
             tripStartDate={tripStartDate}
@@ -717,7 +699,6 @@ export default function ActivityManager({
             editingActivity={editingActivity}
             editingLocationId={editingLocationId}
             onSubmit={handleFormSubmit}
-            onLocationCreated={handleLocationCreated}
             defaultUnscheduled={false}
             onDirtyChange={(dirty) => { activityFormDirtyRef.current = dirty; }}
           />

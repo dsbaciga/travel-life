@@ -27,7 +27,9 @@ import { config } from '../config';
 import {
   verifyTripAccessWithPermission,
   verifyEntityAccessWithPermission,
+  verifyEntityInTrip,
 } from '../services/_shared/tripAccess';
+import { locationBriefSelect } from '../prisma/prismaIncludes';
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { resolveTimezone, getUserTimezone } from '../services/_shared/timezoneResolution';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
@@ -282,6 +284,10 @@ class PhotoService {
       // Verify user has edit permission on the trip
       await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
 
+      if (data.locationId) {
+        await verifyEntityInTrip('location', data.locationId, data.tripId);
+      }
+
       // Validate file content using magic bytes (security check)
       const validation = await validateFileContent(tempFilePath);
       if (!validation.valid) {
@@ -414,7 +420,9 @@ class PhotoService {
             takenAt,
             latitude,
             longitude,
+            locationId: data.locationId || null,
           },
+          include: { location: { select: locationBriefSelect } },
         });
       } catch (dbError) {
         // DB insert failed after file was already moved - clean up the orphaned files
@@ -436,6 +444,10 @@ class PhotoService {
   async linkImmichPhoto(userId: number, data: LinkImmichPhotoInput) {
     // Verify user has edit permission on the trip
     await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
+
+    if (data.locationId) {
+      await verifyEntityInTrip('location', data.locationId, data.tripId);
+    }
 
     // Get user's Immich settings
     const user = await findUserIntegrations(userId);
@@ -514,7 +526,9 @@ class PhotoService {
           takenAt: data.takenAt ? new Date(data.takenAt) : null,
           latitude: data.latitude || null,
           longitude: data.longitude || null,
+          locationId: data.locationId || null,
         },
+        include: { location: { select: locationBriefSelect } },
       });
     } catch (error) {
       // Handle unique constraint violation (tripId + immichAssetId)
@@ -530,6 +544,10 @@ class PhotoService {
   async linkImmichPhotosBatch(userId: number, data: LinkImmichPhotoBatchInput) {
     // Verify user has edit permission on the trip
     await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
+
+    if (data.locationId) {
+      await verifyEntityInTrip('location', data.locationId, data.tripId);
+    }
 
     const BATCH_SIZE = 50;
     const results = {
@@ -595,6 +613,7 @@ class PhotoService {
         takenAt: asset.takenAt ? new Date(asset.takenAt) : null,
         latitude: asset.latitude || null,
         longitude: asset.longitude || null,
+        locationId: data.locationId || null,
       }));
 
       try {
@@ -662,6 +681,7 @@ class PhotoService {
         prisma.photo.findMany({
           where,
           include: {
+            location: { select: locationBriefSelect },
             albumAssignments: {
               include: {
                 album: {
@@ -751,6 +771,7 @@ class PhotoService {
         prisma.photo.findMany({
           where: unsortedWhere,
           include: {
+            location: { select: locationBriefSelect },
             albumAssignments: {
               include: {
                 album: {
@@ -788,6 +809,7 @@ class PhotoService {
       where: { id: photoId },
       include: {
         trip: true,
+        location: { select: locationBriefSelect },
         albumAssignments: {
           include: {
             album: true,
@@ -801,11 +823,23 @@ class PhotoService {
 
   async updatePhoto(userId: number, photoId: number, data: UpdatePhotoInput) {
     // Verify user has edit permission on the photo's trip
-    await verifyEntityAccessWithPermission('photo', photoId, userId, 'edit');
+    const { entity: photo } = await verifyEntityAccessWithPermission<{ tripId: number }>(
+      'photo',
+      photoId,
+      userId,
+      'edit'
+    );
+
+    // The place must be one of this trip's (null clears it).
+    if (data.locationId) {
+      await verifyEntityInTrip('location', data.locationId, photo.tripId);
+    }
 
     const updatedPhoto = await prisma.photo.update({
       where: { id: photoId },
+      include: { location: { select: locationBriefSelect } },
       data: {
+        locationId: data.locationId !== undefined ? data.locationId : undefined,
         caption: data.caption !== undefined ? data.caption : undefined,
         takenAt:
           data.takenAt !== undefined
@@ -904,6 +938,15 @@ class PhotoService {
       is_favorite: boolean;
       latitude: DecimalValue | null;
       longitude: DecimalValue | null;
+      location_id: number | null;
+      location: {
+        id: number;
+        name: string;
+        city: string | null;
+        countryCode: string | null;
+        latitude: DecimalValue | null;
+        longitude: DecimalValue | null;
+      } | null;
       created_at: Date;
       updated_at: Date;
       albumAssignments: Array<{ album: { id: number; name: string } | null }> | null;
@@ -914,6 +957,10 @@ class PhotoService {
     // Timezone is passed as a parameterized value (AT TIME ZONE accepts text params)
     const photos = await prisma.$queryRaw<RawPhotoResult[]>`
       SELECT p.*,
+        (SELECT jsonb_build_object(
+            'id', l.id, 'name', l.name, 'city', l.city, 'countryCode', l.country_code,
+            'latitude', l.latitude, 'longitude', l.longitude)
+          FROM locations l WHERE l.id = p.location_id) AS location,
         json_agg(
           DISTINCT jsonb_build_object(
             'album', jsonb_build_object('id', a.id, 'name', a.name)
@@ -943,6 +990,8 @@ class PhotoService {
         isFavorite: photo.is_favorite,
         latitude: photo.latitude,
         longitude: photo.longitude,
+        locationId: photo.location_id,
+        location: photo.location,
         createdAt: photo.created_at,
         updatedAt: photo.updated_at,
       });

@@ -76,10 +76,6 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 | P1 | `fe:components/ErrorBoundary.tsx:75` | Try Again | Try again |  |
 | P1 | `fe:components/InlineEdit.tsx:106` | Failed to save | Couldn't save. Try again. |  |
 | P1 | `fe:components/InlineEdit.tsx:271` | Failed to save | Couldn't save. Try again. |  |
-| P1 | `fe:components/LocationManager.tsx:354` | Failed to add location | Couldn't add location. Try again. |  |
-| P1 | `fe:components/LocationManager.tsx:391` | Failed to update favorite | Couldn't update favorite. Try again. |  |
-| P1 | `fe:components/LocationManager.tsx:433` | Failed to delete some locations | Couldn't delete some locations. Try again. |  |
-| P1 | `fe:components/LocationManager.tsx:454` | Failed to update some locations | Couldn't update some locations. Try again. |  |
 | P1 | `fe:components/LodgingManager.tsx:520` | Failed to add lodging | Couldn't add lodging. Try again. |  |
 | P1 | `fe:components/Timeline.tsx:255` | Failed to delete ${TIMELINE_TYPE_LABELS[item.type].toLowerCase()} | Couldn't delete ${TIMELINE_TYPE_LABELS[item.type].toLowerCase()}. Try again. |  |
 | P1 | `fe:components/Timeline.tsx:815` | Failed to load timeline data | Couldn't load timeline data. Try again. |  |
@@ -235,7 +231,6 @@ Rule: drop "successfully" and trailing "!"; say what happened ("Activity added")
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/ActivityManager.tsx:264` | Activity added successfully | Activity added | yes (BookingDeadlinesInForms.test.tsx) |
-| P1 | `fe:components/LocationManager.tsx:346` | Location added successfully | Location added |  |
 | P1 | `fe:components/LodgingManager.tsx:485` | Lodging added successfully | Lodging added |  |
 | P1 | `fe:components/Timeline.tsx:1307` | Weather data refreshed successfully (${weather?.length \|\| 0} days) | Weather updated for ${weather?.length \|\| 0} days |  |
 | P1 | `fe:components/TimelineEditModal.tsx:576` | ${getItemTypeLabel()} updated successfully | ${getItemTypeLabel()} updated |  |
@@ -271,8 +266,6 @@ Rule: sentence case; the title names the action and the thing ("Delete activity"
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/ActivityManager.tsx:350` | Delete Activity | Delete activity |  |
 | P1 | `fe:components/ActivityManager.tsx:365` | Delete Activities | Delete activities |  |
-| P1 | `fe:components/LocationManager.tsx:400` | Delete Location | Delete location |  |
-| P1 | `fe:components/LocationManager.tsx:417` | Delete Locations | Delete locations |  |
 | P1 | `fe:components/LodgingManager.tsx:527` | Delete Lodging | Delete lodging |  |
 | P1 | `fe:components/TransportationManager.tsx:918` | Delete Transportation | Delete transportation |  |
 | P1 | `fe:components/TransportationManager.tsx:933` | Delete Transportation | Delete transportation |  |
@@ -318,9 +311,6 @@ Rule: replace "This action cannot be undone." with "You can't undo this." and st
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/ActivityManager.tsx:351` | Delete this activity and all its sub-activities? This action cannot be undone. | Delete this activity and all its sub-activities? You can't undo this. |  |
 | P1 | `fe:components/ActivityManager.tsx:366` | Delete ${selectedIds.length} selected activities? This action cannot be undone. | Delete ${selectedIds.length} selected activities? You can't undo this. |  |
-| P1 | `fe:components/LocationManager.tsx:402` | Delete "${location?.name}" and all its child locations? This action cannot be undone. | Delete "${location?.name}" and all its child locations? You can't undo this. |  |
-| P1 | `fe:components/LocationManager.tsx:403` | Delete "${location?.name}"? This action cannot be undone. | Delete "${location?.name}"? You can't undo this. |  |
-| P1 | `fe:components/LocationManager.tsx:418` | Delete ${selectedIds.length} selected locations? This action cannot be undone. | Delete ${selectedIds.length} selected locations? You can't undo this. |  |
 | P1 | `fe:components/LodgingManager.tsx:528` | Delete this lodging? This action cannot be undone. | Delete this lodging? You can't undo this. |  |
 | P1 | `fe:components/TransportationManager.tsx:919` | Delete this transportation? This action cannot be undone. | Delete this transportation? You can't undo this. |  |
 | P1 | `fe:components/TransportationManager.tsx:934` | Delete ${selectedIds.length} selected transportation items? This action cannot be undone. | Delete ${selectedIds.length} selected transportation items? You can't undo this. |  |
@@ -341,8 +331,6 @@ Rule: the button repeats the action and the thing ("Delete activity", "Delete 3 
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/ActivityManager.tsx:352` | Delete | Delete activity |  |
 | P1 | `fe:components/ActivityManager.tsx:367` | Delete All | Delete N activities (count in label) |  |
-| P1 | `fe:components/LocationManager.tsx:404` | Delete | Delete location |  |
-| P1 | `fe:components/LocationManager.tsx:419` | Delete All | Delete N locations (count in label) |  |
 | P1 | `fe:components/LodgingManager.tsx:529` | Delete | Delete lodging |  |
 | P1 | `fe:components/TransportationManager.tsx:920` | Delete | Delete transportation |  |
 | P1 | `fe:components/TransportationManager.tsx:935` | Delete All | Delete N transportation (count in label) |  |
@@ -432,8 +420,6 @@ Rule: sentence-case headline that says what is empty ("No stays yet"), one line 
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/ActivityManager.tsx:788` | What Will You Discover? | No activities yet |  |
 | P1 | `fe:components/ActivityManager.tsx:789` | Plan your adventures - from guided tours and museum visits to local dining experiences and outdoor excursions. Every activity tells a story... | Add a tour, a museum visit, a dinner booking, anything you want to do on this trip. |  |
-| P1 | `fe:components/LocationManager.tsx:1044` | Pin Your Destinations | No places yet |  |
-| P1 | `fe:components/LocationManager.tsx:1045` | Mark the places that matter - from iconic landmarks and hidden gems to cozy cafes and stunning viewpoints. Build your personal map of memo... | Save the places you want to see, from landmarks to the cafe you don't want to miss. |  |
 | P1 | `fe:components/LodgingManager.tsx:935` | Where Will You Stay? | No stays yet |  |
 | P1 | `fe:components/LodgingManager.tsx:936` | From boutique hotels and cozy Airbnbs to camping under the stars - add your accommodations to keep all your booking details in one place. | Add a hotel, rental or campsite to keep your booking details in one place. |  |
 | P1 | `fe:components/TransportationManager.tsx:1614` | Plan Your Journey | No transport yet |  |

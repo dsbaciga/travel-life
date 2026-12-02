@@ -12,6 +12,8 @@ import ProgressiveImage from "./ProgressiveImage";
 import FavoriteStarButton from "./FavoriteStarButton";
 import EntityPickerModal from "./EntityPickerModal";
 import BatchPhotoToolbar from "./BatchPhotoToolbar";
+import BatchPlaceModal from "./BatchPlaceModal";
+import { useInvalidatePlaces } from "../hooks/usePlaces";
 import EmptyState, { EmptyIllustrations } from "./EmptyState";
 import { formatDuration } from "../utils/duration";
 import Icon from "./ui/Icon";
@@ -369,6 +371,7 @@ export default function PhotoGallery({
   tripId,
 }: PhotoGalleryProps) {
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
+  const invalidatePlaces = useInvalidatePlaces(tripId ?? photosProp[0]?.tripId ?? 0);
   // Optimistic favorite state keyed by photo id. The photos prop is owned by
   // the parent's pagination hook, so a star toggle is layered on top of it
   // instead of waiting for a refetch.
@@ -440,6 +443,9 @@ export default function PhotoGallery({
     return list;
   }, [photos, retained]);
   const [isEditMode, setIsEditMode] = useState(false);
+  // The place picked in the lightbox editor, and the batch "Set place" modal.
+  const [editLocationId, setEditLocationId] = useState<number | null>(null);
+  const [showBatchPlaceModal, setShowBatchPlaceModal] = useState(false);
   const [editCaption, setEditCaption] = useState("");
   const [editTakenAt, setEditTakenAt] = useState<string | null>(null);
   const [thumbnailCache, setThumbnailCache] = useState<ThumbnailCache>({});
@@ -700,7 +706,10 @@ export default function PhotoGallery({
       await photoService.updatePhoto(selectedPhoto.id, {
         caption: editCaption || null,
         takenAt: editTakenAt || null,
+        // Only a changed place is sent; null clears it.
+        ...(editLocationId !== (selectedPhoto.locationId ?? null) ? { locationId: editLocationId } : {}),
       });
+      invalidatePlaces();
       setIsEditMode(false);
       onPhotoUpdated?.();
       toast.success("Photo updated");
@@ -1392,6 +1401,7 @@ export default function PhotoGallery({
             } else {
               setEditTakenAt(null);
             }
+            setEditLocationId(selectedPhoto.locationId ?? null);
             setIsEditMode(true);
           }}
           onDelete={() => handleDelete(selectedPhoto.id)}
@@ -1411,6 +1421,8 @@ export default function PhotoGallery({
           onEditCaptionChange={setEditCaption}
           editTakenAt={editTakenAt}
           onEditTakenAtChange={setEditTakenAt}
+          editLocationId={editLocationId}
+          onEditLocationChange={setEditLocationId}
           onSaveEdit={handleSaveEdit}
           onCancelEdit={() => setIsEditMode(false)}
           tripId={tripId}
@@ -1587,6 +1599,20 @@ export default function PhotoGallery({
         />
       )}
 
+      {/* Batch place: set (or clear) the place of the selected photos */}
+      {showBatchPlaceModal && photosProp.length > 0 && selectedPhotoIds.size > 0 && (
+        <BatchPlaceModal
+          tripId={tripId ?? photosProp[0].tripId}
+          photoIds={Array.from(selectedPhotoIds)}
+          onClose={() => setShowBatchPlaceModal(false)}
+          onSuccess={() => {
+            setSelectionMode(false);
+            setSelectedPhotoIds(new Set());
+            onPhotoUpdated?.();
+          }}
+        />
+      )}
+
       {/* Floating Batch Operations Toolbar */}
       {selectionMode && (
         <BatchPhotoToolbar
@@ -1601,6 +1627,7 @@ export default function PhotoGallery({
           }}
           onAddToAlbum={() => setShowAlbumSelectModal(true)}
           onLinkToEntity={() => setShowEntityPickerModal(true)}
+          onSetPlace={() => setShowBatchPlaceModal(true)}
           onDelete={handleDeleteSelected}
           onRemoveFromAlbum={currentAlbumId ? handleRemoveFromAlbum : undefined}
           isDeleting={isDeletingPhotos}

@@ -111,6 +111,7 @@ const mockTx = {
   },
   photo: {
     create: jest.fn(),
+    update: jest.fn(),
   },
   activity: {
     create: jest.fn(),
@@ -128,6 +129,7 @@ const mockTx = {
   },
   journalEntry: {
     create: jest.fn(),
+    update: jest.fn(),
   },
   photoAlbum: {
     create: jest.fn(),
@@ -819,6 +821,75 @@ describe('RestoreService', () => {
           relationship: 'RELATED',
         }),
       });
+    });
+
+    it('RST-008e: a 1.10.0 backup promotes TAKEN_AT to photo.locationId and keeps the other place link', async () => {
+      const trip = fullBackup.trips[0];
+      const backup = {
+        ...fullBackup,
+        version: '1.10.0',
+        trips: [
+          {
+            ...trip,
+            locations: [
+              { id: 1, name: 'Colosseum', address: 'Rome', latitude: 41.89, longitude: 12.49 },
+              { id: 2, name: 'Forum', address: 'Rome', latitude: 41.9, longitude: 12.48 },
+            ],
+            entityLinks: [
+              { sourceType: 'PHOTO', sourceId: 1, targetType: 'LOCATION', targetId: 1, relationship: 'RELATED' },
+              { sourceType: 'PHOTO', sourceId: 1, targetType: 'LOCATION', targetId: 2, relationship: 'TAKEN_AT' },
+            ],
+          },
+        ],
+      } as unknown as BackupData;
+
+      await restoreFromBackup(1, backup);
+
+      // Photo 1 -> new id 50; the TAKEN_AT place (Forum, old id 2 -> new id 11) becomes the FK
+      expect(mockTx.photo.update).toHaveBeenCalledWith({ where: { id: 50 }, data: { locationId: 11 } });
+      // Only that link is replaced; the other stays as an ordinary link, relationship unchanged
+      expect(mockTx.entityLink.create).toHaveBeenCalledTimes(1);
+      expect(mockTx.entityLink.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          sourceType: 'PHOTO',
+          sourceId: 50,
+          targetType: 'LOCATION',
+          targetId: 10,
+          relationship: 'RELATED',
+        }),
+      });
+    });
+
+    it('RST-008f: a 1.11.0 backup restores photo and journal locationId and city through the maps', async () => {
+      const trip = fullBackup.trips[0];
+      const backup = {
+        ...fullBackup,
+        version: '1.11.0',
+        trips: [
+          {
+            ...trip,
+            locations: [
+              { id: 1, name: 'Louvre', address: '12 Rue de Rivoli, 75001 Paris, France', city: 'Paris' },
+              { id: 2, name: 'Somewhere', address: 'Foo, Lyon, France' },
+            ],
+            photos: [{ id: 1, source: 'local', localPath: '/uploads/photos/a.jpg', locationId: 1 }],
+            journalEntries: [{ id: 5, title: 'Day', content: 'x', entryType: 'daily', locationId: 2 }],
+            entityLinks: [],
+          },
+        ],
+      } as unknown as BackupData;
+
+      await restoreFromBackup(1, backup);
+
+      const cities = mockTx.location.create.mock.calls.map((c) => (c[0] as { data: { city: string | null } }).data.city);
+      expect(cities).toEqual(['Paris', 'Lyon']); // the second is derived from its address
+      expect(mockTx.photo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ locationId: 10 }) })
+      );
+      expect(mockTx.journalEntry.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ locationId: 11 }) })
+      );
+      expect(mockTx.photo.update).not.toHaveBeenCalled();
     });
 
     it('RST-008d: a pre-1.7.0 lodging place link is promoted to lodging.locationId; non-place links are untouched', async () => {

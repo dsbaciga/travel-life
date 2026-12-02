@@ -162,6 +162,17 @@ export const config = {
     url: process.env.PLACE_SEARCH_URL || 'https://nominatim.openstreetmap.org',
   },
 
+  // Background job that fills a place's city from its coordinates (cityBackfill.service.ts).
+  // Defaults to the public Nominatim, which covers the world; the bundled one only holds the
+  // regions it was imported with. One request per second, at most.
+  cityBackfill: {
+    enabled: process.env.CITY_BACKFILL_ENABLED !== 'false',
+    url:
+      process.env.CITY_BACKFILL_URL ||
+      process.env.PLACE_SEARCH_URL ||
+      'https://nominatim.openstreetmap.org',
+  },
+
   openRouteService: {
     apiKey: process.env.OPENROUTESERVICE_API_KEY,
     url: process.env.OPENROUTESERVICE_URL,

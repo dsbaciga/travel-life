@@ -8,6 +8,10 @@ export type GeocodingResult = {
   address?: {
     road?: string;
     city?: string;
+    town?: string;
+    village?: string;
+    municipality?: string;
+    hamlet?: string;
     state?: string;
     country?: string;
     /** ISO 3166-1 alpha-2, lower case (Nominatim, with addressdetails=1). */
@@ -26,6 +30,20 @@ export type GeocodingResult = {
 export function countryCodeFromGeocode(result: GeocodingResult | null | undefined): string | undefined {
   const code = result?.address?.country_code?.trim().toUpperCase();
   return code && /^[A-Z]{2}$/.test(code) ? code : undefined;
+}
+
+/**
+ * The city of a geocoder result: the first of city, town, village, municipality and hamlet
+ * the result has, or undefined when it has none. Sent as `Location.city` so places group by
+ * city; the backend derives one from the address text when this is not sent.
+ */
+export function cityFromGeocode(result: GeocodingResult | null | undefined): string | undefined {
+  const address = result?.address;
+  if (!address) return undefined;
+  const city = [address.city, address.town, address.village, address.municipality, address.hamlet]
+    .map((part) => part?.trim())
+    .find((part): part is string => Boolean(part));
+  return city || undefined;
 }
 
 class GeocodingService {

@@ -76,6 +76,7 @@ jest.mock('../../services/_shared/tripAccess', () => {
     ...originalModule,
     verifyTripAccessWithPermission: jest.fn(),
     verifyEntityAccessWithPermission: jest.fn(),
+    verifyEntityInTrip: jest.fn(),
   };
 });
 
@@ -85,7 +86,7 @@ jest.mock('../../services/_shared/entityLinkCleanup', () => ({
 }));
 
 import journalEntryService from '../journalEntry.service';
-import { verifyTripAccessWithPermission, verifyEntityAccessWithPermission } from '../../services/_shared/tripAccess';
+import { verifyTripAccessWithPermission, verifyEntityAccessWithPermission, verifyEntityInTrip } from '../../services/_shared/tripAccess';
 import { cleanupEntityLinks } from '../../services/_shared/entityLinkCleanup';
 import { AppError } from '../../errors/errors';
 
@@ -143,6 +144,48 @@ describe('JournalEntryService', () => {
     (cleanupEntityLinks as jest.Mock).mockResolvedValue(undefined);
   });
 
+  describe('JOUR-PLACE: a journal entry has one place of its own trip', () => {
+    it('verifies the place belongs to the trip on create and stores it', async () => {
+      (verifyEntityInTrip as jest.Mock).mockResolvedValue(undefined);
+      mockPrisma.journalEntry.create.mockResolvedValue({ ...mockJournalEntry, locationId: 7 });
+
+      await journalEntryService.createJournalEntry(mockUserId, {
+        tripId: mockTripId,
+        title: 'Paris',
+        content: 'x',
+        locationId: 7,
+      });
+
+      expect(verifyEntityInTrip).toHaveBeenCalledWith('location', 7, mockTripId);
+      expect(mockPrisma.journalEntry.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ locationId: 7 }) })
+      );
+    });
+
+    it('rejects a place from another trip on create and writes nothing', async () => {
+      (verifyEntityInTrip as jest.Mock).mockRejectedValue(new AppError("We couldn't find that place on this trip.", 404));
+
+      await expect(
+        journalEntryService.createJournalEntry(mockUserId, { tripId: mockTripId, title: 'x', content: 'x', locationId: 99 })
+      ).rejects.toMatchObject({ statusCode: 404 });
+      expect(mockPrisma.journalEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('verifies the place against the entry trip on update and can clear it with null', async () => {
+      (verifyEntityInTrip as jest.Mock).mockResolvedValue(undefined);
+      mockPrisma.journalEntry.update.mockResolvedValue(mockJournalEntry);
+
+      await journalEntryService.updateJournalEntry(mockUserId, mockEntryId, { locationId: 7 });
+      expect(verifyEntityInTrip).toHaveBeenCalledWith('location', 7, mockTripId);
+      expect(mockPrisma.journalEntry.update.mock.calls[0][0].data).toMatchObject({ locationId: 7 });
+
+      (verifyEntityInTrip as jest.Mock).mockClear();
+      await journalEntryService.updateJournalEntry(mockUserId, mockEntryId, { locationId: null });
+      expect(verifyEntityInTrip).not.toHaveBeenCalled();
+      expect(mockPrisma.journalEntry.update.mock.calls[1][0].data).toMatchObject({ locationId: null });
+    });
+  });
+
   describe('JOUR-001: Create trip-level entry', () => {
     it('should create a trip-level journal entry without a specific date', async () => {
       const createInput = {
@@ -174,6 +217,7 @@ describe('JournalEntryService', () => {
           content: 'This trip was an incredible journey through Europe.',
           entryType: 'trip',
         }),
+        include: expect.any(Object),
       });
       expect(result.entryType).toBe('trip');
     });
@@ -198,6 +242,7 @@ describe('JournalEntryService', () => {
         data: expect.objectContaining({
           entryType: 'daily',
         }),
+        include: expect.any(Object),
       });
       expect(result.entryType).toBe('daily');
     });
@@ -225,6 +270,7 @@ describe('JournalEntryService', () => {
           entryType: 'daily',
           date: expect.any(Date),
         }),
+        include: expect.any(Object),
       });
       expect(result).toEqual(mockJournalEntry);
     });
@@ -292,6 +338,7 @@ describe('JournalEntryService', () => {
         data: expect.objectContaining({
           date: expect.any(Date),
         }),
+        include: expect.any(Object),
       });
     });
   });
@@ -404,6 +451,7 @@ describe('JournalEntryService', () => {
       expect(verifyTripAccessWithPermission).toHaveBeenCalledWith(mockUserId, mockTripId, 'view');
       expect(mockPrisma.journalEntry.findMany).toHaveBeenCalledWith({
         where: { tripId: mockTripId },
+        include: expect.any(Object),
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
       });
       expect(result).toHaveLength(3);
@@ -460,6 +508,7 @@ describe('JournalEntryService', () => {
         data: expect.objectContaining({
           title: 'Updated Title - Best Day Ever',
         }),
+        include: expect.any(Object),
       });
       expect(result.title).toBe('Updated Title - Best Day Ever');
     });
@@ -628,7 +677,7 @@ describe('JournalEntryService', () => {
 
       expect(mockPrisma.journalEntry.findUnique).toHaveBeenCalledWith({
         where: { id: mockEntryId },
-        include: { trip: true },
+        include: { trip: true, location: expect.any(Object) },
       });
       expect(verifyEntityAccessWithPermission).toHaveBeenCalled();
       expect(result).toEqual(mockJournalEntry);

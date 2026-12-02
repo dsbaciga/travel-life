@@ -644,7 +644,7 @@ describe('BackupService', () => {
       expect(result.checklists).toHaveLength(0);
     });
 
-    it('BKP-012: exports v1.10.0 fields (incl. activity/lodging locationId) (expenses, emergencyInfo, unfiledSavedLinks, FX snapshots, user/companion/trip fields)', async () => {
+    it('BKP-012: exports v1.11.0 fields (incl. activity/lodging locationId) (expenses, emergencyInfo, unfiledSavedLinks, FX snapshots, user/companion/trip fields)', async () => {
       mockPrisma.trip.findMany.mockResolvedValueOnce([{ id: 1 }]);
       mockPrisma.trip.findUnique.mockResolvedValue(withTripBookingCosts({
         id: 1,
@@ -803,7 +803,7 @@ describe('BackupService', () => {
 
       const result = await createBackup(1);
 
-      expect(result.version).toBe('1.10.0');
+      expect(result.version).toBe('1.11.0');
       expect(result.user.dietaryPreferences).toEqual(['gluten-free']);
       expect(result.user.useCustomMapStyle).toBe(false);
       expect(result.user.baseCurrency).toBe('USD');

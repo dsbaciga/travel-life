@@ -243,7 +243,7 @@ export const ALL_RELATIONSHIP_TYPES: LinkRelationship[] = [
  */
 export const ENTITY_TYPE_TO_TAB: Record<EntityType, string | null> = {
   PHOTO: 'photos',
-  LOCATION: 'locations',
+  LOCATION: 'cities',
   ACTIVITY: 'activities',
   LODGING: 'lodging',
   TRANSPORTATION: 'transportation',

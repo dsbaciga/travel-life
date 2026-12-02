@@ -8,8 +8,6 @@ import { isTransportationType } from "../types/transportation";
 import type { Lodging, LodgingType } from "../types/lodging";
 import { isLodgingType } from "../types/lodging";
 import type { JournalEntry } from "../types/journalEntry";
-import type { Location } from "../types/location";
-import { createLocationStub } from "../utils/locationHelpers";
 import type { ActivityCategory } from "../types/user";
 import activityService from "../services/activity.service";
 import transportationService from "../services/transportation.service";
@@ -36,7 +34,7 @@ import TimezoneSelect from "./TimezoneSelect";
 import CostCurrencyFields from "./CostCurrencyFields";
 import BookingFields from "./BookingFields";
 import LoyaltyProgramField from "./LoyaltyProgramField";
-import LocationQuickAdd from "./LocationQuickAdd";
+import PlacePicker from "./PlacePicker";
 
 /**
  * Form state shapes.
@@ -115,7 +113,6 @@ type TimelineEditModalProps = {
   onClose: () => void;
   onSave: () => void;
   tripId: number;
-  locations: Location[];
   tripTimezone?: string | null;
 } & (
   | { itemType: "activity"; itemData: Activity }
@@ -127,14 +124,12 @@ type TimelineEditModalProps = {
 export default function TimelineEditModal(props: TimelineEditModalProps) {
   // itemType/itemData stay on `props` so switching on the former narrows the
   // latter; the rest are plain values and read better destructured.
-  const { isOpen, onClose, onSave, tripId, locations, tripTimezone } = props;
+  const { isOpen, onClose, onSave, tripId, tripTimezone } = props;
   const { itemType } = props;
   const [saving, setSaving] = useState(false);
   const [activityCategories, setActivityCategories] = useState<
     ActivityCategory[]
   >([]);
-  const [showLocationQuickAdd, setShowLocationQuickAdd] = useState(false);
-  const [localLocations, setLocalLocations] = useState<Location[]>(locations);
   // Track original location ID to detect changes (for entity linking)
   const [originalActivityLocationId, setOriginalActivityLocationId] = useState<
     number | null
@@ -227,11 +222,6 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
     content: "",
     entryDate: "",
   });
-
-  // Sync local locations with prop
-  useEffect(() => {
-    setLocalLocations(locations);
-  }, [locations]);
 
   // The form initializers below are memoized and the effects that call them
   // are declared after their definitions, so the dependency arrays can name
@@ -541,18 +531,6 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
     initLodgingForm,
     initJournalForm,
   ]);
-
-  const handleLocationCreated = (locationId: number, locationName: string) => {
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
-
-    if (itemType === "activity") {
-      setActivityForm((prev) => ({ ...prev, locationId }));
-    } else if (itemType === "lodging") {
-      setLodgingForm((prev) => ({ ...prev, locationId }));
-    }
-    setShowLocationQuickAdd(false);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -895,43 +873,14 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
         >
           Location
         </label>
-        {showLocationQuickAdd ? (
-          <LocationQuickAdd
-            tripId={tripId}
-            onLocationCreated={handleLocationCreated}
-            onCancel={() => setShowLocationQuickAdd(false)}
-          />
-        ) : (
-          <div className="flex gap-2">
-            <select
-              id="activity-location"
-              value={activityForm.locationId || ""}
-              onChange={(e) =>
-                setActivityForm((prev) => ({
-                  ...prev,
-                  locationId: e.target.value
-                    ? parseInt(e.target.value)
-                    : undefined,
-                }))
-              }
-              className="input flex-1"
-            >
-              <option value="">-- Select Location --</option>
-              {localLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowLocationQuickAdd(true)}
-              className="btn btn-secondary whitespace-nowrap"
-            >
-              + New
-            </button>
-          </div>
-        )}
+        <PlacePicker
+          id="activity-location"
+          tripId={tripId}
+          value={activityForm.locationId}
+          onChange={(placeId) =>
+            setActivityForm((prev) => ({ ...prev, locationId: placeId ?? undefined }))
+          }
+        />
       </div>
 
       {/* All Day Toggle */}
@@ -1166,26 +1115,14 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
           >
             From location
           </label>
-          <select
+          <PlacePicker
             id="transportation-from-location"
-            value={transportationForm.fromLocationId || ""}
-            onChange={(e) =>
-              setTransportationForm((prev) => ({
-                ...prev,
-                fromLocationId: e.target.value
-                  ? parseInt(e.target.value)
-                  : undefined,
-              }))
+            tripId={tripId}
+            value={transportationForm.fromLocationId}
+            onChange={(placeId) =>
+              setTransportationForm((prev) => ({ ...prev, fromLocationId: placeId ?? undefined }))
             }
-            className="input"
-          >
-            <option value="">-- Select Location --</option>
-            {localLocations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.name}
-              </option>
-            ))}
-          </select>
+          />
           <input
             type="text"
             value={transportationForm.fromLocationName}
@@ -1206,26 +1143,14 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
           >
             To location
           </label>
-          <select
+          <PlacePicker
             id="transportation-to-location"
-            value={transportationForm.toLocationId || ""}
-            onChange={(e) =>
-              setTransportationForm((prev) => ({
-                ...prev,
-                toLocationId: e.target.value
-                  ? parseInt(e.target.value)
-                  : undefined,
-              }))
+            tripId={tripId}
+            value={transportationForm.toLocationId}
+            onChange={(placeId) =>
+              setTransportationForm((prev) => ({ ...prev, toLocationId: placeId ?? undefined }))
             }
-            className="input"
-          >
-            <option value="">-- Select Location --</option>
-            {localLocations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.name}
-              </option>
-            ))}
-          </select>
+          />
           <input
             type="text"
             value={transportationForm.toLocationName}
@@ -1443,43 +1368,14 @@ export default function TimelineEditModal(props: TimelineEditModalProps) {
         >
           Location
         </label>
-        {showLocationQuickAdd ? (
-          <LocationQuickAdd
-            tripId={tripId}
-            onLocationCreated={handleLocationCreated}
-            onCancel={() => setShowLocationQuickAdd(false)}
-          />
-        ) : (
-          <div className="flex gap-2">
-            <select
-              id="lodging-location"
-              value={lodgingForm.locationId || ""}
-              onChange={(e) =>
-                setLodgingForm((prev) => ({
-                  ...prev,
-                  locationId: e.target.value
-                    ? parseInt(e.target.value)
-                    : undefined,
-                }))
-              }
-              className="input flex-1"
-            >
-              <option value="">-- Select Location --</option>
-              {localLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowLocationQuickAdd(true)}
-              className="btn btn-secondary whitespace-nowrap"
-            >
-              + New
-            </button>
-          </div>
-        )}
+        <PlacePicker
+          id="lodging-location"
+          tripId={tripId}
+          value={lodgingForm.locationId}
+          onChange={(placeId) =>
+            setLodgingForm((prev) => ({ ...prev, locationId: placeId ?? undefined }))
+          }
+        />
       </div>
 
       {/* Address is no longer collected here; the linked Place carries it.

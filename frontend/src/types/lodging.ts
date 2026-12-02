@@ -41,6 +41,8 @@ export type Lodging = {
     id: number;
     name: string;
     address: string | null;
+    city?: string | null;
+    countryCode?: string | null;
     latitude: number | null;
     longitude: number | null;
   } | null;

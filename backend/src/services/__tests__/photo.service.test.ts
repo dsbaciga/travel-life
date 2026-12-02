@@ -72,6 +72,9 @@ const mockPrisma = {
     findFirst: jest.fn(),
     updateMany: jest.fn(),
   },
+  location: {
+    findFirst: jest.fn(),
+  },
   userIntegrations: {
     findUnique: jest.fn(),
   },
@@ -522,6 +525,7 @@ describe('PhotoService', () => {
       expect(mockPrisma.photo.update).toHaveBeenCalledWith({
         where: { id: mockPhotoId },
         data: expect.objectContaining({ isFavorite: true }),
+        include: expect.any(Object),
       });
       expect(result.isFavorite).toBe(true);
     });
@@ -534,6 +538,37 @@ describe('PhotoService', () => {
 
       const updateCall = mockPrisma.photo.update.mock.calls[0][0];
       expect(updateCall.data.isFavorite).toBeUndefined();
+    });
+
+    it('should set the photo place when it belongs to the same trip', async () => {
+      mockPrisma.photo.findUnique.mockResolvedValue(mockPhoto);
+      mockPrisma.location.findFirst.mockResolvedValue({ id: 7, tripId: mockTripId });
+      mockPrisma.photo.update.mockResolvedValue({ ...mockPhoto, locationId: 7 });
+
+      await photoService.updatePhoto(mockUserId, mockPhotoId, { locationId: 7 });
+
+      expect(mockPrisma.location.findFirst).toHaveBeenCalledWith({ where: { id: 7, tripId: mockTripId } });
+      expect(mockPrisma.photo.update.mock.calls[0][0].data.locationId).toBe(7);
+    });
+
+    it('should reject a place from another trip and write nothing', async () => {
+      mockPrisma.photo.findUnique.mockResolvedValue(mockPhoto);
+      mockPrisma.location.findFirst.mockResolvedValue(null);
+
+      await expect(
+        photoService.updatePhoto(mockUserId, mockPhotoId, { locationId: 99 })
+      ).rejects.toMatchObject({ statusCode: 404 });
+      expect(mockPrisma.photo.update).not.toHaveBeenCalled();
+    });
+
+    it('should clear the place with null without looking it up', async () => {
+      mockPrisma.photo.findUnique.mockResolvedValue(mockPhoto);
+      mockPrisma.photo.update.mockResolvedValue({ ...mockPhoto, locationId: null });
+
+      await photoService.updatePhoto(mockUserId, mockPhotoId, { locationId: null });
+
+      expect(mockPrisma.location.findFirst).not.toHaveBeenCalled();
+      expect(mockPrisma.photo.update.mock.calls[0][0].data.locationId).toBeNull();
     });
 
     it('should reject starring for users without edit access', async () => {
@@ -714,6 +749,7 @@ describe('PhotoService', () => {
         data: expect.objectContaining({
           caption: 'Updated caption',
         }),
+        include: expect.any(Object),
       });
       expect(result.caption).toBe('Updated caption');
     });
@@ -735,6 +771,7 @@ describe('PhotoService', () => {
         data: expect.objectContaining({
           takenAt: new Date(newDate),
         }),
+        include: expect.any(Object),
       });
     });
 
@@ -790,6 +827,7 @@ describe('PhotoService', () => {
           latitude: 48.8566,
           longitude: 2.3522,
         }),
+        include: expect.any(Object),
       });
       expect(result.latitude).toBe(48.8566);
       expect(result.longitude).toBe(2.3522);
@@ -975,6 +1013,7 @@ describe('PhotoService', () => {
           source: 'immich',
           immichAssetId: mockImmichAssetId,
         }),
+        include: expect.any(Object),
       });
     });
 
@@ -1033,6 +1072,7 @@ describe('PhotoService', () => {
           mediaType: 'video',
           duration: 330,
         }),
+        include: expect.any(Object),
       });
     });
   });

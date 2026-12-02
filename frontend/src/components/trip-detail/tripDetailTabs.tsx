@@ -10,7 +10,7 @@ export type TabId =
   | "daily"
   | "trip-map"
   | "route-planner"
-  | "locations"
+  | "cities"
   | "photos"
   | "photo-map"
   | "photo-timeline"
@@ -35,7 +35,7 @@ const VALID_TAB_IDS = new Set<string>([
   "daily",
   "trip-map",
   "route-planner",
-  "locations",
+  "cities",
   "photos",
   "photo-map",
   "photo-timeline",
@@ -58,6 +58,29 @@ export function isTabId(value: string | null | undefined): value is TabId {
   return value != null && VALID_TAB_IDS.has(value);
 }
 
+/**
+ * Tab ids that older links still carry, and the tab each one opens now. The standalone Places
+ * list is gone: `?tab=locations` opens the Cities view, where the places live.
+ */
+const LEGACY_TAB_ALIASES: Record<string, TabId> = {
+  locations: "cities",
+};
+
+/** True when `value` is a tab id that was renamed or merged (see LEGACY_TAB_ALIASES). */
+export function isLegacyTabAlias(value: string | null | undefined): boolean {
+  return value != null && Object.prototype.hasOwnProperty.call(LEGACY_TAB_ALIASES, value);
+}
+
+/**
+ * The tab a `?tab=` value (or an in-app tab request) opens: the id itself when it is a tab, the
+ * replacement when it is a renamed one, otherwise null.
+ */
+export function toTabId(value: string | null | undefined): TabId | null {
+  if (value == null) return null;
+  if (isTabId(value)) return value;
+  return isLegacyTabAlias(value) ? LEGACY_TAB_ALIASES[value] : null;
+}
+
 const VALID_TRIP_STATUSES = new Set<string>(Object.values(TripStatus));
 
 export function isTripStatusType(value: string): value is TripStatusType {
@@ -73,13 +96,12 @@ interface TripTabCounts {
   unscheduledCount: number;
   totalPhotosCount: number;
   journalCount: number;
-  locationsCount: number;
   companionsCount: number;
 }
 
 /**
  * The six trip sections. Itinerary holds the views of the trip over
- * time; Plans holds the lists of what is in it (places, activities and
+ * time; Plans holds the lists of what is in it (cities with their places, activities and
  * the unscheduled ones, transport, lodging, links, custom items). Group ids ("plans",
  * "essentials" and the "-group" ones) only name a group of sub-tabs; they
  * are never a `TabId` and never appear in `?tab=`. Sections with a single
@@ -94,7 +116,6 @@ export function useTripTabGroups({
   unscheduledCount,
   totalPhotosCount,
   journalCount,
-  locationsCount,
   companionsCount,
 }: TripTabCounts): TabGroupItem[] {
   return useMemo(
@@ -189,12 +210,11 @@ export function useTripTabGroups({
         ),
         subTabs: [
           {
-            id: "locations",
-            label: "Places",
+            id: "cities",
+            label: "Cities",
             icon: (
               <Icon name="place" className="w-full h-full" />
             ),
-            count: locationsCount,
           },
           {
             id: "activities",
@@ -326,7 +346,6 @@ export function useTripTabGroups({
       unscheduledCount,
       totalPhotosCount,
       journalCount,
-      locationsCount,
       companionsCount,
     ]
   );

@@ -1,3 +1,5 @@
+import type { PlaceRef } from './location';
+
 export type PhotoSource = 'local' | 'immich';
 
 export const MediaType = {
@@ -22,6 +24,9 @@ export type Photo = {
   isFavorite?: boolean;
   latitude: number | null;
   longitude: number | null;
+  /** The place the photo was taken at (a place of the same trip), or null. */
+  locationId?: number | null;
+  location?: PlaceRef | null;
   createdAt: string;
   updatedAt: string;
   albums?: {
@@ -66,10 +71,12 @@ export type UploadPhotoInput = {
   takenAt?: string;
   latitude?: number;
   longitude?: number;
+  locationId?: number | null;
 };
 
 export type LinkImmichPhotoInput = {
   tripId: number;
+  locationId?: number | null;
   immichAssetId: string;
   mediaType?: MediaType;
   duration?: number | null;
@@ -85,6 +92,8 @@ export type UpdatePhotoInput = {
   latitude?: number | null;
   longitude?: number | null;
   isFavorite?: boolean;
+  /** Null clears the place. */
+  locationId?: number | null;
 };
 
 // Note: Location, Activity, and Lodging associations are handled via EntityLink system, not direct FKs

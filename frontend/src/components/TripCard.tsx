@@ -267,7 +267,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
           <div className="relative z-20 flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-navy-700 mt-2">
             {counts.locations > 0 && (
               <Link
-                to={`/trips/${trip.id}?tab=locations`}
+                to={`/trips/${trip.id}?tab=cities`}
                 className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors"
                 title={`${counts.locations} location${counts.locations !== 1 ? 's' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}

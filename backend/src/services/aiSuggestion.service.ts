@@ -719,7 +719,7 @@ export const aiSuggestionService = {
     ] = await Promise.all([
       prisma.photo.findMany({
         where: { tripId },
-        select: { id: true, latitude: true, longitude: true, takenAt: true, caption: true },
+        select: { id: true, latitude: true, longitude: true, takenAt: true, caption: true, locationId: true },
       }),
       prisma.location.findMany({
         where: { tripId },
@@ -739,7 +739,7 @@ export const aiSuggestionService = {
       }),
       prisma.journalEntry.findMany({
         where: { tripId },
-        select: { id: true, date: true, title: true, content: true },
+        select: { id: true, date: true, title: true, content: true, locationId: true },
       }),
       prisma.entityLink.findMany({
         where: { tripId },
@@ -747,7 +747,8 @@ export const aiSuggestionService = {
       }),
     ]);
 
-    // Build existing-link set for fast lookup. An activity/lodging place (FK) counts as a link.
+    // Build existing-link set for fast lookup. The place (FK) of an activity, lodging, photo or
+    // journal entry counts as a link.
     const placeLinks: Array<{ sourceType: EntityType; sourceId: number; targetType: EntityType; targetId: number }> = [
       ...rawActivities.flatMap((a) =>
         a.locationId != null
@@ -757,6 +758,16 @@ export const aiSuggestionService = {
       ...rawLodging.flatMap((l) =>
         l.locationId != null
           ? [{ sourceType: 'LODGING' as const, sourceId: l.id, targetType: 'LOCATION' as const, targetId: l.locationId }]
+          : []
+      ),
+      ...rawPhotos.flatMap((p) =>
+        p.locationId != null
+          ? [{ sourceType: 'PHOTO' as const, sourceId: p.id, targetType: 'LOCATION' as const, targetId: p.locationId }]
+          : []
+      ),
+      ...rawJournalEntries.flatMap((j) =>
+        j.locationId != null
+          ? [{ sourceType: 'JOURNAL_ENTRY' as const, sourceId: j.id, targetType: 'LOCATION' as const, targetId: j.locationId }]
           : []
       ),
     ];

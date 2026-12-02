@@ -15,7 +15,8 @@ convenience scripts (`npm run test:shared`, `test:mobile`, `sync:vendored`, …)
 
 Code that must behave identically in the API, the web app and the phone: geo math, maps deep
 links, opening-hours evaluation, timezone helpers, itinerary time shifting, the receipt
-parser, nearby-food scoring, entity-link rules, country facts and the entity types/Zod schemas.
+parser, nearby-food scoring, entity-link rules, country facts, the city-from-address parser, the trip
+"by city" grouping and the entity types/Zod schemas.
 **No DOM, no React Native, no Node-only imports.** Entry point: `src/index.ts`.
 
 ### How each consumer imports it
@@ -29,13 +30,18 @@ parser, nearby-food scoring, entity-link rules, country facts and the entity typ
 ### Vendoring into the backend
 
 `packages/shared/scripts/sync-vendored.mjs` copies the few dependency-free modules the API
-needs (currently `geo.ts`, `receiptParser.ts`, `nearbyFood.ts`) into
+needs (currently `geo.ts`, `receiptParser.ts`, `nearbyFood.ts`, `countryFacts.ts`, `cityFromAddress.ts`,
+`tripTint.ts`) into
 `backend/src/services/_shared/vendored/`. Rules:
 
 - **Never edit `backend/src/services/_shared/vendored/*` by hand** — each file is marked
   `GENERATED FILE - DO NOT EDIT`. Edit the source in `packages/shared/src/` and run
   `npm run sync:vendored` from the repo root.
-- Only modules with **no imports** may be vendored (list lives in `VENDORED` in the script).
+- Only modules with **no imports** may be vendored (list lives in `VENDORED` in the script), except an
+  import of a sibling that is vendored into the same directory under the same name: `cityFromAddress.ts`
+  imports `./countryFacts`, which resolves identically in `packages/shared/src/constants/` and in
+  `backend/src/services/_shared/vendored/`. `backend/src/services/_shared/cityFromAddress.ts` just
+  re-exports the vendored copy.
 - `node packages/shared/scripts/sync-vendored.mjs --check` exits 1 on drift, and a backend test
   (`VEND-001` in `services/__tests__/mobileCompanion.service.test.ts`) fails if a copy differs from its source.
 - To vendor another module: make it import-free, add it to `VENDORED`, run the sync, commit both.
@@ -45,6 +51,12 @@ needs (currently `geo.ts`, `receiptParser.ts`, `nearbyFood.ts`) into
 Put it here when two or more of backend/frontend/mobile need the same logic. Keep it
 here-only-if-pure: anything touching `axios`, Prisma, `window`, or `react-native` belongs in the
 consuming project. Add tests in `packages/shared/src/**/__tests__/` (Vitest, `npm run test:shared`).
+
+`cities/tripCities.ts` is the by-city grouping (`groupTripByCity`) with the same rules as the server's
+`GET /api/trips/:tripId/cities` (`backend/src/services/tripCities.service.ts`): same country and city
+(case-insensitive) share a group, groups run in order of their earliest dated item with no-city "Other"
+last, and a place nothing points at is "saved". Keep the two in step; the phone uses this one so the view
+works offline and shows unsynced work.
 
 Note the web frontend has its own copies of some helpers (`frontend/src/utils/timezone.ts`,
 `utils/openingHours.ts`, `lib/mapsDeepLinks.ts`, `constants/countryFacts.ts`); when changing
@@ -83,6 +95,32 @@ Key rules:
   - `lib/toast.ts`: `showToast(message, { label: 'Undo', onPress })` confirms an action. `components/Toast.tsx` renders it.
   - `lib/feedback.ts`: haptics (`tapFeedback`, `successFeedback`, `warningFeedback`) and `copyWithFeedback`.
   - `components/ActionSheet.tsx`: `showActionSheet` for menus. Don't use `Alert.alert` for menus, because Android drops buttons past the third.
+
+### Places and cities on the phone
+
+Every item has one place: `locationId` on activities, stays, custom items, meals, journal entries and
+photos, `startLocationId` / `endLocationId` on transport. Cities are a property of the place (`city`,
+`countryCode`).
+
+- **Mirror.** Entities are stored as JSON documents, so `city`, a photo's or journal entry's `locationId`
+  and a meal's `date` need no column: a SQLite migration (v4 in `db/schema.ts`) forces one full pull per
+  trip to fill them in, and deletes any mirrored synthetic link. The server still lists an item's place as a
+  synthetic link (negative id) for old app versions; `applySnapshot` skips those, because the app reads
+  `locationId` and a stored copy would show the place twice.
+- **Writes.** `createEntity` turns a `LOCATION` link handed in for an own-place kind (`OWN_PLACE_KINDS` in
+  `domain/mutations.ts`) into its `locationId`; `attachPlace` sets or replaces it (an item has one place);
+  `bulkLinkPhotos` does the same for photos. Deleting a place clears it from the items that pointed at it,
+  in the view and in the conflict baseline, because the server does that without touching their `updatedAt`.
+- **Picker.** `components/PlacePicker.tsx` (used by every `location` field in `EntityForm`, and by each
+  camera-roll moment) lists the trip's places as "name · city" or makes a new one. The pure parts, search
+  ranking and `buildNewPlace`, live in `domain/places.ts`. A new place is an ordinary offline create: the
+  city is the one typed, else `deriveCityFromAddress` (the server's parser, from shared), a spelling the
+  trip already uses wins, and a place with no country borrows the trip's country for that city. Items point
+  at the place's `local_<uuid>` until it syncs; `LOCATION` is rank 0 in `createRank` and `locationId` is a
+  reference field for every kind that has one, so the id is remapped before the item is sent. The optional
+  "Search online" button uses `GET /api/places/search` and needs a connection; everything else does not.
+- **Cities view.** Trip tab, "Cities" chip (`components/CitiesList.tsx`, `useTripCities` in `lib/hooks.ts`,
+  rows from `domain/cities.ts`). It replaces the old "By type > Locations" list.
 
 ### Backend surface used by the app
 

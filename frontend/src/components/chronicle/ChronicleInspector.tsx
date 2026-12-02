@@ -24,9 +24,12 @@ import {
 import { getApiErrorMessage } from '../../lib/errors';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import LinkPanel from '../LinkPanel';
 import CurrencySelect from '../CurrencySelect';
+import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
+import { placeLabel } from '../../utils/placeFromGeocode';
 
 interface ChronicleInspectorProps {
   tripId: number;
@@ -63,6 +66,10 @@ interface FormState {
   currency: string;
   notes: string;
   rating: number;
+  /** The item's place (a transport's start), or null. */
+  locationId: number | null;
+  /** Transport only: where the journey ends. */
+  endLocationId: number | null;
 }
 
 /** Which inputs a block offers. Only inputs that actually save are shown. */
@@ -76,6 +83,8 @@ function getFieldSupport(block: ChronicleBlock) {
     time: (type === 'activity' || type === 'transportation' || type === 'lodging') && !isStaying,
     rating: type === 'food',
     cost: type === 'activity' || type === 'transportation' || type === 'lodging' || type === 'expense',
+    place: type !== 'expense',
+    endPlace: type === 'transportation',
   };
 }
 
@@ -104,6 +113,8 @@ function buildInitialForm(
     currency: raw.currency ?? defaultCurrency,
     notes: raw.notes ?? '',
     rating: block.rating ?? 5,
+    locationId: raw.locationId ?? null,
+    endLocationId: raw.endLocationId ?? null,
   };
 }
 
@@ -118,17 +129,19 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
     ['budget-summary', tripId],
     ['settle-up', tripId],
   ];
+  // An item's place decides where it sits in the by-city view.
+  const cities: unknown[][] = [[...tripCitiesQueryKey(tripId)]];
   switch (entityType) {
     case 'activity':
-      return [['activities', tripId], ...money];
+      return [['activities', tripId], ...money, ...cities];
     case 'transportation':
-      return [['transportation', tripId], ...money];
+      return [['transportation', tripId], ...money, ...cities];
     case 'lodging':
-      return [['lodging', tripId], ...money];
+      return [['lodging', tripId], ...money, ...cities];
     case 'food':
-      return [['food-log']];
+      return [['food-log'], ...cities];
     case 'journal':
-      return [['journal', tripId]];
+      return [['journal', tripId], ...cities];
     case 'expense':
       return [...money, ['trip', tripId]];
   }
@@ -213,6 +226,7 @@ function InspectorBody({
   const saveChanges = async (): Promise<boolean> => {
     const nameChanged = form.name !== seed.name;
     const notesChanged = form.notes !== seed.notes;
+    const placeChanged = form.locationId !== seed.locationId;
     const notesValue = form.notes.trim() || null;
     const name = form.name.trim();
 
@@ -224,6 +238,7 @@ function InspectorBody({
         payload.allDay = !form.time;
       }
       if (notesChanged) payload.notes = notesValue;
+      if (placeChanged) payload.locationId = form.locationId;
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await activityService.updateActivity(block.entityId, payload);
@@ -231,6 +246,8 @@ function InspectorBody({
       const payload: UpdateTransportationInput = {};
       if (dateTimeChanged) payload.departureTime = toIso();
       if (notesChanged) payload.notes = notesValue;
+      if (placeChanged) payload.fromLocationId = form.locationId;
+      if (form.endLocationId !== seed.endLocationId) payload.toLocationId = form.endLocationId;
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await transportationService.updateTransportation(block.entityId, payload);
@@ -240,6 +257,7 @@ function InspectorBody({
       if (dateTimeChanged && block.stayRole === 'check-out') payload.checkOutDate = toIso();
       if (dateTimeChanged && block.stayRole === 'check-in') payload.checkInDate = toIso();
       if (notesChanged) payload.notes = notesValue;
+      if (placeChanged) payload.locationId = form.locationId;
       Object.assign(payload, buildCostChanges());
       if (Object.keys(payload).length === 0) return true;
       await lodgingService.updateLodging(block.entityId, payload);
@@ -250,6 +268,7 @@ function InspectorBody({
       if (form.rating !== seed.rating) payload.rating = form.rating;
       if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
+      if (placeChanged) payload.locationId = form.locationId;
       if (Object.keys(payload).length === 0) return true;
       await foodLogService.updateEntry(tripId, block.entityId, payload);
     } else if (block.entityType === 'journal') {
@@ -265,6 +284,7 @@ function InspectorBody({
         payload.content = content;
       }
       if (form.date !== seed.date) payload.entryDate = form.date || null;
+      if (placeChanged) payload.locationId = form.locationId;
       if (Object.keys(payload).length === 0) return true;
       await journalEntryService.updateJournalEntry(block.entityId, payload);
     } else if (block.entityType === 'expense') {
@@ -496,6 +516,34 @@ function InspectorBody({
             </div>
           )}
 
+          {fields.place && (
+            <div>
+              <label htmlFor={`${uid}-place`} className={labelClass}>
+                {fields.endPlace ? 'From place' : 'Place'}
+              </label>
+              <PlacePicker
+                id={`${uid}-place`}
+                tripId={tripId}
+                value={form.locationId}
+                onChange={(placeId) => setField('locationId', placeId)}
+              />
+            </div>
+          )}
+
+          {fields.endPlace && (
+            <div>
+              <label htmlFor={`${uid}-end-place`} className={labelClass}>
+                To place
+              </label>
+              <PlacePicker
+                id={`${uid}-end-place`}
+                tripId={tripId}
+                value={form.endLocationId}
+                onChange={(placeId) => setField('endLocationId', placeId)}
+              />
+            </div>
+          )}
+
           <div>
             <label htmlFor={`${uid}-notes`} className={labelClass}>
               {block.entityType === 'journal' ? 'Entry' : 'Notes'}
@@ -565,6 +613,17 @@ function InspectorBody({
                   : 'Not set'}
               </dd>
             </div>
+            {(block.place || block.endPlace) && (
+              <div className="col-span-2">
+                <dt className="text-slate dark:text-dusk-400">Place</dt>
+                <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
+                  {[block.place, block.endPlace]
+                    .filter((place): place is NonNullable<typeof place> => Boolean(place))
+                    .map((place) => placeLabel(place))
+                    .join(' to ')}
+                </dd>
+              </div>
+            )}
             {block.confirmationNumber && (
               <div className="col-span-2">
                 <dt className="text-slate dark:text-dusk-400">Confirmation</dt>

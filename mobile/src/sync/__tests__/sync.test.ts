@@ -9,7 +9,7 @@
  * - SYNC-010: Offline create -> flush assigns a server id and remaps the entity row
  * - SYNC-011: Offline Location + Activity + EntityLink sync in causal order with remapped link ends
  * - SYNC-012: Parent/child and foreign-key references are remapped (child location, transport legs, food log)
- * - SYNC-017: A place given to an activity offline becomes its locationId; a second place is a link
+ * - SYNC-017: A place given to an item offline becomes its locationId; a second place replaces it
  * - SYNC-013: Editing an unsynced entity folds into its create (one request)
  * - SYNC-014: Deleting an unsynced entity sends nothing and drops its queued links
  * - SYNC-015: Update-only fields on a new row go out as a follow-up update
@@ -330,10 +330,10 @@ describe('sync engine', () => {
   });
 
   it('SYNC-014: deleting an unsynced entity sends nothing and drops its queued links', async () => {
-    const loc = server.seed('LOCATION', locationInput());
+    const other = server.seed('ACTIVITY', activityInput());
     await pullTrip(db, server, TRIP);
     const local = await createEntity(db, 'ACTIVITY', TRIP, activityInput(), [
-      { targetType: 'LOCATION', targetId: loc.id as number },
+      { targetType: 'ACTIVITY', targetId: other.id as number },
     ]);
     expect(await listOutbox(db)).toHaveLength(2);
 
@@ -527,7 +527,7 @@ describe('sync engine', () => {
     expect(server.all('ACTIVITY')).toHaveLength(1);
   });
 
-  it('SYNC-017: a place given to an activity offline becomes its locationId; a second place is a link', async () => {
+  it('SYNC-017: a place given to an item offline becomes its locationId; a second place replaces it', async () => {
     await pullTrip(db, server, TRIP);
     const activity = await createEntity(db, 'ACTIVITY', TRIP, activityInput());
     const first = await createEntity(db, 'LOCATION', TRIP, locationInput());
@@ -535,21 +535,18 @@ describe('sync engine', () => {
     const source = { type: 'ACTIVITY' as const, id: activity.id };
 
     expect(await attachPlace(db, TRIP, source, first.id)).toBe('place');
-    // The same place again changes nothing; another place is an ordinary link.
+    // The same place again changes nothing; another place replaces it. An item has one place.
     expect(await attachPlace(db, TRIP, source, first.id)).toBe('place');
-    expect(await attachPlace(db, TRIP, source, second.id)).toBe('link');
-    expect((await getEntity(db, 'ACTIVITY', activity.id))?.locationId).toBe(first.id);
-    expect(await listLinks(db, TRIP)).toHaveLength(1);
+    expect(await attachPlace(db, TRIP, source, second.id)).toBe('place');
+    expect((await getEntity(db, 'ACTIVITY', activity.id))?.locationId).toBe(second.id);
+    expect(await listLinks(db, TRIP)).toHaveLength(0);
 
     await flushOutbox(db, server);
 
     const serverActivity = server.all('ACTIVITY')[0];
-    const serverFirst = server.all('LOCATION').find((l) => l.name !== 'Second place');
     const serverSecond = server.all('LOCATION').find((l) => l.name === 'Second place');
-    expect(serverActivity.locationId).toBe(serverFirst?.id);
-    expect([...server.links.values()]).toMatchObject([
-      { sourceType: 'ACTIVITY', sourceId: serverActivity.id, targetType: 'LOCATION', targetId: serverSecond?.id },
-    ]);
+    expect(serverActivity.locationId).toBe(serverSecond?.id);
+    expect(server.links.size).toBe(0);
   });
 
   it('SYNC-031: losing signal mid-flush leaves the remaining graph consistent', async () => {
@@ -873,7 +870,7 @@ describe('sync engine', () => {
   });
 
   it('SYNC-061: migrations are idempotent and wipe() empties every table', async () => {
-    expect(await migrate(db)).toBe(3);
+    expect(await migrate(db)).toBe(4);
     server.seed('ACTIVITY', activityInput());
     await pullTrip(db, server, TRIP);
     await createEntity(db, 'ACTIVITY', TRIP, activityInput());

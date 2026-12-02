@@ -39,7 +39,7 @@ export default function EmbeddedLocationCard({
   const canNavigate = hasUsableLocation(destination);
 
   const handleClick = () => {
-    navigate(`/trips/${tripId}?tab=locations#location-${location.id}`);
+    navigate(`/trips/${tripId}?tab=cities#location-${location.id}`);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

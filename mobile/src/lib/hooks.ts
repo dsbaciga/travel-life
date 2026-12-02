@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type {
+  CityGroup,
   EntityId,
   EntityLinkDto,
   EntityType,
@@ -13,7 +14,7 @@ import type {
   SyncEntityMap,
   TripDto,
 } from '@travel-life/shared';
-import { dayKeyInTimezone, getDeviceTimezone, resolveTimezone } from '@travel-life/shared';
+import { dayKeyInTimezone, getDeviceTimezone, groupTripByCity, resolveTimezone } from '@travel-life/shared';
 import {
   getEntity,
   getTrip,
@@ -164,6 +165,33 @@ export function useTripTimeline(trip: TripDto | null | undefined) {
       ]);
       const sources = { activities, transportation, lodging, customItems, locations };
       return { items: buildTimelineItems(sources, trip?.timezone, userTimezone), sources };
+    },
+  });
+}
+
+/**
+ * The trip's places grouped by city, with the items at each. Computed from the mirror with the same
+ * rules the server uses for `GET /trips/:id/cities`, so it works offline and shows unsynced work.
+ */
+export function useTripCities(tripId: number | undefined) {
+  const version = useSync((state) => state.dataVersion);
+  return useQuery({
+    queryKey: ['trip-cities', tripId, version],
+    enabled: tripId !== undefined,
+    queryFn: async (): Promise<CityGroup[]> => {
+      const db = await getDb();
+      const id = tripId as number;
+      const [locations, activities, lodging, customItems, foodLog, journal, transportation, photos] = await Promise.all([
+        listEntities(db, id, 'LOCATION'),
+        listEntities(db, id, 'ACTIVITY'),
+        listEntities(db, id, 'LODGING'),
+        listEntities(db, id, 'CUSTOM_ITEM'),
+        listEntities(db, id, 'FOOD_LOG'),
+        listEntities(db, id, 'JOURNAL_ENTRY'),
+        listEntities(db, id, 'TRANSPORTATION'),
+        listEntities(db, id, 'PHOTO'),
+      ]);
+      return groupTripByCity({ locations, activities, lodging, customItems, foodLog, journal, transportation, photos });
     },
   });
 }

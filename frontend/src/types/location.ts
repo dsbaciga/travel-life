@@ -6,6 +6,8 @@ export type Location = {
   address: string | null;
   /** ISO 3166-1 alpha-2 country of the place, or null when it could not be determined. */
   countryCode?: string | null;
+  /** The city the place is in (what the by-city view groups on), or null when unknown. */
+  city?: string | null;
   latitude: number | null;
   longitude: number | null;
   categoryId: number | null;
@@ -44,6 +46,17 @@ export type Location = {
   } | null;
 };
 
+/** The place an item points at, as embedded in item responses (activity, stay, photo, journal entry...). */
+export type PlaceRef = {
+  id: number;
+  name: string;
+  city?: string | null;
+  countryCode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  address?: string | null;
+};
+
 export type LocationCategory = {
   id: number;
   userId: number | null;
@@ -61,6 +74,8 @@ export type CreateLocationInput = {
   address?: string;
   /** ISO alpha-2 from the geocoder. Omit it and the backend derives the country from the address. */
   countryCode?: string | null;
+  /** City from the geocoder. Omit it and the backend derives it from the address. */
+  city?: string | null;
   latitude?: number;
   longitude?: number;
   categoryId?: number;

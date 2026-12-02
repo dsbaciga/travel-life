@@ -223,7 +223,14 @@ function TimelineRow({ item, tripId, dayKey, pending, tripTimezone, onMove, rout
           style={item.status === 'cancelled' ? styles.struck : undefined}>
           {item.title}
         </AppText>
-        {item.subtitle ? (
+        {/* The place leads: it is what tells two stops in different cities apart. A stay's
+            address is only shown when the stay has no place to name. */}
+        {item.place ? (
+          <AppText variant="place" muted numberOfLines={1}>
+            {item.place}
+          </AppText>
+        ) : null}
+        {item.subtitle && !(isLodging && item.place) ? (
           <AppText variant={isLodging ? 'place' : 'body'} muted numberOfLines={1}>
             {item.subtitle}
           </AppText>

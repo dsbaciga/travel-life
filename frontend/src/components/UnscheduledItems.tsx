@@ -6,7 +6,6 @@ import type { Transportation } from "../types/transportation";
 import { isTransportationType } from "../types/transportation";
 import type { Lodging } from "../types/lodging";
 import { isLodgingType } from "../types/lodging";
-import type { Location } from "../types/location";
 import type { ActivityCategory } from "../types/user";
 import activityService from "../services/activity.service";
 import transportationService from "../services/transportation.service";
@@ -25,10 +24,10 @@ import BookingFields from "./BookingFields";
 import FormModal from "./FormModal";
 import FormSection from "./FormSection";
 import ActivityForm, { type ActivityFormData } from "./forms/ActivityForm";
+import PlacePicker from "./PlacePicker";
 
 interface UnscheduledItemsProps {
   tripId: number;
-  locations: Location[];
   tripTimezone?: string | null;
   tripStartDate?: string | null;
   onUpdate?: () => void;
@@ -108,7 +107,6 @@ const initialLodgingFormState: LodgingFormFields = {
 
 export default function UnscheduledItems({
   tripId,
-  locations,
   tripTimezone,
   tripStartDate,
   onUpdate,
@@ -792,7 +790,6 @@ export default function UnscheduledItems({
           key={activityFormKey}
           formId="unscheduled-activity-form"
           tripId={tripId}
-          locations={locations}
           activityCategories={activityCategories}
           tripTimezone={tripTimezone}
           tripStartDate={tripStartDate}
@@ -860,24 +857,14 @@ export default function UnscheduledItems({
                 >
                   From location
                 </label>
-                <select
+                <PlacePicker
                   id="unscheduled-transport-from"
-                  value={transportationForm.values.fromLocationId || ""}
-                  onChange={(e) =>
-                    transportationForm.handleChange(
-                      "fromLocationId",
-                      e.target.value ? parseInt(e.target.value) : undefined
-                    )
+                  tripId={tripId}
+                  value={transportationForm.values.fromLocationId}
+                  onChange={(placeId) =>
+                    transportationForm.handleChange("fromLocationId", placeId ?? undefined)
                   }
-                  className="input"
-                >
-                  <option value="">-- Select or enter below --</option>
-                  {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+                />
                 <input
                   type="text"
                   placeholder="Or enter location name"
@@ -899,24 +886,14 @@ export default function UnscheduledItems({
                 >
                   To location
                 </label>
-                <select
+                <PlacePicker
                   id="unscheduled-transport-to"
-                  value={transportationForm.values.toLocationId || ""}
-                  onChange={(e) =>
-                    transportationForm.handleChange(
-                      "toLocationId",
-                      e.target.value ? parseInt(e.target.value) : undefined
-                    )
+                  tripId={tripId}
+                  value={transportationForm.values.toLocationId}
+                  onChange={(placeId) =>
+                    transportationForm.handleChange("toLocationId", placeId ?? undefined)
                   }
-                  className="input"
-                >
-                  <option value="">-- Select or enter below --</option>
-                  {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+                />
                 <input
                   type="text"
                   placeholder="Or enter location name"
@@ -1177,26 +1154,16 @@ export default function UnscheduledItems({
                 htmlFor="unscheduled-lodging-location"
                 className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
               >
-                Location
+                Place
               </label>
-              <select
+              <PlacePicker
                 id="unscheduled-lodging-location"
-                value={lodgingForm.values.locationId || ""}
-                onChange={(e) =>
-                  lodgingForm.handleChange(
-                    "locationId",
-                    e.target.value ? parseInt(e.target.value) : undefined
-                  )
+                tripId={tripId}
+                value={lodgingForm.values.locationId}
+                onChange={(placeId) =>
+                  lodgingForm.handleChange("locationId", placeId ?? undefined)
                 }
-                className="input"
-              >
-                <option value="">-- Select Location --</option>
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             {/* Address is no longer collected here; the linked Place carries

@@ -1,14 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSaveAndAddAnother } from "../hooks/useSaveAndAddAnother";
 import type { Lodging, LodgingType, CreateLodgingInput, UpdateLodgingInput } from "../types/lodging";
-import type { Location } from "../types/location";
 import lodgingService from "../services/lodging.service";
 import toast from "react-hot-toast";
 import LinkButton from "./LinkButton";
 import Icon from "./ui/Icon";
 import { getLodgingIcon } from "./daily-view/utils";
 import LinkedEntitiesDisplay from "./LinkedEntitiesDisplay";
-import LocationQuickAdd from "./LocationQuickAdd";
+import PlacePicker from "./PlacePicker";
 import AlsoCreatePlaceOption from "./forms/AlsoCreatePlaceOption";
 import { useLinkedCreate } from "../hooks/useLinkedCreate";
 import { useSubmitLock } from "../hooks/useSubmitLock";
@@ -33,7 +32,6 @@ import { useAutoSaveDraft } from "../hooks/useAutoSaveDraft";
 import { useDraftRestore } from "../hooks/useDraftRestore";
 import { useBulkOperations } from "../hooks/useBulkOperations";
 import { useManagerFormWrapper } from "../hooks/useManagerFormWrapper";
-import { createLocationStub } from "../utils/locationHelpers";
 import EmptyState, { EmptyIllustrations } from "./EmptyState";
 import TimezoneSelect from "./TimezoneSelect";
 import CostCurrencyFields from "./CostCurrencyFields";
@@ -66,7 +64,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  *
  * @param props - Component props
  * @param props.tripId - The ID of the trip
- * @param props.locations - Array of trip locations for lodging location selection
  * @param props.tripTimezone - Default timezone for the trip
  * @param props.tripStartDate - Trip start date for default form values (15:00 check-in, 11:00 check-out)
  * @param props.onUpdate - Callback triggered after CRUD operations to refresh parent data
@@ -75,7 +72,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  * ```tsx
  * <LodgingManager
  *   tripId={123}
- *   locations={tripLocations}
  *   tripTimezone="Europe/Paris"
  *   tripStartDate="2024-06-01"
  *   onUpdate={() => refetchTrip()}
@@ -84,7 +80,6 @@ import { stripMarkdown } from "../utils/stripMarkdown";
  */
 interface LodgingManagerProps {
   tripId: number;
-  locations: Location[];
   tripTimezone?: string | null;
   tripStartDate?: string | null;
   onUpdate?: () => void;
@@ -128,7 +123,6 @@ const initialFormState: LodgingFormFields = {
 
 export default function LodgingManager({
   tripId,
-  locations,
   tripTimezone,
   tripStartDate,
   onUpdate,
@@ -168,11 +162,9 @@ export default function LodgingManager({
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const { getLinkSummary, invalidate: invalidateLinkSummary } = useTripLinkSummary(tripId);
 
-  const [showLocationQuickAdd, setShowLocationQuickAdd] = useState(false);
   // Create mode only: also create a Place with the lodging's name and link it.
   const [alsoCreatePlace, setAlsoCreatePlace] = useState(false);
   const { createPlaceNamed } = useLinkedCreate(tripId);
-  const [localLocations, setLocalLocations] = useState<Location[]>(locations);
   // Not React state: the submit handler runs before a state change would be visible.
   const addAnother = useSaveAndAddAnother();
   const [showMoreOptions, setShowMoreOptions] = useState(false);
@@ -268,11 +260,6 @@ export default function LodgingManager({
     // what the user just typed, and the unsaved-changes warning would never fire.
   }, [manager.showForm, manager.editingId, captureInitialValues]);
 
-  // Sync localLocations with locations prop
-  useEffect(() => {
-    setLocalLocations(locations);
-  }, [locations]);
-
   // handleEdit must be defined before handleEditFromUrl since it's used as a dependency
   const handleEdit = useCallback((lodging: Lodging) => {
     setShowMoreOptions(true); // Always show all options when editing
@@ -354,13 +341,6 @@ export default function LodgingManager({
     // whatever the user typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manager.showForm, manager.editingId]);
-
-  const handleLocationCreated = (locationId: number, locationName: string) => {
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
-    handleChange("locationId", locationId);
-    setShowLocationQuickAdd(false);
-  };
 
   // Extended reset that also clears additional local state
   const resetForm = useCallback(() => {
@@ -474,7 +454,7 @@ export default function LodgingManager({
             newLocationId = place.id;
             // Select it in the form too, so a retry after a failed save links
             // this place instead of creating a second one.
-            handleLocationCreated(place.id, place.name);
+            handleChange("locationId", place.id);
             setAlsoCreatePlace(false);
           }
         }
@@ -776,45 +756,15 @@ export default function LodgingManager({
 
           {/* Place: the linked Place carries the address and map position */}
           <FormSection title="Place" icon="place">
-            {showLocationQuickAdd ? (
-              <LocationQuickAdd
-                tripId={tripId}
-                onLocationCreated={handleLocationCreated}
-                onCancel={() => setShowLocationQuickAdd(false)}
-              />
-            ) : (
-              <div className="flex gap-2">
-                <select
-                  id="lodging-location"
-                  name="location"
-                  autoComplete="off"
-                  value={values.locationId || ""}
-                  onChange={(e) =>
-                    handleChange(
-                      "locationId",
-                      e.target.value ? parseInt(e.target.value) : undefined
-                    )
-                  }
-                  className="input flex-1"
-                >
-                  <option value="">No place linked</option>
-                  {localLocations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setShowLocationQuickAdd(true)}
-                  className="btn btn-secondary whitespace-nowrap"
-                >
-                  + New
-                </button>
-              </div>
-            )}
+            <PlacePicker
+              id="lodging-location"
+              ariaLabel="Place"
+              tripId={tripId}
+              value={values.locationId}
+              onChange={(placeId) => handleChange("locationId", placeId ?? undefined)}
+            />
 
-            {!manager.editingId && !values.locationId && !showLocationQuickAdd && (
+            {!manager.editingId && !values.locationId && (
               <AlsoCreatePlaceOption
                 id="lodging-also-create-place"
                 name={values.name}

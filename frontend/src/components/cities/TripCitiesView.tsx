@@ -1,0 +1,381 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import locationService from '../../services/location.service';
+import { useTripCities } from '../../hooks/useTripCities';
+import { placesQueryKey, tripCitiesQueryKey, usePlaces } from '../../hooks/usePlaces';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useEditFromUrlParam } from '../../hooks/useEditFromUrlParam';
+import { useCreateFromUrlParam } from '../../hooks/useCreateFromUrlParam';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import type { Location } from '../../types/location';
+import type { TripCityGroup, TripCityPlace } from '../../types/tripCities';
+import {
+  buildPlaceItemGroups,
+  cityHeading,
+  splitPlaces,
+  type CityItemRef,
+  type CityItemRow,
+  type CityItemType,
+} from '../../utils/tripCities';
+import { countryFlagEmoji, countryNameFromCode } from '../../utils/countryDisplay';
+import { formatDateOnly } from '../../utils/timezone';
+import EmptyState from '../EmptyState';
+import Icon, { type IconName } from '../ui/Icon';
+import PlaceFormModal from './PlaceFormModal';
+import PlacePhotoStrip from './PlacePhotoStrip';
+
+const TYPE_ICONS: Record<CityItemType, IconName> = {
+  activity: 'activity',
+  lodging: 'lodging',
+  transportation: 'transportation',
+  food: 'foodLog',
+  journal: 'journal',
+  custom: 'custom',
+};
+
+export interface TripCitiesViewProps {
+  tripId: number;
+  tripTimezone?: string | null;
+  /** An item was clicked: open it (in the Chronicle, jump to its day; in a tab, open its form). */
+  onOpenItem: (item: CityItemRef & { dayKey: string | null }) => void;
+  /** Open the trip's photo gallery. */
+  onOpenPhotos?: () => void;
+  /**
+   * Read `?highlight=<place id>` and `?edit=<place id>` from the URL: scroll to that place and open
+   * its form. On for a tab or sidebar page, off where the view sits inside the Chronicle.
+   */
+  useUrlParams?: boolean;
+  className?: string;
+}
+
+function itemCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'item' : 'items'}`;
+}
+
+function photoCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'photo' : 'photos'}`;
+}
+
+interface PlaceCardProps {
+  tripId: number;
+  tripTimezone: string | null | undefined;
+  entry: TripCityPlace;
+  highlighted: boolean;
+  onOpenItem: TripCitiesViewProps['onOpenItem'];
+  onOpenPhotos?: () => void;
+  onEdit: (placeId: number) => void;
+  onDelete: (entry: TripCityPlace) => void;
+}
+
+function PlaceCard({
+  tripId,
+  tripTimezone,
+  entry,
+  highlighted,
+  onOpenItem,
+  onOpenPhotos,
+  onEdit,
+  onDelete,
+}: PlaceCardProps) {
+  const resolveTz = useTimezoneResolver();
+  const { place } = entry;
+  const groups = useMemo(
+    () => buildPlaceItemGroups(entry, tripTimezone, resolveTz),
+    [entry, tripTimezone, resolveTz]
+  );
+  const openRow = (row: CityItemRow) => onOpenItem({ type: row.type, id: row.id, dayKey: row.dayKey });
+
+  return (
+    <li
+      id={`place-${place.id}`}
+      data-entity-id={`location-${place.id}`}
+      className={`rounded-xl border bg-white p-3 dark:bg-navy-800 sm:p-4 ${
+        highlighted
+          ? 'border-primary-500 ring-2 ring-primary-300 dark:border-gold dark:ring-gold/40'
+          : 'border-primary-100 dark:border-gold/20'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="flex items-center gap-1.5 text-base font-semibold text-charcoal dark:text-warm-gray">
+            <span className="truncate">{place.name}</span>
+            {place.isFavorite && (
+              <Icon name="starFilled" size={16} className="shrink-0 text-amber-500 dark:text-gold" title="Favorite" />
+            )}
+          </h4>
+          {place.address && (
+            <p className="truncate text-xs text-slate dark:text-dusk-400">{place.address}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onEdit(place.id)}
+            aria-label={`Edit ${place.name}`}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-gold/80 dark:hover:bg-navy-700 sm:min-h-[32px] sm:min-w-[32px]"
+          >
+            <Icon name="edit" size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(entry)}
+            aria-label={`Delete ${place.name}`}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30 sm:min-h-[32px] sm:min-w-[32px]"
+          >
+            <Icon name="delete" size={18} />
+          </button>
+        </div>
+      </div>
+
+      {groups.length > 0 && (
+        <div className="mt-3 space-y-3">
+          {groups.map((group) => (
+            <div key={group.type}>
+              <h5 className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate dark:text-dusk-400">
+                <Icon name={TYPE_ICONS[group.type]} size={14} />
+                {group.label}
+              </h5>
+              <ul className="divide-y divide-gray-100 dark:divide-dusk-700">
+                {group.rows.map((row) => (
+                  <li key={row.key}>
+                    <button
+                      type="button"
+                      onClick={() => openRow(row)}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left hover:bg-primary-50/60 dark:hover:bg-navy-700/60 sm:min-h-[36px]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-charcoal dark:text-warm-gray">
+                          {row.title}
+                        </span>
+                        {row.detail && (
+                          <span className="block truncate text-xs text-slate dark:text-dusk-400">{row.detail}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-xs text-slate dark:text-dusk-400">
+                        {row.when ?? 'No day yet'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {entry.photoCount > 0 && (
+        <div className="mt-3">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h5 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate dark:text-dusk-400">
+              <Icon name="photos" size={14} />
+              {photoCountLabel(entry.photoCount)}
+            </h5>
+            {onOpenPhotos && (
+              <button
+                type="button"
+                onClick={onOpenPhotos}
+                className="text-xs font-semibold text-primary-600 hover:underline dark:text-teal-300"
+              >
+                Open gallery
+              </button>
+            )}
+          </div>
+          <PlacePhotoStrip
+            tripId={tripId}
+            placeName={place.name}
+            photoIds={entry.photoIds}
+            photoCount={entry.photoCount}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * A trip browsed by city: each city (in the order the trip reaches them) lists its places, and each
+ * place its stays, activities, meals, transport, custom items, journal entries and photos. Places
+ * nothing points at appear under "Saved places" in their city. Places with no known city come last.
+ */
+export default function TripCitiesView({
+  tripId,
+  tripTimezone,
+  onOpenItem,
+  onOpenPhotos,
+  useUrlParams = false,
+  className = '',
+}: TripCitiesViewProps) {
+  const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const { data, isLoading, isError, refetch } = useTripCities(tripId);
+  const { data: places = [], isLoading: placesLoading } = usePlaces(tripId);
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+  const [form, setForm] = useState<{ open: boolean; place: Location | null }>({ open: false, place: null });
+
+  const highlightParam = useUrlParams ? searchParams.get('highlight') : null;
+  const highlightPlaceId = highlightParam && /^\d+$/.test(highlightParam) ? Number(highlightParam) : null;
+
+  const openEdit = useCallback(
+    (placeId: number) => {
+      const place = places.find((p) => p.id === placeId);
+      if (place) setForm({ open: true, place });
+    },
+    [places]
+  );
+
+  // `?edit=<place id>` (an old Places link, or the "Edit" in an entity popup) opens that place's form.
+  useEditFromUrlParam(places, (place: Location) => setForm({ open: true, place }), {
+    loading: placesLoading,
+    // Inside the Chronicle `?edit=` is not ours to consume.
+    paramName: useUrlParams ? 'edit' : 'citiesViewEdit',
+  });
+
+  // `?action=new` (the mobile capture sheet's "Place") opens the Saved place form.
+  useCreateFromUrlParam(() => setForm({ open: true, place: null }), { enabled: useUrlParams });
+
+  // Scroll to the place a `?highlight=` link points at once its card is on the page.
+  useEffect(() => {
+    if (!highlightPlaceId || !data) return;
+    const element = document.getElementById(`place-${highlightPlaceId}`);
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [highlightPlaceId, data]);
+
+  const refreshAll = () => {
+    void queryClient.invalidateQueries({ queryKey: placesQueryKey(tripId) });
+    void queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
+  };
+
+  const handleDelete = async (entry: TripCityPlace) => {
+    const { place } = entry;
+    const confirmed = await confirm({
+      title: `Delete ${place.name}?`,
+      message: `“${place.name}” is removed from the trip. Anything that was there stays, but no longer has a place. You can't undo this.`,
+      confirmLabel: 'Delete place',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await locationService.deleteLocation(place.id);
+      toast.success(`Deleted ${place.name}`);
+      refreshAll();
+      // The items that were at the place lose it, so their lists are stale too.
+      for (const key of ['activities', 'lodging', 'transportation', 'customItems', 'journal', 'photos']) {
+        void queryClient.invalidateQueries({ queryKey: [key, tripId] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['food-log'] });
+    } catch (error) {
+      console.error('Failed to delete place:', error);
+      toast.error("Couldn't delete the place. Try again.");
+    }
+  };
+
+  const cities: TripCityGroup[] = data?.cities ?? [];
+  const placeCount = cities.reduce((sum, group) => sum + group.places.length, 0);
+
+  const renderCity = (group: TripCityGroup) => {
+    const { used, saved } = splitPlaces(group);
+    const heading = cityHeading(group);
+    const country = group.countryCode ? countryNameFromCode(group.countryCode) : '';
+    const flag = countryFlagEmoji(group.countryCode);
+    const headingId = `city-${group.key.replace(/[^a-z0-9]+/gi, '-')}`;
+    const firstDay = group.firstDate ? formatDateOnly(group.firstDate.slice(0, 10), { month: 'short', day: 'numeric' }) : null;
+    const card = (entry: TripCityPlace) => (
+      <PlaceCard
+        key={entry.place.id}
+        tripId={tripId}
+        tripTimezone={tripTimezone}
+        entry={entry}
+        highlighted={highlightPlaceId === entry.place.id}
+        onOpenItem={onOpenItem}
+        onOpenPhotos={onOpenPhotos}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+      />
+    );
+
+    return (
+      <section key={group.key} aria-labelledby={headingId} className="space-y-3">
+        <header>
+          <h3 id={headingId} className="flex flex-wrap items-baseline gap-x-2 text-lg font-bold text-charcoal dark:text-warm-gray">
+            <span>{heading}</span>
+            {(flag || country) && (
+              <span className="text-sm font-medium text-slate dark:text-dusk-400">
+                {flag && <span aria-hidden="true">{flag} </span>}
+                {country}
+              </span>
+            )}
+          </h3>
+          <p className="text-xs text-slate dark:text-dusk-400">
+            {[
+              itemCountLabel(group.itemCount),
+              group.photoCount > 0 ? photoCountLabel(group.photoCount) : null,
+              firstDay ? `from ${firstDay}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {group.city === null && (
+            <p className="mt-0.5 text-xs text-slate dark:text-dusk-400">
+              These places don&apos;t have a city yet. Edit a place to add one.
+            </p>
+          )}
+        </header>
+        {used.length > 0 && <ul className="space-y-3">{used.map(card)}</ul>}
+        {saved.length > 0 && (
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold text-slate dark:text-dusk-300">Saved places</h4>
+            <ul className="space-y-3">{saved.map(card)}</ul>
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <div className={`space-y-6 ${className}`}>
+      <ConfirmDialogComponent />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-charcoal dark:text-warm-gray sm:text-2xl">Cities</h2>
+        <button
+          type="button"
+          onClick={() => setForm({ open: true, place: null })}
+          className="btn btn-primary min-h-[44px] whitespace-nowrap text-sm sm:min-h-0 sm:text-base"
+        >
+          Saved place
+        </button>
+      </div>
+
+      {isLoading ? (
+        <p className="text-sm text-slate dark:text-dusk-400" role="status">
+          Loading cities…
+        </p>
+      ) : isError ? (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+          Couldn&apos;t load the cities.{' '}
+          <button type="button" onClick={() => void refetch()} className="font-semibold underline">
+            Try again
+          </button>
+        </div>
+      ) : placeCount === 0 ? (
+        <EmptyState
+          icon="place"
+          message="No places yet"
+          subMessage="Pick a place when you add a stay or an activity, or save one you want to see."
+          actionLabel="Save a place"
+          onAction={() => setForm({ open: true, place: null })}
+        />
+      ) : (
+        <div className="space-y-8">{cities.map(renderCity)}</div>
+      )}
+
+      <PlaceFormModal
+        tripId={tripId}
+        isOpen={form.open}
+        place={form.place}
+        onClose={() => setForm((prev) => ({ ...prev, open: false }))}
+      />
+    </div>
+  );
+}

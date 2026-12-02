@@ -41,6 +41,8 @@ export type CustomItem = {
   location?: {
     id: number;
     name: string;
+    city?: string | null;
+    countryCode?: string | null;
     latitude: number | null;
     longitude: number | null;
   } | null;

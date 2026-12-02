@@ -1,7 +1,5 @@
 import { useState, useEffect, useCallback, forwardRef } from "react";
 import type { Activity } from "../../types/activity";
-import type { Location } from "../../types/location";
-import { createLocationStub } from "../../utils/locationHelpers";
 import type { ActivityCategory } from "../../types/user";
 import { useFormFields } from "../../hooks/useFormFields";
 import { useFieldErrors } from "../../hooks/useFieldErrors";
@@ -12,7 +10,7 @@ import DraftRestorePrompt from "../DraftRestorePrompt";
 import TimezoneSelect from "../TimezoneSelect";
 import CostCurrencyFields from "../CostCurrencyFields";
 import BookingFields from "../BookingFields";
-import LocationQuickAdd from "../LocationQuickAdd";
+import PlacePicker from "../PlacePicker";
 import AlsoCreatePlaceOption from "./AlsoCreatePlaceOption";
 import { useLinkedCreate } from "../../hooks/useLinkedCreate";
 import {
@@ -68,7 +66,6 @@ export interface ActivityFormData {
 interface ActivityFormProps {
   formId: string;
   tripId: number;
-  locations: Location[];
   activityCategories: ActivityCategory[];
   tripTimezone?: string | null;
   tripStartDate?: string | null;
@@ -76,7 +73,6 @@ interface ActivityFormProps {
   editingActivity?: Activity | null;
   editingLocationId?: number | null;
   onSubmit: (data: ActivityFormData, locationId: number | null) => Promise<void>;
-  onLocationCreated?: (locationId: number, locationName: string) => void;
   defaultUnscheduled?: boolean;
   showMoreOptionsDefault?: boolean;
   onDirtyChange?: (isDirty: boolean) => void;
@@ -112,7 +108,6 @@ const getInitialFormState = (
 const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function ActivityForm({
   formId,
   tripId,
-  locations,
   activityCategories,
   tripTimezone,
   tripStartDate,
@@ -120,18 +115,15 @@ const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function Act
   editingActivity,
   editingLocationId,
   onSubmit,
-  onLocationCreated,
   defaultUnscheduled = false,
   showMoreOptionsDefault = false,
   onDirtyChange,
 }: ActivityFormProps, ref) {
   const resolveTz = useTimezoneResolver();
-  const [showLocationQuickAdd, setShowLocationQuickAdd] = useState(false);
   // Create mode only: also create a Place with the activity's name and link it.
   const [alsoCreatePlace, setAlsoCreatePlace] = useState(false);
   const { createPlaceNamed } = useLinkedCreate(tripId);
   const [showMoreOptions, setShowMoreOptions] = useState(showMoreOptionsDefault);
-  const [localLocations, setLocalLocations] = useState<Location[]>(locations);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDraftPrompt, setShowDraftPrompt] = useState(false);
 
@@ -199,11 +191,6 @@ const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function Act
     draft.clearDraft();
     setShowDraftPrompt(false);
   }, [draft]);
-
-  // Sync localLocations with locations prop
-  useEffect(() => {
-    setLocalLocations(locations);
-  }, [locations]);
 
   // Populate form when editing
   useEffect(() => {
@@ -335,14 +322,6 @@ const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function Act
     [handleChange, deriveStart, values.startDate, values.startTime]
   );
 
-  const handleLocationCreated = (locationId: number, locationName: string) => {
-    const newLocation = createLocationStub(locationId, locationName, tripId);
-    setLocalLocations([...localLocations, newLocation]);
-    handleChange("locationId", locationId);
-    setShowLocationQuickAdd(false);
-    onLocationCreated?.(locationId, locationName);
-  };
-
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -412,7 +391,7 @@ const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function Act
           locationId = place.id;
           // Select it in the form too, so a retry after a failed save links
           // this place instead of creating a second one.
-          handleLocationCreated(place.id, place.name);
+          handleChange("locationId", place.id);
           setAlsoCreatePlace(false);
         }
       }
@@ -713,49 +692,18 @@ const ActivityForm = forwardRef<HTMLFormElement, ActivityFormProps>(function Act
         )}
       </FormSection>
 
-      {/* Place: linked through the entity link system */}
+      {/* Place: the activity's own place (one per item) */}
       <FormSection title="Place" icon="place">
-        {showLocationQuickAdd ? (
-          <LocationQuickAdd
-            tripId={tripId}
-            onLocationCreated={handleLocationCreated}
-            onCancel={() => setShowLocationQuickAdd(false)}
-          />
-        ) : (
-          <div className="flex gap-2">
-            <select
-              id={`${formId}-location`}
-              name="location"
-              autoComplete="off"
-              value={values.locationId || ""}
-              onChange={(e) =>
-                handleChange(
-                  "locationId",
-                  e.target.value ? parseInt(e.target.value) : undefined
-                )
-              }
-              className="input flex-1"
-              disabled={isSubmitting}
-            >
-              <option value="">No place linked</option>
-              {localLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowLocationQuickAdd(true)}
-              className="btn btn-secondary whitespace-nowrap"
-              disabled={isSubmitting}
-            >
-              + New
-            </button>
-          </div>
-        )}
+        <PlacePicker
+          id={`${formId}-location`}
+          ariaLabel="Place"
+          tripId={tripId}
+          value={values.locationId}
+          onChange={(placeId) => handleChange("locationId", placeId ?? undefined)}
+          disabled={isSubmitting}
+        />
 
-        {!isEditMode && !values.locationId && !showLocationQuickAdd && (
+        {!isEditMode && !values.locationId && (
           <AlsoCreatePlaceOption
             id={`${formId}-also-create-place`}
             name={values.name}

@@ -9,6 +9,7 @@ const item = (key: string, start: string | null, extra: Partial<TimelineItem> = 
   entityId: 1,
   title: key,
   subtitle: null,
+  place: null,
   start,
   end: null,
   allDay: false,

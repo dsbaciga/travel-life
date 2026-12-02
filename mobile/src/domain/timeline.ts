@@ -16,6 +16,7 @@ import {
   addDaysToDayKey,
   dateOnlyKey,
   dayKeyInTimezone,
+  placeLabel,
   resolveTimezone,
 } from '@travel-life/shared';
 
@@ -35,6 +36,8 @@ export interface TimelineItem {
   entityId: EntityId;
   title: string;
   subtitle: string | null;
+  /** Where it is: the item's place as "name · city". Null for an item with no place. */
+  place: string | null;
   start: string | null;
   end: string | null;
   allDay: boolean;
@@ -78,9 +81,13 @@ export function buildTimelineItems(
 ): TimelineItem[] {
   const items: TimelineItem[] = [];
   const locationName = new Map<string, string>();
+  const locationLabel = new Map<string, string>();
   for (const location of sources.locations ?? []) {
     locationName.set(String(location.id), location.name);
+    locationLabel.set(String(location.id), placeLabel(location));
   }
+  const placeLine = (id: EntityId | null | undefined): string | null =>
+    id === null || id === undefined ? null : (locationLabel.get(String(id)) ?? null);
   const place = (id: EntityId | null, text: string | null): string | null =>
     (id !== null ? locationName.get(String(id)) : undefined) ?? text ?? null;
 
@@ -92,6 +99,7 @@ export function buildTimelineItems(
       entityId: activity.id,
       title: activity.name,
       subtitle: activity.category,
+      place: placeLine(activity.locationId),
       start: activity.startTime,
       end: activity.endTime,
       allDay: activity.allDay,
@@ -115,6 +123,7 @@ export function buildTimelineItems(
       entityId: leg.id,
       title: route ? `${label}: ${route}` : label,
       subtitle: [leg.company, leg.referenceNumber].filter(Boolean).join(' ') || null,
+      place: null,
       // Once a leg has really left, that is the time that matters.
       start: leg.actualStart ?? leg.scheduledStart,
       end: leg.actualEnd ?? leg.scheduledEnd,
@@ -134,6 +143,7 @@ export function buildTimelineItems(
       entityKind: 'LODGING' as const,
       entityId: stay.id,
       subtitle: stay.address,
+      place: placeLine(stay.locationId),
       end: null,
       allDay: false,
       timezone,
@@ -166,6 +176,7 @@ export function buildTimelineItems(
       entityId: custom.id,
       title: custom.name,
       subtitle: null,
+      place: placeLine(custom.locationId),
       start: custom.startTime,
       end: custom.endTime,
       allDay: custom.allDay,

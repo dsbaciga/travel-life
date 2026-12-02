@@ -11,6 +11,7 @@ import type { EntityId, SyncEntityKind } from '@travel-life/shared';
 import { dayKeyInTimezone, formatDateOnly, resolveTimezone } from '@travel-life/shared';
 
 import { showActionSheet } from '@/components/ActionSheet';
+import CitiesList from '@/components/CitiesList';
 import TimelineRow from '@/components/TimelineRow';
 import Icon from '@/components/Icon';
 import MapToButton from '@/components/MapToButton';
@@ -22,6 +23,7 @@ import {
   reorderActivities,
   toggleChecklistItem,
 } from '@/domain/mutations';
+import { placeLabelFor } from '@/domain/places';
 import { buildTripDays, unscheduledItems, type TimelineItem } from '@/domain/timeline';
 import { getDb } from '@/lib/db';
 import { successFeedback, tapFeedback, warningFeedback } from '@/lib/feedback';
@@ -41,11 +43,10 @@ import { entityTypeLabel } from '@/lib/labels';
 import { formatMoney } from '@/lib/summaries';
 import { showToast } from '@/lib/toast';
 
-type Mode = 'days' | 'types' | 'checklists' | 'review';
+type Mode = 'days' | 'cities' | 'types' | 'checklists' | 'review';
 
 const TYPE_TABS: readonly { kind: FormKind; label: string }[] = [
   { kind: 'ACTIVITY', label: 'Activities' },
-  { kind: 'LOCATION', label: 'Locations' },
   { kind: 'TRANSPORTATION', label: 'Transport' },
   { kind: 'LODGING', label: 'Stays' },
   { kind: 'SAVED_LINK', label: 'Links' },
@@ -54,6 +55,9 @@ const TYPE_TABS: readonly { kind: FormKind; label: string }[] = [
   { kind: 'JOURNAL_ENTRY', label: 'Journal' },
   { kind: 'CUSTOM_ITEM', label: 'Custom' },
 ];
+
+/** Kinds whose rows show the place they are at. */
+const PLACE_KINDS: ReadonlySet<FormKind> = new Set(['ACTIVITY', 'LODGING', 'CUSTOM_ITEM', 'FOOD_LOG', 'JOURNAL_ENTRY']);
 
 interface PendingEntity {
   id: number;
@@ -90,6 +94,7 @@ export default function TripScreen() {
   const [typeKind, setTypeKind] = useState<FormKind>('ACTIVITY');
 
   const { data: typeRows = [] } = useEntities(trip?.id, typeKind as SyncEntityKind);
+  const { data: places = [] } = useEntities(trip?.id, 'LOCATION');
   const { data: savedLinks = [] } = useEntities(trip?.id, 'SAVED_LINK');
   const { data: checklists = [] } = useEntities(trip?.id, 'CHECKLIST');
   const { data: checklistItems = [] } = useEntities(trip?.id, 'CHECKLIST_ITEM');
@@ -246,6 +251,7 @@ export default function TripScreen() {
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip label="Day by day" selected={mode === 'days'} onPress={() => setMode('days')} />
+        <Chip label="Cities" selected={mode === 'cities'} onPress={() => setMode('cities')} />
         <Chip label="By type" selected={mode === 'types'} onPress={() => setMode('types')} />
         <Chip label="Checklists" selected={mode === 'checklists'} onPress={() => setMode('checklists')} />
         <Chip label="Review queue" selected={mode === 'review'} onPress={() => setMode('review')} />
@@ -285,6 +291,35 @@ export default function TripScreen() {
                 />
               </View>
             )
+          }
+        />
+      </Screen>
+    );
+  }
+
+  if (mode === 'cities') {
+    return (
+      <Screen scroll={false} padded={false}>
+        <CitiesList
+          tripId={trip.id}
+          tripTimezone={trip.timezone}
+          header={
+            <View>
+              {modeBar}
+              <View style={styles.rowWrap}>
+                <Button
+                  label="New place"
+                  icon="add"
+                  variant="secondary"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/entity/[kind]/[id]',
+                      params: { kind: 'LOCATION', id: 'new', tripId: String(trip.id) },
+                    })
+                  }
+                />
+              </View>
+            </View>
           }
         />
       </Screen>
@@ -343,6 +378,11 @@ export default function TripScreen() {
                   </AppText>
                   {dirty?.has(`${typeKind}:${row.id}`) ? <PendingDot /> : null}
                 </Row>
+                {PLACE_KINDS.has(typeKind) && placeLabelFor(places, row.locationId as EntityId | null | undefined) ? (
+                  <AppText variant="place" muted numberOfLines={1}>
+                    {placeLabelFor(places, row.locationId as EntityId | null | undefined)}
+                  </AppText>
+                ) : null}
                 {typeKind === 'EXPENSE' && typeof row.amount === 'number' ? (
                   <AppText muted style={styles.tabular}>
                     {formatMoney(row.amount, typeof row.currency === 'string' ? row.currency : null, false)}
