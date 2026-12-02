@@ -147,6 +147,7 @@ function transformTripToBackupFormat(trip: Record<string, unknown>): BackupTrip 
       rating: f.rating as number,
       notes: f.notes as string | null,
       orderAgain: f.orderAgain as boolean,
+      date: (f.date as string | null | undefined) ?? null, // a Date at runtime; JSON turns it into an ISO string
       activityId: f.activityId as number | null,
       locationId: f.locationId as number | null,
       photos: ((f.photos ?? []) as Array<{ photoId: number; sortOrder?: number }>).map((p) => ({
@@ -428,6 +429,7 @@ async function fetchTripWithRelatedData(tripId: number): Promise<Record<string, 
           rating: true,
           notes: true,
           orderAgain: true,
+          date: true,
           activityId: true,
           locationId: true,
           photos: { select: { photoId: true, sortOrder: true } },

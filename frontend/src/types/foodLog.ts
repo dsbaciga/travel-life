@@ -25,6 +25,8 @@ export type FoodLogEntry = {
   rating: number;
   notes: string | null;
   orderAgain: boolean;
+  /** Calendar day the meal belongs to (date-only, UTC midnight), or null when not tied to a day. */
+  date: string | null;
   /** Attached photos in display order. */
   photos: FoodLogPhoto[];
   createdAt: string;
@@ -49,6 +51,8 @@ export type CreateFoodLogEntryInput = {
   rating: number;
   notes?: string | null;
   orderAgain?: boolean;
+  /** `YYYY-MM-DD` calendar day, or null to clear it. */
+  date?: string | null;
   activityId?: number | null;
   locationId?: number | null;
 };

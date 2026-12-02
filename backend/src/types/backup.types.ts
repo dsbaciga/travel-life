@@ -423,6 +423,8 @@ const BackupFoodLogEntrySchema = z.object({
   rating: z.number().int().min(1).max(5),
   notes: z.string().nullable().optional(),
   orderAgain: z.boolean().optional(),
+  // Absent in backups made before meals had a day, so those still restore (undated).
+  date: z.string().nullable().optional(), // ISO date
   activityId: z.number().nullable().optional(),
   locationId: z.number().nullable().optional(),
   photos: z

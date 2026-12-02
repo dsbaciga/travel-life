@@ -374,10 +374,10 @@ describe('BackupService', () => {
         languages: [],
         foodLogEntries: [
           {
-            restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: null, orderAgain: true, activityId: 4, locationId: null,
+            restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: null, orderAgain: true, date: new Date('2026-11-29T00:00:00.000Z'), activityId: 4, locationId: null,
             photos: [{ photoId: 12, sortOrder: 1 }],
           },
-          { restaurantName: 'Cafe', dish: 'Flat white', rating: 4, notes: null, orderAgain: false, activityId: null, locationId: null },
+          { restaurantName: 'Cafe', dish: 'Flat white', rating: 4, notes: null, orderAgain: false, date: null, activityId: null, locationId: null },
         ],
       });
 
@@ -387,10 +387,11 @@ describe('BackupService', () => {
       // an entry with no photos exports an empty list rather than omitting the key.
       expect(result.trips[0].foodLogEntries).toEqual([
         {
-          restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: null, orderAgain: true, activityId: 4, locationId: null,
+          restaurantName: 'Trattoria', dish: 'Carbonara', rating: 5, notes: null, orderAgain: true, date: new Date('2026-11-29T00:00:00.000Z'), activityId: 4, locationId: null,
           photos: [{ photoId: 12, sortOrder: 1 }],
         },
-        { restaurantName: 'Cafe', dish: 'Flat white', rating: 4, notes: null, orderAgain: false, activityId: null, locationId: null, photos: [] },
+        // An undated meal exports an explicit null day
+        { restaurantName: 'Cafe', dish: 'Flat white', rating: 4, notes: null, orderAgain: false, date: null, activityId: null, locationId: null, photos: [] },
       ]);
     });
 

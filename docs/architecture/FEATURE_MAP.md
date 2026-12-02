@@ -25,6 +25,8 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Journal (+ AI drafting, per-day AI draft) | `journalEntry`, `journalEntryAi`, `journalDayDraft`, `services/_shared/dayDraft` | `JournalManager`, `MarkdownEditor` |
 | Entity links (any entity to any entity) | `entityLink`, `services/_shared/entityLinkCleanup` | `LinkPanel`, `LinkedEntitiesDisplay`, `EntityPickerModal`, `useEntityLinking` |
 | Timeline / daily view / agenda | (client-side, from trip data) | `Timeline`, `components/timeline/`, `components/daily-view/`, `components/agenda/`, `useTripAgendaData`, `utils/dayAgenda` |
+| Trip Chronicle (default trip layout: one day stream with Plan / Go / Relive phases, lens filter, map/Inspector/budget/essentials side panel, Add to Day composer, bulk move and delete, day photo strip, mobile inline Inspector) | none (client-side, from trip data and the existing entity services) | `components/chronicle/` (`TripChronicleView`, `ChronicleInspector`, `ChronicleLensFilter`, `DayPhotoStrip`, `TripItemComposerModal`), `utils/dayChronicle` (builds a day's blocks), `utils/chronicleBulkMove` (whole-day shift planning), `utils/chronicleSpend` (per-currency totals), `utils/chronicleDeepLinks` (`?tab=` legacy override), `hooks/useTripPhase`, `store/navigationStore` (stored layout) |
+| Command palette quick actions (new trip, layout switch, inbox, checklists, stats; arrow keys and Enter) | none | `GlobalSearch` (⌘K) |
 | Today view / Today mode (live next-up card, local + home clocks) | trip data (client-side) | `components/today/`, `trip-dashboard/TodayModeCard`, `utils/todayNextUp`, `useActiveTrip` |
 | Multi-city route planner (ordered stops, route map, optimiser, road distances per leg via `routing`) | `tripStop`, `routing` | `components/route-planner/` (`RoutePlanner`, `RoutePlannerMap`) |
 | Compare 2-8 trips (table, map, timeline, cost) | `tripComparison` | `TripComparisonPage`, `components/trip-comparison/` |
@@ -46,7 +48,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Checklists and packing | `checklist`, `packingSuggestion`, `data/checklist-defaults` | `ChecklistsPage`, `ChecklistDetailPage`, `PackingSuggestions` |
 | Weather | `weather` | `WeatherCard`, `WeatherSettings` |
 | Language phrases | `languagePhrase`, `tripLanguage`, `data/language-phrases*` | `PhraseBank`, `TripLanguageSelector` |
-| Food log / nearby food | `foodLog`, `nearbyFood` | `FoodLogPage`, `FoodLogManager`, `DietaryTagSelector` |
+| Food log / nearby food (an entry has an optional calendar `date`; `?edit=<id>` on the Food log tab opens that entry) | `foodLog`, `nearbyFood` | `FoodLogPage`, `FoodLogManager`, `DietaryTagSelector` |
 | Saved links inbox (+ email ingest) | `savedLink`, `linkMetadata`, `emailIngest`, `emailLinkExtractor` | `SavedLinksInboxPage`, `SavedLinksManager`, `LinkIngestSettings` |
 | Souvenirs | `checklist` (a checklist type) | `SouvenirManager` |
 
@@ -161,6 +163,8 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Per-trip tint for hero surfaces and photo overlays (used by `TripHeroHeader`, `DashboardHero`, `TripCard`) | `useTripTint`, `tintOverlay`, `withAlpha` | `hooks/useTripTint.ts` |
 | Safe post-login redirect / auth-page checks | `lib/authRedirect` | `lib/` |
 | Photo viewer touch gestures (swipe, pinch, double-tap) | `utils/lightboxGestures` | `utils/` |
+| Chronicle bulk move: day difference between two `YYYY-MM-DD` days, shift a date-only value (meals, which have an optional day) | `dayDelta`, `shiftDateOnly` | `utils/chronicleBulkMove.ts` |
+| Authenticated Immich thumbnails for a list of photos (a plain `<img src>` gets a 401) | `useImmichThumbnailCache`, `useImmichThumbnail` | `hooks/useImmichThumbnail.ts` |
 | Entity type metadata (labels, icons, colors) | `lib/entityConfig` | `lib/` |
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |

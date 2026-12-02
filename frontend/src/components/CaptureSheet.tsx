@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import Icon, { type IconName } from './ui/Icon';
 import { useActiveTrip, getDayOfTrip } from '../hooks/useActiveTrip';
+import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
+import { dayKeyInTimezone } from '../utils/timezone';
+import TripItemComposerModal, { type ComposerItemType } from './chronicle/TripItemComposerModal';
 
 interface CaptureSheetProps {
   isOpen: boolean;
@@ -13,23 +16,56 @@ interface CaptureOption {
   label: string;
   hint: string;
   icon: IconName;
-  /** Trip-detail tab this capture type lives on. */
-  tab: string;
-  /**
-   * Whether the destination tab needs `?action=new` to open its create form.
-   * The photos tab renders its uploader inline, so it opens without one.
-   */
-  opensForm: boolean;
+  /** If set, opens the unified TripItemComposerModal in-place instead of navigating away. */
+  composerType?: ComposerItemType;
+  /** Trip-detail tab fallback (used for Photos uploader). */
+  tab?: string;
+  /** Whether the destination tab needs ?action=new to open its create form. */
+  opensForm?: boolean;
 }
 
 const CAPTURE_OPTIONS: CaptureOption[] = [
   {
-    id: 'photos',
-    label: 'Photos',
-    hint: 'Upload from camera roll',
-    icon: 'photo',
-    tab: 'photos',
-    opensForm: false,
+    id: 'activity',
+    label: 'Activity',
+    hint: 'Sightseeing, tour, or stop',
+    icon: 'activity',
+    composerType: 'activity',
+  },
+  {
+    id: 'food',
+    label: 'Food & Drink',
+    hint: 'Log a meal or restaurant',
+    icon: 'foodLog',
+    composerType: 'food',
+  },
+  {
+    id: 'expense',
+    label: 'Expense',
+    hint: 'Log spending on the go',
+    icon: 'wallet',
+    composerType: 'expense',
+  },
+  {
+    id: 'journal',
+    label: 'Journal note',
+    hint: 'Write about today',
+    icon: 'journal',
+    composerType: 'journal',
+  },
+  {
+    id: 'lodging',
+    label: 'Stay',
+    hint: 'Where you stayed',
+    icon: 'lodging',
+    composerType: 'lodging',
+  },
+  {
+    id: 'transportation',
+    label: 'Transport',
+    hint: 'Flights, trains, drives',
+    icon: 'transportation',
+    composerType: 'transportation',
   },
   {
     id: 'location',
@@ -40,49 +76,38 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
     opensForm: true,
   },
   {
-    id: 'journal',
-    label: 'Journal entry',
-    hint: 'Write about today',
-    icon: 'journal',
-    tab: 'journal',
-    opensForm: true,
-  },
-  {
-    id: 'lodging',
-    label: 'Stay',
-    hint: 'Where you stayed',
-    icon: 'lodging',
-    tab: 'lodging',
-    opensForm: true,
-  },
-  {
-    id: 'transportation',
-    label: 'Transport',
-    hint: 'Flights, trains, drives',
-    icon: 'transportation',
-    tab: 'transportation',
-    opensForm: true,
+    id: 'photos',
+    label: 'Photos',
+    hint: 'Upload from camera roll',
+    icon: 'photo',
+    tab: 'photos',
   },
 ];
 
 /**
- * Bottom sheet listing the five things a traveller can capture, filed against
- * the trip they are in (or their active trip when opened from elsewhere).
+ * Bottom sheet listing what a traveller can capture, filed against the trip
+ * they are in (or their active trip when opened from elsewhere).
  *
- * Replaces the "unlabelled + button" pattern: every row names what it creates
- * and the header names the trip it will be attached to, so capture never files
- * an entry somewhere the user did not expect.
+ * Structured items open the unified TripItemComposerModal in-place so capture
+ * never navigates the user away from what they are doing.
  */
 export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const navigate = useNavigate();
-  // Only resolve the target trip once the sheet is actually opened — this
-  // component is mounted by the always-present bottom nav, including on the
-  // signed-out login screen.
-  const { trip, isLoading } = useActiveTrip({ enabled: isOpen });
+  const resolveTz = useTimezoneResolver();
+  const [inlineComposerType, setInlineComposerType] = useState<ComposerItemType | null>(null);
+  // Keep active trip query enabled while either the sheet or inline composer is open.
+  const { trip, isLoading } = useActiveTrip({ enabled: isOpen || inlineComposerType !== null });
   const sheetRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  // Set when the sheet closes to hand off to the composer, which takes focus itself.
+  const openingComposer = useRef(false);
 
   const dayOfTrip = useMemo(() => getDayOfTrip(trip), [trip]);
+  const tripTimezone = resolveTz(trip?.timezone);
+  const todayKey = useMemo(
+    () => dayKeyInTimezone(new Date().toISOString(), tripTimezone),
+    [tripTimezone]
+  );
 
   // Close on Escape and hold focus inside the sheet while it is open.
   useEffect(() => {
@@ -118,17 +143,26 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      if (openingComposer.current) {
+        openingComposer.current = false;
+        return;
+      }
       previouslyFocused.current?.focus();
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const handleCapture = (option: CaptureOption) => {
     if (!trip) return;
-    const action = option.opensForm ? '&action=new' : '';
-    navigate(`/trips/${trip.id}?tab=${option.tab}${action}`);
-    onClose();
+    if (option.composerType) {
+      openingComposer.current = true;
+      setInlineComposerType(option.composerType);
+      onClose();
+      return;
+    }
+    if (option.tab) {
+      navigate(`/trips/${trip.id}?tab=${option.tab}${option.opensForm ? '&action=new' : ''}`);
+      onClose();
+    }
   };
 
   const subtitle = [
@@ -139,6 +173,8 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     .join(' · ');
 
   return (
+    <>
+    {isOpen && (
     <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Add to trip">
       <button
         type="button"
@@ -229,5 +265,17 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         </div>
       </div>
     </div>
+    )}
+    {trip && inlineComposerType !== null && (
+      <TripItemComposerModal
+        isOpen
+        onClose={() => setInlineComposerType(null)}
+        tripId={trip.id}
+        tripTimezone={tripTimezone}
+        dayKey={todayKey}
+        initialType={inlineComposerType}
+      />
+    )}
+    </>
   );
 }

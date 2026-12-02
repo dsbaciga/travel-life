@@ -1,0 +1,435 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildDayChronicle,
+  filterChronicleBlocks,
+  chronicleBlocksToAgendaItems,
+} from '../dayChronicle';
+import { deriveDefaultTripPhase } from '../../hooks/useTripPhase';
+import { TripStatus } from '../../types/trip';
+import type { Activity } from '../../types/activity';
+import type { Transportation } from '../../types/transportation';
+import type { Lodging } from '../../types/lodging';
+import type { JournalEntry } from '../../types/journalEntry';
+import type { FoodLogEntry } from '../../types/foodLog';
+import type { TripExpense } from '../../types/expense';
+
+const resolveUtc = (tz: string | null | undefined) => tz || 'UTC';
+
+describe('buildDayChronicle', () => {
+  it('unifies activities, transport, lodging, journal, food, and standalone expenses in chronological order', () => {
+    const activities: Activity[] = [
+      {
+        id: 1,
+        tripId: 10,
+        parentId: null,
+        locationId: 5,
+        name: 'Fushimi Inari',
+        description: null,
+        category: 'Sightseeing',
+        allDay: false,
+        startTime: '2026-10-14T07:00:00.000Z',
+        endTime: null,
+        timezone: 'UTC',
+        cost: 0,
+        currency: 'USD',
+        bookingUrl: null,
+        bookingReference: null,
+        notes: 'Go early',
+        dietaryTags: null,
+        manualOrder: null,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      },
+    ];
+
+    const transportation: Transportation[] = [
+      {
+        id: 2,
+        tripId: 10,
+        type: 'train',
+        fromLocationId: null,
+        toLocationId: null,
+        fromLocationName: 'Tokyo',
+        toLocationName: 'Kyoto',
+        departureTime: '2026-10-14T09:15:00.000Z',
+        arrivalTime: null,
+        startTimezone: 'UTC',
+        endTimezone: 'UTC',
+        carrier: 'JR',
+        vehicleNumber: 'Nozomi 24',
+        confirmationNumber: 'JR-123',
+        loyaltyProgramId: null,
+        cost: 92,
+        currency: 'USD',
+        notes: null,
+        connectionGroupId: null,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      },
+    ];
+
+    const lodging: Lodging[] = [
+      {
+        id: 3,
+        tripId: 10,
+        locationId: null,
+        type: 'hotel',
+        name: 'Hotel The Mitsui',
+        address: 'Kyoto',
+        checkInDate: '2026-10-14T15:00:00.000Z',
+        checkOutDate: '2026-10-17T11:00:00.000Z',
+        timezone: 'UTC',
+        confirmationNumber: 'MK-8821',
+        loyaltyProgramId: null,
+        cost: 420,
+        currency: 'USD',
+        bookingUrl: null,
+        notes: null,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      },
+    ];
+
+    const journalEntries: JournalEntry[] = [
+      {
+        id: 4,
+        tripId: 10,
+        date: '2026-10-14T00:00:00.000Z',
+        title: 'Lanterns in Gion',
+        content: 'Quiet evening walk.',
+        entryType: 'daily',
+        mood: 'happy',
+        weatherNotes: null,
+        createdAt: '2026-10-14T22:00:00.000Z',
+        updatedAt: '2026-10-14T22:00:00.000Z',
+      },
+    ];
+
+    const foodLogs: FoodLogEntry[] = [
+      {
+        id: 5,
+        tripId: 10,
+        activityId: null,
+        locationId: null,
+        restaurantName: 'Gion Karyo',
+        dish: 'Kaiseki',
+        rating: 5,
+        notes: 'Incredible',
+        orderAgain: true,
+        date: null,
+        photos: [],
+        createdAt: '2026-10-14T18:30:00.000Z',
+        updatedAt: '2026-10-14T18:30:00.000Z',
+      },
+    ];
+
+    const expenses: TripExpense[] = [
+      {
+        id: 6,
+        tripId: 10,
+        description: 'Matcha Tea',
+        category: 'food',
+        amount: 12,
+        currency: 'USD',
+        exchangeRate: null,
+        baseAmount: 12,
+        baseCurrency: 'USD',
+        date: '2026-10-14',
+        notes: null,
+        paidBy: null,
+        splitMethod: null,
+        splits: [],
+        createdAt: '2026-10-14T16:00:00.000Z',
+        updatedAt: '2026-10-14T16:00:00.000Z',
+      },
+      // Booking-linked expense should be skipped to prevent duplicate display
+      {
+        id: 7,
+        tripId: 10,
+        description: 'Hotel cost mirror',
+        category: 'lodging',
+        amount: 420,
+        currency: 'USD',
+        exchangeRate: null,
+        baseAmount: 420,
+        baseCurrency: 'USD',
+        date: '2026-10-14',
+        notes: null,
+        paidBy: null,
+        splitMethod: null,
+        splits: [],
+        lodgingId: 3,
+        createdAt: '2026-10-14T15:00:00.000Z',
+        updatedAt: '2026-10-14T15:00:00.000Z',
+      },
+    ];
+
+    const blocks = buildDayChronicle({
+      activities,
+      transportation,
+      lodging,
+      locations: [],
+      locationLinks: [],
+      journalEntries,
+      foodLogs,
+      expenses,
+      dayKey: '2026-10-14',
+      resolveTimezone: resolveUtc,
+    });
+
+    // 6 blocks total (linked expense #7 excluded)
+    expect(blocks).toHaveLength(6);
+    // Timed blocks come first in chronological order
+    expect(blocks[0].key).toBe('activity-1');
+    expect(blocks[1].key).toBe('transportation-2');
+    expect(blocks[2].key).toBe('lodging-3-check-in');
+    // Numbers are 1-based sequential
+    expect(blocks.map((b) => b.number)).toEqual([1, 2, 3, 4, 5, 6]);
+
+    // Lens filters work cleanly
+    expect(filterChronicleBlocks(blocks, 'logistics')).toHaveLength(2);
+    expect(filterChronicleBlocks(blocks, 'journal')).toHaveLength(1);
+    expect(filterChronicleBlocks(blocks, 'money')).toHaveLength(3); // train 92, hotel 420, matcha 12
+
+    // AgendaMap adapter preserves keys & numbers
+    const agendaItems = chronicleBlocksToAgendaItems(blocks);
+    expect(agendaItems).toHaveLength(6);
+    expect(agendaItems[1].key).toBe('transportation-2');
+  });
+});
+
+describe('buildDayChronicle details', () => {
+  const base = {
+    locations: [],
+    locationLinks: [],
+    journalEntries: [],
+    foodLogs: [],
+    expenses: [],
+    activities: [],
+    transportation: [],
+    lodging: [],
+    resolveTimezone: resolveUtc,
+  };
+
+  const stay = (overrides: Partial<Lodging> = {}): Lodging =>
+    ({
+      id: 3,
+      tripId: 10,
+      locationId: null,
+      type: 'hotel',
+      name: 'Hotel Alfama',
+      address: null,
+      checkInDate: '2026-10-14T15:00:00.000Z',
+      checkOutDate: '2026-10-17T11:00:00.000Z',
+      timezone: 'UTC',
+      confirmationNumber: null,
+      loyaltyProgramId: null,
+      cost: 450,
+      currency: 'EUR',
+      bookingUrl: null,
+      notes: null,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      ...overrides,
+    }) as Lodging;
+
+  it('tags each stay block with its role and keeps the real cost on raw', () => {
+    const roleOf = (dayKey: string) =>
+      buildDayChronicle({ ...base, lodging: [stay()], dayKey }).map((b) => b.stayRole);
+    expect(roleOf('2026-10-14')).toEqual(['check-in']);
+    expect(roleOf('2026-10-15')).toEqual(['staying']);
+    expect(roleOf('2026-10-17')).toEqual(['check-out']);
+
+    const [checkOut] = buildDayChronicle({ ...base, lodging: [stay()], dayKey: '2026-10-17' });
+    expect(checkOut.cost).toBeNull();
+    expect(checkOut.raw).toMatchObject({
+      cost: 450,
+      currency: 'EUR',
+      start: '2026-10-17T11:00:00.000Z',
+    });
+  });
+
+  it('shows both blocks when a stay checks in and out on the same day', () => {
+    const blocks = buildDayChronicle({
+      ...base,
+      lodging: [
+        stay({ checkInDate: '2026-10-14T09:00:00.000Z', checkOutDate: '2026-10-14T20:00:00.000Z' }),
+      ],
+      dayKey: '2026-10-14',
+    });
+    expect(blocks.map((b) => b.stayRole)).toEqual(['check-in', 'check-out']);
+  });
+
+  it('pins a flight placed by route coordinates', () => {
+    const flight = {
+      id: 2,
+      tripId: 10,
+      type: 'flight',
+      fromLocationId: null,
+      toLocationId: null,
+      fromLocationName: 'LIS',
+      toLocationName: 'OPO',
+      departureTime: '2026-10-14T09:00:00.000Z',
+      startTimezone: 'UTC',
+      route: { from: { latitude: 38.77, longitude: -9.13 }, to: { latitude: 41.24, longitude: -8.68 } },
+    } as unknown as Transportation;
+    const [block] = buildDayChronicle({ ...base, transportation: [flight], dayKey: '2026-10-14' });
+    expect(block.point).toEqual({ latitude: 38.77, longitude: -9.13 });
+    expect(block.endPoint).toEqual({ latitude: 41.24, longitude: -8.68 });
+  });
+
+  it('sorts timed blocks by instant, not by string', () => {
+    const act = (id: number, startTime: string): Activity =>
+      ({
+        id,
+        tripId: 10,
+        name: `A${id}`,
+        allDay: false,
+        startTime,
+        timezone: 'UTC',
+        notes: null,
+        description: null,
+        category: null,
+        cost: null,
+        currency: null,
+        bookingReference: null,
+        locationId: null,
+      }) as unknown as Activity;
+    // 10:00+01:00 is 09:00Z, earlier than 09:30Z, but sorts after it as a string.
+    const blocks = buildDayChronicle({
+      ...base,
+      activities: [act(1, '2026-10-14T10:00:00+01:00'), act(2, '2026-10-14T09:30:00.000Z')],
+      dayKey: '2026-10-14',
+    });
+    expect(blocks.map((b) => b.entityId)).toEqual([1, 2]);
+  });
+
+  it('keeps the restaurant and dish apart on raw and avoids an em dash in the title', () => {
+    const meal = {
+      id: 5,
+      tripId: 10,
+      activityId: null,
+      locationId: null,
+      restaurantName: 'Gion Karyo',
+      dish: 'Kaiseki',
+      rating: 4,
+      notes: 'Great',
+      orderAgain: false,
+      date: null,
+      photos: [],
+      createdAt: '2026-10-14T18:30:00.000Z',
+      updatedAt: '2026-10-14T18:30:00.000Z',
+    } as FoodLogEntry;
+    const [block] = buildDayChronicle({ ...base, foodLogs: [meal], dayKey: '2026-10-14' });
+    expect(block.title).toBe('Kaiseki at Gion Karyo');
+    expect(block.raw).toMatchObject({ name: 'Gion Karyo', dish: 'Kaiseki', notes: 'Great' });
+  });
+
+  it('keeps an activity own notes apart from its description on raw', () => {
+    const activity = {
+      id: 1,
+      tripId: 10,
+      name: 'Walk',
+      description: 'Along the river',
+      notes: null,
+      allDay: false,
+      startTime: '2026-10-14T09:00:00.000Z',
+      timezone: 'UTC',
+      category: null,
+      cost: null,
+      currency: null,
+      bookingReference: null,
+      locationId: null,
+    } as unknown as Activity;
+    const [block] = buildDayChronicle({ ...base, activities: [activity], dayKey: '2026-10-14' });
+    expect(block.notes).toBe('Along the river');
+    expect(block.raw?.notes).toBeNull();
+  });
+});
+
+describe('buildDayChronicle meal placement', () => {
+  const meal = (overrides: Partial<FoodLogEntry>): FoodLogEntry => ({
+    id: 1,
+    tripId: 10,
+    activityId: null,
+    locationId: null,
+    restaurantName: 'Ramen Ya',
+    dish: 'Tonkotsu',
+    rating: 4,
+    notes: null,
+    orderAgain: false,
+    date: null,
+    photos: [],
+    createdAt: '2026-11-29T08:00:00.000Z',
+    updatedAt: '2026-11-29T08:00:00.000Z',
+    ...overrides,
+  });
+
+  const activity = {
+    id: 9,
+    tripId: 10,
+    name: 'Dinner',
+    startTime: '2026-10-14T20:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+  } as Activity;
+
+  const run = (foodLogs: FoodLogEntry[], dayKey: string, activities: Activity[] = []) =>
+    buildDayChronicle({
+      activities,
+      transportation: [],
+      lodging: [],
+      locations: [],
+      locationLinks: [],
+      journalEntries: [],
+      foodLogs,
+      expenses: [],
+      dayKey,
+      resolveTimezone: resolveUtc,
+    }).filter((b) => b.entityType === 'food');
+
+  it('places a meal on its own date, not on the day it was logged', () => {
+    const entry = meal({ date: '2026-10-14T00:00:00.000Z' });
+    expect(run([entry], '2026-10-14')).toHaveLength(1);
+    expect(run([entry], '2026-11-29')).toHaveLength(0);
+  });
+
+  it('lets the entry date win over a linked activity on another day', () => {
+    const entry = meal({ date: '2026-10-16', activityId: 9 });
+    expect(run([entry], '2026-10-16', [activity])).toHaveLength(1);
+    expect(run([entry], '2026-10-15', [activity])).toHaveLength(0);
+  });
+
+  it('uses the linked activity day, measured in its own timezone, when the meal has no date', () => {
+    // 20:00 UTC is already the 15th in Tokyo.
+    const entry = meal({ activityId: 9 });
+    expect(run([entry], '2026-10-15', [activity])).toHaveLength(1);
+    expect(run([entry], '2026-10-14', [activity])).toHaveLength(0);
+    expect(run([entry], '2026-10-15', [activity])[0].time).toBe(activity.startTime);
+  });
+
+  it('drops the activity clock time when the meal date puts it on a different day', () => {
+    const entry = meal({ date: '2026-10-16', activityId: 9 });
+    const [block] = run([entry], '2026-10-16', [activity]);
+    expect(block.time).toBeNull();
+    expect(block.allDay).toBe(true);
+  });
+
+  it('falls back to the day it was logged when there is no date and no activity', () => {
+    const entry = meal({});
+    expect(run([entry], '2026-11-29')).toHaveLength(1);
+  });
+});
+
+describe('deriveDefaultTripPhase', () => {
+  it('selects go for IN_PROGRESS, relive for COMPLETED, and plan for PLANNING', () => {
+    expect(
+      deriveDefaultTripPhase({ status: TripStatus.IN_PROGRESS, startDate: null, endDate: null })
+    ).toBe('go');
+    expect(
+      deriveDefaultTripPhase({ status: TripStatus.COMPLETED, startDate: null, endDate: null })
+    ).toBe('relive');
+    expect(
+      deriveDefaultTripPhase({ status: TripStatus.PLANNING, startDate: '2027-05-01', endDate: '2027-05-10' })
+    ).toBe('plan');
+  });
+});

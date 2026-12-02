@@ -18,11 +18,24 @@
  * ```
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import searchService, { type SearchResult } from '../services/search.service';
-import Icon from './ui/Icon';
+import Icon, { type IconName } from './ui/Icon';
+import { useNavigationStore } from '../store/navigationStore';
+
+interface QuickAction {
+  id: string;
+  label: string;
+  hint: string;
+  icon: IconName;
+  run: () => void;
+}
+
+type NavItem =
+  | { kind: 'result'; result: SearchResult }
+  | { kind: 'action'; action: QuickAction };
 
 interface GlobalSearchProps {
   /** Show as compact mode (for navbar) */
@@ -45,6 +58,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const queryRef = useRef(query);
   queryRef.current = query;
   const navigate = useNavigate();
+  const layout = useNavigationStore((state) => state.layout);
+  const setLayout = useNavigationStore((state) => state.setLayout);
 
   useEffect(() => {
     if (embedded) {
@@ -105,19 +120,90 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     return () => clearTimeout(timer);
   }, [query, performSearch]);
 
+  // Quick actions (the ⌘K command palette). Filtered by the query so typing
+  // "stats" narrows the palette as well as the search results.
+  const quickActions = useMemo<QuickAction[]>(() => {
+    const actions: QuickAction[] = [
+      {
+        id: 'new-trip',
+        label: 'Plan a new trip',
+        hint: 'Create trip',
+        icon: 'add',
+        run: () => navigate('/trips/new'),
+      },
+      {
+        id: 'toggle-chronicle',
+        label: layout === 'chronicle' ? 'Switch trip layout to tabs' : 'Switch trip layout to Chronicle',
+        hint: 'Layout',
+        icon: 'route',
+        run: () => setLayout(layout === 'chronicle' ? 'tabs' : 'chronicle'),
+      },
+      {
+        id: 'open-inbox',
+        label: 'Open inbox (saved links and PDFs)',
+        hint: 'Inbox',
+        icon: 'savedLink',
+        run: () => navigate('/saved-links'),
+      },
+      {
+        id: 'open-checklists',
+        label: 'Open checklists',
+        hint: 'Toolkit',
+        icon: 'checklist',
+        run: () => navigate('/checklists'),
+      },
+      {
+        id: 'open-stats',
+        label: 'Open travel stats',
+        hint: 'Atlas',
+        icon: 'dashboard',
+        run: () => navigate('/travel-stats'),
+      },
+    ];
+    const q = query.trim().toLowerCase();
+    return q
+      ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+      : actions;
+  }, [layout, setLayout, navigate, query]);
+
+  // One keyboard-navigable list in the order it is drawn: results first while
+  // searching (so Enter opens the top hit), quick actions first otherwise.
+  const visibleResults = useMemo(() => (query ? results : []), [query, results]);
+  const resultsFirst = visibleResults.length > 0;
+  const navItems = useMemo<NavItem[]>(() => {
+    const resultItems: NavItem[] = visibleResults.map((result) => ({ kind: 'result', result }));
+    const actionItems: NavItem[] = quickActions.map((action) => ({ kind: 'action', action }));
+    return resultsFirst ? [...resultItems, ...actionItems] : actionItems;
+  }, [visibleResults, quickActions, resultsFirst]);
+  const resultsOffset = 0;
+  const actionsOffset = resultsFirst ? visibleResults.length : 0;
+
+  // A new query or result set restarts at the top of the list.
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query, results]);
+
+  const runQuickAction = (action: QuickAction) => {
+    action.run();
+    setShowResults(false);
+    setQuery('');
+    onClose?.();
+  };
+
   // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.min(prev + 1, results.length - 1));
+      setSelectedIndex((prev) => Math.min(prev + 1, Math.max(navItems.length - 1, 0)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((prev) => Math.max(prev - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (results[selectedIndex]) {
-        handleSelectResult(results[selectedIndex]);
-      }
+      const item = navItems[selectedIndex];
+      if (!item) return;
+      if (item.kind === 'result') handleSelectResult(item.result);
+      else runQuickAction(item.action);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       setShowResults(false);
@@ -188,9 +274,11 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
 
   // Render search results inline - the list is small enough that memoization
   // adds complexity without meaningful benefit
-  const renderedResults = query && results.length > 0 ? (
+  const renderedResults = visibleResults.length > 0 ? (
     <div className="p-2">
-      {results.map((result, index) => (
+      {visibleResults.map((result, resultIndex) => {
+        const index = resultsOffset + resultIndex;
+        return (
         <button
           key={`${result.type}-${result.id}`}
           onClick={() => handleSelectResult(result)}
@@ -231,9 +319,42 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
             </div>
           </div>
         </button>
-      ))}
+        );
+      })}
     </div>
   ) : null;
+
+  const quickActionsNode =
+    quickActions.length === 0 ? null : (
+      <div className={`p-2 ${resultsFirst ? 'border-t' : 'border-b'} border-gray-100 dark:border-dusk-700`}>
+        <div className="px-3 py-1.5">
+          <span className="text-gray-500 dark:text-dusk-400 eyebrow">Quick actions</span>
+        </div>
+        {quickActions.map((action, actionIndex) => {
+          const active = selectedIndex === actionsOffset + actionIndex;
+          return (
+            <button
+              key={action.id}
+              type="button"
+              onClick={() => runQuickAction(action)}
+              className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between gap-2 ${
+                active
+                  ? 'bg-primary-50 dark:bg-primary-900/20'
+                  : 'hover:bg-gray-100 dark:hover:bg-dusk-700'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Icon name={action.icon} size={16} className="text-primary-600 dark:text-gold shrink-0" />
+                <span className="text-sm font-medium text-gray-800 dark:text-dusk-200 truncate">
+                  {action.label}
+                </span>
+              </span>
+              <span className="text-xs text-gray-400 dark:text-dusk-400 shrink-0">{action.hint}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
 
   return (
     <div className={`relative ${compact ? 'w-full max-w-md' : 'w-full max-w-2xl mx-auto'}`}>
@@ -290,8 +411,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         </div>
       </div>
 
-      {/* Results Dropdown */}
-      {showResults && (query || recentSearches.length > 0) && (
+      {/* Results & Quick Actions Dropdown */}
+      {showResults && (
         <div
           ref={resultsRef}
           className={`${
@@ -327,17 +448,16 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
             </div>
           )}
 
-          {/* Search Results (memoized) */}
-          {renderedResults}
+          {/* Search results sit above quick actions while searching */}
+          {resultsFirst && renderedResults}
+          {quickActionsNode}
+          {!resultsFirst && renderedResults}
 
           {/* No Results */}
           {query && !isLoading && results.length === 0 && (
-            <div className="p-8 text-center">
-              <Icon name="search" size={48} className="mx-auto mb-3 text-gray-400 dark:text-dusk-400" />
-              <p className="text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;</p>
-              <p className="text-sm text-gray-500 dark:text-dusk-400 mt-1">
-                Try a different spelling or fewer words.
-              </p>
+            <div className="p-6 text-center">
+              <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
+              <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;. Try a different spelling.</p>
             </div>
           )}
         </div>

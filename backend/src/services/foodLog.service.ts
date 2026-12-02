@@ -53,6 +53,12 @@ async function verifyLinks(
   if (links.locationId) await verifyEntityInTrip('location', links.locationId, tripId);
 }
 
+/** `YYYY-MM-DD` to the UTC-midnight Date a `@db.Date` column stores. */
+function toDateOnly(day: string | null | undefined): Date | null | undefined {
+  if (day === undefined) return undefined;
+  return day === null ? null : new Date(`${day}T00:00:00.000Z`);
+}
+
 class FoodLogService {
   async createEntry(userId: number, tripId: number, data: CreateFoodLogEntryInput) {
     await verifyTripAccessWithPermission(userId, tripId, 'edit');
@@ -67,6 +73,7 @@ class FoodLogService {
         rating: data.rating,
         notes: data.notes ?? null,
         orderAgain: data.orderAgain ?? false,
+        date: toDateOnly(data.date) ?? null,
         activityId: data.activityId ?? null,
         locationId: data.locationId ?? null,
       },
@@ -103,6 +110,7 @@ class FoodLogService {
         ...(data.rating !== undefined && { rating: data.rating }),
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.orderAgain !== undefined && { orderAgain: data.orderAgain }),
+        ...(data.date !== undefined && { date: toDateOnly(data.date) }),
         ...(data.activityId !== undefined && { activityId: data.activityId }),
         ...(data.locationId !== undefined && { locationId: data.locationId }),
       },

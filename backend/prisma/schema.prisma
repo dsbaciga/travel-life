@@ -1551,6 +1551,9 @@ model FoodLogEntry {
   rating         Int
   notes          String?  @db.VarChar(2000)
   orderAgain     Boolean  @default(false) @map("order_again")
+  // Calendar day the meal belongs to (UTC-midnight date, like TripExpense.date).
+  // Null for meals logged without a day: clients then fall back to the linked activity's day.
+  date           DateTime? @db.Date
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 

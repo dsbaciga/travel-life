@@ -23,6 +23,7 @@ import { foodLogController } from '../controllers/foodLog.controller';
  *               rating: { type: integer, minimum: 1, maximum: 5 }
  *               notes: { type: string, maxLength: 2000 }
  *               orderAgain: { type: boolean }
+ *               date: { type: string, format: date, nullable: true, description: "Calendar day the meal belongs to (YYYY-MM-DD)" }
  *               activityId: { type: integer, nullable: true }
  *               locationId: { type: integer, nullable: true }
  *     responses:
@@ -37,7 +38,7 @@ import { foodLogController } from '../controllers/foodLog.controller';
  *       200: { description: Entries }
  * /api/trips/{tripId}/food-log/{id}:
  *   put:
- *     summary: Update a food log entry
+ *     summary: Update a food log entry (any create field; send date null to clear the day)
  *     tags: [Food Log]
  *     security:
  *       - bearerAuth: []

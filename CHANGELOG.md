@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Trip Chronicle, the new default trip layout.** A trip now opens as a single day-by-day stream instead of a strip of tabs. Switch between Plan, Go and Relive: Plan has a triage tray for unscheduled items and saved links plus bulk select; Go shows the live next-up item and quick add buttons for expenses, meals and notes; Relive adds the day's photos and an AI day-story draft. A lens filter narrows the stream to logistics, activities, food, journal or expenses, and a side panel holds the day map, an Inspector for the selected item, the budget and essentials. Add to Day opens one composer for any item type. On a phone, tapping an item opens its Inspector right under it. Everything else is still reachable: `?tab=` and `?edit=` links open the full editor for that visit with a Back to Chronicle link, without changing your saved layout, and the layout toggle switches to Tabs or Sidebar whenever you like. Existing users keep the layout they had chosen.
+- **Quick actions in the search palette.** Press the search shortcut (⌘K or Ctrl+K) to plan a new trip, switch the trip layout, or jump to the inbox, checklists or travel stats. Arrow keys and Enter work across results and quick actions.
+- **Meals can belong to a day.** A food log entry now has an optional day. The Chronicle's composer saves the day you are looking at, the Chronicle inspector and the food log form ("Day") can change it, and a meal shows on its own day instead of the day it was logged. Meals without a day still appear on their linked activity's day, then on the day they were logged. This adds a database migration (`20261129000000_add_food_log_entry_date`, one nullable column), the day is part of backups (older backups still restore, with no day), and the Android app keeps working unchanged.
+
+### Fixed
+
+- Moving items to another day in the Chronicle shifts start and end together by whole days in the item's own timezone, keeps the time of day and all-day status, and moves a stay's check-in and check-out as one. Meals that have a day move with the rest; meals without one stay put and the confirmation says so. Move and delete act on everything you selected, including items a filter has hidden.
+- Day spend in the Chronicle is totalled per currency, so yen and euros are no longer added into one number.
+- Chronicle Photos map was always empty. It now loads the trip's photos like the Photos tab does, and the map and its legend fit the Chronicle's map box.
+- Chronicle Trip map could render with no height. It now fills the Chronicle's map box and the expanded map.
+- "Open full form" in the Chronicle inspector now opens meals in the Food log tab and expenses in the Budget tab, ready to edit.
+- Relive photo strip showed broken Immich thumbnails. They now load with your sign-in, and clicking one opens the photo in the viewer.
+- Photos on later days of large trips now show in the Relive day strip, and "today" for the trip phase follows the trip's timezone rather than the browser's.
+
 ### Removed
 
 - **The "Keep on phone" button on the Android Trips screen.** Its taps were lost inside the tappable trip card, and it did almost nothing: a trip you download from "Not on this phone" already stays until you swipe it away, and upcoming and recent trips download by themselves. Trips kept earlier stay kept. Needs a new APK.
