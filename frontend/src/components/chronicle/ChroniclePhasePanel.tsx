@@ -1,4 +1,15 @@
 import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import type { Transportation } from '../../types/transportation';
+import type { WeatherDisplay } from '../../types/weather';
+import flightTrackingService from '../../services/flightTracking.service';
+import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useUnits } from '../../hooks/useUnits';
+import { getApiErrorMessage } from '../../lib/errors';
+import { hasWeatherTemperature, weatherSummary } from '../../utils/chronicleWeather';
+import FlightStatusBadge from '../FlightStatusBadge';
+import Icon from '../ui/Icon';
 import type { TripPhase } from '../../hooks/useTripPhase';
 import type { SavedLink } from '../../types/savedLink';
 import type { BookingDeadline } from '../../types/bookingDeadline';
@@ -19,7 +30,13 @@ const KIND_LABELS: Record<ChronicleBlock['entityType'], string> = {
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
+  /** Go: the trip, for refreshing its flights. */
+  tripId?: number;
   tripTimezone: string;
+  /** Go: the weather for today in the trip's time zone, if the trip has any. */
+  todayWeather?: WeatherDisplay;
+  /** Go: the next flight still to come (or in the air), if any. */
+  nextFlight?: Transportation | null;
   /** 0-based index of the day on screen, for the "+ Day N" buttons. */
   activeDayIndex: number;
   unscheduled: ChronicleBlock[];
@@ -197,6 +214,86 @@ function TriageTray(props: ChroniclePhasePanelProps) {
   );
 }
 
+/** Today's weather for the Pocket reference. Nothing when there is no forecast for today. */
+function PocketWeather({ weather }: { weather: WeatherDisplay | undefined }) {
+  const { formatTemperature } = useUnits();
+  if (!hasWeatherTemperature(weather)) return null;
+  const summary = weatherSummary(weather, (value) => formatTemperature(value));
+  return (
+    <div className="flex items-center justify-between gap-2" data-testid="pocket-weather">
+      <span className="text-slate dark:text-dusk-400">Today</span>
+      <span
+        className="min-w-0 inline-flex items-center gap-1.5 font-semibold text-charcoal dark:text-white"
+        title={summary}
+      >
+        <Icon name={weather.icon} size={16} />
+        <span className="truncate">
+          {weather.conditions ? `${weather.conditions}, ` : ''}
+          {[weather.high, weather.low]
+            .filter((value): value is number => value !== null)
+            .map((value) => formatTemperature(value))
+            .join(' / ')}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** The next flight and its status, with a way to ask for fresh status. Needs a QueryClient. */
+function PocketFlight({
+  tripId,
+  flight,
+  tripTimezone,
+}: {
+  tripId: number | undefined;
+  flight: Transportation;
+  tripTimezone: string;
+}) {
+  const queryClient = useQueryClient();
+  const { isSubmitting, run } = useSubmitLock();
+  const from = flight.fromLocation?.name || flight.fromLocationName;
+  const to = flight.toLocation?.name || flight.toLocationName;
+  const route = from && to ? `${from} → ${to}` : 'Flight';
+  const departs = formatDateTimeInTimezone(flight.departureTime, flight.startTimezone || tripTimezone, null, {
+    includeTimezone: false,
+    format: 'short',
+  });
+
+  const handleRefresh = () =>
+    run(async () => {
+      if (tripId === undefined) return;
+      try {
+        await flightTrackingService.refreshFlightsForTrip(tripId);
+        await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't refresh flights. Try again."));
+      }
+    });
+
+  return (
+    <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 space-y-1.5" data-testid="pocket-flight">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-charcoal dark:text-white">Next flight</span>
+        {tripId !== undefined && (
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={isSubmitting}
+            className="font-semibold text-primary-600 dark:text-teal-300 hover:underline disabled:opacity-50 disabled:no-underline min-h-[32px]"
+          >
+            {isSubmitting ? 'Refreshing…' : 'Refresh flights'}
+          </button>
+        )}
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate text-charcoal dark:text-warm-gray">{route}</span>
+        <span className="shrink-0 tabular-nums text-slate dark:text-dusk-400">{departs}</span>
+      </div>
+      <FlightStatusBadge flightTracking={flight.flightTracking} compact />
+    </div>
+  );
+}
+
 function PocketReference(props: ChroniclePhasePanelProps) {
   const { tripTimezone, onOpenLegacyTab } = props;
   return (
@@ -208,6 +305,10 @@ function PocketReference(props: ChroniclePhasePanelProps) {
         <span className="text-slate dark:text-dusk-400">Timezone</span>
         <span className="font-semibold text-charcoal dark:text-white">{tripTimezone}</span>
       </div>
+      <PocketWeather weather={props.todayWeather} />
+      {props.nextFlight && (
+        <PocketFlight tripId={props.tripId} flight={props.nextFlight} tripTimezone={tripTimezone} />
+      )}
       <DeadlinesList deadlines={props.deadlines} tripTimezone={tripTimezone} onOpenLegacyTab={onOpenLegacyTab} />
       <div className="pt-2 flex flex-col gap-1.5">
         <button

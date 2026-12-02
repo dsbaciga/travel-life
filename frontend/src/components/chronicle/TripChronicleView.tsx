@@ -63,6 +63,10 @@ import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMe
 import ChronicleTripStream from './ChronicleTripStream';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
+import { useTripWeather } from '../../hooks/useTripWeather';
+import ChronicleWeatherChip from './ChronicleWeatherChip';
+import FlightStatusBadge from '../FlightStatusBadge';
+import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 
 const TripMap = lazy(() => import('../TripMap'));
@@ -196,6 +200,8 @@ export default function TripChronicleView({
     queryFn: () => bookingDeadlineService.getDeadlinesByTrip(trip.id),
   });
 
+  const weatherByDisplayKey = useTripWeather(trip.id);
+
   const resolveEntityTz = useMemo(
     () => (entityTz: string | null | undefined) => resolveTz(entityTz, trip.timezone),
     [resolveTz, trip.timezone]
@@ -230,6 +236,11 @@ export default function TripChronicleView({
     journalEntries,
     resolveEntityTz,
   ]);
+
+  const weatherByDay = useMemo(
+    () => weatherForChronicleDays(weatherByDisplayKey, days),
+    [weatherByDisplayKey, days]
+  );
 
   const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone);
   const [selectedDay, setSelectedDay] = useState<string>(() => {
@@ -950,7 +961,10 @@ export default function TripChronicleView({
   const phasePanel = (
     <ChroniclePhasePanel
       phase={phase}
+      tripId={trip.id}
       tripTimezone={tripTimezone}
+      todayWeather={todayKey ? weatherByDay[todayKey] : undefined}
+      nextFlight={phase === 'go' ? nextUpcomingFlight(transportation, new Date()) : null}
       activeDayIndex={activeDayIndex}
       unscheduled={unscheduledBlocks}
       savedLinks={savedLinks}
@@ -1300,6 +1314,7 @@ export default function TripChronicleView({
                     {visibleBlocks[0] ? `Next up: ${visibleBlocks[0].title}` : 'Open schedule today'}
                   </div>
                 </div>
+                <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
               </div>
               <div className="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100 dark:border-dusk-700">
                 <button
@@ -1334,6 +1349,7 @@ export default function TripChronicleView({
                   <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
                     Chapter {activeDayIndex + 1} · {formatDateOnly(selectedDay)}
                   </span>
+                  <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
                   <button
                     type="button"
                     onClick={handleGenerateAiDraft}
@@ -1384,6 +1400,16 @@ export default function TripChronicleView({
             </>
           )}
 
+          {/* Plan has no hero card: the day's weather gets its own slim header */}
+          {viewMode === 'day' && phase === 'plan' && hasWeatherTemperature(weatherByDay[selectedDay]) && (
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className="min-w-0 truncate text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
+                Day {activeDayIndex + 1} · {formatDateOnly(selectedDay)}
+              </span>
+              <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+            </div>
+          )}
+
           {/* Responsive Lens Filter */}
           <ChronicleLensFilter
             blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
@@ -1398,6 +1424,7 @@ export default function TripChronicleView({
               blocksByDay={tripVisibleByDay}
               overlapsByDay={tripOverlapsByDay}
               todayKey={todayKey}
+              weatherByDay={weatherByDay}
               selectedDay={selectedDay}
               selectedKey={selectedBlock?.key ?? null}
               displayCurrency={displayCurrency}
@@ -1506,6 +1533,7 @@ export default function TripChronicleView({
                             {block.point && <span>Mapped</span>}
                             <ChronicleOverlapChip with={dayOverlaps.get(block.key)} />
                             <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
+                            <FlightStatusBadge flightTracking={block.flightTracking} compact />
                           </div>
                         </div>
                       </button>

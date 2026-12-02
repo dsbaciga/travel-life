@@ -16,7 +16,7 @@ import photoService from '../../services/photo.service';
 import entityLinkService from '../../services/entityLink.service';
 import { buildEntityLocationIdsMap } from '../../utils/entityLocations';
 import weatherService from '../../services/weather.service';
-import { getWeatherIcon } from '../../utils/weatherIcons';
+import { buildWeatherByDay } from '../../utils/chronicleWeather';
 import { parseDateOnlyAsLocal } from '../../utils/timezone';
 import { tripDayKeys } from '../../utils/dayAgenda';
 import { useDayJournalComposer, DayJournalActions } from '../journal/DayJournalComposer';
@@ -233,30 +233,7 @@ export default function DailyView({
         setActivityLocationMap(actLocMap);
 
         // Process weather data into a map by date key
-        const processedWeather: Record<string, WeatherDisplay> = {};
-        if (Array.isArray(weather)) {
-          weather.forEach((w) => {
-            if (w && w.date) {
-              const dateKey = dayKeyForDateOnly(
-                typeof w.date === 'string' ? w.date : new Date(w.date).toISOString()
-              );
-              if (!dateKey) return;
-              processedWeather[dateKey] = {
-                date: w.date,
-                high: w.temperatureHigh,
-                low: w.temperatureLow,
-                conditions: w.conditions,
-                icon: getWeatherIcon(w.conditions),
-                precipitation: w.precipitation,
-                humidity: w.humidity,
-                windSpeed: w.windSpeed,
-                locationName: w.locationName,
-                sunrise: w.sunrise,
-                sunset: w.sunset,
-              };
-            }
-          });
-        }
+        const processedWeather = buildWeatherByDay(weather);
 
         // Build linked locations and albums maps by fetching links for entities
         const locationsMap: LinkedLocationsMap = {};

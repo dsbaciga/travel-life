@@ -12,7 +12,9 @@ import type { UpdateJournalEntryInput } from '../../types/journalEntry';
 import type { UpdateExpenseInput, ExpenseCategory } from '../../types/expense';
 import { EXPENSE_CATEGORIES } from '../../types/expense';
 import type { UpdateCustomItemInput } from '../../types/customItem';
-import { isTransportationType } from '../../types/transportation';
+import { isTransportationType, type FlightTracking } from '../../types/transportation';
+import flightTrackingService from '../../services/flightTracking.service';
+import FlightStatusBadge from '../FlightStatusBadge';
 import { isLodgingType } from '../../types/lodging';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
@@ -126,6 +128,43 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
   }
   // Keyed by block so selecting another block starts from a clean form.
   return <InspectorBody key={props.block.key} {...props} block={props.block} />;
+}
+
+/** A flight's full status (gate, terminal, delays, baggage) with a "Refresh status" button. */
+function InspectorFlightStatus({
+  tripId,
+  flightTracking,
+}: {
+  tripId: number;
+  flightTracking: FlightTracking;
+}) {
+  const queryClient = useQueryClient();
+  const { isSubmitting, run } = useSubmitLock();
+
+  const handleRefresh = () =>
+    run(async () => {
+      try {
+        // The per-flight read can answer from a fresh cache; the trip refresh always asks the provider.
+        await flightTrackingService.refreshFlightsForTrip(tripId);
+        await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't refresh the flight status. Try again."));
+      }
+    });
+
+  return (
+    <div className="space-y-2" data-testid="inspector-flight-status">
+      <FlightStatusBadge flightTracking={flightTracking} />
+      <button
+        type="button"
+        onClick={handleRefresh}
+        disabled={isSubmitting}
+        className="px-2.5 py-1 min-h-[32px] rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50 disabled:opacity-50"
+      >
+        {isSubmitting ? 'Refreshing…' : 'Refresh status'}
+      </button>
+    </div>
+  );
 }
 
 function InspectorBody({
@@ -468,6 +507,10 @@ function InspectorBody({
           )}
         </div>
       </div>
+
+      {block.entityType === 'transportation' && block.flightTracking && (
+        <InspectorFlightStatus tripId={tripId} flightTracking={block.flightTracking} />
+      )}
 
       {isEditing ? (
         <div className="space-y-3 text-xs">

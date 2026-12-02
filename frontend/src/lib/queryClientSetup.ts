@@ -134,6 +134,7 @@ export const PERSISTABLE_QUERY_KEYS = [
   'budget-summary',
   'expenses',
   'emergency-card',
+  'weather',
   'tripSeries',
   'user',
   'settings',

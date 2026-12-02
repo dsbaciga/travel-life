@@ -54,13 +54,15 @@ describe('queryClientSetup', () => {
     expect(shouldPersistQuery(['emergency-card', 123])).toBe(true);
     expect(shouldPersistQuery(['tripSeries', 5])).toBe(true);
     expect(shouldPersistQuery(['tripCities', 5])).toBe(true);
+    // The Chronicle's day weather chips read from this, so they work offline.
+    expect(shouldPersistQuery(['weather', 'trip', 5])).toBe(true);
     expect(shouldPersistQuery(['trip-stats', 123])).toBe(true);
   });
 
   it('QCS-003: shouldPersistQuery rejects non-persistable, empty, and non-string keys', () => {
     expect(shouldPersistQuery([])).toBe(false);
     expect(shouldPersistQuery([123])).toBe(false);
-    expect(shouldPersistQuery(['weather', 123])).toBe(false);
+    expect(shouldPersistQuery(['geocode-search', 'Lisbon'])).toBe(false);
     expect(shouldPersistQuery(['flight-status', 'AA100'])).toBe(false);
   });
 

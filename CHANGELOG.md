@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Weather and flight status in the Chronicle.** Each day header (Day view and every sticky header in the whole-trip view) shows a small weather chip with the high and low in your units, and the Go phase's Pocket reference shows today's weather and the next flight with a Refresh flights button. Flight blocks carry a compact status badge, and the Inspector shows the full status (gate, terminal, delays, baggage) with a Refresh status button.
 - **Whole-trip view in the Chronicle.** A Day / Whole trip switch above the stream (under the top bar on a phone) shows every day in one scroll, each under a sticky day header, with Expand all and Collapse all. It follows the lens filter, and clicking an item opens it in the Inspector and moves the Chronicle to that day.
 - **Print from the Chronicle.** The new Print menu prints this day or the whole trip, with each time in its own item's time zone and unscheduled items listed at the end of a trip print. It uses the same paper layout as the Timeline and Daily printouts.
 - **The Chronicle flags overlaps and things that need attention.** Items whose times overlap on a day (activities, transport, meals and custom items with an end time) get an Overlap chip, and the whole-trip view counts them per day. The Plan side panel shows "N things need attention" from the trip health check: each issue links to its item, its day or its tab, and Dismiss uses the same dismiss as the overview.

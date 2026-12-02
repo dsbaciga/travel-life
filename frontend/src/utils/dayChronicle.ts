@@ -1,5 +1,5 @@
 import type { Activity } from '../types/activity';
-import type { Transportation } from '../types/transportation';
+import type { FlightTracking, Transportation } from '../types/transportation';
 import type { Lodging } from '../types/lodging';
 import type { Location } from '../types/location';
 import type { JournalEntry } from '../types/journalEntry';
@@ -67,6 +67,8 @@ export interface ChronicleBlock {
   place?: ChroniclePlace | null;
   /** Transport only: the place the journey ends at. */
   endPlace?: ChroniclePlace | null;
+  /** Flight transport only: the live status (gate, terminal, delays, baggage) the trip already loaded. */
+  flightTracking?: FlightTracking | null;
   /** Legacy trip tab for fallback editing/deep-linking. */
   legacyTab: TabId;
   /** Lodging only: which part of the stay this block shows. */
@@ -253,6 +255,7 @@ function createDraftFactories({
         (leg.toLocationId != null ? toPoint(locationById.get(leg.toLocationId)) : null),
       place: placeOf(leg.fromLocationId, leg.fromLocation),
       endPlace: placeOf(leg.toLocationId, leg.toLocation),
+      flightTracking: leg.type === 'flight' ? (leg.flightTracking ?? null) : null,
       legacyTab: 'transportation',
       raw: {
         name: '',
@@ -406,7 +409,7 @@ function createDraftFactories({
     lens: 'journal',
     title: entry.title || 'Journal Entry',
     subtitle:
-      [entry.mood, entry.weatherNotes].filter(Boolean).join(' · ') || (day ? 'Journal' : 'Whole trip'),
+      [entry.mood, entry.weatherNotes].filter(Boolean).join(' Â· ') || (day ? 'Journal' : 'Whole trip'),
     notes: entry.content || null,
     time: null,
     timezone,
@@ -439,7 +442,7 @@ function createDraftFactories({
     entityId: expense.id,
     lens: expense.category === 'food' ? 'food' : 'activity',
     title: expense.description,
-    subtitle: `Expense · ${titleCase(expense.category)}`,
+    subtitle: `Expense Â· ${titleCase(expense.category)}`,
     notes: expense.notes ?? null,
     time: null,
     timezone,
