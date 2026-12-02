@@ -19,11 +19,19 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useMatch, useLocation } from 'react-router';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import searchService, { type SearchResult } from '../services/search.service';
 import Icon, { type IconName } from './ui/Icon';
 import { useNavigationStore } from '../store/navigationStore';
+import { useTripCommandStore } from '../store/tripCommandStore';
+import { toTabId } from './trip-detail/tripDetailTabs';
+import {
+  groupResults,
+  iconForType,
+  resultSubtitle,
+  tripActionSpecs,
+} from './globalSearchModel';
 
 interface QuickAction {
   id: string;
@@ -60,6 +68,17 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const navigate = useNavigate();
   const layout = useNavigationStore((state) => state.layout);
   const setLayout = useNavigationStore((state) => state.setLayout);
+  const postTripCommand = useTripCommandStore((state) => state.post);
+
+  // On a trip page in the Chronicle layout the palette can act on that trip:
+  // add to a day, jump to a day. Not on `?tab=` views, which have no day stream.
+  const tripMatch = useMatch('/trips/:id');
+  const { search: locationSearch } = useLocation();
+  const openTripId = /^\d+$/.test(tripMatch?.params.id ?? '') ? Number(tripMatch?.params.id) : null;
+  const onChronicleTrip =
+    openTripId !== null &&
+    layout === 'chronicle' &&
+    toTabId(new URLSearchParams(locationSearch).get('tab')) === null;
 
   useEffect(() => {
     if (embedded) {
@@ -101,7 +120,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     setIsLoading(true);
 
     try {
-      const response = await searchService.globalSearch(searchQuery);
+      const response = await searchService.globalSearch(searchQuery, 'all', undefined, 40);
       setResults(response.results);
     } catch (error) {
       console.error('Search failed:', error);
@@ -161,14 +180,26 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       },
     ];
     const q = query.trim().toLowerCase();
-    return q
+    const filtered = q
       ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
       : actions;
-  }, [layout, setLayout, navigate, query]);
+    if (!onChronicleTrip || openTripId === null) return filtered;
+    const tripActions: QuickAction[] = tripActionSpecs(openTripId, query).map((spec) => ({
+      id: spec.id,
+      label: spec.label,
+      hint: spec.hint,
+      icon: spec.icon,
+      run: () => postTripCommand(spec.command),
+    }));
+    // Actions for the open trip come first: they are what you want from the page you are on.
+    return [...tripActions, ...filtered];
+  }, [layout, setLayout, navigate, query, onChronicleTrip, openTripId, postTripCommand]);
 
   // One keyboard-navigable list in the order it is drawn: results first while
   // searching (so Enter opens the top hit), quick actions first otherwise.
-  const visibleResults = useMemo(() => (query ? results : []), [query, results]);
+  // Grouped by type; the keyboard list follows the grouped order, not the API's.
+  const resultGroups = useMemo(() => groupResults(query ? results : []), [query, results]);
+  const visibleResults = useMemo(() => resultGroups.flatMap((g) => g.results), [resultGroups]);
   const resultsFirst = visibleResults.length > 0;
   const navItems = useMemo<NavItem[]>(() => {
     const resultItems: NavItem[] = visibleResults.map((result) => ({ kind: 'result', result }));
@@ -250,77 +281,63 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     return cleanup;
   }, [registerShortcut]);
 
-  // Get icon for result type
-  const getTypeIcon = useCallback((type: SearchResult['type']) => {
-    switch (type) {
-      case 'trip':
-        return (
-          <Icon name="trip" />
-        );
-      case 'location':
-        return (
-          <Icon name="place" />
-        );
-      case 'photo':
-        return (
-          <Icon name="photo" />
-        );
-      case 'journal':
-        return (
-          <Icon name="journal" />
-        );
-    }
-  }, []);
-
-  // Render search results inline - the list is small enough that memoization
-  // adds complexity without meaningful benefit
-  const renderedResults = visibleResults.length > 0 ? (
+  // Render grouped search results inline - the list is small enough that
+  // memoization adds complexity without meaningful benefit
+  let runningIndex = resultsOffset;
+  const renderedResults = resultGroups.length > 0 ? (
     <div className="p-2">
-      {visibleResults.map((result, resultIndex) => {
-        const index = resultsOffset + resultIndex;
-        return (
-        <button
-          key={`${result.type}-${result.id}`}
-          onClick={() => handleSelectResult(result)}
-          className={`
-            w-full text-left px-3 py-3 rounded-lg transition-colors duration-150
-            ${
-              index === selectedIndex
-                ? 'bg-primary-50 dark:bg-primary-900/20 border-l-4 border-primary-500 dark:border-sky'
-                : 'hover:bg-gray-100 dark:hover:bg-dusk-700'
-            }
-          `}
-        >
-          <div className="flex items-start gap-3">
-            <div
-              className={`
-              flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center
-              ${
-                index === selectedIndex
-                  ? 'bg-primary-100 dark:bg-primary-800 text-primary-600 dark:text-sky'
-                  : 'bg-gray-100 dark:bg-dusk-700 text-gray-600 dark:text-dusk-400'
-              }
-            `}
-            >
-              {getTypeIcon(result.type)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-medium text-gray-900 dark:text-white truncate">
-                {result.title}
-              </div>
-              {result.subtitle && (
-                <div className="text-sm text-gray-500 dark:text-dusk-400 truncate">
-                  {result.subtitle}
-                </div>
-              )}
-              <div className="text-xs text-gray-400 dark:text-dusk-400 mt-1 capitalize">
-                {result.type}
-              </div>
-            </div>
+      {resultGroups.map((group) => (
+        <div key={group.type} role="group" aria-label={group.label}>
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <Icon name={group.icon} size={14} className="text-gray-400 dark:text-dusk-400" />
+            <span className="text-gray-500 dark:text-dusk-400 eyebrow">{group.label}</span>
           </div>
-        </button>
-        );
-      })}
+          {group.results.map((result) => {
+            const index = runningIndex++;
+            const subtitle = resultSubtitle(result);
+            return (
+              <button
+                key={`${result.type}-${result.id}`}
+                type="button"
+                onClick={() => handleSelectResult(result)}
+                className={`
+                  w-full text-left px-3 py-2.5 rounded-lg transition-colors duration-150
+                  ${
+                    index === selectedIndex
+                      ? 'bg-primary-50 dark:bg-primary-900/20 border-l-4 border-primary-500 dark:border-sky'
+                      : 'hover:bg-gray-100 dark:hover:bg-dusk-700'
+                  }
+                `}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`
+                    flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center
+                    ${
+                      index === selectedIndex
+                        ? 'bg-primary-100 dark:bg-primary-800 text-primary-600 dark:text-sky'
+                        : 'bg-gray-100 dark:bg-dusk-700 text-gray-600 dark:text-dusk-400'
+                    }
+                  `}
+                  >
+                    <Icon name={iconForType(result.type)} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-gray-900 dark:text-white truncate">
+                      {result.title}
+                    </div>
+                    {subtitle && (
+                      <div className="text-sm text-gray-500 dark:text-dusk-400 truncate">
+                        {subtitle}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </div>
   ) : null;
 
@@ -375,8 +392,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           }}
           onFocus={() => setShowResults(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search trips, locations, photos…"
-          aria-label="Search trips, locations, photos"
+          placeholder="Search trips, places, bookings, photos…"
+          aria-label="Search trips, places, bookings, photos"
           className={`
             w-full pl-10 pr-12 py-3
             border-2 border-gray-300 dark:border-dusk-600
@@ -454,7 +471,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           {!resultsFirst && renderedResults}
 
           {/* No Results */}
-          {query && !isLoading && results.length === 0 && (
+          {query && !isLoading && results.length === 0 && quickActions.length === 0 && (
             <div className="p-6 text-center">
               <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
               <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;. Try a different spelling.</p>

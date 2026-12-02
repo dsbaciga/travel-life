@@ -60,10 +60,18 @@ const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }>
 
 /**
  * Types that can be saved with no day yet and scheduled later from the Triage tray. Only where the
- * database start is nullable and the create path leaves it empty: a stay's check-in and check-out are
- * required (the backend would default them to now), so a stay always needs a day.
+ * database day is nullable and the create path keeps it empty: a stay's check-in and check-out are
+ * required (the backend would default them to now), so a stay always needs a day. A journal entry
+ * with no day is a whole-trip entry.
  */
-const CAN_SKIP_DAY: ComposerItemType[] = ['activity', 'transportation', 'custom'];
+const CAN_SKIP_DAY: ComposerItemType[] = [
+  'activity',
+  'transportation',
+  'custom',
+  'food',
+  'expense',
+  'journal',
+];
 
 const TITLE_PLACEHOLDERS: Record<ComposerItemType, string> = {
   activity: 'e.g. Fushimi Inari sunrise walk',
@@ -326,7 +334,7 @@ export default function TripItemComposerModal({
             restaurantName: title.trim(),
             dish: secondary.trim() || title.trim(),
             rating,
-            date,
+            ...(skipDay ? {} : { date }),
             locationId: placeId,
             notes: notes.trim() || undefined,
           });
@@ -337,7 +345,7 @@ export default function TripItemComposerModal({
             category: expenseCategory,
             amount: numericCost ?? 0,
             currency,
-            date,
+            ...(skipDay ? {} : { date }),
             notes: notes.trim() || undefined,
           });
           await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
@@ -346,7 +354,7 @@ export default function TripItemComposerModal({
             tripId,
             title: title.trim(),
             content: notes.trim() || title.trim(),
-            entryDate: date,
+            entryDate: skipDay ? null : date,
             entryType: 'daily',
             locationId: placeId,
           });
@@ -361,7 +369,9 @@ export default function TripItemComposerModal({
 
         toast.success(
           skipDay
-            ? 'Saved with no day yet. Find it in the Triage tray.'
+            ? itemType === 'journal'
+              ? 'Saved for the whole trip. Find it in the Triage tray.'
+              : 'Saved with no day yet. Find it in the Triage tray.'
             : itemType === 'food'
               ? `Meal logged on ${formatDateOnly(date) || date}`
               : `Added to ${formatDateOnly(date) || date}`
@@ -544,7 +554,9 @@ export default function TripItemComposerModal({
               className="rounded accent-primary-600 dark:accent-gold"
             />
             <span className="font-semibold text-slate dark:text-dusk-300">
-              No day yet (schedule it later from the Triage tray)
+              {itemType === 'journal'
+                ? 'Whole trip, no specific day (find it in the Triage tray)'
+                : 'No day yet (schedule it later from the Triage tray)'}
             </span>
           </label>
         )}
@@ -567,10 +579,11 @@ export default function TripItemComposerModal({
           )}
 
 
-          {skipDay ? null : itemType === 'activity' ||
-            itemType === 'transportation' ||
-            itemType === 'lodging' ||
-            itemType === 'custom' ? (
+          {itemType === 'activity' ||
+          itemType === 'transportation' ||
+          itemType === 'lodging' ||
+          itemType === 'custom' ? (
+            skipDay ? null : (
             <div>
               <label htmlFor="composer-time" className={labelClass}>
                 {itemType === 'lodging' ? 'Check-in time' : 'Time'} ({effectiveTz})
@@ -584,6 +597,7 @@ export default function TripItemComposerModal({
                 className="input w-full"
               />
             </div>
+            )
           ) : itemType === 'food' ? (
             <div>
               <span className={labelClass}>Rating</span>

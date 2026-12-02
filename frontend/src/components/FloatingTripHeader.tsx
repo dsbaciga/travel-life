@@ -12,8 +12,15 @@ interface FloatingTripHeaderProps {
  * Floating context bar that appears when the main trip header scrolls out of view.
  * Shows trip name, dates, and countdown status.
  */
+/**
+ * CSS variable holding the height the floating header currently occupies (0px when it is
+ * hidden or not rendered). Sticky elements below the navbar offset themselves by it.
+ */
+export const FLOATING_HEADER_HEIGHT_VAR = '--trip-floating-header-h';
+
 export default function FloatingTripHeader({ trip, observeRef }: FloatingTripHeaderProps) {
   const [isVisible, setIsVisible] = useState(false);
+  const barRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
   useEffect(() => {
@@ -44,6 +51,26 @@ export default function FloatingTripHeader({ trip, observeRef }: FloatingTripHea
     };
   }, [observeRef]);
 
+  // Publish the rendered height (0 when display:none on phones / short screens).
+  useEffect(() => {
+    const root = document.documentElement;
+    const bar = barRef.current;
+    if (!isVisible || !bar) {
+      root.style.removeProperty(FLOATING_HEADER_HEIGHT_VAR);
+      return;
+    }
+    const publish = () => root.style.setProperty(FLOATING_HEADER_HEIGHT_VAR, `${bar.offsetHeight}px`);
+    publish();
+    window.addEventListener('resize', publish);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(publish) : null;
+    ro?.observe(bar);
+    return () => {
+      window.removeEventListener('resize', publish);
+      ro?.disconnect();
+      root.style.removeProperty(FLOATING_HEADER_HEIGHT_VAR);
+    };
+  }, [isVisible]);
+
   // Don't render if not visible
   if (!isVisible) return null;
 
@@ -52,6 +79,7 @@ export default function FloatingTripHeader({ trip, observeRef }: FloatingTripHea
 
   return (
     <div
+      ref={barRef}
       className="max-sm:hidden [@media(max-height:600px)]:hidden fixed top-16 sm:top-20 left-0 right-0 z-30 bg-white/95 dark:bg-dusk-800/95 backdrop-blur-sm border-b border-gray-200 dark:border-dusk-700 shadow-md transform animate-slide-in-down"
       role="banner"
       aria-label="Trip quick info"

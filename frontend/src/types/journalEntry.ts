@@ -28,7 +28,8 @@ export type CreateJournalEntryInput = {
   tripId: number;
   title: string;
   content: string;
-  entryDate?: string;
+  /** Null makes a trip-level entry that belongs to no day. */
+  entryDate?: string | null;
   entryType?: string;
   locationId?: number | null;
 };

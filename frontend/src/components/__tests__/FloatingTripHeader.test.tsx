@@ -1,0 +1,46 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import FloatingTripHeader, { FLOATING_HEADER_HEIGHT_VAR } from '../FloatingTripHeader';
+import type { Trip } from '../../types/trip';
+
+let notify: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
+
+describe('FloatingTripHeader', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: typeof notify) {
+          notify = cb;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(69);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('publishes its height as a CSS variable while shown and clears it when hidden', () => {
+    const trip = { id: 1, title: 'Japan', startDate: '2027-03-01', endDate: '2027-03-05' } as unknown as Trip;
+    const ref = { current: document.createElement('div') };
+    render(
+      <MemoryRouter>
+        <FloatingTripHeader trip={trip} observeRef={ref} />
+      </MemoryRouter>
+    );
+    expect(document.documentElement.style.getPropertyValue(FLOATING_HEADER_HEIGHT_VAR)).toBe('');
+
+    act(() => notify([{ isIntersecting: false }]));
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(document.documentElement.style.getPropertyValue(FLOATING_HEADER_HEIGHT_VAR)).toBe('69px');
+
+    act(() => notify([{ isIntersecting: true }]));
+    expect(document.documentElement.style.getPropertyValue(FLOATING_HEADER_HEIGHT_VAR)).toBe('');
+  });
+});

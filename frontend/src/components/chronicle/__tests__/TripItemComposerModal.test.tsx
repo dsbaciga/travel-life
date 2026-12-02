@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   createExpense: vi.fn(),
   createCustomItem: vi.fn(),
   createTransportation: vi.fn(),
+  createJournal: vi.fn(),
 }));
 
 vi.mock('../../../services/location.service', () => ({
@@ -46,7 +47,7 @@ vi.mock('../../../services/expense.service', () => ({
   expenseService: { createExpense: mocks.createExpense },
 }));
 vi.mock('../../../services/journalEntry.service', () => ({
-  default: { createJournalEntry: vi.fn() },
+  default: { createJournalEntry: mocks.createJournal },
 }));
 vi.mock('react-hot-toast', () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -80,6 +81,7 @@ describe('TripItemComposerModal', () => {
     mocks.createExpense.mockResolvedValue({});
     mocks.createCustomItem.mockResolvedValue({});
     mocks.createTransportation.mockResolvedValue({});
+    mocks.createJournal.mockResolvedValue({});
   });
 
   it('sends a check-out after check-in when adding a stay', async () => {
@@ -243,12 +245,43 @@ describe('TripItemComposerModal', () => {
       expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/no day yet/i));
     });
 
-    it('does not offer it for a stay, meal, expense or journal entry', () => {
-      for (const type of ['lodging', 'food', 'expense', 'journal'] as const) {
-        const { unmount } = renderComposer({ initialType: type });
-        expect(screen.queryByLabelText(/No day yet/)).toBeNull();
-        unmount();
-      }
+    it('does not offer it for a stay, which always has a day', () => {
+      renderComposer({ initialType: 'lodging' });
+      expect(screen.queryByLabelText(/No day yet/)).toBeNull();
+    });
+
+    it('saves a meal with no date, keeping its rating', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'food' });
+      await user.type(screen.getByLabelText(/Restaurant/), 'Ramen shop');
+      await user.click(screen.getByLabelText(/No day yet/));
+      expect(screen.queryByLabelText(/^Day$/)).toBeNull();
+      expect(screen.getByRole('button', { name: '4★' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createEntry).toHaveBeenCalledTimes(1));
+      expect(mocks.createEntry.mock.calls[0][1]).not.toHaveProperty('date');
+    });
+
+    it('saves an expense with no date, keeping its category', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'expense' });
+      await user.type(screen.getByLabelText(/Expense description/), 'Souvenirs');
+      await user.click(screen.getByLabelText(/No day yet/));
+      expect(screen.getByLabelText('Category')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));
+      expect(mocks.createExpense.mock.calls[0][1]).not.toHaveProperty('date');
+    });
+
+    it('saves a journal entry for the whole trip with a null date', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'journal' });
+      await user.type(screen.getByLabelText(/Title/), 'The whole trip');
+      await user.click(screen.getByLabelText(/Whole trip, no specific day/));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createJournal).toHaveBeenCalledTimes(1));
+      expect(mocks.createJournal.mock.calls[0][0]).toMatchObject({ entryDate: null });
+      expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/whole trip/i));
     });
   });
 

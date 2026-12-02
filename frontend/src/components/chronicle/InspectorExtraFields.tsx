@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import TimezoneSelect from '../TimezoneSelect';
 import customItemService from '../../services/customItem.service';
 import userService from '../../services/user.service';
+import activityService from '../../services/activity.service';
+import LoyaltyProgramField from '../LoyaltyProgramField';
+import DietaryTagSelector from '../DietaryTagSelector';
 import { TRANSPORTATION_TYPES } from '../../types/transportation';
 import { LODGING_TYPES } from '../../types/lodging';
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from '../../types/expense';
@@ -15,6 +18,12 @@ interface SectionProps {
   fields: Fields;
   form: InspectorFormState;
   setField: <K extends keyof InspectorFormState>(key: K, value: InspectorFormState[K]) => void;
+}
+
+interface DetailSectionProps extends SectionProps {
+  tripId: number;
+  /** The id of the item being edited, so it is never offered as its own parent. */
+  entityId: number;
 }
 
 const labelClass = 'block font-semibold text-slate dark:text-dusk-400 mb-1';
@@ -175,7 +184,14 @@ export function InspectorTimingFields({ uid, fields, form, setField }: SectionPr
 }
 
 /** Category, booking details and the transport's carrier. Sits above the notes. */
-export function InspectorDetailFields({ uid, fields, form, setField }: SectionProps) {
+export function InspectorDetailFields({
+  uid,
+  fields,
+  form,
+  setField,
+  tripId,
+  entityId,
+}: DetailSectionProps) {
   return (
     <>
       {fields.category && fields.description && (
@@ -279,6 +295,38 @@ export function InspectorDetailFields({ uid, fields, form, setField }: SectionPr
         </div>
       )}
 
+      {fields.loyalty && (
+        <LoyaltyProgramField
+          kind={fields.transport ? 'transportation' : 'lodging'}
+          name={fields.transport ? form.carrier : form.name}
+          vehicleNumber={fields.transport ? form.vehicleNumber : undefined}
+          transportType={fields.transport ? form.transportType : undefined}
+          value={form.loyaltyProgramId}
+          onChange={(id) => setField('loyaltyProgramId', id)}
+        />
+      )}
+
+      {fields.parent && (
+        <ParentActivitySelect
+          uid={uid}
+          tripId={tripId}
+          entityId={entityId}
+          form={form}
+          setField={setField}
+        />
+      )}
+
+      {fields.dietaryTags && (
+        <div>
+          <span className={labelClass}>Dietary options</span>
+          <DietaryTagSelector
+            selectedTags={form.dietaryTags}
+            onChange={(tags) => setField('dietaryTags', tags)}
+            compact
+          />
+        </div>
+      )}
+
       {fields.orderAgain && (
         <label className="flex items-center gap-2 cursor-pointer">
           <input
@@ -325,6 +373,55 @@ function ActivityCategorySelect({
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+/**
+ * The activity this one sits under. Offers the trip's top-level activities, as the full form does:
+ * never the activity itself, and none that sit under another one, so no chain or loop can form.
+ * An activity that already has sub-activities cannot itself move under another.
+ */
+function ParentActivitySelect({
+  uid,
+  tripId,
+  entityId,
+  form,
+  setField,
+}: Pick<SectionProps, 'uid' | 'form' | 'setField'> & { tripId: number; entityId: number }) {
+  const { data: activities = [] } = useQuery({
+    queryKey: ['activities', tripId],
+    queryFn: () => activityService.getActivitiesByTrip(tripId),
+  });
+  const hasChildren = activities.some((activity) => activity.parentId === entityId);
+  const options = activities.filter(
+    (activity) => activity.id !== entityId && (!activity.parentId || activity.id === form.parentId)
+  );
+  if (options.length === 0 && form.parentId == null) return null;
+  return (
+    <div>
+      <label htmlFor={`${uid}-parent`} className={labelClass}>
+        Parent activity
+      </label>
+      <select
+        id={`${uid}-parent`}
+        value={form.parentId ?? ''}
+        disabled={hasChildren}
+        onChange={(e) => setField('parentId', e.target.value ? Number(e.target.value) : null)}
+        className={inputClass}
+      >
+        <option value="">No parent (top level)</option>
+        {options.map((activity) => (
+          <option key={activity.id} value={activity.id}>
+            {activity.name}
+          </option>
+        ))}
+      </select>
+      {hasChildren && (
+        <p className="mt-1 text-slate dark:text-dusk-400">
+          Other activities sit under this one, so it stays at the top level.
+        </p>
+      )}
     </div>
   );
 }

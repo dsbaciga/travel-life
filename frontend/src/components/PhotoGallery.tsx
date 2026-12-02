@@ -113,6 +113,13 @@ function normalizePhotoSortOrder(value: string | undefined): PhotoSortOrder {
  */
 interface PhotoGalleryProps {
   photos: Photo[];
+  /**
+   * Open this photo in the lightbox once (the `?photo=` deep link from global search). It is found
+   * in `photos` or fetched when it is on a page that is not loaded. `onOpenPhotoHandled` is called
+   * when done so the caller can drop the param.
+   */
+  openPhotoId?: number | null;
+  onOpenPhotoHandled?: () => void;
   albums?: PhotoAlbum[];
   onPhotoDeleted?: () => void;
   onPhotoUpdated?: () => void;
@@ -348,6 +355,8 @@ function PhotoGridItem({
 
 export default function PhotoGallery({
   photos: photosProp,
+  openPhotoId = null,
+  onOpenPhotoHandled,
   albums,
   onPhotoDeleted,
   onPhotoUpdated,
@@ -371,6 +380,25 @@ export default function PhotoGallery({
   tripId,
 }: PhotoGalleryProps) {
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
+
+  // Deep link: open the requested photo once, from the loaded page or by fetching it.
+  const handledOpenPhotoRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (openPhotoId == null || handledOpenPhotoRef.current === openPhotoId) return;
+    handledOpenPhotoRef.current = openPhotoId;
+    const loaded = photosProp.find((p) => p.id === openPhotoId);
+    if (loaded) {
+      setSelectedPhoto(loaded);
+      onOpenPhotoHandled?.();
+      return;
+    }
+    // The ref guards re-runs, so this fetch must not be cancelled when `photosProp` changes.
+    photoService
+      .getPhotoById(openPhotoId)
+      .then((photo) => setSelectedPhoto(photo))
+      .catch(() => toast.error("That photo is no longer in this trip."))
+      .finally(() => onOpenPhotoHandled?.());
+  }, [openPhotoId, photosProp, onOpenPhotoHandled]);
   const invalidatePlaces = useInvalidatePlaces(tripId ?? photosProp[0]?.tripId ?? 0);
   // Optimistic favorite state keyed by photo id. The photos prop is owned by
   // the parent's pagination hook, so a star toggle is layered on top of it

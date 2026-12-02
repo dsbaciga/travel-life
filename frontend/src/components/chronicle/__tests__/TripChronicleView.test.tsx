@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TripChronicleView from '../TripChronicleView';
@@ -16,8 +16,12 @@ const mocks = vi.hoisted(() => ({
   getCustomItems: vi.fn(),
   getExpenses: vi.fn(),
   getDeadlines: vi.fn(),
+  validateTrip: vi.fn(),
 }));
 
+vi.mock('../../../services/trip.service', () => ({
+  default: { validateTrip: (...args: unknown[]) => mocks.validateTrip(...args), dismissValidationIssue: vi.fn() },
+}));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 vi.mock('../TripItemComposerModal', () => ({ default: () => null }));
@@ -226,5 +230,122 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     await user.click(screen.getAllByRole('button', { name: 'Essentials' }).at(-1)!);
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
     expect(onOpenLegacyTab).toHaveBeenCalledWith('links');
+  });
+});
+
+describe('TripChronicleView whole-trip view, overlaps, attention and print', () => {
+  const act1 = (id: number, name: string, startTime: string, endTime: string | null): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime, allDay: false, timezone: null, category: null } as unknown as Activity);
+  // Tokyo is UTC+9: 10:00-12:00 and 11:00-13:00 on 1 March, and a day-2 visit.
+  const activities = [
+    act1(1, 'Museum', '2027-03-01T01:00:00.000Z', '2027-03-01T03:00:00.000Z'),
+    act1(2, 'Market', '2027-03-01T02:00:00.000Z', '2027-03-01T04:00:00.000Z'),
+    act1(3, 'Temple', '2027-03-02T01:00:00.000Z', null),
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  it('warns on blocks that overlap in the day view', async () => {
+    renderChronicle({ activities });
+    await screen.findAllByText('Museum');
+    expect(screen.getAllByTestId('chronicle-overlap-chip')).toHaveLength(2);
+  });
+
+  it('shows every day in one stream and selects a block on another day', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    await screen.findAllByText('Museum');
+    // Day view shows day 1 only.
+    expect(screen.queryByText('Temple')).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    const stream = screen.getByTestId('chronicle-trip-stream');
+    expect(within(stream).getByTestId('trip-day-2027-03-01')).toBeInTheDocument();
+    expect(within(stream).getByTestId('trip-day-2027-03-03')).toBeInTheDocument();
+    expect(within(stream).getByText('2 overlapping')).toBeInTheDocument();
+
+    await user.click(within(stream).getByText('Temple'));
+    // The Inspector opens on it and the day moves to day 2.
+    expect(await screen.findAllByRole('heading', { name: 'Temple' })).not.toHaveLength(0);
+    await user.click(screen.getAllByRole('button', { name: 'Day' })[0]);
+    expect((await screen.findAllByText('Temple')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Museum')).not.toBeInTheDocument();
+  });
+
+  it('keeps the active lens in the whole-trip view', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    await screen.findAllByText('Museum');
+    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    expect(screen.getByText('Temple')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Logistics/ }));
+    expect(screen.queryByText('Temple')).not.toBeInTheDocument();
+  });
+
+  it('prints this day and the whole trip', async () => {
+    const user = userEvent.setup();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    renderChronicle({ activities });
+    await screen.findAllByText('Museum');
+
+    await user.click(screen.getByRole('button', { name: 'Print' }));
+    await user.click(screen.getByRole('menuitem', { name: /This day/ }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    let paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
+    expect(within(paper).getByText('Museum')).toBeInTheDocument();
+    expect(within(paper).queryByText('Temple')).not.toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(document.body.querySelector('.print-itinerary-wrapper')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Print' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Whole trip' }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(2));
+    paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
+    expect(within(paper).getByText('Temple')).toBeInTheDocument();
+    expect(within(paper).getByText('Museum')).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    print.mockRestore();
+  });
+
+  it('lists what needs attention in the Plan phase and jumps to the block', async () => {
+    const user = userEvent.setup();
+    mocks.validateTrip.mockResolvedValue({
+      tripId: 10,
+      status: 'potential_issues',
+      issuesByCategory: {
+        SCHEDULE: [
+          {
+            id: 'invalid_date:3',
+            category: 'SCHEDULE',
+            type: 'invalid_date',
+            message: 'Temple has an odd date',
+            affectedItems: [3],
+            isDismissed: false,
+          },
+        ],
+        ACCOMMODATIONS: [],
+        TRANSPORTATION: [],
+        COMPLETENESS: [],
+        DOCUMENTS: [],
+      },
+      totalIssues: 1,
+      activeIssues: 1,
+      dismissedIssues: 0,
+    });
+    renderChronicle({ activities });
+    await user.click((await screen.findAllByRole('button', { name: '1 thing needs attention' }))[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Show in plan' })[0]);
+    expect((await screen.findAllByText('Temple')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Museum')).not.toBeInTheDocument();
   });
 });
