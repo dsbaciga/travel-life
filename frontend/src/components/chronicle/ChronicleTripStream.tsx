@@ -4,6 +4,9 @@ import { formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
 import formatCurrency from '../../utils/formatCurrency';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
+import ChronicleWeatherChip from './ChronicleWeatherChip';
+import FlightStatusBadge from '../FlightStatusBadge';
+import type { WeatherDisplay } from '../../types/weather';
 
 const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
   activity: 'Activity',
@@ -23,6 +26,8 @@ export interface ChronicleTripStreamProps {
   /** Overlap warnings per day: block key to the titles it clashes with. */
   overlapsByDay: Map<string, Map<string, string[]>>;
   todayKey: string | null;
+  /** Each day's weather by `YYYY-MM-DD`. A day with no entry shows no weather chip. */
+  weatherByDay?: Record<string, WeatherDisplay>;
   selectedDay: string;
   selectedKey: string | null;
   displayCurrency: string;
@@ -39,6 +44,7 @@ interface DaySectionProps {
   overlaps: Map<string, string[]> | undefined;
   collapsed: boolean;
   isToday: boolean;
+  weather?: WeatherDisplay;
   isSelectedDay: boolean;
   selectedKey: string | null;
   displayCurrency: string;
@@ -55,6 +61,7 @@ function DaySection({
   overlaps,
   collapsed,
   isToday,
+  weather,
   isSelectedDay,
   selectedKey,
   displayCurrency,
@@ -97,6 +104,7 @@ function DaySection({
             )}
           </span>
           <span className="shrink-0 flex items-center gap-2 text-xs text-slate dark:text-dusk-400">
+            <ChronicleWeatherChip weather={weather} />
             {overlapCount > 0 && (
               <span className="font-semibold text-amber-700 dark:text-amber-300">
                 {overlapCount} overlapping
@@ -155,6 +163,7 @@ function DaySection({
                       <span className="flex flex-wrap items-center gap-2 text-xs text-slate dark:text-dusk-400">
                         <ChronicleOverlapChip with={overlaps?.get(block.key)} />
                         <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
+                        <FlightStatusBadge flightTracking={block.flightTracking} compact />
                       </span>
                     </span>
                   </button>
@@ -182,6 +191,7 @@ export default function ChronicleTripStream({
   blocksByDay,
   overlapsByDay,
   todayKey,
+  weatherByDay,
   selectedDay,
   selectedKey,
   displayCurrency,
@@ -245,6 +255,7 @@ export default function ChronicleTripStream({
           overlaps={overlapsByDay.get(day)}
           collapsed={collapsed.has(day)}
           isToday={day === todayKey}
+          weather={weatherByDay?.[day]}
           isSelectedDay={day === selectedDay}
           selectedKey={day === selectedDay ? selectedKey : null}
           displayCurrency={displayCurrency}

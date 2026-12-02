@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../services/trip.service', () => ({
   default: { validateTrip: (...args: unknown[]) => mocks.validateTrip(...args), dismissValidationIssue: vi.fn() },
 }));
+vi.mock('../../../services/weather.service', () => ({
+  default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
+}));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 vi.mock('../TripItemComposerModal', () => ({ default: () => null }));
