@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Relive photo strip showed broken Immich thumbnails. They now load with your sign-in, and clicking one opens the photo in the viewer.
 - Photos on later days of large trips now show in the Relive day strip, and "today" for the trip phase follows the trip's timezone rather than the browser's.
 
+### Removed
+
+- **The "Keep on phone" button on the Android Trips screen.** Its taps were lost inside the tappable trip card, and it did almost nothing: a trip you download from "Not on this phone" already stays until you swipe it away, and upcoming and recent trips download by themselves. Trips kept earlier stay kept. Needs a new APK.
+
 ## [8.3.1] - 2026-11-23
 
 ### Added
