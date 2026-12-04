@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Trip header buttons match and follow one order.** Import PDF now looks like the buttons beside it, every button has an icon, and the order is Edit trip, Manage tags, Import PDF, Import CSV, Share. The phone menu uses the same order.
+
 ## [9.0.1] - 2026-12-04
 
 ### Added
