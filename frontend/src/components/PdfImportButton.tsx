@@ -8,7 +8,7 @@ interface Props {
 }
 
 const BUTTON_CLASSES =
-  'inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-stone-300 dark:border-dusk-600 bg-white dark:bg-dusk-800 text-stone-700 dark:text-dusk-300 hover:bg-stone-50 dark:hover:bg-dusk-700 transition-colors';
+  'btn btn-secondary flex items-center justify-center gap-2 text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap';
 
 /**
  * A standalone "Import PDF" button that owns its upload dialog.
@@ -26,13 +26,14 @@ export default function PdfImportButton({ tripId }: Props) {
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
         disabled={busy}
         aria-disabled={busy}
         className={`${BUTTON_CLASSES} disabled:opacity-50 disabled:cursor-not-allowed`}
         title={busy ? 'Your last PDF is still waiting or being read. You can import the next one when it finishes, or cancel it from its banner.' : 'Import from PDF'}
       >
-        <Icon name="upload" size={16} />
+        <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
         {busy ? 'Reading PDF…' : 'Import PDF'}
       </button>
       {isOpen && (
