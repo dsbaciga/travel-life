@@ -72,6 +72,12 @@ The items the first pass left open were done in a second pass:
 - A shared `components/map/MapUnmountGuard.tsx` stops Leaflet's pending zoom timer from running
   after a map is removed.
 
+### Decided
+
+- **Shared trip pages show activity notes and place notes.** This is intended (decided
+  2026-12-04). Costs, confirmation numbers, addresses, ratings and meal or custom item notes stay
+  private.
+
 ### Remaining
 
 - **The inline Details panel on a phone** is unmounted when another row is tapped, so its
@@ -81,8 +87,6 @@ The items the first pass left open were done in a second pass:
   `pwa/MapCachePreview`. Add `MapUnmountGuard` there if it appears.
 - **Hand-written `?tab=` links remain** in `LinkPanel.tsx`, `EntityDetailModal.tsx` and
   `utils/pdfImportNotifications.tsx`.
-- **Shared trip pages show activity notes and place notes**, as they did before this work. Whether
-  notes belong on a public page is a product decision.
 - **Stay addresses are not on the shared page**, because no address is public in that payload.
 - **Not verified:** print on real paper (it was checked as PDF), a screen reader pass, and the
   Android app on a device.
