@@ -218,7 +218,7 @@ const Navbar = memo(function Navbar() {
         { path: "/travel-stats", label: "Travel stats", section: "Atlas" },
         { path: "/year-in-review", label: "Year in review", section: "Atlas" },
         { path: "/checklists", label: "Checklists", section: "Toolkit" },
-        { path: "/companions", label: "People", section: "Toolkit" },
+        { path: "/companions", label: "Companions", section: "Toolkit" },
         { path: "/trip-calendar", label: "Trip calendar", section: "Toolkit" },
         { path: "/trip-series", label: "Trip series", section: "Toolkit" },
       ],

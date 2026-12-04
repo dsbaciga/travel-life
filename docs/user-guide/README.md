@@ -575,7 +575,7 @@ A trip series groups related trips into one longer journey.
 ## Year in Review
 
 **Library > Year in Review** summarises a calendar year of travel: headline totals, a
-**Travel by Month** bar, **Highlights** photos, a **Where You Went** map and the year's
+**Travel by month** bar, **Highlights** photos, a **Where You Went** map and the year's
 trips. Pick the year from the selector, and tick **Include trips still being planned** to
 count trips that are not yet completed.
 

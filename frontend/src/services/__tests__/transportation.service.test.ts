@@ -52,12 +52,28 @@ describe('TransportationService', () => {
         { id: 1, type: 'flight' },
         { id: 2, type: 'train' },
       ];
-      (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { items: mockItems } });
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { items: mockItems, totalPages: 1 } });
 
       const result = await transportationService.getAllTransportation();
 
-      expect(api.get).toHaveBeenCalledWith('/transportation');
+      expect(api.get).toHaveBeenCalledWith('/transportation', { params: { page: 1, limit: 100 } });
+      expect(api.get).toHaveBeenCalledTimes(1);
       expect(result).toEqual(mockItems);
+    });
+
+    it('should fetch every page and concatenate in page order', async () => {
+      (api.get as ReturnType<typeof vi.fn>).mockImplementation(
+        async (_url: string, config: { params: { page: number } }) => {
+          const n = config.params.page;
+          if (n === 2) await new Promise((r) => setTimeout(r, 10));
+          return { data: { items: [{ id: n * 10 }, { id: n * 10 + 1 }], totalPages: 3 } };
+        }
+      );
+
+      const result = await transportationService.getAllTransportation();
+
+      expect(api.get).toHaveBeenCalledTimes(3);
+      expect(result.map((t) => t.id)).toEqual([10, 11, 20, 21, 30, 31]);
     });
   });
 

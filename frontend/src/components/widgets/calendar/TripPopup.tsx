@@ -5,6 +5,7 @@ import { formatTripDates } from '../../../utils/dateFormat';
 import { getAccessToken } from '../../../lib/axios';
 import { getFullAssetUrl } from '../../../lib/config';
 import { useTripLinks } from '../../../utils/tripLinks';
+import { getTripStatusColor } from '../../../utils/statusColors';
 
 // Matches MobileBottomNav: visible below the md breakpoint, h-16 plus its top border.
 const MOBILE_NAV_BREAKPOINT = 768;
@@ -96,22 +97,7 @@ export default function TripPopup({ trip, position, day, onClose }: TripPopupPro
   };
 
   // Get status badge styles
-  const getStatusStyles = () => {
-    switch (trip.status) {
-      case 'Planning':
-        return 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300';
-      case 'Planned':
-        return 'bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300';
-      case 'In Progress':
-        return 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300';
-      case 'Completed':
-        return 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300';
-      case 'Cancelled':
-        return 'bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300';
-      default:
-        return 'bg-gray-100 dark:bg-dusk-800 text-gray-700 dark:text-dusk-300';
-    }
-  };
+  const getStatusStyles = () => getTripStatusColor(trip.status);
 
   // Keep the popup on screen using its measured height, clear of the phone bottom tab bar.
   const [popupStyle, setPopupStyle] = useState<{ left: string; top: string }>({

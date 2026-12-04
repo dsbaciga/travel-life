@@ -71,7 +71,8 @@ describe('LocationService', () => {
 
       const result = await locationService.getAllVisitedLocations();
 
-      expect(api.get).toHaveBeenCalledWith('/locations/visited');
+      expect(api.get).toHaveBeenCalledWith('/locations/visited', { params: { page: 1, limit: 500 } });
+      expect(api.get).toHaveBeenCalledTimes(1);
       expect(result).toEqual(mockLocations);
     });
 
@@ -88,6 +89,52 @@ describe('LocationService', () => {
       const result = await locationService.getAllVisitedLocations();
 
       expect(result).toEqual(mockPaginatedResponse.locations);
+      expect(api.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fetch every page and concatenate in page order', async () => {
+      const page = (n: number, ids: number[]) => ({
+        data: { locations: ids.map((id) => ({ id })), total: 5, page: n, limit: 2, totalPages: 3 },
+      });
+      (api.get as ReturnType<typeof vi.fn>).mockImplementation(
+        async (_url: string, config: { params: { page: number } }) => {
+          const n = config.params.page;
+          // Make later pages resolve first to prove order is by page, not arrival.
+          if (n === 2) await new Promise((r) => setTimeout(r, 10));
+          return page(n, n === 1 ? [1, 2] : n === 2 ? [3, 4] : [5]);
+        }
+      );
+
+      const result = await locationService.getAllVisitedLocations();
+
+      expect(api.get).toHaveBeenCalledTimes(3);
+      expect(result.map((l) => l.id)).toEqual([1, 2, 3, 4, 5]);
+    });
+  });
+
+  describe('getAllTripLocations', () => {
+    it('should request scope=all and fetch every page', async () => {
+      (api.get as ReturnType<typeof vi.fn>).mockImplementation(
+        async (_url: string, config: { params: { page: number } }) => ({
+          data: { locations: [{ id: config.params.page }], totalPages: 2 },
+        })
+      );
+
+      const result = await locationService.getAllTripLocations();
+
+      expect(api.get).toHaveBeenCalledWith('/locations/visited', { params: { page: 1, limit: 500, scope: 'all' } });
+      expect(api.get).toHaveBeenCalledWith('/locations/visited', { params: { page: 2, limit: 500, scope: 'all' } });
+      expect(result.map((l) => l.id)).toEqual([1, 2]);
+    });
+
+    it('should make one request for a single page', async () => {
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { locations: [{ id: 1 }], totalPages: 1 },
+      });
+
+      await locationService.getAllTripLocations();
+
+      expect(api.get).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -49,12 +49,19 @@ export default function DeadlinesWidget() {
   const now = Date.now();
 
   return (
-    <div className="animate-fade-in bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-amber-200 dark:border-amber-500/30">
-      <div className="mb-4">
-        <h3 className="text-xl font-display font-bold text-gray-900 dark:text-white">
+    <section
+      aria-labelledby="booking-deadlines-heading"
+      className="card border-amber-300/60 dark:border-amber-500/30"
+    >
+      <div className="mb-3">
+        <p className="eyebrow text-amber-700 dark:text-amber-400">Coming up</p>
+        <h2
+          id="booking-deadlines-heading"
+          className="text-lg font-display font-bold text-charcoal dark:text-white"
+        >
           Booking deadlines
-        </h3>
-        <p className="text-sm text-gray-500 dark:text-dusk-400">
+        </h2>
+        <p className="text-xs text-slate dark:text-dusk-400">
           Due within 30 days, plus anything overdue
         </p>
       </div>
@@ -65,7 +72,7 @@ export default function DeadlinesWidget() {
           return (
             <li key={d.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                <p className="text-sm font-semibold text-charcoal dark:text-white">
                   {d.title?.trim() || DEADLINE_KIND_LABELS[d.kind]}
                   {overdue && (
                     <span className="ml-2 text-xs font-medium text-red-600 dark:text-red-400">
@@ -73,7 +80,7 @@ export default function DeadlinesWidget() {
                     </span>
                   )}
                 </p>
-                <p className="text-sm text-gray-600 dark:text-dusk-400 break-words">
+                <p className="text-sm text-slate dark:text-dusk-400 break-words tabular-nums">
                   <Link
                     to={deadlineUrl(d)}
                     className="hover:underline text-primary-600 dark:text-gold break-words"
@@ -84,7 +91,7 @@ export default function DeadlinesWidget() {
                   {formatDateTimeInTimezone(d.dueAt, resolveTz(d.trip.timezone))}
                 </p>
                 {d.note && (
-                  <p className="text-sm text-gray-500 dark:text-dusk-400 truncate">{d.note}</p>
+                  <p className="text-xs text-slate dark:text-dusk-400 truncate">{d.note}</p>
                 )}
               </div>
               <button
@@ -92,7 +99,7 @@ export default function DeadlinesWidget() {
                 onClick={() => dismiss.mutate(d)}
                 disabled={dismiss.isPending}
                 aria-label={`Mark ${d.title?.trim() || DEADLINE_KIND_LABELS[d.kind]} done`}
-                className="shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-800 dark:text-dusk-400 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 disabled:opacity-50 transition-colors"
+                className="shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg text-sm font-medium text-slate hover:text-charcoal dark:text-dusk-400 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 disabled:opacity-50 transition-colors"
               >
                 Done
               </button>
@@ -100,6 +107,6 @@ export default function DeadlinesWidget() {
           );
         })}
       </ul>
-    </div>
+    </section>
   );
 }

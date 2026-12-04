@@ -63,17 +63,20 @@ export default function OnThisDayWidget() {
   const todayLabel = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 
   return (
-    <div className="animate-fade-in bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20 hover:shadow-xl transition-shadow duration-300">
+    <section aria-labelledby="on-this-day-heading" className="card">
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center">
-          <Icon name="history" className="w-6 h-6 text-white" />
+      <div className="flex items-center gap-3 mb-5">
+        <div className="w-10 h-10 rounded-xl bg-primary-50 dark:bg-navy-700/80 flex items-center justify-center text-primary-600 dark:text-gold flex-none">
+          <Icon name="history" size={22} />
         </div>
         <div>
-          <h3 className="text-xl font-display font-bold text-gray-900 dark:text-white">
+          <p className="eyebrow text-slate dark:text-dusk-400">{todayLabel}, in years past</p>
+          <h2
+            id="on-this-day-heading"
+            className="text-xl font-display font-bold text-charcoal dark:text-white"
+          >
             On this day
-          </h3>
-          <p className="text-xs text-gray-500 dark:text-dusk-400">{todayLabel}, in years past</p>
+          </h2>
         </div>
       </div>
 
@@ -82,10 +85,10 @@ export default function OnThisDayWidget() {
         {memories.map((group) => (
           <div key={group.year}>
             <div className="flex items-baseline gap-2 mb-3">
-              <span className="text-lg font-display font-bold text-primary-600 dark:text-gold">
+              <span className="text-lg font-display font-bold text-primary-600 dark:text-gold tabular-nums">
                 {group.year}
               </span>
-              <span className="text-xs text-gray-500 dark:text-dusk-400">
+              <span className="text-xs text-slate dark:text-dusk-400 tabular-nums">
                 {yearsAgoLabel(group.year)}
               </span>
             </div>
@@ -169,6 +172,6 @@ export default function OnThisDayWidget() {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

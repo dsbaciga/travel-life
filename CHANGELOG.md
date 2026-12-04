@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Older screens now look like the new Home page.** Travel stats, Year in review, Compare trips, Settings, the trip calendar and the Home cards share the same look. The Places page is titled "Places", has an "All trips" switch for places from every trip that isn't cancelled (Home's Countries and Places tiles open it that way), and shows the map even before you've added any places. Travel stats loads faster. "People" is now "Companions" in the menu, and the remaining "Today" and "Dashboard" labels say "Home", including the Android app's first tab (this needs a new APK).
 - **Redesigned Home page (renamed from Today).** The homepage now adapts to your current travel phase while keeping core travel hub sections always present: an in-progress trip shows Today's agenda, while a planned, planning, or dream placeholder trip opens a planning workbench with readiness jump-ins (dates, places, transport, stays, activities, checklists) and prev/next arrows to cycle across multiple In Progress, Planned, and Planning trips. The map automatically falls back to all visited places when the featured trip has no mapped coordinates yet, and travel stats, quick actions, other upcoming and dream trips, recent completed trips, inbox items, deadlines, and document alerts remain visible regardless of phase.
 - **Editing under a row on a phone asks before dropping your changes.** Tapping another row, changing the day, the surface, Day / Whole trip, the phase or a filter that hides the row asks "Discard unsaved changes?" first. On desktop, switching the side panel away from Details or from Days to Places asks too.
 - **Better screen reader and keyboard support in the Chronicle.** The day's items, the day list and the panels have headings, lists and names; a row says whether it is the one shown in Details; focus stays put after closing Details, editing, deleting, scheduling and bulk actions; the shortcuts dialog keeps focus inside and returns it when closed.
@@ -68,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Lifetime distance, places and countries on Home and Travel stats counted only the first page of results.** They now count every flight, train and place you've added.
 - **Leaving a page right after a map loaded could log a map error** on Places visited, the photo map, trip comparison, the day mini map and other maps. Every map is now protected.
 - **"Close details" under a row dropped unsaved edits without asking**, and pressing Esc to close Details could reopen it.
 - **Scrolling to a place or an opened item ignored the "reduce motion" setting.**

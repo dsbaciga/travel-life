@@ -5,19 +5,19 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
 import collaborationService from '../services/collaboration.service';
 import tripComparisonService from '../services/tripComparison.service';
 import LoadingSpinner from '../components/LoadingSpinner';
+import PageHeader from '../components/PageHeader';
 import ComparisonTable from '../components/trip-comparison/ComparisonTable';
 import ComparisonMap from '../components/trip-comparison/ComparisonMap';
 import ComparisonTimeline from '../components/trip-comparison/ComparisonTimeline';
 import { formatDateOnly } from '../utils/timezone';
 import { parseIdsParam } from '../utils/tripComparison';
 import { MAX_COMPARE_TRIPS, MIN_COMPARE_TRIPS } from '../types/tripComparison';
-import Icon from '../components/ui/Icon';
 
 interface PickerTrip {
   id: number;
@@ -97,24 +97,16 @@ export default function TripComparisonPage() {
 
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
-      <main className="max-w-[1600px] mx-auto px-4 py-8">
-        <Link
-          to="/trips"
-          className="text-primary-600 dark:text-gold hover:text-primary-800 dark:hover:text-gold/80 mb-2 inline-flex items-center min-h-[44px]"
-        >
-          <Icon name="back" size={16} className="mr-1" />
-          My trips
-        </Link>
-        <h1 className="text-3xl font-bold text-charcoal dark:text-warm-gray font-display">
-          Compare trips
-        </h1>
-        <p className="mt-1 mb-6 text-slate dark:text-warm-gray/70">
-          Choose {MIN_COMPARE_TRIPS} to {MAX_COMPARE_TRIPS} trips to see them side by side.
-        </p>
+      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+        <PageHeader
+          title="Compare trips"
+          subtitle={`Choose ${MIN_COMPARE_TRIPS} to ${MAX_COMPARE_TRIPS} trips to see them side by side.`}
+          backLink={{ label: 'My trips', href: '/trips' }}
+        />
 
         <section
           aria-labelledby="picker-heading"
-          className="mb-8 rounded-xl border-2 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800 p-4"
+          className="mb-8 card p-4"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 id="picker-heading" className="text-lg font-semibold text-charcoal dark:text-warm-gray">

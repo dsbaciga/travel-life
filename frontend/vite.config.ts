@@ -88,9 +88,9 @@ export default defineConfig({
         categories: ['travel', 'lifestyle', 'productivity'],
         shortcuts: [
           {
-            name: 'Dashboard',
-            short_name: 'Dashboard',
-            description: 'View your trip dashboard',
+            name: 'Home',
+            short_name: 'Home',
+            description: 'Open Travel Life Home',
             url: '/dashboard',
             icons: [{ src: '/icons/icon-96.png', sizes: '96x96' }]
           },

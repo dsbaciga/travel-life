@@ -13,6 +13,7 @@ export interface Glyph {
 }
 
 export const GLYPHS = {
+  home: { ios: 'house', android: 'home', code: 0xe88a },
   today: { ios: 'sun.max', android: 'wb_sunny', code: 0xe430 },
   map: { ios: 'map', android: 'map', code: 0xe55b },
   trip: { ios: 'safari', android: 'explore', code: 0xe87a },

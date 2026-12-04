@@ -1,147 +1,109 @@
 /**
- * TravelStatsWidget - Shows travel statistics at a glance
+ * TravelStatsWidget - Lifetime travel statistics at a glance.
+ * Reuses cached trips, visited-places, and transportation queries instead of
+ * issuing per-trip requests, and matches the editorial Home stats aesthetic.
  */
 
-import Icon from '../ui/Icon';
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import Icon, { type IconName } from '../ui/Icon';
+import { Skeleton } from '../Skeleton';
 import tripService from '../../services/trip.service';
-import photoService from '../../services/photo.service';
 import locationService from '../../services/location.service';
 import transportationService from '../../services/transportation.service';
-import toast from 'react-hot-toast';
-import { Skeleton } from '../Skeleton';
 import { useUnits } from '../../hooks/useUnits';
 import { distanceValue, distanceUnitLabel, otherMeasurementSystem } from '../../utils/units';
+import { TripStatus } from '../../types/trip';
 
-interface Stats {
-  totalTrips: number;
-  totalPhotos: number;
-  totalLocations: number;
-  countriesVisited: number;
-  inProgressTrips: number;
-  plannedTrips: number;
-  totalDistanceKm: number;
+interface StatTile {
+  label: string;
+  valueDisplay: string;
+  subtext?: string;
+  icon: IconName;
+  to: string;
 }
 
 export default function TravelStatsWidget() {
   const { system } = useUnits();
-  const [stats, setStats] = useState<Stats>({
-    totalTrips: 0,
-    totalPhotos: 0,
-    totalLocations: 0,
-    countriesVisited: 0,
-    inProgressTrips: 0,
-    plannedTrips: 0,
-    totalDistanceKm: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [isRecalculating, setIsRecalculating] = useState(false);
 
-  useEffect(() => {
-    loadStats();
-  }, []);
+  const { data: trips = [], isLoading: tripsLoading } = useQuery({
+    queryKey: ['trips', 'stats-all'],
+    queryFn: async () => {
+      const response = await tripService.getTrips({ limit: 1000 });
+      return response.trips;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
 
-  const loadStats = async () => {
-    try {
-      // Load trips
-      const tripsResponse = await tripService.getTrips();
-      const trips = tripsResponse.trips;
-
-      // Every per-trip request below is independent, so they all go out at once
-      // rather than one await at a time: this used to be three sequential loops
-      // (3 x trip count round-trips in series) and the dashboard waited for all
-      // of them before painting.
-      //
-      // `orEmpty` keeps the old per-request tolerance — a single trip's failed
-      // request contributes nothing instead of rejecting the whole batch, which
-      // is what the per-iteration try/catch did before.
-      const orEmpty = <T,>(request: Promise<T>, fallback: T): Promise<T> =>
-        request.catch(() => fallback);
-
-      const [photoTotals, locationsPerTrip, transportationPerTrip] = await Promise.all([
-        Promise.all(
-          trips.map((trip) =>
-            orEmpty(
-              photoService
-                .getPhotosByTrip(trip.id, { skip: 0, take: 1 })
-                // `?? 0`: a resolved response missing `total` would make the
-                // running total NaN and the tile would render the literal
-                // string "NaN" instead of a number.
-                .then((response) => response.total ?? 0),
-              0
-            )
-          )
-        ),
-        Promise.all(
-          trips.map((trip) => orEmpty(locationService.getLocationsByTrip(trip.id), []))
-        ),
-        Promise.all(
-          trips.map((trip) => orEmpty(transportationService.getTransportationByTrip(trip.id), []))
-        ),
+  // Shares the exact cache key with HomeStatsStrip and TodayMap.
+  const { data: allPlaces, isLoading: placesLoading } = useQuery({
+    queryKey: ['today-map', 'all-places'],
+    queryFn: async () => {
+      const [locations, transportation] = await Promise.all([
+        locationService.getAllTripLocations(),
+        transportationService.getAllTransportation(),
       ]);
+      return { locations, transportation };
+    },
+    staleTime: 5 * 60 * 1000,
+  });
 
-      const photoCount = photoTotals.reduce((sum, total) => sum + total, 0);
+  const stats = useMemo(() => {
+    const activeTrips = trips.filter((t) => t.status !== TripStatus.CANCELLED);
+    const totalPhotos = activeTrips.reduce((sum, t) => sum + (t._count?.photos ?? 0), 0);
+    const totalLocations = activeTrips.reduce((sum, t) => sum + (t._count?.locations ?? 0), 0);
 
-      let locationCount = 0;
-      const uniqueCountries = new Set<string>();
-      for (const locations of locationsPerTrip) {
-        locationCount += locations.length;
-
-        // Extract countries from location addresses
-        locations.forEach((location) => {
-          if (location.address) {
-            // Try to get country from address (typically last part after comma)
-            const parts = location.address.split(',').map((p) => p.trim());
-            if (parts.length > 0) {
-              const potentialCountry = parts[parts.length - 1];
-              if (potentialCountry.length > 0 && potentialCountry.length < 50) {
-                uniqueCountries.add(potentialCountry);
-              }
-            }
-          }
-        });
+    // /locations/visited only returns mappable places, so it feeds the countries count only.
+    const locations = allPlaces?.locations ?? [];
+    const uniqueCountries = new Set<string>();
+    for (const loc of locations) {
+      if (loc.address) {
+        const parts = loc.address.split(',').map((p) => p.trim());
+        const country = parts[parts.length - 1];
+        if (country && country.length < 50) {
+          uniqueCountries.add(country);
+        }
       }
-
-      let totalDistanceKm = 0;
-      for (const transportation of transportationPerTrip) {
-        transportation.forEach((trans) => {
-          if (trans.calculatedDistance) {
-            totalDistanceKm += Number(trans.calculatedDistance);
-          }
-        });
-      }
-
-      setStats({
-        totalTrips: trips.length,
-        totalPhotos: photoCount,
-        totalLocations: locationCount,
-        countriesVisited: uniqueCountries.size,
-        inProgressTrips: trips.filter((t) => t.status === 'In Progress').length,
-        plannedTrips: trips.filter((t) => t.status === 'Planned' || t.status === 'Planning').length,
-        totalDistanceKm: totalDistanceKm,
-      });
-    } catch (error) {
-      console.error('Failed to load stats:', error);
-    } finally {
-      setIsLoading(false);
     }
-  };
 
-  // Compact ("1.2K mi") total in the given system; `km` is always kilometres.
+    let totalDistanceKm = 0;
+    for (const leg of allPlaces?.transportation ?? []) {
+      if (leg.calculatedDistance) {
+        const numeric = Number(leg.calculatedDistance);
+        if (Number.isFinite(numeric)) {
+          totalDistanceKm += numeric;
+        }
+      }
+    }
+
+    return {
+      totalTrips: activeTrips.length,
+      completedTrips: activeTrips.filter((t) => t.status === TripStatus.COMPLETED).length,
+      inProgressTrips: activeTrips.filter((t) => t.status === TripStatus.IN_PROGRESS).length,
+      plannedTrips: activeTrips.filter(
+        (t) => t.status === TripStatus.PLANNED || t.status === TripStatus.PLANNING
+      ).length,
+      dreamTrips: activeTrips.filter((t) => t.status === TripStatus.DREAM).length,
+      totalPhotos,
+      totalLocations,
+      countriesVisited: uniqueCountries.size,
+      totalDistanceKm,
+    };
+  }, [trips, allPlaces]);
+
   const compactDistance = (km: number, forSystem: typeof system): string => {
     const value = distanceValue(km, forSystem);
     const label = distanceUnitLabel(forSystem);
-    return value < 1000 ? `${value.toFixed(0)} ${label}` : `${(value / 1000).toFixed(1)}K ${label}`;
+    return value < 1000 ? `${Math.round(value).toLocaleString()} ${label}` : `${(value / 1000).toFixed(1)}K ${label}`;
   };
-  const formatDistance = (km: number): string => compactDistance(km, system);
-  const formatDistanceSubtext = (km: number): string => compactDistance(km, otherMeasurementSystem(system));
 
   const handleRecalculateDistances = async () => {
     setIsRecalculating(true);
     try {
-      const tripsResponse = await tripService.getTrips();
-      const trips = tripsResponse.trips;
-
       let totalRecalculated = 0;
       for (const trip of trips) {
         try {
@@ -153,65 +115,64 @@ export default function TravelStatsWidget() {
       }
 
       toast.success(`Recalculated distances for ${totalRecalculated} transport entries`);
-
-      // Reload stats to show updated distances
-      await loadStats();
-    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ['today-map', 'all-places'] });
+    } catch {
       toast.error("Couldn't recalculate distances. Try again.");
-      console.error('Recalculation error:', error);
     } finally {
       setIsRecalculating(false);
     }
   };
 
-  const statItems = [
+  const statItems: StatTile[] = [
     {
-      label: 'Total trips',
-      value: stats.totalTrips,
-      icon: 'globe' as const,
-      color: 'from-blue-500 to-blue-600',
+      label: 'Trips',
       valueDisplay: stats.totalTrips.toLocaleString(),
-    },
-    {
-      label: 'Photos captured',
-      value: stats.totalPhotos,
-      icon: 'photo' as const,
-      color: 'from-purple-500 to-purple-600',
-      valueDisplay: stats.totalPhotos.toLocaleString(),
-    },
-    {
-      label: 'Places visited',
-      value: stats.totalLocations,
-      icon: 'place' as const,
-      color: 'from-green-500 to-green-600',
-      valueDisplay: stats.totalLocations.toLocaleString(),
+      subtext:
+        stats.completedTrips > 0 ? `${stats.completedTrips} completed` : undefined,
+      icon: 'trip',
+      to: '/trips',
     },
     {
       label: 'Countries',
-      value: stats.countriesVisited,
-      icon: 'flag' as const,
-      color: 'from-orange-500 to-orange-600',
       valueDisplay: stats.countriesVisited.toLocaleString(),
+      icon: 'globe',
+      to: '/places-visited?scope=all',
     },
     {
-      label: 'Distance traveled',
-      value: stats.totalDistanceKm,
-      icon: 'route' as const,
-      color: 'from-cyan-500 to-cyan-600',
-      valueDisplay: formatDistance(stats.totalDistanceKm),
-      subtext: formatDistanceSubtext(stats.totalDistanceKm),
+      label: 'Places',
+      valueDisplay: stats.totalLocations.toLocaleString(),
+      icon: 'place',
+      to: '/places-visited?scope=all',
+    },
+    {
+      label: 'Distance',
+      valueDisplay: compactDistance(stats.totalDistanceKm, system),
+      subtext:
+        stats.totalDistanceKm > 0
+          ? compactDistance(stats.totalDistanceKm, otherMeasurementSystem(system))
+          : undefined,
+      icon: 'route',
+      to: '/places-visited?scope=all',
+    },
+    {
+      label: 'Photos',
+      valueDisplay: stats.totalPhotos.toLocaleString(),
+      icon: 'photos',
+      to: '/albums',
     },
   ];
 
+  const isLoading = tripsLoading || placesLoading;
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20">
-        <div className="flex items-center gap-3 mb-6">
-          <Skeleton className="w-10 h-10 rounded-lg" />
-          <Skeleton className="h-6 w-32 rounded" />
+      <div className="card">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <Skeleton className="h-6 w-36 rounded" />
+          <Skeleton className="h-9 w-40 rounded-lg" />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:gap-4">
-          {[1, 2, 3, 4].map((i) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-24 w-full rounded-xl" />
           ))}
         </div>
@@ -220,90 +181,94 @@ export default function TravelStatsWidget() {
   }
 
   return (
-    <div className="bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20 hover:shadow-xl transition-shadow duration-300">
+    <section aria-labelledby="lifetime-stats-heading" className="card space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center">
-          <Icon name="dashboard" className="w-6 h-6 text-white" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="eyebrow text-slate dark:text-dusk-400">Lifetime totals</p>
+          <h2
+            id="lifetime-stats-heading"
+            className="text-xl font-display font-bold text-charcoal dark:text-white"
+          >
+            Across every trip
+          </h2>
         </div>
-        <h3 className="text-xl font-display font-bold text-gray-900 dark:text-white">
-          Travel stats
-        </h3>
+
+        <button
+          type="button"
+          onClick={handleRecalculateDistances}
+          disabled={isRecalculating || trips.length === 0}
+          className="btn btn-secondary inline-flex items-center gap-2 text-sm disabled:opacity-50"
+        >
+          <Icon
+            name={isRecalculating ? 'spinner' : 'refresh'}
+            size={16}
+            className={isRecalculating ? 'animate-spin' : undefined}
+          />
+          {isRecalculating ? 'Recalculating…' : 'Recalculate distances'}
+        </button>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {statItems.map((stat) => (
-          <div
+          <Link
             key={stat.label}
-            className="p-3 rounded-xl bg-gradient-to-br from-gray-50 to-gray-100 dark:from-navy-900/50 dark:to-navy-900/30 hover:scale-105 transition-transform duration-200"
+            to={stat.to}
+            className="group rounded-xl p-4 bg-cream/70 dark:bg-navy-900/50 border border-primary-500/10 dark:border-navy-700 hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
           >
-            <div className="flex items-center gap-2">
-              <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center shadow-md flex-shrink-0`}>
-                <div className="text-white">
-                  <Icon name={stat.icon} size={16} />
-                </div>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-2xl font-bold text-gray-900 dark:text-white leading-none mb-1">
-                  {stat.valueDisplay}
-                </div>
-                {stat.subtext && (
-                  <div className="text-xs text-gray-500 dark:text-dusk-400 mb-0.5">
-                    {stat.subtext}
-                  </div>
-                )}
-                <div className="text-xs text-gray-600 dark:text-dusk-400 font-medium">
-                  {stat.label}
-                </div>
-              </div>
+            <div className="flex items-center justify-between gap-2 text-slate dark:text-dusk-400 mb-2">
+              <span className="text-xs font-medium">{stat.label}</span>
+              <Icon
+                name={stat.icon}
+                size={18}
+                className="text-primary-600/80 dark:text-gold/80 group-hover:text-primary-600 dark:group-hover:text-gold transition-colors"
+              />
             </div>
-          </div>
+            <div className="text-2xl sm:text-3xl font-display font-bold text-charcoal dark:text-white tabular-nums leading-tight">
+              {stat.valueDisplay}
+            </div>
+            {stat.subtext && (
+              <div className="mt-1 text-xs text-slate dark:text-dusk-400 tabular-nums">
+                {stat.subtext}
+              </div>
+            )}
+          </Link>
         ))}
       </div>
 
-      {/* Recalculate Distances Button */}
-      <button
-        onClick={handleRecalculateDistances}
-        disabled={isRecalculating}
-        className="mt-4 w-full px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-white font-medium text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-      >
-        {isRecalculating ? (
-          <>
-            <Icon name="spinner" className="animate-spin h-4 w-4" />
-            Recalculating…
-          </>
-        ) : (
-          <>
-            <Icon name="refresh" className="w-4 h-4" />
-            Recalculate distances
-          </>
-        )}
-      </button>
-
-      {/* Active Trips Summary */}
-      {(stats.inProgressTrips > 0 || stats.plannedTrips > 0) && (
-        <div className="mt-4 p-4 rounded-xl bg-primary-50 dark:bg-primary-900/10 border-2 border-primary-100 dark:border-primary-900/30">
-          <div className="flex items-center justify-between text-sm">
-            {stats.inProgressTrips > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                <span className="text-gray-700 dark:text-dusk-300">
-                  <span className="font-semibold">{stats.inProgressTrips}</span> in progress
-                </span>
-              </div>
-            )}
-            {stats.plannedTrips > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-gray-700 dark:text-dusk-300">
-                  <span className="font-semibold">{stats.plannedTrips}</span> planned
-                </span>
-              </div>
-            )}
-          </div>
+      {/* Trip status breakdown */}
+      {(stats.inProgressTrips > 0 || stats.plannedTrips > 0 || stats.dreamTrips > 0) && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 border-t border-primary-500/10 dark:border-navy-700 text-sm text-slate dark:text-dusk-300 tabular-nums">
+          {stats.inProgressTrips > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
+              <span className="font-semibold text-charcoal dark:text-white">
+                {stats.inProgressTrips}
+              </span>{' '}
+              in progress
+            </span>
+          )}
+          {stats.plannedTrips > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-sky-500" aria-hidden="true" />
+              <span className="font-semibold text-charcoal dark:text-white">
+                {stats.plannedTrips}
+              </span>{' '}
+              upcoming or planning
+            </span>
+          )}
+          {stats.dreamTrips > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-purple-500" aria-hidden="true" />
+              <span className="font-semibold text-charcoal dark:text-white">
+                {stats.dreamTrips}
+              </span>{' '}
+              {stats.dreamTrips === 1 ? 'dream idea' : 'dream ideas'}
+            </span>
+          )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

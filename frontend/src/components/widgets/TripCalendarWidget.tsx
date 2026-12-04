@@ -111,9 +111,9 @@ export default function TripCalendarWidget() {
 
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20">
+      <div className="card">
         <div className="flex items-center gap-3 mb-6">
-          <Skeleton className="w-10 h-10 rounded-lg" />
+          <Skeleton className="w-10 h-10 rounded-xl" />
           <Skeleton className="h-6 w-48 rounded" />
         </div>
         <Skeleton className="h-64 w-full rounded" />
@@ -122,16 +122,16 @@ export default function TripCalendarWidget() {
   }
 
   return (
-    <div className="bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20 hover:shadow-xl transition-shadow duration-300">
+    <div className="card">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center">
-            <Icon name="calendar" className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl bg-primary-50 dark:bg-navy-700/80 flex items-center justify-center text-primary-600 dark:text-gold flex-none">
+            <Icon name="calendar" size={22} />
           </div>
-          <h3 className="text-xl font-display font-bold text-gray-900 dark:text-white">
-            Trip Calendar
-          </h3>
+          <h2 className="text-xl font-display font-bold text-charcoal dark:text-white">
+            Trip calendar
+          </h2>
         </div>
 
         {/* View mode toggle */}

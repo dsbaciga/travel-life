@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, Suspense, lazy } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import toast from "react-hot-toast";
 import userService from "../services/user.service";
 import tagService from "../services/tag.service";
@@ -8,13 +8,13 @@ import type { ActivityCategory, TripTypeCategory } from "../types/user";
 import type { TripTag } from "../types/tag";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "../components/ErrorBoundary";
+import PageHeader from "../components/PageHeader";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { getBrowserTimezone } from "../utils/timezone";
 import AccountSettingsSection from "../components/settings/AccountSettingsSection";
 import TagsAndCategoriesSection from "../components/settings/TagsAndCategoriesSection";
 import BackupRestoreSection from "../components/settings/BackupRestoreSection";
 import IntegrationsSection from "../components/settings/IntegrationsSection";
-import Icon from '../components/ui/Icon';
 
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const TravelDocumentManager = lazy(
@@ -141,37 +141,30 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
         <LoadingSpinner.FullPage message="Loading settings…" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-      <main className="max-w-[1600px] mx-auto px-6 py-8">
-        <Link
-          to="/dashboard"
-          className="text-primary-600 dark:text-teal-300 hover:underline mb-3 inline-flex items-center min-h-[44px]"
-        >
-          <Icon name="back" size={16} className="mr-1" />
-          Back to Today
-        </Link>
-
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray">
-            Settings
-          </h1>
-          <div className="text-sm text-slate dark:text-dusk-400 text-right">
-            <div>
-              Frontend: <span className="tabular-nums">{__APP_VERSION__}</span>
+    <div className="min-h-screen bg-cream dark:bg-navy-900">
+      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+        <PageHeader
+          title="Settings"
+          backLink={{ label: "Back to Home", href: "/dashboard" }}
+          rightContent={
+            <div className="text-sm text-slate dark:text-dusk-400 text-right">
+              <div>
+                Frontend: <span className="tabular-nums">{__APP_VERSION__}</span>
+              </div>
+              <div>
+                Backend:{" "}
+                <span className="tabular-nums">{backendVersion || "Loading…"}</span>
+              </div>
             </div>
-            <div>
-              Backend:{" "}
-              <span className="tabular-nums">{backendVersion || "Loading…"}</span>
-            </div>
-          </div>
-        </div>
+          }
+        />
 
         {/* Mobile Dropdown - visible on small screens */}
         <div className="mb-8 md:hidden">
