@@ -24,7 +24,7 @@ The authoritative conventions and copy-paste checklists are in
    - Create service in `src/services/<feature>.service.ts` (named + default export; components never call `axios` directly)
    - Create components/pages as needed, using TanStack Query (`[resource, tripId]` keys) or `useManagerCRUD` for managers, and call `onUpdate?.()` plus `invalidateQueries` after mutations
    - **Follow the Style Guide** for all UI components (see below)
-   - Run `npm run lint` and `npm run build:strict` in `frontend/`
+   - Run `npm run lint` and `npm run build:strict` in `frontend/`. Run `npx tsc -b` (strict, and it includes the test files) before you push: CI runs the same check and a type error in a test fails the build
 
 ### Controllers: `createCrudController`
 
@@ -216,6 +216,37 @@ When deleting an entity that can be linked, clean up its links by deleting throu
 - Bidirectional discovery (see what's linked FROM and TO any entity)
 
 See [docs/development/IMPLEMENTATION_STATUS.md](../development/IMPLEMENTATION_STATUS.md) for complete documentation.
+
+## Adding a trip item type or a trip tab
+
+A new kind of trip item (or a new tab) touches more than its own manager. Walk this list after the
+backend and the item's own service and form exist:
+
+1. **Chronicle type and options.** Add the kind to `CHRONICLE_TYPES` in
+   `frontend/src/components/chronicle/chronicleTypes.ts` (label, icon, badge) and its labels and
+   choices to `chronicleOptions.ts`. Both are keyed by the type unions, so a missing entry fails
+   `tsc`. Type labels shared with the full form belong in `lib/entityConfig.ts`.
+2. **Day model.** Add a block factory in `frontend/src/utils/dayChronicle.ts` and call it from
+   `buildDayChronicle` (and `buildUnscheduledChronicle` if the item can have no day). Titles and
+   times come from here, so the Chronicle, the dashboard Today list, Day plan, the No day yet tab and
+   print all pick it up. Pass the new lists in from `useTripDetailQueries` and the dashboard hooks.
+3. **Details panel and composer.** Add the fields to `inspectorForm.ts` and
+   `InspectorExtraFields.tsx`, and a case in `utils/chronicleSchedule.ts` (`planScheduleOnDay`) so
+   "Put it on a day" works.
+4. **Links.** Add the type to `ChronicleItemType` (or `TabOnlyItemType`) and its tab in
+   `utils/tripLinks.ts`. Build every link with `useTripLinks()`. If the Chronicle opens it, also add
+   it to the item types in `utils/chronicleUrlState.ts`.
+5. **Invalidation.** Add the type's query key to `lib/invalidateTripItems.ts` and call
+   `invalidateTripItems(queryClient, tripId)` after every create, update, move and delete.
+6. **A new tab.** Add the id to `TabId` and the valid-id set in
+   `components/trip-detail/tripDetailTabs.tsx`, give it a place in `useTripTabGroups` (with its count),
+   and render it in `TripDetailPage`. Use the settled name from
+   [Voice and Tone](VOICE_AND_TONE.md#word-list).
+7. **Docs and tests.** Add the helper or component to the [Feature Map](../architecture/FEATURE_MAP.md)
+   and run `npx tsc -b` and `npm run test:run` in `frontend/`.
+
+The layout and URL rules behind these steps are in
+[Frontend Architecture: the trip page](../architecture/FRONTEND_ARCHITECTURE.md#the-trip-page-layouts-url-and-one-day-model).
 
 ## Working with Timeline and Printable Itinerary
 

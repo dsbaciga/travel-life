@@ -8,6 +8,8 @@ Applied to `frontend/` and `mobile/` in the "Apply the voice and tone guide to t
 
 Decisions taken: Transportation and Lodging are now **Transport** and **Stays** in all user-visible text (code, routes and API fields keep their names); the sign-in button stays "Begin your journey" (sentence case); the "Login successful" toast is gone; registering says "Welcome to Travel Life."
 
+The Chronicle cohesion work (see [the review's Status](../development/CHRONICLE_COHESION_REVIEW.md#status-2026-12-04)) settled names for the trip page; they are in the [word list](VOICE_AND_TONE.md#word-list). The two rows for `TimelineEditModal.tsx` were removed because the file is gone. Counts and row numbers below were not recomputed. Strings still on the old wording outside the Chronicle: "Unscheduled activities" in `ActivityManager.tsx` and `timeline/TimelineDaySection.tsx`, and "Unscheduled items" in `timeline/PrintableItinerary.tsx`; they should read "No day yet".
+
 Rows not applied as written:
 
 - `fe:hooks/useBulkOperations.ts` plural fix: the proposed `selectedIds.length == 1 ? 's' : ''` is inverted; the code now picks the singular or plural noun properly.
@@ -81,7 +83,6 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 | P1 | `fe:components/Timeline.tsx:815` | Failed to load timeline data | Couldn't load timeline data. Try again. |  |
 | P1 | `fe:components/Timeline.tsx:1310` | Failed to refresh weather data | Couldn't refresh weather data. Try again. |  |
 | P1 | `fe:components/Timeline.tsx:1373` | Error loading timeline. Please refresh the page. | Couldn't load the timeline. Refresh the page to try again. |  |
-| P1 | `fe:components/TimelineEditModal.tsx:581` | Failed to update ${getItemTypeLabel().toLowerCase()} | Couldn't update ${getItemTypeLabel().toLowerCase()}. Try again. |  |
 | P1 | `fe:components/TransportationManager.tsx:949` | Failed to delete some transportation items | Couldn't delete some transportation items. Try again. |  |
 | P1 | `fe:components/TransportationManager.tsx:970` | Failed to update some transportation items | Couldn't update some transportation items. Try again. |  |
 | P1 | `fe:components/trip-detail/DuplicateTripModal.tsx:77` | Failed to duplicate trip | Couldn't duplicate trip. Try again. |  |
@@ -233,7 +234,6 @@ Rule: drop "successfully" and trailing "!"; say what happened ("Activity added")
 | P1 | `fe:components/ActivityManager.tsx:264` | Activity added successfully | Activity added | yes (BookingDeadlinesInForms.test.tsx) |
 | P1 | `fe:components/LodgingManager.tsx:485` | Lodging added successfully | Lodging added |  |
 | P1 | `fe:components/Timeline.tsx:1307` | Weather data refreshed successfully (${weather?.length \|\| 0} days) | Weather updated for ${weather?.length \|\| 0} days |  |
-| P1 | `fe:components/TimelineEditModal.tsx:576` | ${getItemTypeLabel()} updated successfully | ${getItemTypeLabel()} updated |  |
 | P1 | `fe:components/trip-detail/DuplicateTripModal.tsx:72` | Trip duplicated successfully! | Trip duplicated |  |
 | P1 | `fe:hooks/useBulkOperations.ts:101` | Deleted ${selectedIds.length} ${entityName}${selectedIds.length !== 1 ? 's' : ''} | Deleted ${selectedIds.length} ${entityName}${selectedIds.length == 1 ? 's' : ''} |  |
 | P1 | `fe:hooks/useBulkOperations.ts:127` | Updated ${selectedIds.length} ${entityName}${selectedIds.length !== 1 ? 's' : ''} | Updated ${selectedIds.length} ${entityName}${selectedIds.length == 1 ? 's' : ''} |  |
@@ -603,7 +603,6 @@ Files and lines:
 - `fe:components/route-planner/RoutePlanner.tsx`: 528, 795
 - `fe:components/settings/AccountSettingsSection.tsx`: 344, 380
 - `fe:components/InlineEdit.tsx`: 200
-- `fe:components/TimelineEditModal.tsx`: 1727
 - `fe:components/BudgetManager.tsx`: 743
 - `fe:components/CompanionManager.tsx`: 229
 - `fe:components/DeadlinesManager.tsx`: 299

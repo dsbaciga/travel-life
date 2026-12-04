@@ -2,7 +2,74 @@
 
 A review of the Trip Chronicle (the default trip layout since v9.0.0) against the rest of the
 app: where the Chronicle itself needs work, and where older screens now need adapting to match
-it. Nothing here has been changed; every item is a recommendation.
+it. The body below is the review as written on its original date: it describes the app before the
+work listed in Status, and its "Nothing here has been changed" no longer holds. Read Status first.
+
+## Status (2026-12-04)
+
+Most of the review has been implemented. The body below was not rewritten, so its descriptions
+(file and line references, "today the Chronicle does X") are the state of v9.0.0, not of the code
+now. Each item was checked against the code on this date. Section 10's order maps to the work:
+steps 1 to 6 and 8 are done, step 7 is partly done.
+
+### Done
+
+| Review item | State |
+| ----------- | ----- |
+| B1 stored Sidebar on a phone | Done. The trip page falls back to Tabs below `md` (`useIsNarrowViewport`) |
+| B2 "Inspect" under the phone map | Done. "Show details" under the map works on a phone |
+| B3 unsaved Details edits dropped | Done for selecting another item (asks first) and for the composer (asks before closing with changes). Leaving the page is not guarded; see Remaining |
+| B4 day numbers | Done. Days are numbered from the trip start (`utils/tripDayNumber.ts`); outside days are "Before the trip" / "After the trip" |
+| B5 delete wording | Done (`itemNoun` in `chronicleOptions.ts`) |
+| B6, B16 type lists differ | Done. Composer, Details panel and full forms read the same lists (`chronicleOptions.ts`, `lib/entityConfig.ts`) |
+| B7 side panel under the floating header | Done (sticky offsets use `--trip-floating-header-h`) |
+| B8 empty states naming missing tabs | Done |
+| B9 failed queries look empty | Done. A failed query shows an error with "Try again" |
+| B10 stale Chronicle after tab edits | Done. Timeline, Day by day and the No day yet tab call `invalidateTripItems` |
+| B11 "Back to Chronicle" forgets place | Done. `day`, `item`, `view`, `place` and `phase` are in the URL and survive tab visits |
+| B12 layout toggle during a full-editor visit | Done. It shows the layout on screen; choosing Chronicle returns to it |
+| B13 Timeline and Day by day time zones | Done. Both bucket each item in its own zone (`timelineItemDayKey`) |
+| B14 browser print | Fixed in code (Ctrl+P prints the view on screen). Not checked on paper; see Remaining |
+| B15 Markdown notes | Done (stream rows and Details render Markdown) |
+| 2.1 chrome before the first item | Done. Compact header, one toolbar row, layout switch in the header, Import PDF / CSV and Manage tags in the actions menu |
+| 2.2 first click opens Details | Done |
+| 2.3 gold budget | Done. Switches use `SegmentedControl` with a tinted active state |
+| 2.4 stream rows | Done: one-line times, type icons and colours, "Also today" group, pin numbers only for mapped items, "Next up" is the next item not yet ended, one row component for Day and Trip views. The desktop day list fades at the bottom when it scrolls |
+| 2.5 Details and composer | Done: Enter saves, field-level validation, composer uses `FormModal`, shared `StarRating`, `formatCurrency`, "Add to Day N" header, a More details section (time zone, end time, category, references) |
+| 2.6 phone | Done: day picker with Today, sticky bulk bar. Tablets under 1024px still get the phone layout |
+| 2.7 accessibility | Mostly done: `focus-ring` on Chronicle controls, `aria-expanded` on rows, tab semantics through `SegmentedControl`, star ratings with text names. Not re-audited with a screen reader |
+| 3 design system | Done: workspace density written into the [Style Guide](../architecture/STYLE_GUIDE.md#workspace-density-chronicle), `SegmentedControl` (used by the Chronicle, layout toggle, Trips view switch and dashboard calendar), `.eyebrow`, `.panel`, `EmptyState`, `ui/Icon`, `btn-link-danger-sm` for Delete. The "block" wording is gone from user-facing text |
+| 4 names | Done: Place, No day yet, Details, Days, Meal / Food log, Companions, Confirmation number, one builder for stay and transport rows, tab group renamed Lists. Recorded in the [word list](../guides/VOICE_AND_TONE.md#word-list). "Triage" stays as the Plan panel's name |
+| 5 links into a trip | Mostly done: `utils/tripLinks.ts`, URL params, and the dashboard, search, calendar, On This Day, deadlines, Food Log, PDF import and link panel use it. Creating a trip opens it |
+| 6 older views | Mostly done: dashboard Today, Day plan and Day by day (through `buildDayAgenda`), the No day yet tab and print read the Chronicle's day model; Timeline buckets by the same day rule; the shared trip page uses its row-title builders only (`stayRowTitle`, `transportRowTitle`); icon row actions; `TimelineEditModal.tsx` and `TripLocationsMap.tsx` deleted. Not rebuilt on the day model: the Timeline's own list and the shared page's data |
+| 7 outside the trip page | Done: Settings > Account > Trip layout; the command palette offers all three layouts |
+| 8 documentation | Done: user guide, README, Feature Map, Frontend Architecture, Style Guide, Development Workflows and the voice word list were updated |
+
+### Remaining
+
+- **Retire Day plan and Day by day.** They are still tabs. They now show the same items as the
+  Chronicle (they read its day model), so nothing is wrong with them, but they duplicate it. Removing
+  them needs a product decision.
+- **No guard for leaving the page with unsaved Details edits.** Selecting another item asks first;
+  following a link, using the browser's back button or changing route does not.
+- **The composer has no arrival time for transport.** It sets a start time only.
+- **`TimezoneSelect` still reads "-- Use Trip Timezone --"** (`components/TimezoneSelect.tsx`).
+- **The shared trip page** (`PublicTripPage.tsx`) cannot group places by city or show meals and
+  custom items. The share payload from the backend does not carry them, so this needs a backend
+  change.
+- **The tabs and sidebar layouts have no day deep link.** `buildTripDayUrl` opens the trip there.
+- **Print output has not been checked on paper.** Print layouts for the Timeline and Day by day still
+  exist alongside the Chronicle's.
+- **Not part of the work above, still as the review describes:** the keyboard shortcuts help lists
+  three shortcuts and the Chronicle registers none; the Trips page heading is an `h2` while
+  `PageHeader` renders an `h1`; the older grey styling on Places Visited, Settings, Checklists,
+  Companions, Albums and the trip form was not revisited.
+- **Wording still on the old names:** "Location" in `PhotoDetailsPanel.tsx` and the trip comparison table. Android was not changed
+  (its wording is outside this review's code changes).
+- **A few links into a trip are still written by hand** rather than through `tripLinks.ts`:
+  `TripCard` (photos, transport), `RoutePlanner`, `BudgetManager`, `CaptureSheet`'s tab fallback and
+  the Day by day cards. Most sit inside tab views, where `?tab=` is correct.
+
 
 ## How this was reviewed
 

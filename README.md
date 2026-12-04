@@ -8,7 +8,8 @@ A comprehensive travel documentation application for tracking trips, locations, 
 
 - **Trip Management**: Create and manage trips with multiple destinations and statuses (Dream, Planning, Planned, In Progress, Completed, Cancelled), with automatic status transitions based on dates
 - **Trip Series**: Group related trips into a series with a combined overview
-- **Location Tracking**: Add points of interest with custom categories, visit duration, and notes
+- **Trip Chronicle**: The default trip page. One day at a time with a Details panel, an Add to Day composer, a map, and a Cities view; plan, go and relive phases; day-by-day or whole-trip printing; shareable addresses for a day or an item. Tabs and Sidebar layouts are available in Settings
+- **Places**: Add points of interest with custom categories and notes, grouped by city, and pick one on each activity, stay or transport leg
 - **Activities**: Track planned and completed activities with user-defined categories and costs
 - **Transportation**: Flights, trains, buses, ferries, car rentals and more, with booking details, dual timezones, route maps, and flight tracking (gate, terminal, baggage claim)
 - **Lodging**: Accommodations with check-in/out times, confirmation details, and multi-day timeline display
@@ -16,7 +17,7 @@ A comprehensive travel documentation application for tracking trips, locations, 
 - **Checklists**: Reusable packing and prep checklists with auto-population
 - **Travel Documents**: Passports, visas, and document expiry tracking
 - **Expenses**: Per-trip budget and expense tracking
-- **Timeline and Day-by-Day views**: Chronological views spanning every entity type
+- **Timeline and Day-by-Day views**: Chronological views spanning every entity type, built from the same day model as the Chronicle
 
 ### Media and maps
 

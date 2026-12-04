@@ -6,7 +6,7 @@ Welcome to Travel Life, your comprehensive travel documentation application. Thi
 
 1. [Getting Started](#getting-started)
 2. [Managing Trips](#managing-trips)
-3. [Locations](#locations)
+3. [Places](#places)
 4. [Photos & Albums](#photos--albums)
 5. [Transportation](#transportation)
 6. [Lodging](#lodging)
@@ -103,35 +103,35 @@ Want to reuse a trip's structure?
 1. Open the trip
 2. Click the **⋮** menu
 3. Select **Duplicate Trip**
-4. A copy is created with all locations, activities, etc.
+4. A copy is created with all places, activities, etc.
 
 ---
 
-## Locations
+## Places
 
-### Adding Locations
+A place is somewhere on the map: a restaurant, a hotel, a sight. Every activity, stay and
+transport leg has one place. There is no separate Places list; you pick or add a place on the
+item it belongs to, and see all of them grouped by city.
 
-1. Open a trip
-2. Go to the **Locations** tab
-3. Click **+ Add Location**
-4. Enter:
-   - **Name**: Location name
-   - **Address**: Will auto-geocode to coordinates
-   - **Category**: Restaurant, Hotel, Attraction, etc.
-   - **Visit Time**: When you plan to visit
-   - **Duration**: How long you'll spend there
+### Adding a place
 
-### Using the Map
+1. Open an activity, stay or transport form (or its Details panel in the Chronicle)
+2. In the **Place** field, search the trip's places by name or city
+3. To add a new one, search for it or paste an address. The place is saved to the trip with its
+   coordinates and city
 
-- Click on the map to add a new location
-- Drag markers to reposition
-- Click a marker to see location details
+### Seeing places by city
 
-### Location Categories
+Open the **Cities** tab (under **Lists**), or choose **Cities** in the Chronicle's
+**Days / Cities** switch. Each city lists its places and the items at each one. A place that
+nothing points at yet appears under **Saved places**; use **Saved place** to add one without an item.
+Older links that say `?tab=locations` open this view.
+
+### Place categories
 
 Create custom categories in **Settings > Tags & Categories**:
 - Add categories with custom icons and colors
-- Categories help organize and filter locations
+- Categories help organize and filter places
 
 ---
 
@@ -175,7 +175,7 @@ If you use Immich for photo management:
 
 ### Adding Transportation
 
-1. Go to the **Transportation** tab
+1. Go to the **Transport** tab (or use **Add to Day** in the Chronicle)
 2. Click **+ Add Transportation**
 3. Select type:
    - Flight, Train, Bus, Ferry, Car, Rideshare, Walk, Bike
@@ -208,7 +208,7 @@ For car, bike, and walking:
 
 ### Adding Accommodations
 
-1. Go to the **Lodging** tab
+1. Go to the **Stays** tab (or use **Add to Day** in the Chronicle)
 2. Click **+ Add Lodging**
 3. Enter:
    - **Type**: Hotel, Airbnb, Hostel, Camping, etc.
@@ -307,7 +307,7 @@ Filter by event type:
 - Transportation
 - Lodging
 - Activities
-- Locations
+- Places
 
 ### Compact View
 
@@ -326,8 +326,8 @@ Toggle compact view for a denser timeline display.
 ### What is Entity Linking?
 
 Connect any item to any other item:
-- Link photos to locations where they were taken
-- Link activities to their locations
+- Link photos to places where they were taken
+- Link activities to their places
 - Link journal entries to what they describe
 
 ### Creating Links
@@ -416,7 +416,7 @@ button. Pending trip invitations also appear here.
 
 The app has four main destinations: **Today**, **Trips**, **Library** and **Inbox**. On a
 phone the bottom bar shows Today, Trips, **Log**, Library and Inbox. **Log** opens a quick
-capture sheet for adding photos, a location, a journal entry, lodging or transport.
+capture sheet for adding photos, a place, a journal entry, a stay or transport.
 
 ### Library
 
@@ -428,19 +428,65 @@ and companions. On desktop it is a dropdown; on a phone it opens a hub page.
 
 ## Trip Layout and Itinerary Views
 
-A trip's tabs are grouped:
+### Layouts
+
+A trip page has three layouts:
+
+- **Chronicle** (the default): the trip as one story, a day at a time, with a side panel.
+- **Tabs**: one section at a time along the top, such as Photos or Budget.
+- **Sidebar**: the same sections in a menu down the side. Desktop only; on a phone the trip shows
+  as Tabs.
+
+Choose one in **Settings > Account > Trip layout**, or with the layout switch in the trip's header
+(on a phone it is in the **More trip actions** menu). The choice is saved in that browser only.
+
+A link to a specific tab or item (for example from search or the dashboard) can open the tab view
+for that visit without changing your layout. Choose **Chronicle** to go back.
+
+### The Chronicle
+
+The header is compact: title, status and dates, a **Trip details** button that shows the description,
+tags, checklists and jet lag calculator, and a **More trip actions** menu.
+
+- **Phases.** **1. Plan**, **2. Go** and **3. Relive** change what the side panel offers: items to
+  place on a day, a pocket reference for the road, and trip memories. The phase follows the trip's
+  dates unless you pick one.
+- **Days and Cities.** The day list sits beside the day's items. Each row shows the time, an icon for
+  what it is, the title and small facts such as the place, rating or confirmation number. Items with
+  no time of day are grouped under **Also today**. Days are numbered from the trip's first day; a day
+  outside the trip's dates is **Before the trip** or **After the trip**. **Cities** shows places
+  grouped by city.
+- **Day or Trip.** Show one day, or the whole trip with every day under its own heading.
+- **Details.** Click a row to open **Details**: the item's fields, editable in place. On a phone
+  it opens under the row. If you click another item with unsaved edits, you are asked before they
+  are discarded.
+- **Add to Day.** Adds an activity, transport leg, stay, meal and more to the selected day.
+- **Select.** Pick several items to move them to another day or delete them.
+- **Print.** Print this day or the whole trip.
+- **Map, Budget and Essentials** sit in the side panel beside **Details**.
+
+The address in your browser records the day, open item, Days or Cities view and phase, so you can
+copy it, bookmark it, or come back to it with the browser's back button.
+
+### Tabs and sections
+
+In the Tabs and Sidebar layouts, and when a link opens a tab, a trip's tabs are grouped:
 
 | Group | Tabs |
 |-------|------|
 | Overview | Overview |
-| Itinerary | Day Plan, Timeline, Day By Day, Trip Map |
-| Photos | Photos, Photo Map, Photo Timeline |
-| Plans | Places, Activities, Unscheduled, Transport, Lodging, Links, Custom |
-| Journal | Journal, Food Log |
-| Essentials | Budget, Deadlines, Companions, Emergency, Local Norms |
+| Itinerary | Day plan, Timeline, Day by day, Trip map |
+| Photos | Photos, Photo map, Photo timeline |
+| Lists | Cities, Activities, No day yet, Transport, Stays, Links, Custom |
+| Journal | Journal, Food log |
+| Essentials | Budget, Deadlines, Companions, Emergency, Local norms |
 
-**Day Plan** pairs a day list with a map: on a large screen the list sits beside a sticky
-map, and on a phone you switch between **List** and **Map**. Use **Day By Day** for a
+**No day yet** lists the items that have no day: activities and custom items with no start, transport
+with no start time, meals and expenses with no date, and journal entries not tied to a day. Each has
+a way to put it on a day. The Chronicle's Plan panel lists the same items.
+
+**Day plan** pairs a day list with a map: on a large screen the list sits beside a sticky
+map, and on a phone you switch between **List** and **Map**. Use **Day by day** for a
 full page per day and **Timeline** for the chronological view described above.
 
 ---
@@ -452,7 +498,7 @@ Record dishes you ate and rate them.
 1. Open a trip and go to **Journal > Food Log**
 2. Add an entry: **Restaurant**, **Dish**, **Rating**, an **Order again** checkbox,
    optional **Notes** and photos
-3. Optionally link the entry to one of the trip's activities or locations
+3. Optionally link the entry to one of the trip's activities or places
 
 To browse every rated dish across all trips, open **Library > Food Log** ("Best Meals").
 You can search by dish, restaurant or note, set a **Minimum rating**, or show only dishes
@@ -543,8 +589,8 @@ Press **Ctrl+K** (or **Cmd+K** on Mac) to open global search.
 
 Search across:
 - Trip names
-- Locations
-- Activities
+- Places
+- Activities, transport, stays, custom items, meals and expenses
 - Journal entries
 
 ### Dashboard Filters
@@ -568,7 +614,7 @@ dark).
 
 ### Tags & Categories
 
-Tags, custom location categories (with icons and colors) and activity categories.
+Tags, custom place categories (with icons and colors) and activity categories.
 
 ### Integrations
 
@@ -684,7 +730,7 @@ Because photo files are not in the JSON, back those up separately.
 ### Planning a Trip
 
 1. Start with status **Dream** or **Planning**
-2. Add locations you want to visit
+2. Add places you want to visit
 3. Research and add activities
 4. Book transportation and lodging
 5. Update status to **Planned**
@@ -701,13 +747,13 @@ Because photo files are not in the JSON, back those up separately.
 1. Change status to **Completed**
 2. Organize photos into albums
 3. Write a trip journal
-4. Link photos to locations
+4. Link photos to places
 
 ### Using Places Visited Map
 
-After completing trips, view all your visited locations on a global map:
+After completing trips, view all your visited places on a global map:
 1. Go to **Library > Places Visited**
-2. See pins for all locations from completed trips
+2. See pins for all places from completed trips
 
 ---
 

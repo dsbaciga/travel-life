@@ -816,7 +816,7 @@ export default function ActivityManager({
           {sortedUnscheduledActivities.length > 0 && (
             <div className="bg-gray-50 dark:bg-dusk-900 border border-gray-200 dark:border-dusk-700 rounded-lg p-4">
               <h3 className="text-lg font-semibold text-gray-700 dark:text-dusk-300 mb-4 flex items-center gap-2">
-                <Icon name="list" /> Unscheduled activities
+                <Icon name="list" /> Activities with no day yet
                 <span className="text-sm font-normal text-gray-500 dark:text-dusk-400">
                   ({sortedUnscheduledActivities.length})
                 </span>

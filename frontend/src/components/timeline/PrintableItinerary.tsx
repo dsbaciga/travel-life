@@ -471,7 +471,7 @@ const PrintableItinerary = forwardRef<HTMLDivElement, PrintableItineraryProps>(
         {/* Unscheduled Section */}
         {hasUnscheduledItems && (
           <div className="print-unscheduled">
-            <div className="print-section-header">Unscheduled items</div>
+            <div className="print-section-header">No day yet</div>
 
             {unscheduled.activities.length > 0 && (
               <div className="print-unscheduled-group">
