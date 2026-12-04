@@ -43,4 +43,24 @@ describe('FloatingTripHeader', () => {
     act(() => notify([{ isIntersecting: true }]));
     expect(document.documentElement.style.getPropertyValue(FLOATING_HEADER_HEIGHT_VAR)).toBe('');
   });
+
+  it('shows Back to Chronicle only when a handler is passed, and calls it', () => {
+    const trip = { id: 1, title: 'Japan', startDate: '2027-03-01', endDate: '2027-03-05' } as unknown as Trip;
+    const ref = { current: document.createElement('div') };
+    const onBack = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter>
+        <FloatingTripHeader trip={trip} observeRef={ref} />
+      </MemoryRouter>
+    );
+    act(() => notify([{ isIntersecting: false }]));
+    expect(screen.queryByRole('button', { name: /back to chronicle/i })).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <FloatingTripHeader trip={trip} observeRef={ref} onBackToChronicle={onBack} />
+      </MemoryRouter>
+    );
+    screen.getByRole('button', { name: /back to chronicle/i }).click();
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });

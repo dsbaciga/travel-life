@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -45,5 +46,22 @@ export const useSidebarCollapsed = () => useNavigationStore((state) => state.sid
 export const useSetLayout = () => useNavigationStore((state) => state.setLayout);
 export const useToggleSidebar = () => useNavigationStore((state) => state.toggleSidebar);
 export const useSetSidebarCollapsed = () => useNavigationStore((state) => state.setSidebarCollapsed);
+
+const NARROW_QUERY = '(max-width: 767px)';
+
+function subscribeNarrow(onChange: () => void) {
+  const mq = window.matchMedia(NARROW_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+
+/** True below the `md` breakpoint, where the sidebar layout cannot be shown. */
+export function useIsNarrowViewport(): boolean {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW_QUERY).matches,
+    () => false
+  );
+}
 
 export default useNavigationStore;

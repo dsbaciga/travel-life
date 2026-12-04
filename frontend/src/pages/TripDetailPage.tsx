@@ -24,9 +24,14 @@ import { emergencyCardQueryKey } from "../hooks/useEmergencyCard";
 import TabGroup from "../components/TabGroup";
 import TripSidebar from "../components/TripSidebar";
 import NavigationLayoutToggle from "../components/NavigationLayoutToggle";
-import { useNavigationStore } from "../store/navigationStore";
+import {
+  useNavigationStore,
+  useIsNarrowViewport,
+  type NavigationLayout,
+} from "../store/navigationStore";
 import {
   buildLegacyParams,
+  buildTabParams,
   clearLegacyParams,
   resolveLegacyOverride,
 } from "../utils/chronicleDeepLinks";
@@ -160,9 +165,26 @@ export default function TripDetailPage() {
   // `?tab=` / `?edit=` deep links render the legacy tab views for this visit
   // only. The stored layout preference is left alone; only the layout toggle
   // changes it.
-  const { isOverride: isLegacyOverride, effectiveLayout } = resolveLegacyOverride(
-    navigationLayout,
-    searchParams
+  const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
+    resolveLegacyOverride(navigationLayout, searchParams);
+  // The sidebar needs the `md` breakpoint; below it a stored Sidebar layout shows Tabs.
+  const isNarrow = useIsNarrowViewport();
+  const effectiveLayout =
+    isNarrow && overrideLayout === "sidebar" ? "tabs" : overrideLayout;
+  const setLayout = useNavigationStore((state) => state.setLayout);
+  // Choosing Chronicle always leaves a full-editor visit; Tabs and Sidebar are saved.
+  const handleSelectLayout = useCallback(
+    (next: NavigationLayout) => {
+      setLayout(next);
+      if (next === "chronicle") {
+        setSearchParams((current) => clearLegacyParams(current), { replace: true });
+      }
+    },
+    [setLayout, setSearchParams]
+  );
+  const handleBackToChronicle = useCallback(
+    () => setSearchParams((current) => clearLegacyParams(current)),
+    [setSearchParams]
   );
 
   // Picking Chronicle in the layout toggle while a deep link is open means
@@ -368,7 +390,7 @@ export default function TripDetailPage() {
   const changeTab = useCallback(
     (tab: TabId) => {
       setActiveTab(tab);
-      setSearchParams({ tab });
+      setSearchParams((current) => buildTabParams(current, tab));
     },
     [setSearchParams]
   );
@@ -501,7 +523,11 @@ export default function TripDetailPage() {
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
       {/* Floating Trip Header - appears when main header scrolls out */}
-      <FloatingTripHeader trip={trip} observeRef={tripHeaderRef} />
+      <FloatingTripHeader
+        trip={trip}
+        observeRef={tripHeaderRef}
+        onBackToChronicle={isLegacyOverride ? handleBackToChronicle : undefined}
+      />
 
       {/* Main Content */}
       <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
@@ -540,7 +566,10 @@ export default function TripDetailPage() {
 
         {/* Navigation Layout Toggle (Chronicle / Tabs / Sidebar) */}
         <div className="flex justify-end mb-3">
-          <NavigationLayoutToggle />
+          <NavigationLayoutToggle
+            activeLayout={effectiveLayout}
+            onSelect={handleSelectLayout}
+          />
         </div>
 
         {isLegacyOverride && (
@@ -550,9 +579,7 @@ export default function TripDetailPage() {
             </span>
             <button
               type="button"
-              onClick={() =>
-                setSearchParams((current) => clearLegacyParams(current))
-              }
+              onClick={handleBackToChronicle}
               className="font-semibold text-primary-600 dark:text-teal-300 hover:underline min-h-[36px]"
             >
               Back to Chronicle
@@ -587,7 +614,7 @@ export default function TripDetailPage() {
         /* Sidebar Layout Container - Desktop only when sidebar mode enabled */
         <div
           className={
-            effectiveLayout === "sidebar" ? "hidden md:flex md:gap-6" : ""
+            effectiveLayout === "sidebar" ? "md:flex md:gap-6" : ""
           }
         >
           {/* Sidebar Navigation - Desktop only when sidebar layout selected */}

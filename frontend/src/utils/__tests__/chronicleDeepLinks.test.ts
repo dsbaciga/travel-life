@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildLegacyParams,
+  buildTabParams,
   clearLegacyParams,
   resolveLegacyOverride,
 } from '../chronicleDeepLinks';
@@ -41,5 +42,38 @@ describe('legacy params', () => {
 
     const cleared = clearLegacyParams(new URLSearchParams('tab=budget&edit=7&foo=1'));
     expect(cleared.toString()).toBe('foo=1');
+  });
+
+  it('keeps the Chronicle state params through a round trip to the full form', () => {
+    const start = new URLSearchParams('day=2027-03-02&item=activity-9&view=cities&place=4&phase=go');
+    const out = buildLegacyParams(start, 'activities', 9);
+    expect(out.get('tab')).toBe('activities');
+    expect(out.get('day')).toBe('2027-03-02');
+    const back = clearLegacyParams(out);
+    expect(back.toString()).toBe(start.toString());
+  });
+
+  it('drops leftover highlight, action and photo params when returning', () => {
+    const back = clearLegacyParams(
+      new URLSearchParams('tab=budget&highlight=expense-3&action=add&photo=5&day=2027-03-02')
+    );
+    expect(back.toString()).toBe('day=2027-03-02');
+  });
+});
+
+describe('buildTabParams', () => {
+  it('replaces the query with the tab but keeps Chronicle state params', () => {
+    const out = buildTabParams(
+      new URLSearchParams('tab=photos&edit=3&highlight=x&day=2027-03-02&item=stay-1&view=cities&place=8&phase=plan'),
+      'budget'
+    );
+    expect(out.get('tab')).toBe('budget');
+    expect(out.get('day')).toBe('2027-03-02');
+    expect(out.get('item')).toBe('stay-1');
+    expect(out.get('view')).toBe('cities');
+    expect(out.get('place')).toBe('8');
+    expect(out.get('phase')).toBe('plan');
+    expect(out.has('edit')).toBe(false);
+    expect(out.has('highlight')).toBe(false);
   });
 });
