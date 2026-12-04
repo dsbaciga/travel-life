@@ -4,16 +4,8 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import formatCurrency from '../../utils/formatCurrency';
 import { formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
-
-const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
-};
+import { chronicleTypeLabel } from './chronicleTypes';
+import { friendlyZoneLabel } from './chronicleOptions';
 
 export interface ChroniclePrintDay {
   /** YYYY-MM-DD. */
@@ -65,7 +57,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
       <div className="print-header">
         <h1 className="print-title">{tripTitle}</h1>
         {subtitle && <p className="print-dates">{subtitle}</p>}
-        <p className="print-timezone">Times are in each item's own time zone. Trip zone: {tripTimezone}</p>
+        <p className="print-timezone">Times are in each item's own time zone. Trip zone: {friendlyZoneLabel(tripTimezone)}</p>
       </div>
 
       {days.map((printDay) => {
@@ -83,7 +75,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
               {blocks.map((block) => (
                 <div key={block.key} className="print-item">
                   <div className="print-item-header">
-                    <span className="print-item-type">{TYPE_LABELS[block.entityType]}</span>
+                    <span className="print-item-type">{chronicleTypeLabel(block.entityType)}</span>
                     <span className="print-item-time">
                       {printTimeLabel(block)}
                     </span>
@@ -97,7 +89,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
                     </div>
                   )}
                   {block.confirmationNumber && (
-                    <div className="print-item-detail">Confirmation: {block.confirmationNumber}</div>
+                    <div className="print-item-detail">Confirmation number: {block.confirmationNumber}</div>
                   )}
                   {block.cost != null && block.cost > 0 && (
                     <div className="print-item-detail">
@@ -119,11 +111,11 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
 
       {unscheduled.length > 0 && (
         <div className="print-unscheduled">
-          <div className="print-section-header">Not scheduled yet</div>
+          <div className="print-section-header">No day yet</div>
           <ul>
             {unscheduled.map((block) => (
               <li key={block.key}>
-                {TYPE_LABELS[block.entityType]}: {unscheduledTitle(block)}
+                {chronicleTypeLabel(block.entityType)}: {unscheduledTitle(block)}
               </li>
             ))}
           </ul>

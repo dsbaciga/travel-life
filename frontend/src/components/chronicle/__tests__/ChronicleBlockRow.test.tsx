@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import ChronicleBlockRow from '../ChronicleBlockRow';
+import ChronicleBlockRow, { ChronicleBlockList } from '../ChronicleBlockRow';
 import ChronicleTripStream from '../ChronicleTripStream';
 import { ChroniclePrintable } from '../ChroniclePrintable';
 import { testBlock } from './chronicleTestBlocks';
 
-const block = testBlock('activity-1', { title: 'Museum', number: 3, notes: 'Bring **cash** for the shop' });
+const pin = { latitude: 35.7, longitude: 139.7 };
+const block = testBlock('activity-1', { title: 'Museum', number: 3, point: pin, notes: 'Bring **cash** for the shop' });
 
 describe('ChronicleBlockRow', () => {
   it('shows the map number unless told not to', () => {
@@ -109,5 +110,149 @@ describe('day labels outside the trip', () => {
     expect(screen.getByText('Before the trip', { selector: '.print-day-number' })).toBeInTheDocument();
     expect(screen.getByText(/^Before the trip · /, { selector: '.print-dates' })).toBeInTheDocument();
     expect(screen.getByText('Nothing planned.')).toBeInTheDocument();
+  });
+});
+
+describe('ChronicleBlockRow time, type and repetition', () => {
+  const timed = testBlock('activity-2', {
+    title: 'Sky deck',
+    time: '2027-03-01T01:00:00.000Z',
+    allDay: false,
+    timezone: 'Asia/Tokyo',
+  });
+
+  it('shows the time on one line, with the zone only when it is not the trip zone', () => {
+    const { rerender } = render(
+      <ChronicleBlockRow
+        block={timed}
+        dayKey="2027-03-01"
+        isSelected={false}
+        displayCurrency="JPY"
+        tripTimezone="Asia/Tokyo"
+        onClick={vi.fn()}
+      />
+    );
+    expect(screen.getByText('10:00 AM')).toBeInTheDocument();
+    expect(screen.queryByText('GMT+9')).not.toBeInTheDocument();
+    rerender(
+      <ChronicleBlockRow
+        block={timed}
+        dayKey="2027-03-01"
+        isSelected={false}
+        displayCurrency="JPY"
+        tripTimezone="Europe/Lisbon"
+        onClick={vi.fn()}
+      />
+    );
+    expect(screen.getByText('10:00 AM')).toBeInTheDocument();
+    expect(screen.getByText('GMT+9')).toBeInTheDocument();
+  });
+
+  it('names the kind for assistive tech and does not repeat it in the subtitle', () => {
+    const expense = testBlock('expense-4', {
+      title: 'Ramen',
+      entityType: 'expense',
+      subtitle: 'Expense · Food',
+    });
+    render(<ChronicleBlockRow block={expense} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
+    expect(screen.getByText('Expense:', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(screen.getByText('Food')).toBeInTheDocument();
+    expect(screen.queryByText('Expense · Food')).not.toBeInTheDocument();
+  });
+
+  it('leaves out the "Food log" subtitle, the "Mapped" word and a place the chip already shows', () => {
+    const meal = testBlock('food-3', {
+      title: 'Ramen at Ichiran',
+      entityType: 'food',
+      lens: 'food',
+      subtitle: 'Food log',
+      point: pin,
+    });
+    const activity = testBlock('activity-5', {
+      title: 'Observation deck',
+      subtitle: 'sightseeing · Shibuya Sky',
+      point: pin,
+      place: { id: 9, name: 'Shibuya Sky', city: 'Tokyo' },
+    });
+    render(
+      <>
+        <ChronicleBlockRow block={meal} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />
+        <ChronicleBlockRow block={activity} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />
+      </>
+    );
+    expect(screen.queryByText('Food log')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mapped')).not.toBeInTheDocument();
+    expect(screen.getByText('sightseeing')).toBeInTheDocument();
+  });
+
+  it('numbers only a block that is on the map', () => {
+    const noPin = testBlock('activity-6', { title: 'Wander', number: 4 });
+    render(<ChronicleBlockRow block={noPin} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
+    expect(screen.queryByText('4')).not.toBeInTheDocument();
+  });
+
+  it('reads a rating as "4 of 5 stars", not a string of glyphs', () => {
+    const rated = testBlock('food-7', { title: 'Soba', entityType: 'food', lens: 'food', rating: 4 });
+    render(<ChronicleBlockRow block={rated} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
+    expect(screen.getByRole('img', { name: '4 of 5 stars' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('\u2605');
+  });
+
+  it('marks a row that opens inline details as expanded', () => {
+    const { rerender } = render(
+      <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={vi.fn()} />
+    );
+    expect(screen.getByRole('button', { name: /Museum/ })).toHaveAttribute('aria-expanded', 'false');
+    rerender(
+      <ChronicleBlockRow
+        block={block}
+        dayKey="2027-03-01"
+        isSelected
+        displayCurrency="JPY"
+        onClick={vi.fn()}
+        inlineInspector={<div>Details body</div>}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Museum/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('Also today', () => {
+  const rows = [
+    testBlock('activity-1', { title: 'Museum', time: '2027-03-01T01:00:00.000Z', allDay: false, point: pin, number: 2 }),
+    testBlock('lodging-2', { title: 'Staying: Park Hotel', entityType: 'lodging', number: 1, point: pin }),
+    testBlock('expense-3', { title: 'Train pass', entityType: 'expense', number: 3 }),
+  ];
+
+  it('lists items with no time under "Also today", after the timed ones', () => {
+    render(
+      <ChronicleBlockList
+        blocks={rows}
+        renderRow={(b) => (
+          <ChronicleBlockRow key={b.key} block={b} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />
+        )}
+      />
+    );
+    const group = screen.getByRole('group', { name: 'Also today' });
+    expect(within(group).getByText('Staying: Park Hotel')).toBeInTheDocument();
+    expect(within(group).getByText('Train pass')).toBeInTheDocument();
+    expect(within(group).queryByText('Museum')).not.toBeInTheDocument();
+    expect(screen.queryByText('All day')).not.toBeInTheDocument();
+    // The timed row comes first.
+    const titles = screen.getAllByText(/Museum|Park Hotel|Train pass/).map((el) => el.textContent);
+    expect(titles[0]).toBe('Museum');
+  });
+
+  it('shows no heading when nothing has a time', () => {
+    render(
+      <ChronicleBlockList
+        blocks={rows.slice(2)}
+        renderRow={(b) => (
+          <ChronicleBlockRow key={b.key} block={b} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />
+        )}
+      />
+    );
+    expect(screen.queryByText('Also today')).not.toBeInTheDocument();
+    expect(screen.getByText('Train pass')).toBeInTheDocument();
   });
 });

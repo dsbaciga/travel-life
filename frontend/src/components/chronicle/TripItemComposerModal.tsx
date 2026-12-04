@@ -54,6 +54,8 @@ interface TripItemComposerModalProps {
   tripTimezone: string;
   /** Pre-selected calendar day (YYYY-MM-DD), if adding to a specific day. */
   dayKey: string | null;
+  /** How the page names that day ("Day 5"), so the title matches the button that opened this. */
+  dayLabel?: string;
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
@@ -67,7 +69,7 @@ const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }>
   { id: 'activity', label: 'Activity', icon: 'activity' },
   { id: 'transportation', label: 'Transport', icon: 'transportation' },
   { id: 'lodging', label: 'Stay', icon: 'lodging' },
-  { id: 'food', label: 'Food', icon: 'foodLog' },
+  { id: 'food', label: 'Meal', icon: 'foodLog' },
   { id: 'expense', label: 'Expense', icon: 'wallet' },
   { id: 'journal', label: 'Journal', icon: 'journal' },
   { id: 'custom', label: 'Custom', icon: 'custom' },
@@ -144,6 +146,7 @@ export default function TripItemComposerModal({
   tripId,
   tripTimezone,
   dayKey,
+  dayLabel,
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
@@ -522,7 +525,7 @@ export default function TripItemComposerModal({
           onClose();
         }
       } catch (err) {
-        toast.error(getApiErrorMessage(err, 'Could not save this. Try again.'));
+        toast.error(getApiErrorMessage(err, "Couldn't save this. Try again."));
       }
     });
   };
@@ -551,7 +554,7 @@ export default function TripItemComposerModal({
     itemType === 'food'
       ? 'Log a meal'
       : dayKey && !skipDay
-        ? `Add to ${formatDateOnly(dayKey)}`
+        ? `Add to ${dayLabel || formatDateOnly(dayKey)}`
         : 'Add to trip';
 
   const labelClass = 'label mb-1';
@@ -628,10 +631,10 @@ export default function TripItemComposerModal({
                   type="button"
                   onClick={() => changeType(t.id)}
                   aria-pressed={active}
-                  className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                  className={`focus-ring flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                      : 'bg-cream dark:bg-navy-900 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700 hover:border-primary-400 dark:hover:border-gold/50'
+                      ? 'border-primary-500/50 bg-primary-50 text-primary-700 dark:border-gold/40 dark:bg-gold/15 dark:text-gold'
+                      : 'border-gray-200 bg-cream text-slate hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300 dark:hover:border-dusk-500'
                   }`}
                 >
                   <Icon name={t.icon} size={16} />
@@ -711,12 +714,12 @@ export default function TripItemComposerModal({
           ) : null}
 
           {CAN_SKIP_DAY.includes(itemType) && (
-            <label className="flex items-center gap-2 cursor-pointer text-xs">
+            <label className="flex items-center gap-2 cursor-pointer text-sm">
               <input
                 type="checkbox"
                 checked={noDay}
                 onChange={(e) => setNoDay(e.target.checked)}
-                className="rounded accent-primary-600 dark:accent-gold"
+                className="focus-ring rounded accent-primary-600 dark:accent-gold"
               />
               <span className="font-semibold text-slate dark:text-dusk-300">
                 {itemType === 'journal'
@@ -794,7 +797,7 @@ export default function TripItemComposerModal({
           </div>
 
           {isTimed && !skipDay && (
-            <p id="composer-zone-hint" className="text-xs text-slate dark:text-dusk-400 -mt-2">
+            <p id="composer-zone-hint" className="text-sm text-slate dark:text-dusk-400 -mt-2">
               Times are in {friendlyZoneLabel(zone)}.
             </p>
           )}
@@ -802,12 +805,12 @@ export default function TripItemComposerModal({
           {/* Custom item: all-day flag and end time */}
           {itemType === 'custom' && !skipDay && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-              <label className="flex items-center gap-2 cursor-pointer text-xs min-h-[44px]">
+              <label className="flex items-center gap-2 cursor-pointer text-sm min-h-[44px]">
                 <input
                   type="checkbox"
                   checked={allDay}
                   onChange={(e) => setAllDay(e.target.checked)}
-                  className="rounded accent-primary-600 dark:accent-gold"
+                  className="focus-ring rounded accent-primary-600 dark:accent-gold"
                 />
                 <span className="font-semibold text-slate dark:text-dusk-300">All day</span>
               </label>
@@ -1010,9 +1013,9 @@ export default function TripItemComposerModal({
                 )}
                 {hasReference && (
                   <div>
-                    {/* An activity's booking reference is its own field; stays and transport use the confirmation number. */}
+                    {/* An activity's booking reference is its own field; the label is the same for every type. */}
                     <label htmlFor="composer-reference" className={labelClass}>
-                      {itemType === 'activity' ? 'Booking reference' : 'Confirmation number'}
+                      Confirmation number
                     </label>
                     <input
                       id="composer-reference"

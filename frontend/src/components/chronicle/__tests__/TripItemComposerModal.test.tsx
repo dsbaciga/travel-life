@@ -400,7 +400,7 @@ describe('TripItemComposerModal', () => {
   describe('more details', () => {
     it('keeps the extra fields collapsed until asked for', () => {
       renderComposer({ initialType: 'activity' });
-      expect(screen.queryByLabelText('Booking reference')).toBeNull();
+      expect(screen.queryByLabelText('Confirmation number')).toBeNull();
       expect(screen.queryByLabelText('Time zone')).toBeNull();
     });
 
@@ -412,7 +412,7 @@ describe('TripItemComposerModal', () => {
       await user.click(screen.getByRole('button', { name: /More details/ }));
       fireEvent.change(screen.getByLabelText('End time'), { target: { value: '16:30' } });
       await user.selectOptions(screen.getByLabelText('Time zone'), 'Asia/Tokyo');
-      await user.type(screen.getByLabelText('Booking reference'), 'REF-9');
+      await user.type(screen.getByLabelText('Confirmation number'), 'REF-9');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
       expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({

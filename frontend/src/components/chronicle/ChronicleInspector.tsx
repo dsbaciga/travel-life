@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
@@ -36,6 +36,8 @@ import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
 import MarkdownRenderer from '../MarkdownRenderer';
 import StarRating from './StarRating';
+import EmptyState from '../EmptyState';
+import { CHRONICLE_TYPES, chronicleSubtitle } from './chronicleTypes';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import { itemNoun } from './chronicleOptions';
@@ -73,20 +75,15 @@ interface ChronicleInspectorProps {
    * back to this key. Without it the Inspector still keeps the edited block on screen.
    */
   onRevertSelection?: (key: string) => void;
+  /**
+   * Changes each time the parent opens Details on purpose (a row click, "Show details"). Focus moves
+   * to the Details heading then, so keyboard and screen reader users land on what opened.
+   */
+  focusToken?: number;
 }
 
 /** Validation messages by form field, shown next to the field. */
 type FormErrors = Partial<Record<keyof InspectorFormState, string>>;
-
-const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
-};
 
 /** The id suffix of the input for each field that can show an error. */
 const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
@@ -149,7 +146,15 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
  * saving it untouched never rewrites cost, dates or names.
  */
 export default function ChronicleInspector(props: ChronicleInspectorProps) {
-  const { onDirtyChange, onRevertSelection } = props;
+  const { onDirtyChange, onRevertSelection, focusToken } = props;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Details was opened on purpose (a row click): land on its heading. Not on a plain selection
+  // change, such as a map pin, which must not take focus from where the user is.
+  useEffect(() => {
+    if (focusToken) headingRef.current?.focus();
+  }, [focusToken]);
+
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   // The block on screen. It follows the parent's selection unless the form has unsaved edits.
   const [shown, setShown] = useState<ChronicleBlock | null>(props.block);
@@ -199,10 +204,14 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
     <>
       {block ? (
         // Keyed by block so a switch the user agreed to starts from a clean form.
-        <InspectorBody key={block.key} {...props} block={block} onDirtyReport={setDirty} />
+        <InspectorBody key={block.key} {...props} block={block} onDirtyReport={setDirty} headingRef={headingRef} />
       ) : (
-        <div className="p-6 rounded-xl border border-dashed border-gray-300 dark:border-dusk-700 text-center text-xs text-slate dark:text-dusk-400">
-          Select a block in the stream to see its details, edit it or link places.
+        <div className="panel">
+          <EmptyState.Compact
+            icon="list"
+            message="Pick an item in the stream to see its details, edit it or link places."
+            className="py-4 text-sm"
+          />
         </div>
       )}
       <ConfirmDialogComponent />
@@ -239,8 +248,9 @@ function InspectorFlightStatus({
         type="button"
         onClick={handleRefresh}
         disabled={isSubmitting}
-        className="px-2.5 py-1 min-h-[32px] rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50 disabled:opacity-50"
+        className="btn-ghost-sm"
       >
+        <Icon name="sync" size={16} />
         {isSubmitting ? 'Refreshing…' : 'Refresh status'}
       </button>
     </div>
@@ -256,8 +266,10 @@ function InspectorBody({
   onOpenLegacyTab,
   onDeleted,
   onDirtyReport,
-}: Omit<ChronicleInspectorProps, 'block' | 'onDirtyChange' | 'onRevertSelection'> & {
+  headingRef,
+}: Omit<ChronicleInspectorProps, 'block' | 'onDirtyChange' | 'onRevertSelection' | 'focusToken'> & {
   block: ChronicleBlock;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   onDirtyReport: (dirty: boolean) => void;
 }) {
   const queryClient = useQueryClient();
@@ -269,7 +281,6 @@ function InspectorBody({
   // "Move to no day": the save clears the item's start (and end) so it waits in the Triage tray.
   const [clearDay, setClearDay] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
-
   const initial = buildInitialForm(block, dayKey, defaultCurrency);
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
@@ -298,7 +309,8 @@ function InspectorBody({
 
   const fields = getFieldSupport(block);
   const linkEntityType = LINKABLE_ENTITY_TYPE[block.entityType];
-  const typeLabel = TYPE_LABELS[block.entityType];
+  const typeStyle = CHRONICLE_TYPES[block.entityType];
+  const typeLabel = typeStyle.label;
   const typeNoun = itemNoun(block.entityType, block.raw?.transportType);
   // The thing's own name, as the dialogs and toasts call it ("Check-out: Hotel" is the same stay).
   const itemName = block.raw?.name || block.title;
@@ -536,7 +548,7 @@ function InspectorBody({
         if (!saved) return;
         warning.markSaved();
         await invalidateBlockQueries();
-        toast.success(clearDay ? 'Moved to no day. Find it in the Triage tray.' : 'Saved');
+        toast.success(clearDay ? 'Moved to no day yet. Find it in the Triage tray.' : 'Saved');
         setClearDay(false);
         setIsEditing(false);
       } catch (err) {
@@ -603,29 +615,28 @@ function InspectorBody({
   const displayCurrency = block.raw?.currency ?? block.currency ?? defaultCurrency;
 
   return (
-    <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-3 text-sm">
+    <div className="panel space-y-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-primary-600 dark:text-gold">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${typeStyle.badge}`}
+        >
+          <Icon name={typeStyle.icon} size={14} />
+          <span className="sr-only">Details: </span>
           {typeLabel}
-        </span>
+        </h2>
         <div className="flex items-center gap-2">
           {!isEditing && (
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50"
-            >
+            <button type="button" onClick={() => setIsEditing(true)} className="btn-ghost-sm">
+              <Icon name="edit" size={16} />
               Edit
             </button>
           )}
           {linkEntityType && (
-            <button
-              type="button"
-              onClick={() => setShowLinks(true)}
-              className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50 inline-flex items-center gap-1"
-            >
-              <Icon name="link" size={14} />
-              <span>Links</span>
+            <button type="button" onClick={() => setShowLinks(true)} className="btn-ghost-sm">
+              <Icon name="link" size={16} />
+              Links
             </button>
           )}
         </div>
@@ -636,7 +647,7 @@ function InspectorBody({
       )}
 
       {isEditing ? (
-        <form onSubmit={handleSubmit} noValidate className="space-y-3 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3 text-sm">
           {fields.name && (
             <div>
               <label
@@ -654,7 +665,7 @@ function InspectorBody({
                 type="text"
                 value={form.name}
                 onChange={(e) => setField('name', e.target.value)}
-                className={`input w-full text-xs ${nameError.errorClass}`}
+                className={`input w-full text-sm ${nameError.errorClass}`}
                 aria-invalid={nameError['aria-invalid']}
                 aria-describedby={nameError['aria-describedby']}
               />
@@ -672,7 +683,7 @@ function InspectorBody({
                 type="text"
                 value={form.dish}
                 onChange={(e) => setField('dish', e.target.value)}
-                className="input w-full text-xs"
+                className="input w-full text-sm"
               />
             </div>
           )}
@@ -697,7 +708,7 @@ function InspectorBody({
                     type="date"
                     value={form.date}
                     onChange={(e) => setField('date', e.target.value)}
-                    className={`input w-full text-xs ${dayError.errorClass}`}
+                    className={`input w-full text-sm ${dayError.errorClass}`}
                     aria-invalid={dayError['aria-invalid']}
                     aria-describedby={dayError['aria-describedby']}
                   />
@@ -715,7 +726,7 @@ function InspectorBody({
                     type="time"
                     value={form.time}
                     onChange={(e) => setField('time', e.target.value)}
-                    className="input w-full text-xs"
+                    className="input w-full text-sm"
                   />
                 </div>
               )}
@@ -744,24 +755,16 @@ function InspectorBody({
           )}
 
           {fields.clearDay && !block.unscheduled && !clearDay && (
-            <button
-              type="button"
-              onClick={() => setClearDay(true)}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-            >
+            <button type="button" onClick={() => setClearDay(true)} className="btn-link-sm">
               Move to no day
             </button>
           )}
           {clearDay && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 p-2">
               <p className="text-slate dark:text-dusk-400">
-                Saving takes this off its day and into the Triage tray.
+                Saving takes this off its day. It waits in the Triage tray with no day yet.
               </p>
-              <button
-                type="button"
-                onClick={() => setClearDay(false)}
-                className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-              >
+              <button type="button" onClick={() => setClearDay(false)} className="btn-link-sm">
                 Keep on its day
               </button>
             </div>
@@ -788,7 +791,7 @@ function InspectorBody({
                   min="0"
                   value={form.cost}
                   onChange={(e) => setField('cost', e.target.value)}
-                  className={`input w-full text-xs ${costError.errorClass}`}
+                  className={`input w-full text-sm ${costError.errorClass}`}
                   aria-invalid={costError['aria-invalid']}
                   aria-describedby={costError['aria-describedby']}
                 />
@@ -796,7 +799,7 @@ function InspectorBody({
                   value={form.currency}
                   onChange={(code) => setField('currency', code)}
                   allowEmpty={false}
-                  className="input text-xs"
+                  className="input text-sm"
                   aria-label="Currency"
                 />
               </div>
@@ -850,7 +853,7 @@ function InspectorBody({
               rows={block.entityType === 'journal' ? 4 : 3}
               value={form.notes}
               onChange={(e) => setField('notes', e.target.value)}
-              className={`input w-full text-xs ${notesError.errorClass}`}
+              className={`input w-full text-sm ${notesError.errorClass}`}
               aria-invalid={notesError['aria-invalid']}
               aria-describedby={notesError['aria-describedby']}
             />
@@ -858,25 +861,22 @@ function InspectorBody({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-dusk-700">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline"
-            >
+            <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
+              <Icon name="delete" size={16} />
               Delete
             </button>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCancel}
-                className="btn btn-secondary text-xs py-1.5 px-3"
+                className="btn btn-secondary btn-sm"
                 disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="btn btn-primary text-xs py-1.5 px-3"
+                className="btn btn-primary btn-sm"
                 disabled={isSubmitting}
               >
                 {isSubmitting ? 'Saving…' : 'Save'}
@@ -887,15 +887,15 @@ function InspectorBody({
       ) : (
         <>
           <div>
-            <h3 className="font-display font-bold text-base text-charcoal dark:text-white">
+            <h3 className="font-display text-xl font-semibold text-charcoal dark:text-white">
               {block.title}
             </h3>
-            {block.subtitle && (
-              <p className="text-xs text-slate dark:text-dusk-400 mt-0.5">{block.subtitle}</p>
+            {chronicleSubtitle(block) && (
+              <p className="mt-0.5 text-sm text-slate dark:text-dusk-400">{chronicleSubtitle(block)}</p>
             )}
           </div>
 
-          <dl className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-gray-100 dark:border-dusk-700">
+          <dl className="grid grid-cols-2 gap-2 text-sm pt-2 border-t border-gray-100 dark:border-dusk-700">
             <div>
               <dt className="text-slate dark:text-dusk-400">Time</dt>
               <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
@@ -926,7 +926,7 @@ function InspectorBody({
             {block.confirmationNumber && (
               <div className="col-span-2">
                 <dt className="text-slate dark:text-dusk-400">Confirmation number</dt>
-                <dd className="font-mono font-semibold text-charcoal dark:text-white mt-0.5">
+                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
                   {block.confirmationNumber}
                 </dd>
               </div>
@@ -950,26 +950,25 @@ function InspectorBody({
 
           {block.notes && (
             <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <div className="text-xs font-semibold text-slate dark:text-dusk-400 mb-1">Notes</div>
-              <MarkdownRenderer content={block.notes} compact />
+              <div className="eyebrow mb-1 text-slate dark:text-dusk-400">Notes</div>
+              <div className={block.entityType === 'journal' ? 'journal-prose' : ''}>
+                <MarkdownRenderer content={block.notes} compact />
+              </div>
             </div>
           )}
 
-          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between text-xs">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="font-semibold text-red-700 dark:text-red-300 hover:underline"
-            >
+          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between">
+            <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
+              <Icon name="delete" size={16} />
               Delete
             </button>
             <button
               type="button"
               onClick={() => onOpenLegacyTab(block.legacyTab, block.entityId)}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline inline-flex items-center gap-0.5"
+              className="btn-link-sm"
             >
               <span>Open full form</span>
-              <Icon name="chevronRight" size={14} />
+              <Icon name="chevronRight" size={16} />
             </button>
           </div>
         </>

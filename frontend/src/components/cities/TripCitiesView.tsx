@@ -22,6 +22,7 @@ import {
 import { countryFlagEmoji, countryNameFromCode } from '../../utils/countryDisplay';
 import { formatDateOnly } from '../../utils/timezone';
 import EmptyState from '../EmptyState';
+import LoadingSpinner from '../LoadingSpinner';
 import Icon, { type IconName } from '../ui/Icon';
 import PlaceFormModal from './PlaceFormModal';
 import PlacePhotoStrip from './PlacePhotoStrip';
@@ -93,22 +94,22 @@ function PlaceCard({
     <li
       id={`place-${place.id}`}
       data-entity-id={`location-${place.id}`}
-      className={`rounded-xl border bg-white p-3 dark:bg-navy-800 sm:p-4 ${
+      className={`rounded-2xl border bg-white p-4 dark:bg-navy-800 ${
         highlighted
           ? 'border-primary-500 ring-2 ring-primary-300 dark:border-gold dark:ring-gold/40'
-          : 'border-primary-100 dark:border-gold/20'
+          : 'border-gray-200 dark:border-dusk-700'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h4 className="flex items-center gap-1.5 text-base font-semibold text-charcoal dark:text-warm-gray">
+          <h4 className="flex items-center gap-1.5 font-display text-lg font-semibold text-charcoal dark:text-warm-gray">
             <span className="truncate">{place.name}</span>
             {place.isFavorite && (
               <Icon name="starFilled" size={16} className="shrink-0 text-amber-500 dark:text-gold" title="Favorite" />
             )}
           </h4>
           {place.address && (
-            <p className="truncate text-xs text-slate dark:text-dusk-400">{place.address}</p>
+            <p className="place-name truncate text-slate dark:text-dusk-400">{place.address}</p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -116,7 +117,7 @@ function PlaceCard({
             type="button"
             onClick={() => onEdit(place.id)}
             aria-label={`Edit ${place.name}`}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-gold/80 dark:hover:bg-navy-700 sm:min-h-[32px] sm:min-w-[32px]"
+            className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-teal-300 dark:hover:bg-navy-700 sm:min-h-[36px] sm:min-w-[36px]"
           >
             <Icon name="edit" size={18} />
           </button>
@@ -124,7 +125,7 @@ function PlaceCard({
             type="button"
             onClick={() => onDelete(entry)}
             aria-label={`Delete ${place.name}`}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30 sm:min-h-[32px] sm:min-w-[32px]"
+            className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30 sm:min-h-[36px] sm:min-w-[36px]"
           >
             <Icon name="delete" size={18} />
           </button>
@@ -135,7 +136,7 @@ function PlaceCard({
         <div className="mt-3 space-y-3">
           {groups.map((group) => (
             <div key={group.type}>
-              <h5 className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate dark:text-dusk-400">
+              <h5 className="eyebrow mb-1 flex items-center gap-1.5 text-slate dark:text-dusk-400">
                 <Icon name={TYPE_ICONS[group.type]} size={14} />
                 {group.label}
               </h5>
@@ -145,17 +146,17 @@ function PlaceCard({
                     <button
                       type="button"
                       onClick={() => openRow(row)}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left hover:bg-primary-50/60 dark:hover:bg-navy-700/60 sm:min-h-[36px]"
+                      className="focus-ring flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg py-2 text-left hover:bg-cream dark:hover:bg-navy-900 sm:min-h-[36px]"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-charcoal dark:text-warm-gray">
+                        <span className="block truncate font-display text-base font-semibold text-charcoal dark:text-warm-gray">
                           {row.title}
                         </span>
                         {row.detail && (
-                          <span className="block truncate text-xs text-slate dark:text-dusk-400">{row.detail}</span>
+                          <span className="block truncate text-sm text-slate dark:text-dusk-400">{row.detail}</span>
                         )}
                       </span>
-                      <span className="shrink-0 text-xs text-slate dark:text-dusk-400">
+                      <span className="shrink-0 text-xs tabular-nums text-slate dark:text-dusk-400">
                         {row.when ?? 'No day yet'}
                       </span>
                     </button>
@@ -170,7 +171,7 @@ function PlaceCard({
       {entry.photoCount > 0 && (
         <div className="mt-3">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <h5 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate dark:text-dusk-400">
+            <h5 className="eyebrow flex items-center gap-1.5 text-slate dark:text-dusk-400">
               <Icon name="photos" size={14} />
               {photoCountLabel(entry.photoCount)}
             </h5>
@@ -178,7 +179,7 @@ function PlaceCard({
               <button
                 type="button"
                 onClick={onOpenPhotos}
-                className="text-xs font-semibold text-primary-600 hover:underline dark:text-teal-300"
+                className="btn-link-sm"
               >
                 Open gallery
               </button>
@@ -302,7 +303,7 @@ export default function TripCitiesView({
     return (
       <section key={group.key} aria-labelledby={headingId} className="space-y-3">
         <header>
-          <h3 id={headingId} className="flex flex-wrap items-baseline gap-x-2 text-lg font-bold text-charcoal dark:text-warm-gray">
+          <h3 id={headingId} className="flex flex-wrap items-baseline gap-x-2 font-display text-2xl font-bold text-charcoal dark:text-warm-gray">
             <span>{heading}</span>
             {(flag || country) && (
               <span className="text-sm font-medium text-slate dark:text-dusk-400">
@@ -311,7 +312,7 @@ export default function TripCitiesView({
               </span>
             )}
           </h3>
-          <p className="text-xs text-slate dark:text-dusk-400">
+          <p className="text-sm text-slate dark:text-dusk-400">
             {[
               itemCountLabel(group.itemCount),
               group.photoCount > 0 ? photoCountLabel(group.photoCount) : null,
@@ -321,7 +322,7 @@ export default function TripCitiesView({
               .join(' · ')}
           </p>
           {group.city === null && (
-            <p className="mt-0.5 text-xs text-slate dark:text-dusk-400">
+            <p className="mt-0.5 text-sm text-slate dark:text-dusk-400">
               These places don&apos;t have a city yet. Edit a place to add one.
             </p>
           )}
@@ -329,7 +330,7 @@ export default function TripCitiesView({
         {used.length > 0 && <ul className="space-y-3">{used.map(card)}</ul>}
         {saved.length > 0 && (
           <div className="space-y-2">
-            <h4 className="text-sm font-semibold text-slate dark:text-dusk-300">Saved places</h4>
+            <h4 className="eyebrow text-slate dark:text-dusk-300">Saved places</h4>
             <ul className="space-y-3">{saved.map(card)}</ul>
           </div>
         )}
@@ -341,24 +342,23 @@ export default function TripCitiesView({
     <div className={`space-y-6 ${className}`}>
       <ConfirmDialogComponent />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-charcoal dark:text-warm-gray sm:text-2xl">Cities</h2>
+        <h2 className="font-display text-2xl font-bold text-charcoal dark:text-warm-gray">Cities</h2>
         <button
           type="button"
           onClick={() => setForm({ open: true, place: null })}
-          className="btn btn-primary min-h-[44px] whitespace-nowrap text-sm sm:min-h-0 sm:text-base"
+          className="btn btn-secondary btn-sm"
         >
+          <Icon name="add" size={16} />
           Saved place
         </button>
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-slate dark:text-dusk-400" role="status">
-          Loading cities…
-        </p>
+        <LoadingSpinner label="Loading cities…" className="py-8" />
       ) : isError ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
           Couldn&apos;t load the cities.{' '}
-          <button type="button" onClick={() => void refetch()} className="font-semibold underline">
+          <button type="button" onClick={() => void refetch()} className="focus-ring rounded font-semibold underline">
             Try again
           </button>
         </div>

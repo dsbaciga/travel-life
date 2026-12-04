@@ -12,7 +12,7 @@ const LENS_OPTIONS: Array<{ id: ChronicleLens; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'logistics', label: 'Logistics' },
   { id: 'activity', label: 'Activities' },
-  { id: 'food', label: 'Food' },
+  { id: 'food', label: 'Meals' },
   { id: 'journal', label: 'Journal' },
   { id: 'money', label: 'Expenses' },
 ];
@@ -24,7 +24,7 @@ function countForLens(blocks: ChronicleBlock[], lens: ChronicleLens): number {
 }
 
 /**
- * Responsive block-type filter for the Chronicle stream.
+ * Responsive kind filter for the Chronicle stream.
  *
  * - Desktop (`md+`): wrap-safe pill row with live item counts.
  * - Mobile (`< md`): compact full-width trigger pill + 1-tap Reset that expands
@@ -54,12 +54,12 @@ export default function ChronicleLensFilter({
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
             aria-expanded={mobileOpen}
-            className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 flex items-center justify-between text-xs font-semibold text-charcoal dark:text-white"
+            className="focus-ring flex min-h-[44px] flex-1 items-center justify-between rounded-full border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-charcoal dark:border-dusk-700 dark:bg-navy-800 dark:text-white"
           >
             <span className="flex items-center gap-2">
               <span className="text-slate dark:text-dusk-400 font-medium">Filter:</span>
               <span className="text-primary-600 dark:text-gold">{activeOption.label}</span>
-              <span className="px-2 py-0.5 rounded-full bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300 tabular-nums">
+              <span className="rounded-full border border-gray-200 bg-cream px-2 py-0.5 text-xs tabular-nums text-slate dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300">
                 {activeCount}
               </span>
             </span>
@@ -74,7 +74,7 @@ export default function ChronicleLensFilter({
             <button
               type="button"
               onClick={() => selectLens('all')}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white"
+              className="chip min-h-[44px] px-3.5"
             >
               Reset
             </button>
@@ -84,8 +84,8 @@ export default function ChronicleLensFilter({
         {mobileOpen && (
           <div
             role="group"
-            aria-label="Filter stream by block type"
-            className="grid grid-cols-2 gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900"
+            aria-label="Filter by kind"
+            className="grid grid-cols-2 gap-2 rounded-2xl border border-gray-200 bg-cream p-2.5 dark:border-dusk-700 dark:bg-navy-900"
           >
             {LENS_OPTIONS.map((opt) => {
               const selected = opt.id === activeLens;
@@ -96,14 +96,10 @@ export default function ChronicleLensFilter({
                   type="button"
                   onClick={() => selectLens(opt.id)}
                   aria-pressed={selected}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-between transition-colors ${
-                    selected
-                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                      : 'bg-white dark:bg-navy-800 text-charcoal dark:text-warm-gray border-gray-200 dark:border-dusk-700 hover:border-primary-400 dark:hover:border-gold/50'
-                  }`}
+                  className={`chip min-h-[44px] justify-between ${selected ? 'chip-active' : ''}`}
                 >
                   <span>{opt.label}</span>
-                  <span className="tabular-nums opacity-80">{count}</span>
+                  <span className="tabular-nums">{count}</span>
                 </button>
               );
             })}
@@ -114,7 +110,7 @@ export default function ChronicleLensFilter({
       {/* Desktop: Wrap-safe pills with live counts */}
       <div
         role="group"
-        aria-label="Filter stream by block type"
+        aria-label="Filter by kind"
         className="hidden md:flex flex-wrap gap-1.5"
       >
         {LENS_OPTIONS.map((opt) => {
@@ -126,14 +122,10 @@ export default function ChronicleLensFilter({
               type="button"
               onClick={() => onChange(opt.id)}
               aria-pressed={selected}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                selected
-                  ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                  : 'bg-white dark:bg-navy-800 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700 hover:text-charcoal dark:hover:text-white hover:border-primary-300 dark:hover:border-dusk-500'
-              }`}
+              className={`chip ${selected ? 'chip-active' : ''}`}
             >
               <span>{opt.label}</span>
-              <span className="tabular-nums opacity-75">{count}</span>
+              <span className="tabular-nums">{count}</span>
             </button>
           );
         })}

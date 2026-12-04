@@ -5,6 +5,7 @@
  */
 
 import Icon from '../ui/Icon';
+import SegmentedControl from '../ui/SegmentedControl';
 import { useState, useEffect, useMemo } from 'react';
 import tripService from '../../services/trip.service';
 import { Skeleton } from '../Skeleton';
@@ -134,30 +135,15 @@ export default function TripCalendarWidget() {
         </div>
 
         {/* View mode toggle */}
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg bg-gray-100 dark:bg-navy-900 p-1">
-            <button
-              onClick={() => handleViewModeChange('monthly')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                viewMode === 'monthly'
-                  ? 'bg-white dark:bg-navy-700 text-gray-900 dark:text-white shadow-sm'
-                  : 'text-gray-600 dark:text-dusk-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => handleViewModeChange('yearly')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                viewMode === 'yearly'
-                  ? 'bg-white dark:bg-navy-700 text-gray-900 dark:text-white shadow-sm'
-                  : 'text-gray-600 dark:text-dusk-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              Yearly
-            </button>
-          </div>
-        </div>
+        <SegmentedControl
+          ariaLabel="Calendar view"
+          value={viewMode}
+          onChange={handleViewModeChange}
+          options={[
+            { value: 'monthly', label: 'Monthly' },
+            { value: 'yearly', label: 'Yearly' },
+          ]}
+        />
       </div>
 
       {/* Navigation */}

@@ -325,7 +325,7 @@ describe('ChronicleInspector core fields', () => {
     expect(screen.getByLabelText('End time')).toHaveValue('2026-10-14T15:00');
     expect(screen.getByLabelText('Description')).toHaveValue('Matcha and sweets');
     expect(screen.getByLabelText('Booking link')).toHaveValue('https://example.com/tea');
-    expect(screen.getByLabelText('Booking reference')).toHaveValue('REF-1');
+    expect(screen.getByLabelText('Confirmation number')).toHaveValue('REF-1');
     // The stored category stays selectable before the user list has loaded.
     expect(await screen.findByLabelText('Category')).toHaveValue('Culture');
   });
@@ -342,7 +342,7 @@ describe('ChronicleInspector core fields', () => {
     const user = await edit(activityBlock);
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Seasonal sweets' } });
     fireEvent.change(screen.getByLabelText('Booking link'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Booking reference'), { target: { value: 'REF-2' } });
+    fireEvent.change(screen.getByLabelText('Confirmation number'), { target: { value: 'REF-2' } });
     await save(user);
     await waitFor(() => expect(updateActivity).toHaveBeenCalledTimes(1));
     expect(updateActivity).toHaveBeenCalledWith(1, {

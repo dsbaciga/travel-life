@@ -273,7 +273,7 @@ describe('Go phase pocket reference', () => {
   it('shows the next flight with its status in the trip time zone', () => {
     setup({ nextFlight: leg({ startTimezone: null as unknown as string }) });
     const flight = screen.getByTestId('pocket-flight');
-    expect(within(flight).getByText('Tokyo → Osaka')).toBeInTheDocument();
+    expect(within(flight).getByText('Tokyo to Osaka')).toBeInTheDocument();
     expect(within(flight).getByRole('status')).toHaveAccessibleName('Flight status: active');
     expect(flight).toHaveTextContent(/6:00\s?PM/);
   });

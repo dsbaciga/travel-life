@@ -67,12 +67,18 @@ import AgendaMap from '../agenda/AgendaMap';
 import Modal from '../Modal';
 import PdfUploadModal from '../PdfUploadModal';
 import Icon from '../ui/Icon';
+import SegmentedControl from '../ui/SegmentedControl';
+import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
+import EmptyState from '../EmptyState';
+import LoadingSpinner from '../LoadingSpinner';
+import ChronicleDayList from './ChronicleDayList';
+import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
-import ChronicleBlockRow from './ChronicleBlockRow';
+import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
@@ -116,11 +122,33 @@ type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
 type MobileSurface = 'stream' | 'cities' | 'phase' | 'map' | 'budget' | 'essentials';
 type MapScope = 'day' | 'trip' | 'photos';
 
-const PHASE_OPTIONS: Array<{ id: TripPhase; label: string }> = [
-  { id: 'plan', label: '1. Plan' },
-  { id: 'go', label: '2. Go' },
-  { id: 'relive', label: '3. Relive' },
+const PHASE_OPTIONS: Array<{ value: TripPhase; label: string }> = [
+  { value: 'plan', label: '1. Plan' },
+  { value: 'go', label: '2. Go' },
+  { value: 'relive', label: '3. Relive' },
 ];
+
+const CONTEXT_TABS: Array<{ value: ContextTab; label: string }> = [
+  { value: 'map', label: 'Map' },
+  { value: 'inspector', label: 'Details' },
+  { value: 'budget', label: 'Budget' },
+  { value: 'essentials', label: 'Essentials' },
+];
+
+const MAP_SCOPES: Array<{ value: MapScope; label: string }> = [
+  { value: 'day', label: 'Day' },
+  { value: 'trip', label: 'Trip' },
+  { value: 'photos', label: 'Photos' },
+];
+
+const BROWSE_OPTIONS: Array<{ value: 'days' | 'cities'; label: string }> = [
+  { value: 'days', label: 'Days' },
+  { value: 'cities', label: 'Cities' },
+];
+
+/** Where a sticky bar sits: just under the app header (and the trip's floating header). */
+const STICKY_TOP =
+  'top-[calc(4rem+var(--trip-floating-header-h,0px))] sm:top-[calc(5rem+var(--trip-floating-header-h,0px))]';
 
 type ChronicleUrlPatch = { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] };
 
@@ -151,35 +179,26 @@ function GoHeroCard({
             ? 'Nothing planned.'
             : `${blocks.length} ${blocks.length === 1 ? 'item' : 'items'} planned`;
   return (
-    <div className="rounded-2xl border-2 border-primary-500/40 dark:border-gold/40 bg-white dark:bg-navy-800 p-4 space-y-3 shadow-sm">
+    <div className="panel space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">{eyebrow}</div>
-          <div className="text-base font-display font-bold text-charcoal dark:text-white mt-0.5">{headline}</div>
+          <div className="eyebrow text-primary-700 dark:text-gold">{eyebrow}</div>
+          <div className="mt-0.5 font-display text-xl font-semibold text-charcoal dark:text-white">{headline}</div>
         </div>
         <ChronicleWeatherChip weather={weather} />
       </div>
-      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100 dark:border-dusk-700">
-        <button
-          type="button"
-          onClick={() => onCompose('expense')}
-          className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white"
-        >
-          + Expense
+      <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
+        <button type="button" onClick={() => onCompose('expense')} className="btn-ghost-sm">
+          <Icon name="add" size={16} />
+          Expense
         </button>
-        <button
-          type="button"
-          onClick={() => onCompose('food')}
-          className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white"
-        >
-          + Meal
+        <button type="button" onClick={() => onCompose('food')} className="btn-ghost-sm">
+          <Icon name="add" size={16} />
+          Meal
         </button>
-        <button
-          type="button"
-          onClick={() => onCompose('journal')}
-          className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white"
-        >
-          + Quick note
+        <button type="button" onClick={() => onCompose('journal')} className="btn-ghost-sm">
+          <Icon name="add" size={16} />
+          Quick note
         </button>
       </div>
     </div>
@@ -240,6 +259,11 @@ export default function TripChronicleView({
   const [printRequest, setPrintRequest] = useState<{ scope: ChroniclePrintScope; id: number } | null>(null);
   // Mobile has no side Inspector: the tapped block expands its Inspector inline.
   const [mobileInspectKey, setMobileInspectKey] = useState<string | null>(null);
+  // Details opened on purpose: moves focus to its heading, and what screen readers are told.
+  const [detailsFocusToken, setDetailsFocusToken] = useState(0);
+  const [announcement, setAnnouncement] = useState('');
+  const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const isDesktop = useIsDesktop();
 
   // Composer modal state (supports pre-fill from Saved Links)
   const [composerOpen, setComposerOpen] = useState(false);
@@ -663,7 +687,13 @@ export default function TripChronicleView({
     selectKey(key);
   };
 
-  // A stream row: select its block and show the Inspector.
+  // Details opened by a click: focus its heading and tell screen readers which item it shows.
+  const announceDetails = (title: string) => {
+    setDetailsFocusToken((token) => token + 1);
+    setAnnouncement(`Showing details for ${title}`);
+  };
+
+  // A stream row: select its block and show Details.
   const openBlockInInspector = (key: string) => {
     if (selectMode) {
       toggleBulkKey(key);
@@ -671,6 +701,8 @@ export default function TripChronicleView({
     }
     selectKey(key);
     setRightTab('inspector');
+    const opened = dayBlocks.find((b) => b.key === key) ?? unscheduledBlocks.find((b) => b.key === key);
+    if (opened) announceDetails(opened.title);
   };
 
   // Go to a day and open one of its blocks (the Inspector, and inline under the row on a phone).
@@ -759,10 +791,11 @@ export default function TripChronicleView({
     return [{ day: selectedDay, dayNumber: activeDayInfo.number, dayLabel: activeDayLabel, blocks: dayBlocks }];
   }, [viewMode, days, dayInfo, allDayBlocks, selectedDay, activeDayInfo, activeDayLabel, dayBlocks]);
 
-  // Open an unscheduled item in the Inspector (the side panel, or inline under its row on a phone).
+  // Open an item with no day yet in Details (the side panel, or inline under its row on a phone).
   const handleInspectUnscheduled = (block: ChronicleBlock) => {
     selectKey(block.key);
     setRightTab('inspector');
+    announceDetails(unscheduledTitle(block));
     setMobileInspectKey((prev) => (prev === block.key ? null : block.key));
   };
 
@@ -796,7 +829,7 @@ export default function TripChronicleView({
         // The item now sits on the day: open it so its time can be set.
         selectKey(block.key);
         setRightTab('inspector');
-        toast.success(`Scheduled "${title}" on ${activeDayShortLabel}. Set its time in the Inspector.`);
+        toast.success(`Scheduled "${title}" on ${activeDayShortLabel}. Set its time in Details.`);
       } else {
         toast.success(`Scheduled "${title}" on ${activeDayShortLabel} as all-day.`);
       }
@@ -950,10 +983,11 @@ export default function TripChronicleView({
     }
   };
 
-  // "Inspect" under the map: the side Inspector on desktop; on a phone, back to the stream with the
-  // item's inline Inspector open and in view.
+  // "Show details" under the map: the Details tab on desktop; on a phone, back to the stream with the
+  // item's inline details open and in view.
   const handleInspectFromMap = (block: ChronicleBlock) => {
     setRightTab('inspector');
+    announceDetails(block.title);
     setMobileSurface('stream');
     setMobileInspectKey(block.key);
     setScrollTarget({ day: selectedDay, key: block.key });
@@ -962,14 +996,14 @@ export default function TripChronicleView({
   const renderActiveMap = (heightClass: string) => {
     if (mapScope === 'trip') {
       return (
-        <Suspense fallback={<div className={`${heightClass} flex items-center justify-center text-xs text-slate dark:text-dusk-400`}>Loading trip map…</div>}>
+        <Suspense fallback={<LoadingSpinner label="Loading the trip map…" className={heightClass} />}>
           <TripMap transportations={transportation} height="100%" />
         </Suspense>
       );
     }
     if (mapScope === 'photos') {
       return (
-        <Suspense fallback={<div className={`${heightClass} flex items-center justify-center text-xs text-slate dark:text-dusk-400`}>Loading photo map…</div>}>
+        <Suspense fallback={<LoadingSpinner label="Loading the photo map…" className={heightClass} />}>
           <PhotosMapView tripId={trip.id} fetchAllPhotos fill />
         </Suspense>
       );
@@ -992,6 +1026,7 @@ export default function TripChronicleView({
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
       onOpenLegacyTab={onOpenLegacyTab}
+      focusToken={detailsFocusToken}
       onDeleted={() => {
         selectKey(null);
         setMobileInspectKey(null);
@@ -1011,72 +1046,52 @@ export default function TripChronicleView({
     if (tab === 'map') {
       return (
         <div className="space-y-3">
-          {/* Map Scope Switcher + Route Planner + Expand */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="inline-flex p-0.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs">
-              {(
-                [
-                  { id: 'day', label: 'Day' },
-                  { id: 'trip', label: 'Trip' },
-                  { id: 'photos', label: 'Photos' },
-                ] as Array<{ id: MapScope; label: string }>
-              ).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setMapScope(s.id)}
-                  aria-pressed={mapScope === s.id}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                    mapScope === s.id
-                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
-                      : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setRoutePlannerOpen(true)}
-                className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50"
-              >
+          {/* Map scope + Route planner + Expand */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              ariaLabel="Map shows"
+              size="sm"
+              value={mapScope}
+              onChange={setMapScope}
+              options={MAP_SCOPES}
+            />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setRoutePlannerOpen(true)} className="btn-ghost-sm">
+                <Icon name="route" size={16} />
                 Route planner
               </button>
               <button
                 type="button"
                 onClick={() => setMapFullscreen(true)}
-                className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50"
+                className="btn-ghost-sm"
                 title="Expand map"
               >
+                <Icon name="fitAll" size={16} />
                 Expand
               </button>
             </div>
           </div>
 
-          <div className="h-[340px] lg:h-[400px] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
+          <div className="h-[340px] overflow-hidden rounded-2xl border border-gray-200 dark:border-dusk-700 lg:h-[400px]">
             {renderActiveMap('h-full')}
           </div>
 
           {mapScope === 'day' && selectedBlock && (
-            <div className="p-3 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 text-xs flex items-center justify-between gap-2">
+            <div className="panel-tight flex items-center justify-between gap-2 text-sm">
               <div className="min-w-0">
-                <div className="font-semibold text-primary-600 dark:text-gold truncate">
-                  #{selectedBlock.number} · {selectedBlock.title}
+                <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
+                  {selectedBlock.point ? `${selectedBlock.number}. ` : ''}
+                  {selectedBlock.title}
                 </div>
-                <p className="text-slate dark:text-dusk-400 mt-0.5">
+                <p className="mt-0.5 text-slate dark:text-dusk-400">
                   {selectedBlock.point
                     ? `Shown on the map as pin ${selectedBlock.number}.`
-                    : 'No map location for this item yet.'}
+                    : 'No place on the map for this item yet.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => handleInspectFromMap(selectedBlock)}
-                className="shrink-0 font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-              >
-                Inspect →
+              <button type="button" onClick={() => handleInspectFromMap(selectedBlock)} className="btn-link-sm shrink-0">
+                Show details
+                <Icon name="chevronRight" size={16} />
               </button>
             </div>
           )}
@@ -1095,10 +1110,10 @@ export default function TripChronicleView({
       const pct = totalBudget && totalBudget > 0 ? Math.min(100, Math.round((totalSpent / totalBudget) * 100)) : 0;
 
       return (
-        <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-3 text-xs">
+        <div className="panel space-y-3 text-sm">
           <div className="flex items-baseline justify-between">
             <span className="font-semibold text-slate dark:text-dusk-400">Day spend</span>
-            <span className="text-base font-bold text-charcoal dark:text-white tabular-nums">
+            <span className="text-lg font-semibold tabular-nums text-charcoal dark:text-white">
               {daySpendLabel || formatCurrency(0, currency)}
             </span>
           </div>
@@ -1106,32 +1121,30 @@ export default function TripChronicleView({
             <div className="space-y-1.5">
               <div className="flex justify-between text-slate dark:text-dusk-400">
                 <span>Trip total</span>
-                <span className="tabular-nums font-semibold text-charcoal dark:text-white">
+                <span className="font-semibold tabular-nums text-charcoal dark:text-white">
                   {formatCurrency(totalSpent, currency)} / {formatCurrency(totalBudget, currency)}
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-cream dark:bg-navy-900 overflow-hidden">
-                <div
-                  className="h-full bg-primary-600 dark:bg-gold transition-all"
-                  style={{ width: `${pct}%` }}
-                />
+              <div
+                role="progressbar"
+                aria-label="Share of the trip budget spent"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={pct}
+                className="h-2 w-full overflow-hidden rounded-full bg-cream dark:bg-navy-900"
+              >
+                <div className="h-full bg-primary-600 transition-all dark:bg-gold" style={{ width: `${pct}%` }} />
               </div>
             </div>
           )}
-          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => openComposer('expense')}
-              className="btn btn-primary text-xs py-1.5 px-3"
-            >
-              + Log expense
+          <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
+            <button type="button" onClick={() => openComposer('expense')} className="btn btn-secondary btn-sm">
+              <Icon name="add" size={16} />
+              Log expense
             </button>
-            <button
-              type="button"
-              onClick={() => onOpenLegacyTab('budget')}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-            >
-              Full budget and settle-up →
+            <button type="button" onClick={() => onOpenLegacyTab('budget')} className="btn-link-sm">
+              Full budget and settle-up
+              <Icon name="chevronRight" size={16} />
             </button>
           </div>
         </div>
@@ -1140,22 +1153,22 @@ export default function TripChronicleView({
 
     // Essentials tab
     return (
-      <div className="space-y-3 text-xs">
-        <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-2.5">
-          <div className="font-semibold text-charcoal dark:text-white">Trip checklists</div>
+      <div className="space-y-3 text-sm">
+        <div className="panel space-y-2.5">
+          <div className="eyebrow text-slate dark:text-dusk-400">Trip checklists</div>
           {checklists.length === 0 ? (
-            <p className="text-slate dark:text-dusk-400">No checklists attached to this trip yet.</p>
+            <p className="text-slate dark:text-dusk-400">No checklists on this trip yet.</p>
           ) : (
             checklists.slice(0, 2).map((cl) => (
               <div key={cl.id} className="space-y-1.5">
-                <div className="font-medium text-primary-600 dark:text-gold">{cl.name}</div>
+                <div className="font-semibold text-primary-700 dark:text-gold">{cl.name}</div>
                 {(cl.items ?? []).slice(0, 5).map((item) => (
-                  <label key={item.id} className="flex items-center gap-2 cursor-pointer py-0.5">
+                  <label key={item.id} className="flex cursor-pointer items-center gap-2 py-0.5">
                     <input
                       type="checkbox"
                       checked={item.isChecked}
                       onChange={(e) => onToggleChecklistItem(cl.id, item.id, e.target.checked)}
-                      className="rounded accent-primary-600 dark:accent-gold"
+                      className="focus-ring rounded accent-primary-600 dark:accent-gold"
                     />
                     <span
                       className={
@@ -1173,14 +1186,14 @@ export default function TripChronicleView({
           )}
         </div>
 
-        <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-2">
-          <div className="font-semibold text-charcoal dark:text-white">Quick access</div>
+        <div className="panel space-y-2">
+          <div className="eyebrow text-slate dark:text-dusk-400">Quick access</div>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
                 { tab: 'deadlines', label: 'Deadlines' },
                 { tab: 'links', label: `Links (${savedLinks.length})` },
-                { tab: 'companions', label: `People (${companions.length})` },
+                { tab: 'companions', label: `Companions (${companions.length})` },
                 { tab: 'emergency', label: 'Emergency' },
                 { tab: 'local-norms', label: 'Local norms' },
               ] as Array<{ tab: TabId; label: string }>
@@ -1189,7 +1202,7 @@ export default function TripChronicleView({
                 key={link.tab}
                 type="button"
                 onClick={() => onOpenLegacyTab(link.tab)}
-                className="min-h-[40px] px-3 py-2 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 font-semibold text-charcoal dark:text-warm-gray hover:border-primary-400 dark:hover:border-gold/50 text-left"
+                className="btn-ghost-sm justify-start"
               >
                 {link.label}
               </button>
@@ -1240,36 +1253,36 @@ export default function TripChronicleView({
     />
   );
 
+  const addLabel = selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
+  const addButton = (
+    <button type="button" onClick={() => openComposer('activity')} className="btn btn-primary btn-sm">
+      <Icon name="add" size={16} />
+      <span>{addLabel}</span>
+    </button>
+  );
+  // The side panel's tab on screen: on a phone the surface switch picks the panel, on desktop the tabs do.
+  const activeContextTab: ContextTab =
+    mobileSurface === 'stream' || mobileSurface === 'phase' ? rightTab : (mobileSurface as ContextTab);
+  const canJumpToToday = Boolean(todayKey && days.includes(todayKey) && todayKey !== selectedDay);
+  const bulkStickyTop = `top-[calc(7.5rem+var(--trip-floating-header-h,0px))] sm:top-[calc(8.5rem+var(--trip-floating-header-h,0px))] lg:top-[calc(5rem+var(--trip-floating-header-h,0px))]`;
+
   return (
     <div className="space-y-4">
-      {/* Chronicle Top Bar: Phase Switcher + Photos + Select + Add */}
-      <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div
-          role="group"
-          aria-label="Trip lifecycle phase"
-          className="inline-flex items-center p-1 rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900"
-        >
-          {PHASE_OPTIONS.map((opt) => {
-            const active = phase === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPhase(opt.id)}
-                aria-pressed={active}
-                className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 shadow-sm'
-                    : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Toolbar: phase, Day / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
+      <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3">
+        <SegmentedControl
+          ariaLabel="Trip lifecycle phase"
+          options={PHASE_OPTIONS}
+          value={phase}
+          onChange={setPhase}
+        />
+        {!showCities && (
+          <div className="hidden lg:block">
+            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {phase === 'plan' && viewMode === 'day' && visibleBlocks.length > 0 && (
             <button
               type="button"
@@ -1278,8 +1291,13 @@ export default function TripChronicleView({
                 setSelectedBulkKeys(new Set());
               }}
               aria-pressed={selectMode}
-              className={`btn text-xs py-2 px-3 ${selectMode ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn-ghost-sm ${
+                selectMode
+                  ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
+                  : ''
+              }`}
             >
+              <Icon name="checklist" size={16} />
               {selectMode ? 'Done' : 'Select'}
             </button>
           )}
@@ -1287,30 +1305,21 @@ export default function TripChronicleView({
             dayLabel={activeDayShortLabel}
             onPrint={(scope) => setPrintRequest({ scope, id: Date.now() })}
           />
-          <button
-            type="button"
-            onClick={() => onOpenLegacyTab('photos')}
-            className="btn btn-secondary text-xs py-2 px-3 inline-flex items-center gap-1.5"
-          >
+          <button type="button" onClick={() => onOpenLegacyTab('photos')} className="btn-ghost-sm">
             <Icon name="photos" size={16} />
             <span>Photos ({totalPhotosCount})</span>
           </button>
-          <button
-            type="button"
-            onClick={() => openComposer('activity')}
-            className="btn btn-primary text-xs py-2 px-3.5 inline-flex items-center gap-1.5"
-          >
-            <Icon name="add" size={16} />
-            <span>{selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item'}</span>
-          </button>
+          {isDesktop && addButton}
         </div>
       </div>
 
-      {/* Bulk Action Bar (when Select mode is active in Plan) */}
-      {selectMode && bulkTargets.length > 0 && (
-        <div className="rounded-xl border border-primary-500/40 dark:border-gold/40 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      {/* Bulk action bar: stays in view while Select is on */}
+      {selectMode && (
+        <div
+          className={`panel-tight sticky z-20 flex flex-wrap items-center justify-between gap-3 text-sm shadow-sm ${bulkStickyTop}`}
+        >
           <span className="font-semibold text-charcoal dark:text-white">
-            {bulkTargets.length} selected
+            {bulkTargets.length > 0 ? `${bulkTargets.length} selected` : 'Tick the items to move or delete.'}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {days.length > 1 && (
@@ -1319,7 +1328,7 @@ export default function TripChronicleView({
                   aria-label="Move selected items to day"
                   value={bulkMoveDay}
                   onChange={(e) => setBulkMoveDay(e.target.value)}
-                  className="input py-1 text-xs"
+                  className="input w-auto py-1 text-sm"
                 >
                   {days.map((d) => (
                     <option key={d} value={d}>
@@ -1330,8 +1339,8 @@ export default function TripChronicleView({
                 <button
                   type="button"
                   onClick={handleBulkMove}
-                  disabled={isBulkBusy}
-                  className="btn btn-primary text-xs py-1.5 px-3"
+                  disabled={isBulkBusy || bulkTargets.length === 0}
+                  className="btn btn-secondary btn-sm"
                 >
                   Move
                 </button>
@@ -1340,179 +1349,137 @@ export default function TripChronicleView({
             <button
               type="button"
               onClick={handleBulkDelete}
-              disabled={isBulkBusy}
-              className="px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-white dark:bg-navy-900 font-semibold text-red-700 dark:text-red-300"
+              disabled={isBulkBusy || bulkTargets.length === 0}
+              className="btn-link-danger-sm"
             >
+              <Icon name="delete" size={16} />
               Delete
             </button>
           </div>
         </div>
       )}
 
-      {/* Mobile Day Stepper + Surface Switcher */}
-      <div className="lg:hidden space-y-2.5">
-        {days.length > 0 && !showCities && (
-          <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
-        )}
+      {/* Phone: Day / Whole trip and the surface switch */}
+      <div className="space-y-2.5 lg:hidden">
+        {days.length > 0 && !showCities && <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />}
+        <SegmentedControl
+          ariaLabel="Show on this screen"
+          size="sm"
+          fullWidth
+          value={showCities ? 'cities' : mobileSurface}
+          onChange={(surface) => {
+            setShowCities(surface === 'cities');
+            if (surface !== 'cities') setMobileSurface(surface);
+          }}
+          options={
+            [
+              { value: 'stream', label: 'Days' },
+              { value: 'cities', label: 'Cities' },
+              { value: 'phase', label: phaseSurfaceLabel },
+              { value: 'map', label: 'Map' },
+              { value: 'budget', label: 'Budget' },
+              { value: 'essentials', label: 'Essentials' },
+            ] as Array<{ value: MobileSurface; label: string }>
+          }
+        />
+      </div>
+
+      {/* Phone: the day stepper and Add stay under the app header while the day scrolls */}
+      <div
+        className={`sticky z-20 -mx-1 flex items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP}`}
+      >
         {days.length > 0 && !showCities && viewMode === 'day' && (
-          <div className="flex items-center justify-between gap-2 p-2 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800">
+          <div className="panel-tight flex min-w-0 flex-1 items-center justify-between gap-1 !p-1.5">
             <button
               type="button"
               disabled={activeDayIndex <= 0}
               onClick={() => setSelectedDay(days[Math.max(0, activeDayIndex - 1)])}
-              className="min-w-[44px] min-h-[40px] rounded-lg border border-gray-200 dark:border-dusk-700 flex items-center justify-center disabled:opacity-40"
+              className="btn-ghost-sm min-w-[44px] !px-2"
               aria-label="Previous day"
             >
-              ‹
+              <Icon name="chevronLeft" size={20} />
             </button>
-            <div className="text-center min-w-0">
-              <div className="text-xs font-bold text-charcoal dark:text-white">
+            <button
+              type="button"
+              onClick={() => setDayPickerOpen(true)}
+              aria-haspopup="dialog"
+              className="focus-ring min-w-0 flex-1 rounded-lg px-1 text-center"
+            >
+              <div className="truncate text-sm font-semibold text-charcoal dark:text-white">
                 {tripDayCountLabel(activeDayInfo)}
               </div>
-              <div className="text-xs text-slate dark:text-dusk-400">
-                {formatDateOnly(selectedDay)}
-              </div>
-            </div>
+              <div className="truncate text-xs text-slate dark:text-dusk-400">{formatDateOnly(selectedDay)}</div>
+            </button>
             <button
               type="button"
               disabled={activeDayIndex >= days.length - 1}
               onClick={() => setSelectedDay(days[Math.min(days.length - 1, activeDayIndex + 1)])}
-              className="min-w-[44px] min-h-[40px] rounded-lg border border-gray-200 dark:border-dusk-700 flex items-center justify-center disabled:opacity-40"
+              className="btn-ghost-sm min-w-[44px] !px-2"
               aria-label="Next day"
             >
-              ›
+              <Icon name="chevronRight" size={20} />
             </button>
           </div>
         )}
-
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-          {(
-            [
-              { id: 'stream', label: 'Stream' },
-              { id: 'cities', label: 'Cities' },
-              { id: 'phase', label: phaseSurfaceLabel },
-              { id: 'map', label: 'Map' },
-              { id: 'budget', label: 'Budget' },
-              { id: 'essentials', label: 'Essentials' },
-            ] as Array<{ id: MobileSurface; label: string }>
-          ).map((s) => {
-            const pressed = s.id === 'cities' ? showCities : !showCities && mobileSurface === s.id;
-            return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => {
-                setShowCities(s.id === 'cities');
-                if (s.id !== 'cities') setMobileSurface(s.id);
-              }}
-              aria-pressed={pressed}
-              className={`min-h-[40px] rounded-lg border text-xs font-semibold transition-colors ${
-                pressed
-                  ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                  : 'bg-white dark:bg-navy-800 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700'
-              }`}
-            >
-              {s.label}
-            </button>
-            );
-          })}
-        </div>
+        {canJumpToToday && !showCities && (
+          <button type="button" onClick={() => todayKey && handleJumpToDay(todayKey)} className="btn-ghost-sm shrink-0">
+            Today
+          </button>
+        )}
+        {!isDesktop && <div className="ml-auto shrink-0">{addButton}</div>}
       </div>
 
-      {/* Main 3-Pane Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT PANE: Outline + Phase Companion (Desktop) */}
-        <aside className="hidden lg:block lg:col-span-3 space-y-4 sticky top-[calc(6rem+var(--trip-floating-header-h,0px))]">
-          <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-3.5 space-y-2">
-            <div
-              role="group"
-              aria-label="Browse the trip by"
-              className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs"
-            >
-              {(
-                [
-                  { id: false, label: 'Days' },
-                  { id: true, label: 'Cities' },
-                ] as Array<{ id: boolean; label: string }>
-              ).map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  onClick={() => setShowCities(option.id)}
-                  aria-pressed={showCities === option.id}
-                  className={`py-1.5 rounded-md font-semibold transition-colors ${
-                    showCities === option.id
-                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
-                      : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+      {/* Main 3-pane workspace */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* LEFT PANE: the day list + the phase's card (desktop) */}
+        <aside className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block">
+          <div className="panel space-y-3">
+            <SegmentedControl
+              ariaLabel="Browse the trip by"
+              size="sm"
+              fullWidth
+              value={showCities ? 'cities' : 'days'}
+              onChange={(value) => setShowCities(value === 'cities')}
+              options={BROWSE_OPTIONS}
+            />
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate dark:text-dusk-400">
-                {phase === 'relive' ? 'Story chapters' : 'Trip days'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => onOpenLegacyTab('dashboard')}
-                className="text-xs font-medium text-primary-600 dark:text-teal-300 hover:underline"
-              >
+              <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
+              <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
                 Overview
               </button>
             </div>
             {days.length === 0 ? (
-              <p className="text-xs text-slate dark:text-dusk-400 py-2">
-                Add trip dates or schedule an item to build your day outline.
+              <p className="py-2 text-sm text-slate dark:text-dusk-400">
+                Add trip dates or put an item on a day to build your day list.
               </p>
             ) : (
-              <div className="space-y-1 max-h-[260px] overflow-y-auto pr-1">
-                {days.map((d) => {
-                  const active = d === selectedDay;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => {
-                        if (showCities) updateUrl({ day: d, item: null, view: null, place: null });
-                        else setSelectedDay(d);
-                        if (showCities) setSelectedKey(null);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors ${
-                        active
-                          ? 'bg-primary-50 dark:bg-gold/15 text-primary-700 dark:text-gold font-semibold border border-primary-200 dark:border-gold/30'
-                          : 'text-slate dark:text-dusk-300 hover:bg-cream dark:hover:bg-navy-900'
-                      }`}
-                    >
-                      <span className="truncate">
-                        {getDayLabel(d)} · {formatDateOnly(d)}
-                      </span>
-                      {d === todayKey && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary-600 dark:bg-gold text-white dark:text-navy-900">
-                          Today
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChronicleDayList
+                days={days}
+                selectedDay={selectedDay}
+                todayKey={todayKey}
+                getDayLabel={getDayLabel}
+                scrollable
+                onSelect={(d) => {
+                  if (showCities) {
+                    updateUrl({ day: d, item: null, view: null, place: null });
+                    setSelectedKey(null);
+                  } else {
+                    setSelectedDay(d);
+                  }
+                }}
+              />
             )}
           </div>
 
-          {/* Phase-Specific Left Card */}
+          {/* The phase's card */}
           {phasePanel}
         </aside>
 
         {/* Phase surface on a phone: the left aside's essentials, which the desktop aside hides below lg */}
         {!showCities && mobileSurface === 'phase' && (
-          <section className="lg:hidden space-y-3" aria-label="Trip essentials">
+          <section className="space-y-3 lg:hidden" aria-label="Trip essentials">
             <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => onOpenLegacyTab('dashboard')}
-                className="min-h-[36px] px-3 text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-              >
+              <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
                 Overview
               </button>
             </div>
@@ -1522,8 +1489,8 @@ export default function TripChronicleView({
 
         {/* Cities: the trip browsed by city, in place of the day stream and its side panel */}
         {showCities && (
-          <section className="lg:col-span-9 min-w-0 rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4">
-            <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading cities…</div>}>
+          <section className="panel min-w-0 lg:col-span-9">
+            <Suspense fallback={<LoadingSpinner label="Loading cities…" className="py-12" />}>
               <TripCitiesView
                 tripId={trip.id}
                 tripTimezone={tripTimezone}
@@ -1535,219 +1502,220 @@ export default function TripChronicleView({
           </section>
         )}
 
-        {/* CENTER PANE: Chronological Stream */}
+        {/* CENTER PANE: the stream */}
         {!showCities && (
-        <section
-          className={`lg:col-span-5 space-y-3.5 min-w-0 ${
-            mobileSurface !== 'stream' ? 'hidden lg:block' : ''
-          }`}
-        >
-          <div className="hidden lg:block">
-            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
-          </div>
-
-          {/* Phase Hero */}
-          {viewMode === 'day' && phase === 'go' && (
-            <GoHeroCard
-              eyebrow={`${selectedDay === todayKey ? 'Today' : activeDayLabel} · ${formatDateOnly(selectedDay)}`}
-              isToday={selectedDay === todayKey}
-              blocks={visibleBlocks}
-              weather={weatherByDay[selectedDay]}
-              onCompose={openComposer}
-            />
-          )}
-
-          {viewMode === 'day' && phase === 'relive' && (
-            <>
-              <div className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 p-4 space-y-2.5 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
-                    {activeDayInfo.number != null ? `Chapter ${activeDayInfo.number}` : activeDayLabel} · {formatDateOnly(selectedDay)}
-                  </span>
-                  <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
-                  <button
-                    type="button"
-                    onClick={handleGenerateAiDraft}
-                    disabled={isDraftingAi}
-                    className="px-3 py-1.5 rounded-lg border border-primary-500/40 dark:border-gold/40 text-xs font-semibold text-primary-600 dark:text-gold hover:bg-primary-50 dark:hover:bg-gold/10 disabled:opacity-50"
-                  >
-                    {isDraftingAi ? 'Drafting…' : 'AI draft day story'}
-                  </button>
-                </div>
-                {aiDraft ? (
-                  <div className="p-3 rounded-xl bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 space-y-2">
-                    <div className="font-display font-bold text-charcoal dark:text-white">
-                      {aiDraft.title}
-                    </div>
-                    <p className="text-xs text-slate dark:text-warm-gray whitespace-pre-wrap leading-relaxed">
-                      {aiDraft.body}
-                    </p>
-                    <div className="flex justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setAiDraft(null)}
-                        className="btn btn-secondary text-xs py-1 px-2.5"
-                      >
-                        Discard
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveAiDraft}
-                        className="btn btn-primary text-xs py-1 px-3"
-                      >
-                        Save to journal
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate dark:text-dusk-400">
-                    Everything from this day is below. Or let AI write a first draft of the day's story.
-                  </p>
-                )}
-              </div>
-
-              <DayPhotoStrip
-                tripId={trip.id}
-                dayKey={selectedDay}
-                tripTimezone={tripTimezone}
-                onOpenPhotos={() => onOpenLegacyTab('photos')}
+          <section
+            className={`min-w-0 space-y-3.5 lg:col-span-5 ${mobileSurface !== 'stream' ? 'hidden lg:block' : ''}`}
+          >
+            {/* Phase hero */}
+            {viewMode === 'day' && phase === 'go' && (
+              <GoHeroCard
+                eyebrow={`${selectedDay === todayKey ? 'Today' : activeDayLabel} · ${formatDateOnly(selectedDay)}`}
+                isToday={selectedDay === todayKey}
+                blocks={visibleBlocks}
+                weather={weatherByDay[selectedDay]}
+                onCompose={openComposer}
               />
-            </>
-          )}
+            )}
 
-          {/* Plan has no hero card: the day's weather gets its own slim header */}
-          {viewMode === 'day' && phase === 'plan' && hasWeatherTemperature(weatherByDay[selectedDay]) && (
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="min-w-0 truncate text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-gold">
-                {activeDayLabel} · {formatDateOnly(selectedDay)}
-              </span>
-              <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
-            </div>
-          )}
+            {viewMode === 'day' && phase === 'relive' && (
+              <>
+                <div className="panel space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="eyebrow text-primary-700 dark:text-gold">
+                      {activeDayLabel} · {formatDateOnly(selectedDay)}
+                    </span>
+                    <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+                    <button
+                      type="button"
+                      onClick={handleGenerateAiDraft}
+                      disabled={isDraftingAi}
+                      className="btn-ghost-sm"
+                    >
+                      <Icon name="sparkle" size={16} />
+                      {isDraftingAi ? 'Drafting…' : 'AI draft day story'}
+                    </button>
+                  </div>
+                  {aiDraft ? (
+                    <div className="space-y-2 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
+                      <div className="font-display text-lg font-semibold text-charcoal dark:text-white">
+                        {aiDraft.title}
+                      </div>
+                      <p className="journal-prose whitespace-pre-wrap text-charcoal dark:text-warm-gray">{aiDraft.body}</p>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" onClick={() => setAiDraft(null)} className="btn-ghost-sm">
+                          Discard
+                        </button>
+                        <button type="button" onClick={handleSaveAiDraft} className="btn btn-secondary btn-sm">
+                          Save to journal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate dark:text-dusk-400">
+                      Everything from this day is below, or let AI write a first draft of the day&apos;s story.
+                    </p>
+                  )}
+                </div>
 
-          {/* Responsive Lens Filter */}
-          <ChronicleLensFilter
-            blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
-            activeLens={lens}
-            onChange={setLens}
-          />
+                <DayPhotoStrip
+                  tripId={trip.id}
+                  dayKey={selectedDay}
+                  tripTimezone={tripTimezone}
+                  onOpenPhotos={() => onOpenLegacyTab('photos')}
+                />
+              </>
+            )}
 
-          {/* A query still loading or failed must not read as an empty day */}
-          {dataLoading && (
-            <p role="status" className="text-xs text-slate dark:text-dusk-400">
-              Loading this trip&apos;s details…
-            </p>
-          )}
-          {dataFailed && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200"
-            >
-              Couldn&apos;t load all of this trip&apos;s details, so some items may be missing.{' '}
-              <button type="button" onClick={retryFailedQueries} className="font-semibold underline">
-                Try again
-              </button>
-            </div>
-          )}
+            {/* Plan has no hero card: the day's weather gets its own slim header */}
+            {viewMode === 'day' && phase === 'plan' && hasWeatherTemperature(weatherByDay[selectedDay]) && (
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="eyebrow min-w-0 truncate text-primary-700 dark:text-gold">
+                  {activeDayLabel} · {formatDateOnly(selectedDay)}
+                </span>
+                <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+              </div>
+            )}
 
-          {/* Stream Blocks */}
-          {viewMode === 'trip' ? (
-            <ChronicleTripStream
-              days={days}
-              blocksByDay={tripVisibleByDay}
-              overlapsByDay={tripOverlapsByDay}
-              todayKey={todayKey}
-              weatherByDay={weatherByDay}
-              selectedDay={selectedDay}
-              selectedKey={selectedBlock?.key ?? null}
-              displayCurrency={displayCurrency}
-              inlineInspectKey={mobileInspectKey}
-              renderInspector={renderInspector}
-              onSelectBlock={handleTripBlockSelect}
-              onCloseInline={() => setMobileInspectKey(null)}
-              showNotes={phase === 'relive'}
-              getDayLabel={getDayLabel}
-              dayCountLabel={dayCountLabel}
-              dataPending={!dataReady}
+            {/* Lens filter */}
+            <ChronicleLensFilter
+              blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
+              activeLens={lens}
+              onChange={setLens}
             />
-          ) : visibleBlocks.length === 0 ? (
-            dataReady && (
-              <div className="rounded-2xl border border-dashed border-gray-300 dark:border-dusk-700 bg-white/70 dark:bg-navy-800/60 p-8 text-center space-y-3">
-                <p className="text-sm font-medium text-charcoal dark:text-white">
-                  {dayBlocks.length === 0
-                    ? `Nothing planned${formatDateOnly(selectedDay) ? ` for ${formatDateOnly(selectedDay)}` : ''}.`
-                    : 'Nothing matches this filter on this day.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => (dayBlocks.length === 0 ? openComposer('activity') : setLens('all'))}
-                  className="btn btn-primary text-xs"
-                >
-                  {dayBlocks.length === 0 ? '+ Add first item' : 'Show everything'}
+
+            {/* A query still loading or failed must not read as an empty day */}
+            {dataLoading && <LoadingSpinner label="Loading this trip's details…" className="py-3" />}
+            {dataFailed && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200"
+              >
+                Couldn&apos;t load all of this trip&apos;s details, so some items may be missing.{' '}
+                <button type="button" onClick={retryFailedQueries} className="focus-ring rounded font-semibold underline">
+                  Try again
                 </button>
               </div>
-            )
-          ) : (
-            <div className="space-y-2.5">
-              {visibleBlocks.map((block) => (
-                <ChronicleBlockRow
-                  key={block.key}
-                  block={block}
-                  dayKey={selectedDay}
-                  isSelected={selectMode ? selectedBulkKeys.has(block.key) : selectedBlock?.key === block.key}
-                  showNotes={phase === 'relive'}
-                  displayCurrency={displayCurrency}
-                  overlapsWith={dayOverlaps.get(block.key)}
-                  selectMode={selectMode}
-                  onToggleSelect={toggleBulkKey}
-                  onClick={() => handleStreamBlockClick(block.key)}
-                  inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInspector(block) : undefined}
-                  onCloseInline={() => setMobileInspectKey(null)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+            )}
+
+            {/* Stream */}
+            {viewMode === 'trip' ? (
+              <ChronicleTripStream
+                days={days}
+                blocksByDay={tripVisibleByDay}
+                overlapsByDay={tripOverlapsByDay}
+                todayKey={todayKey}
+                weatherByDay={weatherByDay}
+                selectedDay={selectedDay}
+                selectedKey={selectedBlock?.key ?? null}
+                displayCurrency={displayCurrency}
+                tripTimezone={tripTimezone}
+                inlineInspectKey={mobileInspectKey}
+                renderInspector={renderInspector}
+                onSelectBlock={handleTripBlockSelect}
+                onCloseInline={() => setMobileInspectKey(null)}
+                showNotes={phase === 'relive'}
+                getDayLabel={getDayLabel}
+                dayCountLabel={dayCountLabel}
+                dataPending={!dataReady}
+              />
+            ) : visibleBlocks.length === 0 ? (
+              dataReady &&
+              (dayBlocks.length === 0 ? (
+                <div className="panel">
+                  <EmptyState.Compact
+                    icon="calendar"
+                    message={`Nothing planned${formatDateOnly(selectedDay) ? ` for ${formatDateOnly(selectedDay)}` : ''}. Enjoy the free time, or add something.`}
+                  />
+                </div>
+              ) : (
+                <div className="panel flex flex-col items-center gap-2">
+                  <EmptyState.Compact icon="search" message="Nothing matches this filter on this day." />
+                  <button type="button" onClick={() => setLens('all')} className="btn-ghost-sm">
+                    Show everything
+                  </button>
+                </div>
+              ))
+            ) : (
+              <ChronicleBlockList
+                blocks={visibleBlocks}
+                renderRow={(block) => (
+                  <ChronicleBlockRow
+                    key={block.key}
+                    block={block}
+                    dayKey={selectedDay}
+                    isSelected={selectMode ? selectedBulkKeys.has(block.key) : selectedBlock?.key === block.key}
+                    showNotes={phase === 'relive'}
+                    displayCurrency={displayCurrency}
+                    tripTimezone={tripTimezone}
+                    overlapsWith={dayOverlaps.get(block.key)}
+                    selectMode={selectMode}
+                    onToggleSelect={toggleBulkKey}
+                    onClick={() => handleStreamBlockClick(block.key)}
+                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInspector(block) : undefined}
+                    onCloseInline={() => setMobileInspectKey(null)}
+                  />
+                )}
+              />
+            )}
+          </section>
         )}
 
-        {/* RIGHT PANE: Synced Context Panel (Desktop) + Mobile Surface */}
+        {/* RIGHT PANE: the side panel (desktop) and the phone's map, budget and essentials surfaces */}
         {!showCities && (
-        <aside
-          className={`lg:col-span-4 space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] ${
-            mobileSurface === 'stream' || mobileSurface === 'phase' ? 'hidden lg:block' : ''
-          }`}
-        >
-          <div className="hidden lg:grid grid-cols-4 gap-1 p-1 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800">
-            {(
-              [
-                { id: 'map', label: 'Map' },
-                { id: 'inspector', label: 'Inspector' },
-                { id: 'budget', label: 'Budget' },
-                { id: 'essentials', label: 'Essentials' },
-              ] as Array<{ id: ContextTab; label: string }>
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setRightTab(t.id)}
-                aria-pressed={rightTab === t.id}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  rightTab === t.id
-                    ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
-                    : 'text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <aside
+            className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
+              mobileSurface === 'stream' || mobileSurface === 'phase' ? 'hidden lg:block' : ''
+            }`}
+          >
+            <div className="hidden lg:block">
+              <SegmentedControl
+                variant="tabs"
+                idBase="chronicle-context"
+                ariaLabel="Side panel"
+                fullWidth
+                value={activeContextTab}
+                onChange={(tab) => {
+                  setRightTab(tab);
+                  setMobileSurface('stream');
+                }}
+                options={CONTEXT_TABS}
+              />
+            </div>
 
-          {renderContextBody(
-            mobileSurface === 'stream' || mobileSurface === 'phase' ? rightTab : (mobileSurface as ContextTab)
-          )}
-        </aside>
+            <div
+              {...(isDesktop
+                ? {
+                    role: 'tabpanel',
+                    id: segmentedPanelId('chronicle-context', activeContextTab),
+                    'aria-labelledby': segmentedTabId('chronicle-context', activeContextTab),
+                  }
+                : {})}
+            >
+              {renderContextBody(activeContextTab)}
+            </div>
+          </aside>
         )}
       </div>
+
+      {/* Tells screen readers which item Details now shows */}
+      <div aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+
+      {/* Phone day picker */}
+      <Modal isOpen={dayPickerOpen} onClose={() => setDayPickerOpen(false)} title="Days" icon="calendar" maxWidth="sm">
+        <ChronicleDayList
+          days={days}
+          selectedDay={selectedDay}
+          todayKey={todayKey}
+          getDayLabel={getDayLabel}
+          onSelect={(day) => {
+            handleJumpToDay(day);
+            setDayPickerOpen(false);
+          }}
+        />
+      </Modal>
 
       {/* Unified Add-to-Day Modal */}
       <TripItemComposerModal
@@ -1756,6 +1724,7 @@ export default function TripChronicleView({
         tripId={trip.id}
         tripTimezone={tripTimezone}
         dayKey={selectedDay}
+        dayLabel={activeDayShortLabel}
         initialType={composerType}
         initialTitle={composerTitle}
         initialNotes={composerNotes}
@@ -1783,7 +1752,7 @@ export default function TripChronicleView({
         icon="directions"
         maxWidth="6xl"
       >
-        <Suspense fallback={<div className="py-12 text-center text-sm text-slate dark:text-dusk-400">Loading route planner…</div>}>
+        <Suspense fallback={<LoadingSpinner label="Loading the route planner…" className="py-12" />}>
           <RoutePlanner
             tripId={trip.id}
             tripStartDate={trip.startDate}

@@ -1,3 +1,4 @@
+import { friendlyZoneLabel } from '../chronicleOptions';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -115,14 +116,14 @@ describe('Triage tray', () => {
 
   it('says what happens to transport that is scheduled with one click', () => {
     setup({ unscheduled: [unscheduled('transportation', 2, 'Tokyo → Kyoto')] });
-    expect(screen.getByText(/set its time in the Inspector/)).toBeInTheDocument();
+    expect(screen.getByText(/set its time in Details/)).toBeInTheDocument();
   });
 
   it('keeps the empty state and the PDF import', async () => {
     const user = userEvent.setup();
     const props = setup();
-    expect(screen.getByText(/No unscheduled items or saved links/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+ Import PDF' }));
+    expect(screen.getByText(/Nothing with no day yet/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import PDF' }));
     expect(props.onImportPdf).toHaveBeenCalled();
   });
 
@@ -141,7 +142,7 @@ describe('Triage tray', () => {
     expect(rows[0]).toHaveTextContent('Free cancellation ends');
     expect(rows[1]).toHaveTextContent('Cancel the Kyoto ryokan');
     expect(list.queryByText('Already passed')).toBeNull();
-    await user.click(list.getByRole('button', { name: 'All deadlines →' }));
+    await user.click(list.getByRole('button', { name: 'All deadlines' }));
     expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
   });
 });
@@ -151,11 +152,11 @@ describe('Pocket reference', () => {
     const user = userEvent.setup();
     const props = setup({ phase: 'go', deadlines: [deadline(1, future(2))], tripTimezone: 'Asia/Tokyo' });
     expect(screen.getByText('Pocket reference')).toBeInTheDocument();
-    expect(screen.getByText('Asia/Tokyo')).toBeInTheDocument();
+    expect(screen.getByText(friendlyZoneLabel('Asia/Tokyo'))).toBeInTheDocument();
     expect(within(screen.getByTestId('chronicle-deadlines')).getAllByRole('listitem')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Emergency card →' }));
-    await user.click(screen.getByRole('button', { name: 'Local norms and tips →' }));
-    await user.click(screen.getByRole('button', { name: 'All deadlines →' }));
+    await user.click(screen.getByRole('button', { name: 'Emergency card' }));
+    await user.click(screen.getByRole('button', { name: 'Local norms and tips' }));
+    await user.click(screen.getByRole('button', { name: 'All deadlines' }));
     expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(1, 'emergency');
     expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(2, 'local-norms');
     expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(3, 'deadlines');

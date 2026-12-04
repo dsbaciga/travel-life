@@ -45,9 +45,9 @@ describe('ChroniclePrintable', () => {
     expect(within(root).getByText('Museum')).toBeInTheDocument();
     expect(within(root).getByText(/10:00 AM/)).toBeInTheDocument(); // Tokyo
     expect(within(root).getByText(/9:00 AM/)).toBeInTheDocument(); // New York, 14:00 UTC in March
-    expect(within(root).getByText('Confirmation: ABC123')).toBeInTheDocument();
+    expect(within(root).getByText('Confirmation number: ABC123')).toBeInTheDocument();
     expect(within(root).getByText('Nothing planned.')).toBeInTheDocument();
-    expect(within(root).getByText('Not scheduled yet')).toBeInTheDocument();
+    expect(within(root).getByText('No day yet')).toBeInTheDocument();
     expect(within(root).getByText(/Hike/)).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe('ChroniclePrintable', () => {
       />
     );
     expect(screen.getByText(/^Day 2 · /)).toBeInTheDocument();
-    expect(screen.queryByText('Not scheduled yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No day yet')).not.toBeInTheDocument();
   });
 });
 
@@ -125,12 +125,12 @@ describe('ChroniclePrintMenu', () => {
     const onPrint = vi.fn();
     render(<ChroniclePrintMenu dayLabel="Day 3" onPrint={onPrint} />);
     await user.click(screen.getByRole('button', { name: 'Print' }));
-    await user.click(screen.getByRole('menuitem', { name: 'This day (Day 3)' }));
+    await user.click(screen.getByRole('button', { name: 'This day (Day 3)' }));
     expect(onPrint).toHaveBeenLastCalledWith('day');
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Whole trip' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Print' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Whole trip' }));
+    await user.click(screen.getByRole('button', { name: 'Whole trip' }));
     expect(onPrint).toHaveBeenLastCalledWith('trip');
   });
 });

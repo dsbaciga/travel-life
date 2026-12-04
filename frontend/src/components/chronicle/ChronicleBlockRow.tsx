@@ -1,42 +1,78 @@
 import { Fragment, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
-import { formatTimeInTimezone } from '../../utils/timezone';
+import { formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import formatCurrency from '../../utils/formatCurrency';
 import MarkdownRenderer from '../MarkdownRenderer';
+import Icon from '../ui/Icon';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
 import FlightStatusBadge from '../FlightStatusBadge';
-
-const CHRONICLE_TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
-};
+import { StarRatingDisplay } from './StarRating';
+import { CHRONICLE_TYPES, chronicleSubtitle, splitAlsoToday } from './chronicleTypes';
 
 export interface ChronicleBlockRowProps {
   block: ChronicleBlock;
   /** The day the row sits on. Part of its `data-block-id`, so a stay's repeating blocks stay unique. */
   dayKey: string;
-  /** Selected in the Inspector, or ticked in Select mode. */
+  /** Selected in Details, or ticked in Select mode. */
   isSelected: boolean;
-  /** Show the block's map-pin number. The whole-trip view leaves it out. */
+  /**
+   * Show the block's map-pin number. Only a block that is on the day's map gets one, so the
+   * number always matches its pin. The whole-trip view leaves it out.
+   */
   showNumber?: boolean;
   /** Show the block's notes (Markdown, clamped to three lines). */
   showNotes?: boolean;
   displayCurrency: string;
+  /** The trip's time zone: a time is labelled with its zone only when the item's zone differs. */
+  tripTimezone?: string;
   /** Other items this one overlaps with, for the overlap chip. */
   overlapsWith?: string[];
   /** Select mode: a checkbox in front of the row. */
   selectMode?: boolean;
   onToggleSelect?: (key: string) => void;
   onClick: () => void;
-  /** Narrow screens have no side Inspector: when set, it shows under the row. */
+  /** Narrow screens have no side Details panel: when set, it shows under the row. */
   inlineInspector?: ReactNode;
   onCloseInline?: () => void;
+}
+
+/** Time of day on one line, plus the zone when it is not the trip's. */
+function rowTime(block: ChronicleBlock, tripTimezone?: string): { time: string; zone: string | null } | null {
+  if (!block.time) return null;
+  const time = formatTimeInTimezone(block.time, block.timezone, null, false);
+  const zone =
+    tripTimezone && block.timezone && block.timezone !== tripTimezone
+      ? getTimezoneAbbreviation(block.timezone, new Date(block.time))
+      : null;
+  return { time, zone };
+}
+
+/**
+ * A day's blocks: timed items first, then the ones with no time (expenses, meals with only a day,
+ * ongoing stays) under an "Also today" heading.
+ */
+export function ChronicleBlockList({
+  blocks,
+  renderRow,
+  className = 'space-y-2',
+}: {
+  blocks: ChronicleBlock[];
+  renderRow: (block: ChronicleBlock) => ReactNode;
+  className?: string;
+}) {
+  const { timed, alsoToday } = splitAlsoToday(blocks);
+  return (
+    <div className={className}>
+      {timed.map((block) => renderRow(block))}
+      {alsoToday.length > 0 && (
+        <div role="group" aria-label="Also today" data-testid="also-today" className="space-y-2">
+          {timed.length > 0 && <div className="eyebrow pt-2 text-slate dark:text-dusk-400">Also today</div>}
+          {alsoToday.map((block) => renderRow(block))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -49,6 +85,7 @@ export default function ChronicleBlockRow({
   showNumber = true,
   showNotes = false,
   displayCurrency,
+  tripTimezone,
   overlapsWith,
   selectMode = false,
   onToggleSelect,
@@ -56,14 +93,21 @@ export default function ChronicleBlockRow({
   inlineInspector,
   onCloseInline,
 }: ChronicleBlockRowProps) {
+  const type = CHRONICLE_TYPES[block.entityType];
+  const time = rowTime(block, tripTimezone);
+  const subtitle = chronicleSubtitle(block);
+  const hasCost = block.cost != null && block.cost > 0;
+  const showPin = showNumber && block.point !== null;
+  const inlineId = `inline-details-${dayKey}-${block.key}`;
+
   return (
     <Fragment>
       <div
         data-block-id={`${dayKey}|${block.key}`}
-        className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all ${
+        className={`flex items-start gap-3 rounded-2xl border bg-white p-3.5 transition-colors dark:bg-navy-800 ${
           isSelected
-            ? 'border-primary-500 dark:border-gold bg-white dark:bg-navy-800 shadow-md'
-            : 'border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 hover:border-primary-300 dark:hover:border-dusk-500'
+            ? 'border-primary-500 shadow-sm dark:border-gold'
+            : 'border-gray-200 hover:border-primary-300 dark:border-dusk-700 dark:hover:border-dusk-500'
         }`}
       >
         {selectMode && (
@@ -71,7 +115,7 @@ export default function ChronicleBlockRow({
             type="checkbox"
             checked={isSelected}
             onChange={() => onToggleSelect?.(block.key)}
-            className="mt-1 h-4 w-4 shrink-0 rounded accent-primary-600 dark:accent-gold"
+            className="focus-ring mt-1 h-4 w-4 shrink-0 rounded accent-primary-600 dark:accent-gold"
             aria-label={`Select ${block.title}`}
           />
         )}
@@ -79,18 +123,28 @@ export default function ChronicleBlockRow({
           type="button"
           onClick={onClick}
           aria-pressed={isSelected}
-          className="flex-1 min-w-0 text-left flex items-start gap-3"
+          aria-expanded={selectMode ? undefined : Boolean(inlineInspector)}
+          aria-controls={!selectMode && inlineInspector !== undefined ? inlineId : undefined}
+          className="focus-ring flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left"
         >
-          <div className="flex flex-col items-center shrink-0 w-12">
-            <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300">
-              {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
-            </span>
-            {showNumber && (
+          <div className="flex w-[4.75rem] shrink-0 flex-col items-end">
+            {time && (
+              <>
+                <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-charcoal dark:text-white">
+                  {time.time}
+                </span>
+                {time.zone && (
+                  <span className="whitespace-nowrap text-xs tabular-nums text-slate dark:text-dusk-400">{time.zone}</span>
+                )}
+              </>
+            )}
+            {showPin && (
               <span
-                className={`mt-1.5 w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
+                title={`Map pin ${block.number}`}
+                className={`mt-1 flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
                   isSelected
-                    ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900'
-                    : 'bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300'
+                    ? 'bg-primary-600 text-white dark:bg-gold dark:text-navy-900'
+                    : 'border border-gray-200 bg-cream text-slate dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300'
                 }`}
               >
                 {block.number}
@@ -98,37 +152,43 @@ export default function ChronicleBlockRow({
             )}
           </div>
 
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${type.badge} ${
+              isSelected ? 'ring-2 ring-primary-500/50 dark:ring-gold/50' : ''
+            }`}
+          >
+            <Icon name={type.icon} size={16} />
+          </span>
+
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300 shrink-0">
-                  {CHRONICLE_TYPE_LABELS[block.entityType]}
+              <div className="min-w-0">
+                <span className="sr-only">{type.label}: </span>
+                <span className="block truncate font-display text-base font-semibold text-charcoal dark:text-white">
+                  {block.title}
                 </span>
-                <span className="text-sm font-bold text-charcoal dark:text-white truncate">{block.title}</span>
               </div>
-              {block.cost != null && block.cost > 0 && (
-                <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300 shrink-0">
-                  {formatCurrency(block.cost, block.currency || displayCurrency)}
+              {hasCost && (
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-slate dark:text-dusk-300">
+                  {formatCurrency(block.cost as number, block.currency || displayCurrency)}
                 </span>
               )}
             </div>
 
-            {block.subtitle && (
-              <p className="text-xs text-slate dark:text-dusk-400 truncate">{block.subtitle}</p>
-            )}
+            {subtitle && <p className="truncate text-sm text-slate dark:text-dusk-400">{subtitle}</p>}
 
             {showNotes && block.notes && (
-              <div className="text-xs text-charcoal dark:text-warm-gray pt-1 line-clamp-3 leading-relaxed overflow-hidden">
+              <div className="journal-prose line-clamp-3 overflow-hidden pt-1 text-charcoal dark:text-warm-gray">
                 <MarkdownRenderer content={block.notes} compact />
               </div>
             )}
 
-            <div className="pt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate dark:text-dusk-400">
-              {block.rating != null && (
-                <span className="text-primary-600 dark:text-gold font-semibold">{'★'.repeat(block.rating)}</span>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-slate dark:text-dusk-400">
+              {block.rating != null && <StarRatingDisplay value={block.rating} />}
+              {block.confirmationNumber && (
+                <span className="tabular-nums">Confirmation number {block.confirmationNumber}</span>
               )}
-              {block.confirmationNumber && <span className="font-mono">Ref: {block.confirmationNumber}</span>}
-              {block.point && <span>Mapped</span>}
               <ChronicleOverlapChip with={overlapsWith} />
               <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
               <FlightStatusBadge flightTracking={block.flightTracking} compact />
@@ -137,14 +197,13 @@ export default function ChronicleBlockRow({
         </button>
       </div>
       {inlineInspector && (
-        <div className="lg:hidden rounded-2xl border border-primary-500/40 dark:border-gold/40 bg-cream dark:bg-navy-900 p-2 space-y-2">
+        <div
+          id={inlineId}
+          className="space-y-2 rounded-2xl border border-gray-200 bg-cream p-2 dark:border-dusk-700 dark:bg-navy-900 lg:hidden"
+        >
           {onCloseInline && (
             <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={onCloseInline}
-                className="min-h-[36px] px-3 text-xs font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-              >
+              <button type="button" onClick={onCloseInline} className="btn-link-sm">
                 Close details
               </button>
             </div>

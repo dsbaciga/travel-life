@@ -176,11 +176,11 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('shows a custom item as a block on its day, and counts its cost once in the day spend', async () => {
     renderChronicle();
     const block = await screen.findByRole('button', { name: /Tea ceremony/ });
-    expect(within(block).getByText('Custom')).toBeInTheDocument();
+    expect(within(block).getByText('Custom:')).toBeInTheDocument();
     expect(within(block).getByText(/¥4,000|JP¥4,000/)).toBeInTheDocument();
     // Budget tab (desktop side panel): the day spend is the item cost, not doubled by its linked expense.
-    // The side panel's tab is the last of the two Budget buttons (the first is the phone switcher).
-    await userEvent.click(screen.getAllByRole('button', { name: 'Budget' }).at(-1)!);
+    // The side panel's Budget tab (the phone switch is a separate radio group).
+    await userEvent.click(screen.getByRole('tab', { name: 'Budget' }));
     expect(screen.getByText('Day spend').nextSibling).toHaveTextContent(/4,000/);
     expect(screen.getByText('Day spend').nextSibling).not.toHaveTextContent(/8,000/);
   });
@@ -231,19 +231,19 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('reaches the Triage tray and deadlines from the phone surface switcher', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    const surface = await screen.findByRole('button', { name: /^Triage \(1\)$/ });
+    const surface = await screen.findByRole('radio', { name: /^Triage \(1\)$/ });
     await user.click(surface);
     const section = screen.getByRole('region', { name: 'Trip essentials' });
     expect(within(section).getByText('Triage tray')).toBeInTheDocument();
     expect(await within(section).findByText('Cancel the ryokan')).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: '+ Import PDF' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Import PDF' })).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Overview' })).toBeInTheDocument();
   });
 
   it('puts Links in the Quick access grid', async () => {
     const user = userEvent.setup();
     const { onOpenLegacyTab } = renderChronicle();
-    await user.click(screen.getAllByRole('button', { name: 'Essentials' }).at(-1)!);
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
     expect(onOpenLegacyTab).toHaveBeenCalledWith('links');
   });
@@ -280,7 +280,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     // Day view shows day 1 only.
     expect(view.queryByText('Temple')).not.toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    await user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0]);
     const stream = screen.getByTestId('chronicle-trip-stream');
     expect(within(stream).getByTestId('trip-day-2027-03-01')).toBeInTheDocument();
     expect(within(stream).getByTestId('trip-day-2027-03-03')).toBeInTheDocument();
@@ -289,7 +289,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     await user.click(within(stream).getByText('Temple'));
     // The Inspector opens on it and the day moves to day 2.
     expect(await screen.findAllByRole('heading', { name: 'Temple' })).not.toHaveLength(0);
-    await user.click(screen.getAllByRole('button', { name: 'Day' })[0]);
+    await user.click(screen.getAllByRole('radio', { name: 'Day' })[0]);
     expect((await view.findAllByText('Temple')).length).toBeGreaterThan(0);
     expect(view.queryByText('Museum')).not.toBeInTheDocument();
   });
@@ -298,7 +298,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     const user = userEvent.setup();
     const { view } = renderChronicle({ activities });
     await screen.findAllByText('Museum');
-    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    await user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0]);
     expect(view.getByText('Temple')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Logistics/ }));
     expect(view.queryByText('Temple')).not.toBeInTheDocument();
@@ -311,7 +311,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     await screen.findAllByText('Museum');
 
     await user.click(screen.getByRole('button', { name: 'Print' }));
-    await user.click(screen.getByRole('menuitem', { name: /This day/ }));
+    await user.click(screen.getByRole('button', { name: /This day/ }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     let paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
     expect(within(paper).getByText('Museum')).toBeInTheDocument();
@@ -325,7 +325,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     expect(document.body.querySelectorAll('.print-itinerary-wrapper')).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Print' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Whole trip' }));
+    await user.click(screen.getByRole('button', { name: 'Whole trip' }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(2));
     paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
     expect(within(paper).getByText('Temple')).toBeInTheDocument();
@@ -345,7 +345,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     expect(within(wrappers()[0]).getByText('Museum')).toBeInTheDocument();
     expect(within(wrappers()[0]).queryByText('Temple')).not.toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    await user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0]);
     expect(wrappers()).toHaveLength(1);
     expect(within(wrappers()[0]).getByText('Temple')).toBeInTheDocument();
     expect(within(wrappers()[0]).getByText('Museum')).toBeInTheDocument();
@@ -408,7 +408,7 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     renderChronicle({ activities });
     // With nothing chosen the first listed day opens: the day before the trip.
     expect(await screen.findByRole('button', { name: 'Add to Feb 28' })).toBeInTheDocument();
-    const outline = screen.getByText('Trip days').closest('div')!.parentElement!;
+    const outline = screen.getByRole('heading', { name: 'Days' }).closest('div')!.parentElement!;
     expect(within(outline).getByText(/^Before the trip · /)).toBeInTheDocument();
     expect(within(outline).getByText(/^Day 1 · Mar 1/)).toBeInTheDocument();
     expect(within(outline).getByText(/^Day 3 · Mar 3/)).toBeInTheDocument();
@@ -443,9 +443,9 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
     await screen.findByRole('button', { name: 'Add to Feb 28' });
-    await user.click(screen.getByRole('button', { name: '3. Relive' }));
+    await user.click(screen.getByRole('radio', { name: '3. Relive' }));
     expect(search()).toBe('?phase=relive');
-    await user.click(screen.getByRole('button', { name: '1. Plan' }));
+    await user.click(screen.getByRole('radio', { name: '1. Plan' }));
     expect(search()).toBe('');
   });
 
@@ -453,28 +453,32 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
     await screen.findByRole('button', { name: 'Add to Feb 28' });
-    await user.click(screen.getAllByRole('button', { name: 'Cities' }).at(-1)!);
+    await user.click(screen.getAllByRole('radio', { name: 'Cities' }).at(-1)!);
     expect(await screen.findByText('Cities list')).toBeInTheDocument();
     expect(search()).toBe('?view=cities');
-    await user.click(screen.getByRole('button', { name: 'Days' }));
+    await user.click(screen.getAllByRole('radio', { name: 'Days' })[0]);
     expect(search()).toBe('');
   });
 
   it('opens the Inspector on the first click, even with the Map tab showing', async () => {
     const user = userEvent.setup();
     const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
-    await view.findByText('Temple');
-    // The Map tab is showing: no Inspector heading yet.
+    await view.findAllByText('Temple');
+    // The Map tab is showing: no Details heading yet.
     expect(screen.queryByRole('heading', { name: 'Temple' })).not.toBeInTheDocument();
-    await user.click(view.getByText('Temple'));
+    await user.click(view.getAllByText('Temple')[0]);
     expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
     expect(search()).toContain('item=activity-3');
+    // Focus lands on the Details heading, and the choice is announced.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Details: Activity/));
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(screen.getByText('Showing details for Temple')).toBeInTheDocument();
   });
 
-  it('opens the item from "Inspect" under the map, and shows it inline for a phone', async () => {
+  it('opens the item from "Show details" under the map, and shows it inline for a phone', async () => {
     const user = userEvent.setup();
     renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
-    await user.click(await screen.findByRole('button', { name: 'Inspect →' }));
+    await user.click(await screen.findByRole('button', { name: 'Show details' }));
     expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
     // The phone's inline Inspector sits under the row, with its close button.
     expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();

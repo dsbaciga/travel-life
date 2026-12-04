@@ -247,7 +247,7 @@ export default function PlacePicker({
             type="button"
             onClick={() => choose(null)}
             aria-label="Clear place"
-            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-3 py-2 text-sm rounded border border-primary-200 dark:border-gold/30 text-charcoal dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700"
+            className="btn-ghost-sm"
           >
             Clear
           </button>
@@ -259,12 +259,12 @@ export default function PlacePicker({
           id={listId}
           role="listbox"
           aria-label={mode === 'add' ? 'Places to add' : 'Places'}
-          className="mt-1 max-h-60 overflow-y-auto rounded border border-gray-300 dark:border-dusk-600 bg-white dark:bg-dusk-800 shadow-sm"
+          className="mt-1 max-h-60 overflow-y-auto rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-sm"
         >
           {rows.map((row, index) => {
             const active = index === activeIndex;
             const base = `min-h-[44px] sm:min-h-0 px-3 py-2 text-sm cursor-pointer ${
-              active ? 'bg-primary-50 dark:bg-navy-700' : 'hover:bg-gray-100 dark:hover:bg-dusk-700'
+              active ? 'bg-primary-50 dark:bg-navy-700' : 'hover:bg-cream dark:hover:bg-navy-700'
             }`;
             if (row.kind === 'place') {
               return (
@@ -277,9 +277,9 @@ export default function PlacePicker({
                   onClick={() => activateRow(row)}
                   className={base}
                 >
-                  <span className="font-medium text-gray-900 dark:text-white">{row.place.name}</span>
+                  <span className="place-name text-charcoal dark:text-white">{row.place.name}</span>
                   {row.place.city && (
-                    <span className="ml-2 text-xs text-gray-600 dark:text-dusk-400">{row.place.city}</span>
+                    <span className="ml-2 text-xs text-slate dark:text-dusk-400">{row.place.city}</span>
                   )}
                 </li>
               );
@@ -295,8 +295,8 @@ export default function PlacePicker({
                   onClick={() => activateRow(row)}
                   className={base}
                 >
-                  <div className="font-medium text-gray-900 dark:text-white">{placeNameFromGeocode(row.result)}</div>
-                  <div className="text-xs text-gray-600 dark:text-dusk-400 truncate">{row.result.display_name}</div>
+                  <div className="place-name text-charcoal dark:text-white">{placeNameFromGeocode(row.result)}</div>
+                  <div className="text-xs text-slate dark:text-dusk-400 truncate">{row.result.display_name}</div>
                 </li>
               );
             }
@@ -315,12 +315,12 @@ export default function PlacePicker({
             );
           })}
           {mode === 'pick' && filtered.length === 0 && (
-            <li role="presentation" className="px-3 py-2 text-xs text-gray-500 dark:text-dusk-400">
+            <li role="presentation" className="px-3 py-2 text-xs text-slate dark:text-dusk-400">
               {places.length === 0 ? 'No places yet.' : 'No places match.'}
             </li>
           )}
           {mode === 'add' && (
-            <li role="presentation" className="px-3 py-2 text-xs text-gray-500 dark:text-dusk-400" aria-live="polite">
+            <li role="presentation" className="px-3 py-2 text-xs text-slate dark:text-dusk-400" aria-live="polite">
               {creating
                 ? 'Adding the place…'
                 : searching

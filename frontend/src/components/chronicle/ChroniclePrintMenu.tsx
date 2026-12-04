@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Icon from '../ui/Icon';
 
 export type ChroniclePrintScope = 'day' | 'trip';
 
@@ -8,10 +9,14 @@ interface ChroniclePrintMenuProps {
   onPrint: (scope: ChroniclePrintScope) => void;
 }
 
-/** The top bar's Print button: opens a two-choice menu, this day or the whole trip. */
+/**
+ * The toolbar's Print button: a simple disclosure with two choices, this day or the whole trip.
+ * Plain buttons in tab order; Esc closes it and returns focus to the Print button.
+ */
 export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrintMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -19,7 +24,10 @@ export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrint
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -35,29 +43,26 @@ export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrint
   };
 
   const itemClass =
-    'w-full text-left px-3 py-2 min-h-[40px] text-xs font-semibold text-charcoal dark:text-white hover:bg-cream dark:hover:bg-navy-900';
+    'focus-ring w-full text-left px-3 py-2 min-h-[40px] text-sm font-semibold text-charcoal dark:text-white hover:bg-cream dark:hover:bg-navy-900';
 
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
         aria-expanded={open}
-        className="btn btn-secondary text-xs py-2 px-3"
+        className="btn-ghost-sm"
       >
+        <Icon name="print" size={16} />
         Print
       </button>
       {open && (
-        <div
-          role="menu"
-          aria-label="Print"
-          className="absolute right-0 z-30 mt-1 w-44 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg"
-        >
-          <button type="button" role="menuitem" onClick={() => choose('day')} className={itemClass}>
+        <div className="absolute left-0 z-30 mt-1 w-48 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg">
+          <button type="button" onClick={() => choose('day')} className={itemClass}>
             This day ({dayLabel})
           </button>
-          <button type="button" role="menuitem" onClick={() => choose('trip')} className={itemClass}>
+          <button type="button" onClick={() => choose('trip')} className={itemClass}>
             Whole trip
           </button>
         </div>

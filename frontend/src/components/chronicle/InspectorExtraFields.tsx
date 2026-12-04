@@ -32,7 +32,7 @@ interface DetailSectionProps extends SectionProps {
 }
 
 const labelClass = 'label text-xs mb-1';
-const inputClass = 'input w-full text-xs';
+const inputClass = 'input w-full text-sm';
 
 /** Mode, stay type and the names a transport runs between. Sits right under the title. */
 export function InspectorKindFields({ uid, fields, form, setField }: SectionProps) {
@@ -273,7 +273,7 @@ export function InspectorDetailFields({
       {(fields.confirmationNumber || fields.bookingReference) && (
         <div>
           <label htmlFor={`${uid}-confirmation`} className={labelClass}>
-            {fields.bookingReference ? 'Booking reference' : 'Confirmation number'}
+            Confirmation number
           </label>
           <input
             id={`${uid}-confirmation`}
@@ -342,7 +342,7 @@ export function InspectorDetailFields({
             type="checkbox"
             checked={form.orderAgain}
             onChange={(e) => setField('orderAgain', e.target.checked)}
-            className="rounded accent-primary-600 dark:accent-gold"
+            className="focus-ring rounded accent-primary-600 dark:accent-gold"
           />
           <span className="font-semibold text-slate dark:text-dusk-400">Would order again</span>
         </label>

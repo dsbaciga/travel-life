@@ -307,7 +307,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
               Times are read in the place&apos;s own timezone.
             </p>
             {place?.openingHoursSource === 'osm' && (
-              <p className="text-xs text-primary-600 dark:text-gold/80 mt-1">
+              <p className="text-xs text-primary-700 dark:text-gold mt-1">
                 These hours came from OpenStreetMap. Editing them marks them as yours, and they are not overwritten.
               </p>
             )}
@@ -328,7 +328,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
               type="checkbox"
               checked={fields.isFavorite}
               onChange={(e) => set('isFavorite', e.target.checked)}
-              className="mt-0.5 rounded border-primary-200 dark:border-gold/30 text-primary-600 dark:text-gold"
+              className="mt-0.5 rounded border-gray-300 dark:border-dusk-700 text-primary-600 dark:text-gold"
             />
             <label htmlFor="place-favorite" className="text-sm font-medium text-charcoal dark:text-warm-gray">
               Favorite
@@ -341,7 +341,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
               type="checkbox"
               checked={fields.excludeFromMap}
               onChange={(e) => set('excludeFromMap', e.target.checked)}
-              className="mt-0.5 rounded border-primary-200 dark:border-gold/30 text-primary-600 dark:text-gold"
+              className="mt-0.5 rounded border-gray-300 dark:border-dusk-700 text-primary-600 dark:text-gold"
             />
             <div>
               <label htmlFor="place-exclude-from-map" className="text-sm font-medium text-charcoal dark:text-warm-gray">
