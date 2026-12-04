@@ -35,7 +35,7 @@ interface TimelineRowProps {
    * order before the move (for Undo), or null when nothing moved.
    */
   onMove?: (entityId: EntityId, direction: -1 | 1) => Promise<readonly EntityId[] | null>;
-  /** Where this stop sits on the day's route line; omit for a row outside the route (unscheduled). */
+  /** Where this stop sits on the day's route line; omit for a row outside the route (no day yet). */
   route?: RouteLineState;
 }
 
@@ -180,7 +180,7 @@ function TimelineRow({ item, tripId, dayKey, pending, tripTimezone, onMove, rout
             ? ` ${getTimezoneAbbreviation(item.timezone, new Date(item.start))}`
             : ''
         }`
-      : 'Unscheduled';
+      : 'No day yet';
 
   return (
     <Pressable

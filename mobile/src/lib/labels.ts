@@ -1,3 +1,5 @@
+import type { EntityType } from '@travel-life/shared';
+
 /**
  * Split a leading emoji off a label ("💬 Phrasebook" -> icon "💬", text "Phrasebook").
  *
@@ -65,4 +67,31 @@ export function entityTypeLabel(type: string): string {
   if (known) return known;
   const words = type.toLowerCase().replace(/_/g, ' ').trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : type;
+}
+
+/**
+ * Names for the groups of linkable items ("Places", "Stays"). Sentence case and the word list's
+ * wording; the shared package's own labels ("Locations", "Lodging") are not shown to people.
+ */
+const LINK_GROUP_LABELS: Readonly<Record<EntityType, string>> = {
+  PHOTO: 'Photos',
+  LOCATION: 'Places',
+  ACTIVITY: 'Activities',
+  LODGING: 'Stays',
+  TRANSPORTATION: 'Transport',
+  JOURNAL_ENTRY: 'Journal',
+  PHOTO_ALBUM: 'Albums',
+  PDF_IMPORT: 'PDF imports',
+  SAVED_LINK: 'Saved links',
+  CUSTOM_ITEM: 'Custom items',
+};
+
+export function linkGroupLabel(type: EntityType): string {
+  return LINK_GROUP_LABELS[type];
+}
+
+/** The group name in running text ("Search stays"); an acronym keeps its capitals. */
+export function linkGroupLabelInline(type: EntityType): string {
+  const label = LINK_GROUP_LABELS[type];
+  return /^[A-Z]{2}/.test(label) ? label : label.toLowerCase();
 }

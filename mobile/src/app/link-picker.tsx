@@ -9,7 +9,6 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import type { EntityId, EntityType, SyncEntityKind, SyncEntityMap } from '@travel-life/shared';
 import {
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS,
   LINK_RELATIONSHIP_LABELS,
   getDefaultRelationship,
   isEntityType,
@@ -21,6 +20,7 @@ import { getEntity, listEntities, listLinksFor, parseIdKey } from '@/db/reposito
 import { attachPlace, bulkLinkPhotos, createAndLink, createEntity, createLink, hasOwnPlace } from '@/domain/mutations';
 import { getDb } from '@/lib/db';
 import { completeEntity } from '@/lib/entityForms';
+import { linkGroupLabel, linkGroupLabelInline } from '@/lib/labels';
 import { notifyLocalChange, syncNow, useSync } from '@/lib/sync';
 import { spacing } from '@/lib/theme';
 import { getCurrentPosition } from '@/tasks/location';
@@ -161,7 +161,7 @@ export default function LinkPickerScreen() {
         {PICKABLE.map((type) => (
           <Chip
             key={type}
-            label={ENTITY_TYPE_LABELS[type]}
+            label={linkGroupLabel(type)}
             selected={type === targetType}
             onPress={() => setTargetType(type)}
           />
@@ -169,7 +169,7 @@ export default function LinkPickerScreen() {
       </ScrollView>
 
       <Field
-        label={`Search ${ENTITY_TYPE_LABELS[targetType].toLowerCase()}`}
+        label={`Search ${linkGroupLabelInline(targetType)}`}
         value={search}
         onChangeText={setSearch}
         autoCorrect={false}
@@ -180,7 +180,7 @@ export default function LinkPickerScreen() {
         <Button
           label={
             targetType === 'LOCATION'
-              ? `+ Create new location here & link${search.trim() ? `: ${search.trim()}` : ''}`
+              ? `+ Create new place here & link${search.trim() ? `: ${search.trim()}` : ''}`
               : `+ Create new activity now & link${search.trim() ? `: ${search.trim()}` : ''}`
           }
           variant="secondary"
@@ -190,7 +190,7 @@ export default function LinkPickerScreen() {
       ) : null}
 
       {filtered.length === 0 ? (
-        <EmptyState title={`No ${ENTITY_TYPE_LABELS[targetType].toLowerCase()} match`} />
+        <EmptyState title={`No ${linkGroupLabelInline(targetType)} match`} />
       ) : (
         <View style={styles.list}>
           {filtered.map((row) => {

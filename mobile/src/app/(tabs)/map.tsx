@@ -173,7 +173,7 @@ export default function MapScreen() {
     };
     showActionSheet('Add here', [
       {
-        label: 'New location at this pin',
+        label: 'New place at this pin',
         icon: 'pin',
         onPress: () => router.push({ pathname: '/entity/[kind]/[id]', params: { ...params, kind: 'LOCATION' } }),
       },

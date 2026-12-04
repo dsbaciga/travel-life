@@ -19,6 +19,7 @@ import {
   placeLabel,
   resolveTimezone,
 } from '@travel-life/shared';
+import { stayRowTitle, transportCarrierLine, transportRowTitle } from './rowTitles';
 
 export type TimelineItemType =
   | 'ACTIVITY'
@@ -115,14 +116,14 @@ export function buildTimelineItems(
     const from = place(leg.startLocationId, leg.startLocationText);
     const to = place(leg.endLocationId, leg.endLocationText);
     const label = TRANSPORT_LABEL[leg.type] ?? 'Transit';
-    const route = from && to ? `${from} → ${to}` : (to ?? from);
     items.push({
       key: `TRANSPORTATION:${leg.id}`,
       type: 'TRANSPORTATION',
       entityKind: 'TRANSPORTATION',
       entityId: leg.id,
-      title: route ? `${label}: ${route}` : label,
-      subtitle: [leg.company, leg.referenceNumber].filter(Boolean).join(' ') || null,
+      title: transportRowTitle(from, to, label),
+      // The carrier and number; the kind only when the title does not already say it.
+      subtitle: transportCarrierLine(leg.company, leg.referenceNumber) ?? (from && to ? label : null),
       place: null,
       // Once a leg has really left, that is the time that matters.
       start: leg.actualStart ?? leg.scheduledStart,
@@ -156,14 +157,14 @@ export function buildTimelineItems(
       ...shared,
       key: `LODGING_CHECK_IN:${stay.id}`,
       type: 'LODGING_CHECK_IN',
-      title: `Check in: ${stay.name}`,
+      title: stayRowTitle('check-in', stay.name),
       start: stay.checkInDate,
     });
     items.push({
       ...shared,
       key: `LODGING_CHECK_OUT:${stay.id}`,
       type: 'LODGING_CHECK_OUT',
-      title: `Check out: ${stay.name}`,
+      title: stayRowTitle('check-out', stay.name),
       start: stay.checkOutDate,
     });
   }
@@ -236,7 +237,7 @@ export function itemsForDay(items: readonly TimelineItem[], dayKey: string): Tim
   );
 }
 
-/** Items with no time at all: the "unscheduled" pool a day can pull from. */
+/** Items with no time at all ("No day yet"): the pool a day can pull from. */
 export function unscheduledItems(items: readonly TimelineItem[]): TimelineItem[] {
   return items
     .filter((item) => item.start === null)
