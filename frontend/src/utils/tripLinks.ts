@@ -1,15 +1,11 @@
-import { useMemo } from 'react';
-import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
-
 /**
  * One place that builds every link into a trip page.
  *
- * The Chronicle (default layout) reads `day`, `item`, `view` and `place` on `/trips/:id`.
- * The tabs and sidebar layouts keep the older `?tab=` links. Types with no Chronicle home
- * (photos, deadlines, saved links, companions, albums) use `?tab=` in every layout.
+ * The Chronicle reads `day`, `item`, `view` and `place` on `/trips/:id`. Types with no
+ * Chronicle home (photos, deadlines, saved links, companions, albums) use `?tab=`, which
+ * opens that view in the full editor for the visit.
  *
- * The builders are pure and take the layout as an argument. Components use `useTripLinks()`,
- * which binds them to the stored layout.
+ * The builders are pure. Components that want them as one object use `tripLinks`.
  */
 
 /** Item types the Chronicle can open directly (`?item=<type>-<id>`). */
@@ -34,18 +30,18 @@ export interface TripItemRef {
   day?: string | null;
 }
 
-/** Tab each Chronicle item type opens in the tabs and sidebar layouts. */
-const ITEM_TABS: Record<ChronicleItemType, string> = {
-  activity: 'activities',
-  transportation: 'transportation',
-  lodging: 'lodging',
-  custom: 'custom',
-  food: 'food-log',
-  journal: 'journal',
-  expense: 'budget',
+/** Keyed by the type so the set below cannot drift from `ChronicleItemType`. */
+const CHRONICLE_ITEM_KEYS: Record<ChronicleItemType, true> = {
+  activity: true,
+  transportation: true,
+  lodging: true,
+  custom: true,
+  food: true,
+  journal: true,
+  expense: true,
 };
 
-const CHRONICLE_ITEM_TYPES = new Set<string>(Object.keys(ITEM_TABS));
+const CHRONICLE_ITEM_TYPES = new Set<string>(Object.keys(CHRONICLE_ITEM_KEYS));
 
 const TAB_ONLY_TABS: Record<TabOnlyItemType, string> = {
   photo: 'photos',
@@ -73,17 +69,13 @@ export function isChronicleItemType(type: string): type is ChronicleItemType {
   return CHRONICLE_ITEM_TYPES.has(type);
 }
 
-/** Link to a tab. Same in every layout. */
+/** Link to a tab (opens that view in the full editor for the visit). */
 export function buildTripTabUrl(tripId: number | string, tab: string): string {
   return withQuery(tripPath(tripId), [['tab', tab]]);
 }
 
 /** Link to one item (activity, leg, stay, custom item, meal, journal entry, expense, photo...). */
-export function buildTripItemUrl(
-  tripId: number | string,
-  item: TripItemRef,
-  layout: NavigationLayout
-): string {
+export function buildTripItemUrl(tripId: number | string, item: TripItemRef): string {
   if (!isChronicleItemType(item.type)) {
     const tab = TAB_ONLY_TABS[item.type];
     if (item.type === 'photo') {
@@ -94,82 +86,44 @@ export function buildTripItemUrl(
     }
     return buildTripTabUrl(tripId, tab);
   }
-  if (layout === 'chronicle') {
-    const day = item.day && DAY_KEY.test(item.day) ? item.day : null;
-    return withQuery(tripPath(tripId), [
-      ['day', day],
-      ['item', `${item.type}-${item.id}`],
-    ]);
-  }
+  const day = item.day && DAY_KEY.test(item.day) ? item.day : null;
   return withQuery(tripPath(tripId), [
-    ['tab', ITEM_TABS[item.type]],
-    ['edit', item.id],
+    ['day', day],
+    ['item', `${item.type}-${item.id}`],
   ]);
 }
 
 /**
- * Link to one day.
- *
- * Chronicle: `?day=YYYY-MM-DD` selects that day. Tabs and Sidebar: `?tab=timeline&day=YYYY-MM-DD`
- * opens the Timeline tab, which scrolls to and marks that day. `day` means the same calendar
- * day in both (see `CHRONICLE_STATE_PARAMS`), so going back to the Chronicle lands on it.
- * With no valid day the link just opens the trip.
+ * Link to one day: `?day=YYYY-MM-DD` selects that day in the Chronicle. With no valid day
+ * the link just opens the trip.
  */
-export function buildTripDayUrl(
-  tripId: number | string,
-  day: string | null | undefined,
-  layout: NavigationLayout
-): string {
+export function buildTripDayUrl(tripId: number | string, day: string | null | undefined): string {
   const validDay = day && DAY_KEY.test(day) ? day : null;
-  if (layout === 'chronicle') {
-    return withQuery(tripPath(tripId), [['day', validDay]]);
-  }
-  if (!validDay) return tripPath(tripId);
-  return withQuery(tripPath(tripId), [
-    ['tab', 'timeline'],
-    ['day', validDay],
-  ]);
+  return withQuery(tripPath(tripId), [['day', validDay]]);
 }
 
 /** Link to the trip's places, optionally highlighting one. */
 export function buildTripPlaceUrl(
   tripId: number | string,
-  placeId: number | string | null | undefined,
-  layout: NavigationLayout
+  placeId: number | string | null | undefined
 ): string {
-  if (layout === 'chronicle') {
-    return withQuery(tripPath(tripId), [
-      ['view', 'places'],
-      ['place', placeId],
-    ]);
-  }
   return withQuery(tripPath(tripId), [
-    ['tab', 'places'],
-    ['highlight', placeId],
+    ['view', 'places'],
+    ['place', placeId],
   ]);
 }
 
 export interface TripLinkBuilders {
-  layout: NavigationLayout;
   itemUrl: (tripId: number | string, item: TripItemRef) => string;
   dayUrl: (tripId: number | string, day: string | null | undefined) => string;
   placeUrl: (tripId: number | string, placeId?: number | string | null) => string;
   tabUrl: (tripId: number | string, tab: string) => string;
 }
 
-/** Binds the builders to a layout. */
-export function createTripLinks(layout: NavigationLayout): TripLinkBuilders {
-  return {
-    layout,
-    itemUrl: (tripId, item) => buildTripItemUrl(tripId, item, layout),
-    dayUrl: (tripId, day) => buildTripDayUrl(tripId, day, layout),
-    placeUrl: (tripId, placeId) => buildTripPlaceUrl(tripId, placeId, layout),
-    tabUrl: buildTripTabUrl,
-  };
-}
-
-/** The builders bound to the layout stored on this device. */
-export function useTripLinks(): TripLinkBuilders {
-  const layout = useNavigationStore((state) => state.layout);
-  return useMemo(() => createTripLinks(layout), [layout]);
-}
+/** The builders as one object, for components that take them as a dependency. */
+export const tripLinks: TripLinkBuilders = {
+  itemUrl: buildTripItemUrl,
+  dayUrl: buildTripDayUrl,
+  placeUrl: buildTripPlaceUrl,
+  tabUrl: buildTripTabUrl,
+};

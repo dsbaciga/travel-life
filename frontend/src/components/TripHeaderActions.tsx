@@ -10,13 +10,6 @@ import PdfUploadModal from './PdfUploadModal';
 import BulkImportModal from './BulkImportModal';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
-import type { NavigationLayout } from '../store/navigationStore';
-
-const LAYOUT_CHOICES: Array<{ id: NavigationLayout; label: string; desktopOnly?: boolean }> = [
-  { id: 'chronicle', label: 'Chronicle' },
-  { id: 'tabs', label: 'Tabs' },
-  { id: 'sidebar', label: 'Sidebar', desktopOnly: true },
-];
 
 interface TripHeaderActionsProps {
   tripId: number;
@@ -33,8 +26,6 @@ interface TripHeaderActionsProps {
    * everything else lives in one overflow menu at every width.
    */
   variant?: 'overlay' | 'plain' | 'compact';
-  /** Compact only: adds a "Trip layout" section to the menu (shown below `md`). */
-  layout?: { active: NavigationLayout; onSelect: (layout: NavigationLayout) => void };
 }
 
 /**
@@ -54,7 +45,6 @@ export default function TripHeaderActions({
   onDuplicate,
   archived,
   variant = 'plain',
-  layout,
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -203,24 +193,6 @@ export default function TripHeaderActions({
                   <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); archiveMutation.mutate(!archived); }}>
                     {archived ? 'Unarchive trip' : 'Archive trip'}
                   </button>
-                )}
-                {layout && (
-                  <div role="group" aria-label="Trip layout" className="md:hidden border-t border-primary-100 dark:border-gold/20">
-                    <p className="px-4 pt-3 pb-1 eyebrow text-slate dark:text-dusk-400">Trip layout</p>
-                    {LAYOUT_CHOICES.filter((choice) => !choice.desktopOnly).map((choice) => (
-                      <button
-                        key={choice.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={layout.active === choice.id}
-                        className={`${menuItemClasses} ${layout.active === choice.id ? 'font-semibold text-primary-700 dark:text-gold' : ''}`}
-                        onClick={() => { setIsMenuOpen(false); layout.onSelect(choice.id); }}
-                      >
-                        {choice.label}
-                        {layout.active === choice.id && <Icon name="check" size={16} className="ml-auto" />}
-                      </button>
-                    ))}
-                  </div>
                 )}
               </div>
             )}

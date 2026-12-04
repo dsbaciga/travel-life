@@ -12,7 +12,7 @@ import memoriesService from '../../services/memories.service';
 import type { MemoryPhoto, OnThisDayYear } from '../../services/memories.service';
 import { useImmichThumbnailCache } from '../../hooks/useImmichThumbnail';
 import { formatDateOnly } from '../../utils/timezone';
-import { useTripLinks } from '../../utils/tripLinks';
+import { tripLinks } from '../../utils/tripLinks';
 
 function yearsAgoLabel(year: number): string {
   const diff = new Date().getFullYear() - year;
@@ -29,7 +29,6 @@ function formatTripDates(startDate: string | null, endDate: string | null): stri
 }
 
 export default function OnThisDayWidget() {
-  const tripLinks = useTripLinks();
   const { data: memories } = useQuery<OnThisDayYear[]>({
     queryKey: ['memories', 'on-this-day'],
     queryFn: () => memoriesService.getOnThisDay(),

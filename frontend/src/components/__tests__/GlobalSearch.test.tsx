@@ -5,7 +5,7 @@
  * - GS-002: arrow keys walk the grouped order and Enter opens the highlighted result
  * - GS-003: on a Chronicle trip page the palette offers "Add to today" and posts a compose command
  * - GS-004: typing a day number offers "Add to day N" / "Go to day N"
- * - GS-005: no trip actions off a trip page, on a `?tab=` view, or in the tabs layout
+ * - GS-005: no trip actions off a trip page or on a `?tab=` view
  * - GS-007: falls back to IndexedDB offline search when network/offline error occurs
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -35,7 +35,6 @@ vi.mock('../../services/offlineSearch.service', () => ({
 }));
 
 import GlobalSearch from '../GlobalSearch';
-import { useNavigationStore } from '../../store/navigationStore';
 import { useTripCommandStore } from '../../store/tripCommandStore';
 
 const RESULTS: SearchResult[] = [
@@ -70,7 +69,6 @@ describe('GlobalSearch', () => {
     globalSearch.mockResolvedValue({ results: RESULTS, total: RESULTS.length });
     searchGrouped.mockResolvedValue({ groups: [], total: 0, query: '', timestamp: Date.now() });
     getLastRebuild.mockResolvedValue(null);
-    useNavigationStore.setState({ layout: 'chronicle' });
     useTripCommandStore.setState({ pending: null });
   });
 
@@ -83,24 +81,8 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('Mar 2, 2026 · Tokyo · Japan')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Park Hotel'));
-    // Rebuilt from the result's type and id for the Chronicle layout (the server URL is the tabs one).
+    // Rebuilt from the result's type and id for the Chronicle (the server URL is the tab one).
     expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?item=lodging-2');
-  });
-
-  it('GS-001b: the tabs layout keeps the tab link', async () => {
-    useNavigationStore.setState({ layout: 'tabs' });
-    renderPalette();
-    await search('japan');
-    fireEvent.click(await screen.findByText('Park Hotel'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?tab=lodging&edit=2');
-  });
-
-  it('GS-006: offers the two layouts you are not using', async () => {
-    renderPalette('/dashboard');
-    await search('layout');
-    expect(await screen.findByText('Switch trip layout to Tabs')).toBeInTheDocument();
-    expect(screen.getByText('Switch trip layout to Sidebar')).toBeInTheDocument();
-    expect(screen.queryByText('Switch trip layout to Chronicle')).not.toBeInTheDocument();
   });
 
   it('GS-002: keyboard follows the grouped order, not the API order', async () => {
@@ -140,7 +122,7 @@ describe('GlobalSearch', () => {
     );
   });
 
-  it('GS-005: no trip actions off a trip page, on a tab view, or in the tabs layout', async () => {
+  it('GS-005: no trip actions off a trip page or on a tab view', async () => {
     const { unmount } = renderPalette('/trips');
     expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
     unmount();
@@ -148,10 +130,6 @@ describe('GlobalSearch', () => {
     const tab = renderPalette('/trips/5?tab=journal');
     expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
     tab.unmount();
-
-    useNavigationStore.setState({ layout: 'tabs' });
-    renderPalette('/trips/5');
-    expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
   });
 
   it('GS-007: falls back to IndexedDB offline search when online search fails with a network error', async () => {

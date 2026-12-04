@@ -1390,6 +1390,12 @@ export default function TripChronicleView({
                 { tab: 'companions', label: `Companions (${companions.length})` },
                 { tab: 'emergency', label: 'Emergency' },
                 { tab: 'local-norms', label: 'Local norms' },
+                { tab: 'timeline', label: 'Timeline' },
+                { tab: 'journal', label: 'Journal' },
+                { tab: 'food-log', label: 'Food log' },
+                { tab: 'custom', label: 'Custom' },
+                { tab: 'unscheduled', label: 'No day yet' },
+                { tab: 'photo-timeline', label: 'Photo timeline' },
               ] as Array<{ tab: TabId; label: string }>
             ).map((link) => (
               <button

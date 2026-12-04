@@ -129,7 +129,6 @@ frontend/src/
   store/               # Zustand global state
     authStore.ts
     themeStore.ts
-    navigationStore.ts       # Trip layout (chronicle / tabs / sidebar, persisted), useIsNarrowViewport
     scrollStore.ts           # Scroll position / page number memory
   types/               # TypeScript type definitions
     activity.ts
@@ -175,8 +174,7 @@ frontend/src/
 
 **Location**: `src/store/`
 
-**Current Stores**: `authStore`, `themeStore`, `navigationStore` (trip layout:
-Chronicle, tabs or sidebar, plus sidebar collapse, persisted) and `scrollStore` (remembers
+**Current Stores**: `authStore`, `themeStore` and `scrollStore` (remembers
 scroll positions and page numbers per list). The first two are detailed below.
 
 #### 1. Auth Store (`authStore.ts`)
@@ -743,27 +741,26 @@ sub-tabs.
 
 The Day plan (`itinerary`) and Day by day (`daily`) tabs were retired because the Chronicle covers
 them. Their ids are in `LEGACY_TAB_ALIASES` (`tripDetailTabs.tsx`) and open `timeline`; under the
-Chronicle layout `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
+Chronicle `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
 the `tab` param). The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
-opens the day in the Chronicle, or Timeline in the Tabs and Sidebar layouts.
+opens the day in the Chronicle.
 
-### The trip page: layouts, URL and one day model
+### The trip page: Chronicle, full editor, URL and one day model
 
-`pages/TripDetailPage.tsx` renders a trip in one of three layouts: `chronicle` (the default),
-`tabs` and `sidebar`. The choice is stored per browser in `store/navigationStore.ts` and is changed in
-Settings > Trip layout (`components/settings/TripLayoutSetting.tsx`; the options are in
-`utils/tripLayoutOptions.ts`) or from the command palette. The page does not always render the stored
-layout. `effectiveLayout` is worked out in two steps:
+`pages/TripDetailPage.tsx` renders the Chronicle, the only trip layout. There is no layout setting
+(the old Tabs and Sidebar layouts, `navigationStore` and the Settings > Trip layout option are gone;
+a leftover `navigation-storage` value in a browser is never read). Every tab view still exists as a
+transient "full editor" visit: a valid `?tab=` (with an optional `?edit=<id>`) renders the tab views
+instead of the Chronicle for that visit (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`),
+with the `TabGroup` strip, a "You are in the full editor" banner and a "Back to Chronicle" button
+that clears the params. `?tab=locations` and `?tab=cities` (the earlier id) are aliases for `places`
+(`LEGACY_TAB_ALIASES` in `tripDetailTabs.tsx`). The Chronicle's Quick access list links to every view
+that has no other way in (Timeline, Journal, Food log, Custom, No day yet, Photo timeline, Deadlines,
+Links, Companions, Emergency, Local norms).
 
-1. A valid `?tab=` (with an optional `?edit=<id>`) forces the tab views for that visit
-   (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`). The stored layout is not changed;
-   removing the param returns to it, and choosing Chronicle from the layout toggle clears the
-   params. `?tab=locations` and `?tab=cities` (the earlier id) are aliases for `places` (`LEGACY_TAB_ALIASES` in `tripDetailTabs.tsx`).
-2. Below the `md` breakpoint a stored `sidebar` layout renders as `tabs` (`useIsNarrowViewport`).
-
-Under `chronicle` the header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates,
-a "Trip details" disclosure and a "More trip actions" menu); `tabs` and `sidebar` keep the full hero
-header.
+The Chronicle header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates, a
+"Trip details" disclosure and a "More trip actions" menu). A full-editor visit keeps the full hero
+header (`TripHeroHeader.tsx`), which also shows the trip's cover photo.
 
 **Chronicle URL contract.** The Chronicle keeps its state in the query string, so a link or the back
 button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; the tab links in
@@ -777,14 +774,12 @@ button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; t
 | `place` | A place id, highlighted in the Places view |
 | `phase` | `plan`, `go` or `relive`, only when the user overrode the automatic phase |
 
-A value that does not parse is ignored. The tabs and sidebar layouts have no day deep link; a day
-link opens the trip.
+A value that does not parse is ignored.
 
-**Links into a trip.** Every link into a trip page is built by `utils/tripLinks.ts`: components call
-`useTripLinks()` (builders bound to the stored layout), pure code calls the `build*Url` functions with
-a layout. It produces `?item=` / `?day=` links under the Chronicle and `?tab=` links elsewhere, and
-types with no Chronicle home (photos, deadlines, saved links, companions, albums) always get a tab
-link. Do not write `/trips/${id}?tab=...` by hand.
+**Links into a trip.** Every link into a trip page is built by `utils/tripLinks.ts`: call the
+`build*Url` functions or the `tripLinks` object. It produces `?item=` / `?day=` / `?view=places` links
+for the Chronicle, and types with no Chronicle home (photos, deadlines, saved links, companions,
+albums) get a `?tab=` link. Do not write `/trips/${id}?tab=...` by hand.
 
 **One day model.** `utils/dayChronicle.ts` (`buildDayChronicle`, `buildUnscheduledChronicle`) turns the
 trip's lists into a day's blocks: titles, times, per-item zones, places, pin numbers. Everything that

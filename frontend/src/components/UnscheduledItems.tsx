@@ -27,7 +27,7 @@ import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import ScheduleOnDay from "./ScheduleOnDay";
 import { useUnscheduledBlocks } from "./trip-detail/useUnscheduledBlocks";
-import { useTripLinks } from "../utils/tripLinks";
+import { tripLinks } from "../utils/tripLinks";
 import { unscheduledTitle, type ChronicleBlock } from "../utils/dayChronicle";
 import { invalidateTripItems } from "../lib/invalidateTripItems";
 import { safeHref } from "../utils/safeUrl";
@@ -461,7 +461,6 @@ export default function UnscheduledItems({
 
   // The same list as the Triage tray and the tab's count: what has no day yet, by the Chronicle's rules.
   const { blocks: unscheduledBlocks, isLoading: blocksLoading } = useUnscheduledBlocks(tripId, tripTimezone);
-  const tripLinks = useTripLinks();
   const totalCount = unscheduledBlocks.length;
   const activityIds = useMemo(
     () => new Set(unscheduledBlocks.filter((b) => b.entityType === "activity").map((b) => b.entityId)),

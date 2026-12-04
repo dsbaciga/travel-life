@@ -24,7 +24,7 @@ import toast from 'react-hot-toast';
 import { debugLogger } from '../utils/debugLogger';
 import { useDayJournalComposer, DayJournalActions } from './journal/DayJournalComposer';
 import { displayDayKeyToIso } from '../utils/displayDayKey';
-import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
+import { tripLinks, type ChronicleItemType } from '../utils/tripLinks';
 
 // New timeline components
 import {
@@ -133,7 +133,6 @@ const Timeline = ({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
-  const tripLinks = useTripLinks();
 
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [weatherData, setWeatherData] = useState<Record<string, WeatherData>>({});

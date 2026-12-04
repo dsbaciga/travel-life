@@ -4,7 +4,7 @@ import type { TripWithColor } from './calendarUtils';
 import { formatTripDates } from '../../../utils/dateFormat';
 import { getAccessToken } from '../../../lib/axios';
 import { getFullAssetUrl } from '../../../lib/config';
-import { useTripLinks } from '../../../utils/tripLinks';
+import { tripLinks } from '../../../utils/tripLinks';
 import { getTripStatusColor } from '../../../utils/statusColors';
 
 // Matches MobileBottomNav: visible below the md breakpoint, h-16 plus its top border.
@@ -20,7 +20,6 @@ interface TripPopupProps {
 }
 
 export default function TripPopup({ trip, position, day, onClose }: TripPopupProps) {
-  const tripLinks = useTripLinks();
   const popupRef = useRef<HTMLDivElement>(null);
   const [coverPhotoUrl, setCoverPhotoUrl] = useState<string | null>(null);
   const blobUrlRef = useRef<string | null>(null);
