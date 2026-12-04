@@ -19,6 +19,7 @@ import { getTodayInTimezone } from '../../utils/tripDashboardUtils';
 import type { DayGroup, TimelineItem } from './types';
 import type { EntityLinkSummary } from '../../types/entityLink';
 import { getEntityKey } from '../../types/entityLink';
+import { displayDayKeyToIso } from '../../utils/displayDayKey';
 
 interface TimelineDaySectionProps {
   dayGroup: DayGroup;
@@ -36,6 +37,8 @@ interface TimelineDaySectionProps {
   onLinkUpdate: () => void;
   /** Extra per-day actions for the day header. */
   headerActions?: ReactNode;
+  /** True when a `?day=` link points at this day: the section is outlined. */
+  isLinkedDay?: boolean;
 }
 
 export default function TimelineDaySection({
@@ -53,8 +56,11 @@ export default function TimelineDaySection({
   onDelete,
   onLinkUpdate,
   headerActions,
+  isLinkedDay = false,
 }: TimelineDaySectionProps) {
   const { dateKey, items = [], weather, stats } = dayGroup;
+  // The calendar day (YYYY-MM-DD) the Timeline scrolls to for a `?day=` link.
+  const isoDay = displayDayKeyToIso(dateKey);
 
   // Sort items by time
   const sortedItems = useMemo(() => {
@@ -141,7 +147,16 @@ export default function TimelineDaySection({
   );
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-xl shadow-sm border border-gray-200 dark:border-dusk-700 overflow-hidden mb-4">
+    <div
+      id={isoDay ? `timeline-day-${isoDay}` : undefined}
+      data-day={isoDay ?? undefined}
+      aria-current={isLinkedDay ? 'date' : undefined}
+      className={`bg-white dark:bg-dusk-800 rounded-xl shadow-sm border overflow-hidden mb-4 scroll-mt-[calc(5rem+var(--trip-floating-header-h,0px))] ${
+        isLinkedDay
+          ? 'border-primary-500 dark:border-gold ring-2 ring-primary-500/40 dark:ring-gold/40'
+          : 'border-gray-200 dark:border-dusk-700'
+      }`}
+    >
       {/* Day Header */}
       <DayHeader
         date={dateKey}

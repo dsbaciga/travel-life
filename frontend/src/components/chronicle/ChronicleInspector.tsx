@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
@@ -80,6 +80,11 @@ interface ChronicleInspectorProps {
    * to the Details heading then, so keyboard and screen reader users land on what opened.
    */
   focusToken?: number;
+  /**
+   * The level of the "Details" heading (its title is one level below). 2 beside the list, deeper when
+   * the panel sits under a row, so the page's outline stays in order. Default 2.
+   */
+  headingLevel?: 2 | 3 | 4;
 }
 
 /** Validation messages by form field, shown next to the field. */
@@ -90,6 +95,7 @@ const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
   name: 'name',
   date: 'day',
   endAt: 'end',
+  arrivalAt: 'arrival',
   cost: 'cost',
   notes: 'notes',
 };
@@ -117,7 +123,7 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
     ['budget-summary', tripId],
     ['settle-up', tripId],
   ];
-  // An item's place decides where it sits in the by-city view.
+  // An item's place decides where it sits in the Places view.
   const cities: unknown[][] = [[...tripCitiesQueryKey(tripId)]];
   switch (entityType) {
     case 'activity':
@@ -176,6 +182,8 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  // Leaving the panel leaves nothing unsaved behind, so the page stops guarding it.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (incomingKey === shownKey) {
@@ -217,6 +225,25 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
       <ConfirmDialogComponent />
     </>
   );
+}
+
+type HeadingLevel = 2 | 3 | 4 | 5;
+
+/** The Details badge heading, at the level the page's outline needs. */
+const BadgeHeading = forwardRef<HTMLHeadingElement, { level: HeadingLevel; className: string; children: ReactNode }>(
+  function BadgeHeading({ level, className, children }, ref) {
+    const Tag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5';
+    return (
+      <Tag ref={ref} tabIndex={-1} className={className}>
+        {children}
+      </Tag>
+    );
+  }
+);
+
+function TitleHeading({ level, className, children }: { level: number; className: string; children: ReactNode }) {
+  const Tag = `h${Math.min(level, 6)}` as 'h3' | 'h4' | 'h5' | 'h6';
+  return <Tag className={className}>{children}</Tag>;
 }
 
 /** A flight's full status (gate, terminal, delays, baggage) with a "Refresh status" button. */
@@ -267,6 +294,7 @@ function InspectorBody({
   onDeleted,
   onDirtyReport,
   headingRef,
+  headingLevel = 2,
 }: Omit<ChronicleInspectorProps, 'block' | 'onDirtyChange' | 'onRevertSelection' | 'focusToken'> & {
   block: ChronicleBlock;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -281,6 +309,9 @@ function InspectorBody({
   // "Move to no day": the save clears the item's start (and end) so it waits in the Triage tray.
   const [clearDay, setClearDay] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
   const initial = buildInitialForm(block, dayKey, defaultCurrency);
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
@@ -291,6 +322,16 @@ function InspectorBody({
     setSeed(initial);
     if (sameForm(form, seed)) setForm(initial);
   }
+
+  // Edit and Cancel/Save swap the controls in place, so focus goes with them instead of falling to the page.
+  useEffect(() => {
+    if (isEditing && !wasEditing.current) {
+      formRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
+    } else if (!isEditing && wasEditing.current) {
+      editButtonRef.current?.focus();
+    }
+    wasEditing.current = isEditing;
+  }, [isEditing]);
 
   // Unsaved edits: the form differs from what was loaded, or "Move to no day" is armed.
   const dirty = isEditing && (!sameForm(form, seed) || clearDay);
@@ -377,6 +418,15 @@ function InspectorBody({
         failWith({ endAt: 'The end time has to be after the start.' });
         return false;
       }
+      if (
+        block.entityType === 'transportation' &&
+        form.date &&
+        form.arrivalAt &&
+        convertDateTimeLocalToISO(form.arrivalAt, form.arrivalTimezone || formZone) < toIso()
+      ) {
+        failWith({ arrivalAt: "The arrival can't be before the departure." });
+        return false;
+      }
     }
 
     if (block.entityType === 'activity') {
@@ -415,9 +465,16 @@ function InspectorBody({
       }
       if (tzChanged) payload.startTimezone = form.timezone || null;
       // An arrival with no zone of its own follows the departure zone, so it moves with it.
-      const arrivalZone = block.raw?.endTimezone || formZone;
-      const arrivalFollowsZone = tzChanged && !block.raw?.endTimezone && form.arrivalAt !== '';
-      if (!clearDay && (form.arrivalAt !== seed.arrivalAt || arrivalFollowsZone)) {
+      const arrivalZone = form.arrivalTimezone || formZone;
+      const arrivalZoneChanged = form.arrivalTimezone !== seed.arrivalTimezone;
+      const arrivalFollowsZone = tzChanged && !form.arrivalTimezone && form.arrivalAt !== '';
+      if (arrivalZoneChanged) payload.endTimezone = form.arrivalTimezone || null;
+      if (
+        !clearDay &&
+        (form.arrivalAt !== seed.arrivalAt ||
+          arrivalFollowsZone ||
+          (arrivalZoneChanged && form.arrivalAt !== ''))
+      ) {
         payload.arrivalTime = form.arrivalAt
           ? convertDateTimeLocalToISO(form.arrivalAt, arrivalZone)
           : null;
@@ -617,18 +674,18 @@ function InspectorBody({
   return (
     <div className="panel space-y-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2
+        <BadgeHeading
+          level={headingLevel}
           ref={headingRef}
-          tabIndex={-1}
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${typeStyle.badge}`}
         >
           <Icon name={typeStyle.icon} size={14} />
           <span className="sr-only">Details: </span>
           {typeLabel}
-        </h2>
+        </BadgeHeading>
         <div className="flex items-center gap-2">
           {!isEditing && (
-            <button type="button" onClick={() => setIsEditing(true)} className="btn-ghost-sm">
+            <button ref={editButtonRef} type="button" onClick={() => setIsEditing(true)} className="btn-ghost-sm">
               <Icon name="edit" size={16} />
               Edit
             </button>
@@ -647,7 +704,7 @@ function InspectorBody({
       )}
 
       {isEditing ? (
-        <form onSubmit={handleSubmit} noValidate className="space-y-3 text-sm">
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-3 text-sm">
           {fields.name && (
             <div>
               <label
@@ -665,6 +722,7 @@ function InspectorBody({
                 type="text"
                 value={form.name}
                 onChange={(e) => setField('name', e.target.value)}
+                aria-required={block.entityType === 'journal' ? undefined : true}
                 className={`input w-full text-sm ${nameError.errorClass}`}
                 aria-invalid={nameError['aria-invalid']}
                 aria-describedby={nameError['aria-describedby']}
@@ -739,7 +797,7 @@ function InspectorBody({
                   <StarRating
                     value={form.rating}
                     onChange={(rating) => setField('rating', rating)}
-                    label="Rating"
+                    labelledBy={`${uid}-rating-label`}
                   />
                 </div>
               )}
@@ -887,9 +945,9 @@ function InspectorBody({
       ) : (
         <>
           <div>
-            <h3 className="font-display text-xl font-semibold text-charcoal dark:text-white">
+            <TitleHeading level={headingLevel + 1} className="font-display text-xl font-semibold text-charcoal dark:text-white">
               {block.title}
-            </h3>
+            </TitleHeading>
             {chronicleSubtitle(block) && (
               <p className="mt-0.5 text-sm text-slate dark:text-dusk-400">{chronicleSubtitle(block)}</p>
             )}

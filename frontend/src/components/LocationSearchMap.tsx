@@ -6,6 +6,7 @@ import '../utils/mapUtils';
 import geocodingService, { cityFromGeocode, countryCodeFromGeocode } from '../services/geocoding.service';
 import type { GeocodingResult } from '../services/geocoding.service';
 import { useMapTiles } from '../hooks/useMapTiles';
+import MapUnmountGuard from './map/MapUnmountGuard';
 import toast from 'react-hot-toast';
 import Icon from './ui/Icon';
 
@@ -229,6 +230,7 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
             attribution={tileConfig.attribution}
             maxZoom={tileConfig.maxZoom}
           />
+          <MapUnmountGuard />
           <MapClickHandler onClick={handleMapClick} />
           <MapInteractivity engaged={mapEngaged} />
           {selectedPosition && (

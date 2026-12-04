@@ -112,6 +112,10 @@ export default function TripDetailPage() {
       { replace: true }
     );
   }, [setSearchParams]);
+  // `?day=YYYY-MM-DD`: the Chronicle's selected day, and the day the Timeline tab scrolls to.
+  const rawDayParam = searchParams.get("day");
+  const dayParam =
+    rawDayParam != null && /^\d{4}-\d{2}-\d{2}$/.test(rawDayParam) ? rawDayParam : null;
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
@@ -122,12 +126,12 @@ export default function TripDetailPage() {
     }
   }, [searchParams, activeTab]);
 
-  // The `#locations` hash an old global-search link carries also opens Cities.
+  // The `#locations` hash an old global-search link carries also opens Places.
   const hash = typeof window !== "undefined" ? window.location.hash : "";
   useEffect(() => {
     if (hash === "#locations") {
-      setActiveTab("cities");
-      setSearchParams({ tab: "cities" }, { replace: true });
+      setActiveTab("places");
+      setSearchParams({ tab: "places" }, { replace: true });
     }
     // Only a hash on arrival matters; `setSearchParams` clears nothing else.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,7 +153,7 @@ export default function TripDetailPage() {
   // changes it.
   const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
     resolveLegacyOverride(navigationLayout, searchParams);
-  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
+  // An old `?tab=locations` link opens the Places tab (as does `?tab=cities`): rewrite it to `?tab=places`, keeping
   // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
   // and `?tab=daily` links open Timeline in the Tabs and Sidebar layouts; under the Chronicle
   // layout the `tab` param is dropped so the link simply opens the Chronicle.
@@ -391,9 +395,16 @@ export default function TripDetailPage() {
 
   // Function to change tabs and update URL
   const changeTab = useCallback(
-    (tab: TabId) => {
+    (tab: TabId, options?: { scrollToDate?: string }) => {
       setActiveTab(tab);
-      setSearchParams((current) => buildTabParams(current, tab));
+      setSearchParams((current) => {
+        const next = buildTabParams(current, tab);
+        // Only the Timeline can open at a day; the day is the shared `day` param.
+        if (tab === "timeline" && options?.scrollToDate) {
+          next.set("day", options.scrollToDate);
+        }
+        return next;
+      });
     },
     [setSearchParams]
   );
@@ -477,7 +488,7 @@ export default function TripDetailPage() {
       activity: "activities",
       transportation: "transportation",
       lodging: "lodging",
-      location: "cities",
+      location: "places",
       photo: "photos",
       journal: "journal",
     };
@@ -533,7 +544,8 @@ export default function TripDetailPage() {
       />
 
       {/* Main Content */}
-      <main className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
+      {/* The app shell already renders the page's <main>. */}
+      <div className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
         <Breadcrumbs
           className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${effectiveLayout === "chronicle" ? "!mb-1 sm:!mb-3" : ""}`}
           items={[
@@ -699,10 +711,7 @@ export default function TripDetailPage() {
                             return;
                           }
                           const target = toTabId(tab);
-                          if (target) changeTab(target);
-                          if (options?.action === "add") {
-                            // Handle specific actions if needed
-                          }
+                          if (target) changeTab(target, options);
                         }}
                         onToggleChecklistItem={handleToggleChecklistItem}
                         onNavigateToEntity={handleNavigateToEntity}
@@ -736,6 +745,7 @@ export default function TripDetailPage() {
                           tripStatus={trip.status || undefined}
                           tripType={trip.tripType || undefined}
                           tripTypeEmoji={trip.tripTypeEmoji || undefined}
+                          scrollToDay={dayParam}
                           onNavigateToTab={(tab) => {
                             const target = toTabId(tab);
                             if (target) changeTab(target);
@@ -797,13 +807,13 @@ export default function TripDetailPage() {
                 </div>
               )}
 
-              {/* Cities Tab: places grouped by city, with the items at each */}
-              {activeTab === "cities" && (
+              {/* Places Tab: places grouped by city, with the items at each */}
+              {activeTab === "places" && (
                 <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-4 sm:p-6 animate-fadeIn">
                   <ErrorBoundary>
                     <Suspense
                       fallback={
-                        <LoadingSpinner.FullPage message="Loading cities…" />
+                        <LoadingSpinner.FullPage message="Loading places…" />
                       }
                     >
                       <TripCitiesView
@@ -1228,7 +1238,7 @@ export default function TripDetailPage() {
           {/* Close Sidebar Layout Container */}
         </div>
         )}
-      </main>
+      </div>
 
       {/* Tags Modal */}
       {showTagsModal && (

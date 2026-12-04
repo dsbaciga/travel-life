@@ -76,8 +76,92 @@ describe('ChroniclePrintable', () => {
       />
     );
     const times = Array.from(document.querySelectorAll('.print-item-time')).map((n) => n.textContent ?? '');
-    expect(times[0]).toMatch(/^9:00 AM to 10:00 AM \S+$/);
-    expect(times[1]).toMatch(/^9:00 AM \S+ to 12:30 PM \S+$/);
+    expect(times[0]).toBe('9:00 AM to 10:00 AM');
+    expect(times[1]).toMatch(/^9:00 AM to 12:30 PM \S+$/);
+  });
+
+  it('groups untimed items under "Also today" with no time text', () => {
+    const expense = testBlock('expense-5', { entityType: 'expense', title: 'Ramen bill', time: null });
+    const stay = testBlock('lodging-6', { entityType: 'lodging', title: 'Staying at Hotel', time: null });
+    render(
+      <ChroniclePrintable
+        tripTitle="Japan"
+        tripTimezone="Asia/Tokyo"
+        defaultCurrency="JPY"
+        days={[{ day: '2027-03-01', dayNumber: 1, blocks: [expense, museum, stay] }]}
+      />
+    );
+    const root = screen.getByTestId('chronicle-printable');
+    expect(within(root).getByText('Also today')).toBeInTheDocument();
+    expect(within(root).queryByText('All day')).not.toBeInTheDocument();
+    const titles = Array.from(root.querySelectorAll('.print-item-title, .print-also-today')).map((n) => n.textContent);
+    expect(titles).toEqual(['Museum', 'Also today', 'Ramen bill', 'Staying at Hotel']);
+    const items = root.querySelectorAll('.print-item');
+    expect(items[1].querySelector('.print-item-time')).toBeNull();
+  });
+
+  it('omits the "Also today" heading when nothing is timed, and keeps "All day" for a real all-day activity', () => {
+    const expense = testBlock('expense-5', { entityType: 'expense', title: 'Ramen bill', time: null });
+    const allDay = testBlock('activity-7', {
+      title: 'Festival',
+      time: null,
+      raw: { name: 'Festival', notes: null, cost: null, currency: null, start: '2027-03-01T00:00:00.000Z' },
+    });
+    render(
+      <ChroniclePrintable
+        tripTitle="Japan"
+        tripTimezone="Asia/Tokyo"
+        defaultCurrency="JPY"
+        days={[{ day: '2027-03-01', dayNumber: 1, blocks: [expense, allDay] }]}
+      />
+    );
+    expect(screen.queryByText('Also today')).not.toBeInTheDocument();
+    expect(screen.getAllByText('All day')).toHaveLength(1);
+  });
+
+  it('does not repeat the kind or the place in the subtitle', () => {
+    const sight = testBlock('activity-8', {
+      title: 'View',
+      subtitle: 'sightseeing · Shibuya Sky',
+      time: '2027-03-01T01:00:00.000Z',
+      timezone: 'Asia/Tokyo',
+      place: { id: 1, name: 'Shibuya Sky', city: null },
+    });
+    const meal = testBlock('food-9', { entityType: 'food', title: 'Lunch', subtitle: 'Food log · Meal' });
+    render(
+      <ChroniclePrintable
+        tripTitle="Japan"
+        tripTimezone="Asia/Tokyo"
+        defaultCurrency="JPY"
+        days={[{ day: '2027-03-01', dayNumber: 1, blocks: [sight, meal] }]}
+      />
+    );
+    const root = screen.getByTestId('chronicle-printable');
+    expect(root.textContent).toContain('sightseeing');
+    expect(root.textContent?.match(/Shibuya Sky/g)).toHaveLength(1);
+    expect(root.textContent).toContain('Place: Shibuya Sky');
+    expect(root.querySelectorAll('.print-item-subtitle')).toHaveLength(1);
+  });
+
+  it('names a zone only when it differs from the trip zone', () => {
+    const tour = testBlock('activity-3', {
+      title: 'Tour',
+      time: '2027-03-01T01:00:00.000Z',
+      allDay: false,
+      timezone: 'Asia/Tokyo',
+      raw: { name: 'Tour', notes: null, cost: null, currency: null, start: '', endTime: '2027-03-01T03:00:00.000Z' },
+    });
+    render(
+      <ChroniclePrintable
+        tripTitle="Japan"
+        tripTimezone="Asia/Tokyo"
+        defaultCurrency="JPY"
+        days={[{ day: '2027-03-01', dayNumber: 1, blocks: [tour, flight] }]}
+      />
+    );
+    const times = Array.from(document.querySelectorAll('.print-item-time')).map((n) => n.textContent ?? '');
+    expect(times[0]).toBe('10:00 AM to 12:00 PM');
+    expect(times[1]).toMatch(/^9:00 AM \S+$/);
   });
 
   it('labels a single-day print with its day', () => {

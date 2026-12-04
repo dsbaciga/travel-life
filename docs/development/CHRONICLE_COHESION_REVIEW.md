@@ -46,27 +46,56 @@ steps 1 to 6 and 8 are done, step 7 is partly done.
 | Retire Day plan and Day by day | Done. Both tabs are gone and their code deleted (`ItineraryDayView`, `DailyView` and the `daily-view/` cards). `?tab=itinerary` and `?tab=daily` open the Chronicle, or Timeline in the Tabs and Sidebar layouts. The Overview's day-by-day card stays and opens the day in the Chronicle (Timeline in the Tabs and Sidebar layouts). Timeline stays as a tab |
 | 8 documentation | Done: user guide, README, Feature Map, Frontend Architecture, Style Guide, Development Workflows and the voice word list were updated |
 
+### Follow-up work (after the first merge)
+
+The items the first pass left open were done in a second pass:
+
+- Leaving the page with unsaved Details or Add to Day edits asks first, for links and for back and
+  forward (`components/chronicle/useChronicleLeaveGuard.ts`, `hooks/useNavigationBlock.ts`; its
+  `popstate` listener is installed in `main.tsx` so it runs before the router's).
+- Add to Day sets a transport arrival day, time and zone. `TimezoneSelect` reads "Use the trip's
+  time zone".
+- The shared trip page groups places by city and shows meals, custom items and transport carriers.
+  The public payload still carries no costs, confirmation numbers, addresses or ratings.
+- Day links under Tabs and Sidebar open Timeline at that day (`?tab=timeline&day=`). The remaining
+  hand-written trip links in `TripCard`, the route planner, `BudgetManager`, `CaptureSheet` and the
+  Overview day cards go through `utils/tripLinks.ts`.
+- Trip keyboard shortcuts (`[`, `]`, `t`, `a`, `Esc`) are registered in one shared registry
+  (`hooks/useKeyboardShortcuts.ts`) and the help dialog is mounted.
+- Trips, Places visited, Settings, Checklists, Companions, Albums and the trip form were moved onto
+  the design system; photo details and the comparison table say Place. Android wording matches the
+  web.
+- The Chronicle printout was rendered to PDF and fixed: a day flows across pages, untimed items
+  print under "Also today", subtitles no longer repeat the type or place.
+- The places view is called Places (`?view=places`, `?tab=places`); old `cities` and `locations`
+  links are rewritten.
+- A shared `components/map/MapUnmountGuard.tsx` stops Leaflet's pending zoom timer from running
+  after a map is removed.
+
+### Decided
+
+- **Shared trip pages show activity notes and place notes.** This is intended (decided
+  2026-12-04). Costs, confirmation numbers, addresses, ratings and meal or custom item notes stay
+  private.
+
+### Third pass
+
+- The inline Details panel on a phone asks before dropping edits (one `guardDetailsEdits` helper in
+  `TripChronicleView.tsx`); the desktop side-tab and Days / Places switches ask too.
+- Accessibility pass on the Chronicle with the browser's accessibility tree and keyboard walks:
+  headings, list semantics, named regions, row state, focus return, the shortcuts dialog.
+- Every `MapContainer` renders `MapUnmountGuard`; a test fails if a new map omits it.
+- `LinkPanel`, `EntityDetailModal` and the PDF import notices use `utils/tripLinks.ts`.
+- `PageHeader` uses the display face; the Trips page uses `PageHeader`.
+- The trip page no longer nests a second `<main>`, the floating trip bar's title is not a heading,
+  and the Library back link uses an icon.
+
 ### Remaining
 
-- **No guard for leaving the page with unsaved Details edits.** Selecting another item asks first;
-  following a link, using the browser's back button or changing route does not.
-- **The composer has no arrival time for transport.** It sets a start time only.
-- **`TimezoneSelect` still reads "-- Use Trip Timezone --"** (`components/TimezoneSelect.tsx`).
-- **The shared trip page** (`PublicTripPage.tsx`) cannot group places by city or show meals and
-  custom items. The share payload from the backend does not carry them, so this needs a backend
-  change.
-- **The tabs and sidebar layouts have no day deep link.** `buildTripDayUrl` opens the trip there.
-- **Print output has not been checked on paper.** Print layouts for the Timeline and Day by day still
-  exist alongside the Chronicle's.
-- **Not part of the work above, still as the review describes:** the keyboard shortcuts help lists
-  three shortcuts and the Chronicle registers none; the Trips page heading is an `h2` while
-  `PageHeader` renders an `h1`; the older grey styling on Places Visited, Settings, Checklists,
-  Companions, Albums and the trip form was not revisited.
-- **Wording still on the old names:** "Location" in `PhotoDetailsPanel.tsx` and the trip comparison table. Android was not changed
-  (its wording is outside this review's code changes).
-- **A few links into a trip are still written by hand** rather than through `tripLinks.ts`:
-  `TripCard` (photos, transport), `RoutePlanner`, `BudgetManager`, `CaptureSheet`'s tab fallback and
-  the Day by day cards. Most sit inside tab views, where `?tab=` is correct.
+- **Stay addresses are not on the shared page**, because no address is public in that payload.
+  Showing them would be a product decision.
+- **Not verified:** print on real paper (it was checked as PDF), a real screen reader, and the
+  Android app on a device.
 
 
 ## How this was reviewed
@@ -292,7 +321,7 @@ Chronicle user into the old layout with a "full editor" banner (`utils/chronicle
 | ---- | ------------- | ------------ |
 | Dashboard Today rows (`DashboardPage.tsx:121`) | `?tab=activities` etc., the whole list, item not opened | Chronicle, that day, item selected |
 | Every ⌘K item result (`backend/src/services/search.service.ts:37`) | `?tab=…&edit=id`, full editor | Chronicle, that day, item open |
-| Place results, trip card place count, capture sheet "Location" | `?tab=cities` in the old layout | Chronicle Cities view, place highlighted |
+| Place results, trip card place count, capture sheet "Location" | `?tab=places` in the old layout | Chronicle Places view, place highlighted |
 | Calendar day popup (`widgets/calendar/TripPopup.tsx:196`) | `/trips/:id`, day dropped | Chronicle on the clicked day |
 | On This Day photo and journal rows, Year in Review photos | `/trips/:id` | that day, or `?tab=photos&photo=id` which already exists |
 | Deadlines widget | `/trips/:id` | the deadline's item or the Deadlines view |
@@ -300,7 +329,7 @@ Chronicle user into the old layout with a "full editor" banner (`utils/chronicle
 | Offline search | `?tab=…&highlight=id` (online uses `edit`) | same helper as online |
 | After creating a trip (`TripFormPage.tsx:336`) | the trips list | the new trip, Plan phase |
 
-Recommended: give the Chronicle `?day=YYYY-MM-DD`, `?item=<type>-<id>`, `?view=cities` and
+Recommended: give the Chronicle `?day=YYYY-MM-DD`, `?item=<type>-<id>`, `?view=places` and
 `?phase=`; write one frontend `buildTripItemUrl()` that picks the target by stored layout; and
 stop composing frontend URLs in the backend search service. This also fixes Back and reload
 inside the Chronicle, which today always return to today or day 1.

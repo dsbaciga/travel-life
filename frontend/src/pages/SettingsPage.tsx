@@ -141,34 +141,34 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">Loading</div>
+      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
+        <LoadingSpinner.FullPage message="Loading settings…" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dusk-900">
+    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
       <main className="max-w-[1600px] mx-auto px-6 py-8">
         <Link
           to="/dashboard"
-          className="text-blue-600 dark:text-blue-400 hover:underline mb-3 inline-flex items-center min-h-[44px]"
+          className="text-primary-600 dark:text-teal-300 hover:underline mb-3 inline-flex items-center min-h-[44px]"
         >
           <Icon name="back" size={16} className="mr-1" />
           Back to Today
         </Link>
 
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+          <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray">
             Settings
           </h1>
-          <div className="text-sm text-gray-500 dark:text-dusk-400 text-right">
+          <div className="text-sm text-slate dark:text-dusk-400 text-right">
             <div>
-              Frontend: <span className="font-mono">{__APP_VERSION__}</span>
+              Frontend: <span className="tabular-nums">{__APP_VERSION__}</span>
             </div>
             <div>
               Backend:{" "}
-              <span className="font-mono">{backendVersion || "Loading"}</span>
+              <span className="tabular-nums">{backendVersion || "Loading…"}</span>
             </div>
           </div>
         </div>
@@ -187,26 +187,26 @@ export default function SettingsPage() {
             className="input w-full"
           >
             <option value="account">Account</option>
-            <option value="tags-categories">Tags & Categories</option>
+            <option value="tags-categories">Tags and categories</option>
             <option value="documents">Travel documents</option>
             <option value="integrations">Integrations</option>
             <option value="invites">Invite users</option>
-            <option value="backup">Backup & Restore</option>
+            <option value="backup">Backup and restore</option>
           </select>
         </div>
 
         {/* Desktop Tabs - hidden on small screens */}
-        <div className="mb-8 border-b border-gray-200 dark:border-dusk-700 hidden md:block">
+        <div className="mb-8 border-b border-warm-gray dark:border-dusk-700 hidden md:block">
           <nav className="-mb-px flex space-x-8" aria-label="Tabs">
             <button
               type="button"
               onClick={() => handleTabChange("account")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "account"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
@@ -216,25 +216,25 @@ export default function SettingsPage() {
               type="button"
               onClick={() => handleTabChange("tags-categories")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "tags-categories"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
-              Tags & Categories
+              Tags and categories
             </button>
             <button
               type="button"
               onClick={() => handleTabChange("documents")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "documents"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
@@ -244,11 +244,11 @@ export default function SettingsPage() {
               type="button"
               onClick={() => handleTabChange("integrations")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "integrations"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
@@ -258,11 +258,11 @@ export default function SettingsPage() {
               type="button"
               onClick={() => handleTabChange("invites")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "invites"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
@@ -272,15 +272,15 @@ export default function SettingsPage() {
               type="button"
               onClick={() => handleTabChange("backup")}
               className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
                 ${
                   activeTab === "backup"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-dusk-400 dark:hover:text-dusk-300"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
                 }
               `}
             >
-              Backup & Restore
+              Backup and restore
             </button>
           </nav>
         </div>
@@ -302,7 +302,7 @@ export default function SettingsPage() {
           />
         )}
 
-        {/* Tags & Categories Tab */}
+        {/* Tags and categories Tab */}
         {activeTab === "tags-categories" && (
           <TagsAndCategoriesSection
             categories={categories}
@@ -321,7 +321,7 @@ export default function SettingsPage() {
 
         {/* Travel Documents Tab */}
         {activeTab === "documents" && (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
+          <div className="card">
             <ErrorBoundary>
               <Suspense
                 fallback={
@@ -336,7 +336,7 @@ export default function SettingsPage() {
 
         {/* Loyalty Programs (sits beside Travel Documents) */}
         {activeTab === "documents" && (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6 mt-6">
+          <div className="card mt-6">
             <ErrorBoundary>
               <Suspense
                 fallback={
@@ -365,7 +365,7 @@ export default function SettingsPage() {
           </ErrorBoundary>
         )}
 
-        {/* Backup & Restore Tab */}
+        {/* Backup and restore Tab */}
         {activeTab === "backup" && <BackupRestoreSection confirm={confirm} />}
 
         <ConfirmDialogComponent />

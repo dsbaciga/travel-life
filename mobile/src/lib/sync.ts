@@ -4,7 +4,13 @@
  */
 import { create } from 'zustand';
 import type { TripDto } from '@travel-life/shared';
-import { dateOnlyKey } from '@travel-life/shared';
+import {
+  addDaysToDayKey,
+  dateOnlyKey,
+  dayKeyInTimezone,
+  getDeviceTimezone,
+  resolveTimezone,
+} from '@travel-life/shared';
 import {
   kvGet,
   kvSet,
@@ -74,7 +80,7 @@ export function shouldMirrorTrip(
   if (isPinned) return true;
   const end = dateOnlyKey(trip.endDate);
   if (!end) return true;
-  const cutoff = new Date(Date.parse(todayKey) - 30 * 86400000).toISOString().slice(0, 10);
+  const cutoff = addDaysToDayKey(todayKey, -30);
   return end >= cutoff;
 }
 
@@ -165,7 +171,11 @@ async function run(): Promise<SyncResult | null> {
   };
 
   try {
-    const todayKey = new Date().toISOString().slice(0, 10);
+    // Today on the signed-in user's clock (their zone, then the device's), not the UTC date.
+    const todayKey = dayKeyInTimezone(
+      new Date(),
+      resolveTimezone(useSession.getState().session?.user.timezone, getDeviceTimezone())
+    );
     let remote: TripDto[] | null = null;
     let listComplete = true;
     try {

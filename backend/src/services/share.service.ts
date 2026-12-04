@@ -41,6 +41,15 @@ export interface PublicLocation {
   longitude: number | null;
   notes: string | null;
   excludeFromMap: boolean;
+  /** The city the place sits in (null when unknown). Used to group places by city. */
+  city: string | null;
+  /** ISO 3166-1 alpha-2 country code, only when a city is known. */
+  countryCode: string | null;
+  /**
+   * Earliest dated item at this place (ISO), or null. Orders cities the way the trip reached
+   * them, as the by-city view does. Never the place's address.
+   */
+  firstDate: string | null;
 }
 
 export interface PublicActivity {
@@ -64,6 +73,32 @@ export interface PublicTransportation {
   endTimezone: string | null;
   from: string | null;
   to: string | null;
+  /** Carrier or company, e.g. "TAP Air Portugal". */
+  carrier: string | null;
+  /** Flight, train or vehicle number, e.g. "TP 123". NOT a confirmation or booking number. */
+  vehicleNumber: string | null;
+}
+
+export interface PublicCustomItem {
+  id: number;
+  name: string;
+  /** The custom item type's name (e.g. "Concert"), or null when untyped. */
+  type: string | null;
+  allDay: boolean;
+  startTime: string | null;
+  endTime: string | null;
+  timezone: string | null;
+  locationName: string | null;
+}
+
+export interface PublicMeal {
+  id: number;
+  restaurantName: string;
+  dish: string;
+  /** Calendar day (YYYY-MM-DD), or null: clients then use the linked activity's day. */
+  date: string | null;
+  activityId: number | null;
+  locationName: string | null;
 }
 
 export interface PublicLodging {
@@ -108,6 +143,8 @@ export interface PublicTripPayload {
   activities: PublicActivity[];
   transportation: PublicTransportation[];
   lodging: PublicLodging[];
+  customItems: PublicCustomItem[];
+  meals: PublicMeal[];
   journalEntries: PublicJournalEntry[];
   photos: PublicPhoto[];
 }
@@ -213,34 +250,129 @@ class ShareService {
    * SECURITY: every field in the returned payload is copied explicitly.
    * Excluded on purpose: costs/currency, confirmation numbers, booking
    * references/URLs, seat numbers, companion/collaborator data, addresses of
-   * lodging, Immich photos, and any user account information.
+   * lodging and places, meal ratings and notes, custom item notes, links and
+   * confirmation numbers, Immich photos, and any user account information.
+   *
+   * There are no per-section share options: a share exposes the whole itinerary.
+   * Custom items and meals ride with it (same exposure as activities), and a
+   * disabled or rotated share 404s before any of it is read.
    */
   async getPublicTrip(token: string): Promise<PublicTripPayload> {
     const trip = await prisma.trip.findFirst({
       where: { shareToken: token, shareEnabled: true },
-      include: {
+      select: {
+        title: true,
+        description: true,
+        startDate: true,
+        endDate: true,
+        timezone: true,
+        tripType: true,
+        tripTypeEmoji: true,
         locations: {
-          include: { category: { select: { name: true } } },
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            countryCode: true,
+            latitude: true,
+            longitude: true,
+            notes: true,
+            excludeFromMap: true,
+            category: { select: { name: true } },
+          },
           orderBy: [{ visitDatetime: 'asc' }, { id: 'asc' }],
         },
         activities: {
+          select: {
+            id: true,
+            name: true,
+            category: true,
+            allDay: true,
+            startTime: true,
+            endTime: true,
+            timezone: true,
+            locationId: true,
+            notes: true,
+          },
           orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
         },
         transportation: {
-          include: {
+          select: {
+            id: true,
+            type: true,
+            scheduledStart: true,
+            scheduledEnd: true,
+            startTimezone: true,
+            endTimezone: true,
+            startLocationId: true,
+            endLocationId: true,
+            startLocationText: true,
+            endLocationText: true,
+            company: true,
+            referenceNumber: true,
             startLocation: { select: { name: true } },
             endLocation: { select: { name: true } },
           },
           orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
         },
         lodging: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            checkInDate: true,
+            checkOutDate: true,
+            timezone: true,
+            locationId: true,
+          },
           orderBy: [{ checkInDate: 'asc' }, { id: 'asc' }],
         },
+        customItems: {
+          select: {
+            id: true,
+            name: true,
+            allDay: true,
+            startTime: true,
+            endTime: true,
+            timezone: true,
+            locationId: true,
+            type: { select: { name: true } },
+          },
+          orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+        },
+        foodLogEntries: {
+          select: {
+            id: true,
+            restaurantName: true,
+            dish: true,
+            date: true,
+            activityId: true,
+            locationId: true,
+          },
+          orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        },
         journalEntries: {
+          select: {
+            id: true,
+            title: true,
+            content: true,
+            date: true,
+            entryType: true,
+            mood: true,
+            locationId: true,
+          },
           orderBy: [{ date: 'asc' }, { id: 'asc' }],
         },
         photos: {
           where: { source: 'local', mediaType: 'image' },
+          select: {
+            id: true,
+            caption: true,
+            takenAt: true,
+            isFavorite: true,
+            localPath: true,
+            thumbnailPath: true,
+          },
           orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
         },
       },
@@ -254,6 +386,29 @@ class ShareService {
     const locationNameById = new Map<number, string>();
     for (const location of trip.locations) {
       locationNameById.set(location.id, location.name);
+    }
+
+    // Earliest dated item at each place, so the page can list cities in the order the trip
+    // reached them. Only the instant leaves this function, never the items themselves.
+    const activityStartById = new Map<number, Date | null>();
+    for (const activity of trip.activities) activityStartById.set(activity.id, activity.startTime);
+    const firstMsByLocation = new Map<number, number>();
+    const noteDate = (locationId: number | null, value: Date | null | undefined) => {
+      if (locationId === null || !value) return;
+      const ms = value.getTime();
+      const current = firstMsByLocation.get(locationId);
+      if (current === undefined || ms < current) firstMsByLocation.set(locationId, ms);
+    };
+    for (const activity of trip.activities) noteDate(activity.locationId, activity.startTime);
+    for (const stay of trip.lodging) noteDate(stay.locationId, stay.checkInDate);
+    for (const item of trip.customItems) noteDate(item.locationId, item.startTime);
+    for (const meal of trip.foodLogEntries) {
+      noteDate(meal.locationId, meal.date ?? (meal.activityId != null ? activityStartById.get(meal.activityId) : null));
+    }
+    for (const entry of trip.journalEntries) noteDate(entry.locationId, entry.date);
+    for (const leg of trip.transportation) {
+      noteDate(leg.startLocationId, leg.scheduledStart);
+      noteDate(leg.endLocationId, leg.scheduledEnd);
     }
 
     // Trip dates are DATE columns; expose only the date part to avoid
@@ -277,6 +432,11 @@ class ShareService {
         longitude: toNumberOrNull(location.longitude),
         notes: location.notes,
         excludeFromMap: location.excludeFromMap,
+        city: location.city,
+        countryCode: location.city ? location.countryCode : null,
+        firstDate: firstMsByLocation.has(location.id)
+          ? new Date(firstMsByLocation.get(location.id) as number).toISOString()
+          : null,
       })),
       activities: trip.activities.map((activity) => ({
         id: activity.id,
@@ -298,6 +458,8 @@ class ShareService {
         endTimezone: transport.endTimezone,
         from: transport.startLocation?.name ?? transport.startLocationText,
         to: transport.endLocation?.name ?? transport.endLocationText,
+        carrier: transport.company,
+        vehicleNumber: transport.referenceNumber,
       })),
       lodging: trip.lodging.map((stay) => ({
         id: stay.id,
@@ -306,6 +468,24 @@ class ShareService {
         checkInDate: stay.checkInDate.toISOString(),
         checkOutDate: stay.checkOutDate.toISOString(),
         timezone: stay.timezone,
+      })),
+      customItems: trip.customItems.map((item) => ({
+        id: item.id,
+        name: item.name,
+        type: item.type?.name ?? null,
+        allDay: item.allDay,
+        startTime: toIso(item.startTime),
+        endTime: toIso(item.endTime),
+        timezone: item.timezone,
+        locationName: (item.locationId != null ? locationNameById.get(item.locationId) : undefined) ?? null,
+      })),
+      meals: trip.foodLogEntries.map((meal) => ({
+        id: meal.id,
+        restaurantName: meal.restaurantName,
+        dish: meal.dish,
+        date: toDateOnly(meal.date),
+        activityId: meal.activityId,
+        locationName: (meal.locationId != null ? locationNameById.get(meal.locationId) : undefined) ?? null,
       })),
       journalEntries: trip.journalEntries.map((entry) => ({
         id: entry.id,

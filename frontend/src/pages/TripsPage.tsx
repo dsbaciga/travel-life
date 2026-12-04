@@ -27,6 +27,7 @@ import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import type { MultiSelectOption } from '../components/MultiSelectDropdown';
 import Icon from '../components/ui/Icon';
 import SegmentedControl from '../components/ui/SegmentedControl';
+import PageHeader from '../components/PageHeader';
 
 type SortOption = 'startDate-desc' | 'startDate-asc' | 'title-asc' | 'title-desc' | 'status';
 type ViewMode = 'grid' | 'kanban' | 'list';
@@ -529,44 +530,46 @@ export default function TripsPage() {
       {/* Main Content */}
       <main className="max-w-[1600px] mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <h2 className="text-3xl font-bold text-charcoal dark:text-warm-gray font-display">My trips</h2>
-          <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-3 sm:w-auto">
-            <Link
-              to="/trip-series"
-              className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
-            >
-              Trip series
-            </Link>
-            <Link
-              to="/trips/compare"
-              className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
-            >
-              Compare
-            </Link>
-            {/* View Mode Toggle */}
-            <SegmentedControl
-              ariaLabel="Trip view"
-              value={viewMode}
-              onChange={(mode) => {
-                setViewMode(mode);
-                setCurrentPage(1);
-              }}
-              options={[
-                { value: 'grid', label: 'Grid view', title: 'Grid view', icon: 'grid', iconOnly: true },
-                { value: 'list', label: 'List view', title: 'List view', icon: 'list', iconOnly: true },
-                { value: 'kanban', label: 'Kanban view', title: 'Kanban view', icon: 'dashboard', iconOnly: true },
-              ]}
-            />
-            <Link to="/trips/new" className="btn btn-primary w-full justify-center text-center sm:w-auto">
-              <Icon name="add" className="mr-1 align-text-bottom" />
-              New trip
-            </Link>
-          </div>
-        </div>
+        <PageHeader
+          title="My trips"
+          rightContent={
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-3 sm:w-auto">
+                <Link
+                  to="/trip-series"
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
+                >
+                  Trip series
+                </Link>
+                <Link
+                  to="/trips/compare"
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
+                >
+                  Compare
+                </Link>
+                {/* View Mode Toggle */}
+                <SegmentedControl
+                  ariaLabel="Trip view"
+                  value={viewMode}
+                  onChange={(mode) => {
+                    setViewMode(mode);
+                    setCurrentPage(1);
+                  }}
+                  options={[
+                    { value: 'grid', label: 'Grid view', title: 'Grid view', icon: 'grid', iconOnly: true },
+                    { value: 'list', label: 'List view', title: 'List view', icon: 'list', iconOnly: true },
+                    { value: 'kanban', label: 'Kanban view', title: 'Kanban view', icon: 'dashboard', iconOnly: true },
+                  ]}
+                />
+                <Link to="/trips/new" className="btn btn-primary w-full justify-center text-center sm:w-auto">
+                  <Icon name="add" className="mr-1 align-text-bottom" />
+                  New trip
+                </Link>
+              </div>
+          }
+        />
 
         {/* Filter Bar */}
-        <div className="relative z-30 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-xl border-2 border-primary-500/10 dark:border-sky/10 mb-6 space-y-4">
+        <div className="relative z-30 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 mb-6 space-y-4">
           {/* Search and Sort Row */}
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Search Input */}
@@ -620,14 +623,14 @@ export default function TripsPage() {
               options={statusOptions}
               selected={statusFilter}
               onChange={handleStatusFilterChange}
-              placeholder="All Statuses"
+              placeholder="All statuses"
             />
             {tripTypeOptions.length > 0 && (
               <MultiSelectDropdown
                 options={tripTypeOptions}
                 selected={tripTypeFilter}
                 onChange={handleTripTypeFilterChange}
-                placeholder="All Types"
+                placeholder="All types"
               />
             )}
 

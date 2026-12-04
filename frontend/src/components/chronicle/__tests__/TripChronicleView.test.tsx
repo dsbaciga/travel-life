@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
+import KeyboardShortcutsHelp from '../../KeyboardShortcutsHelp';
 import TripChronicleView from '../TripChronicleView';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
@@ -26,10 +27,18 @@ vi.mock('../../../services/trip.service', () => ({
 vi.mock('../../../services/weather.service', () => ({
   default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
 }));
-vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Cities list</div> }));
+vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Places list</div> }));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
-vi.mock('../TripItemComposerModal', () => ({ default: () => null }));
+// Stands in for the composer: shows when it is open and can report unsaved edits.
+vi.mock('../TripItemComposerModal', () => ({
+  default: ({ isOpen, onDirtyChange }: { isOpen: boolean; onDirtyChange?: (dirty: boolean) => void }) =>
+    isOpen ? (
+      <button type="button" onClick={() => onDirtyChange?.(true)}>
+        composer open
+      </button>
+    ) : null,
+}));
 vi.mock('../DayPhotoStrip', () => ({ default: () => null }));
 vi.mock('../../../services/activity.service', () => ({
   default: { updateActivity: mocks.updateActivity, deleteActivity: vi.fn() },
@@ -120,6 +129,7 @@ function renderChronicle(
     <MemoryRouter initialEntries={[props.url ?? '/trips/10']}>
     <QueryClientProvider client={client}>
       <LocationProbe />
+      <KeyboardShortcutsHelp />
       <TripChronicleView
         trip={trip}
         activities={props.activities ?? []}
@@ -378,7 +388,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     });
     const { view } = renderChronicle({ activities });
     await user.click((await screen.findAllByRole('button', { name: '1 thing needs attention' }))[0]);
-    await user.click(screen.getAllByRole('button', { name: 'Show in plan' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Show in plan/ })[0]);
     expect((await view.findAllByText('Temple')).length).toBeGreaterThan(0);
     expect(view.queryByText('Museum')).not.toBeInTheDocument();
   });
@@ -449,15 +459,21 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     expect(search()).toBe('');
   });
 
-  it('keeps the Days and Cities switch in the URL', async () => {
+  it('keeps the Days and Places switch in the URL', async () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
     await screen.findByRole('button', { name: 'Add to Feb 28' });
-    await user.click(screen.getAllByRole('radio', { name: 'Cities' }).at(-1)!);
-    expect(await screen.findByText('Cities list')).toBeInTheDocument();
-    expect(search()).toBe('?view=cities');
+    await user.click(screen.getAllByRole('radio', { name: 'Places' }).at(-1)!);
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    expect(search()).toBe('?view=places');
     await user.click(screen.getAllByRole('radio', { name: 'Days' })[0]);
     expect(search()).toBe('');
+  });
+
+  it('opens an old view=cities link as Places and rewrites the URL', async () => {
+    renderChronicle({ activities, url: '/trips/10?view=cities&place=7' });
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    await waitFor(() => expect(search()).toBe('?view=places&place=7'));
   });
 
   it('opens the Inspector on the first click, even with the Map tab showing', async () => {
@@ -495,5 +511,446 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(await view.findByText(/Nothing planned for/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('TripChronicleView keyboard shortcuts and leaving with unsaved edits', () => {
+  const makeActivity = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  // Tokyo is UTC+9: Museum is on 1 March, Temple on 2 March.
+  const activities = [
+    makeActivity(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    makeActivity(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+  ];
+  const search = () => screen.getByTestId('location').textContent;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, '', '/');
+  });
+
+  describe('shortcuts', () => {
+    it('moves to the next and previous day with ] and [', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+      await user.keyboard(']');
+      expect(await screen.findByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
+      expect(search()).toBe('?day=2027-03-02');
+      await user.keyboard('[[');
+      expect(await screen.findByRole('button', { name: 'Add to Day 1' })).toBeInTheDocument();
+      expect(search()).toBe('?day=2027-03-01');
+    });
+
+    it('stays put at the last day', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-03' });
+      await screen.findByRole('button', { name: 'Add to Day 3' });
+      await user.keyboard(']');
+      expect(search()).toBe('?day=2027-03-03');
+    });
+
+    it('does nothing on t when today is not a day of the trip', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+      await user.keyboard('t');
+      expect(search()).toBe('?day=2027-03-01');
+    });
+
+    it('jumps to today with t when today is a day of the trip', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-03-03T03:00:00.000Z'));
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+      await user.keyboard('t');
+      expect(await screen.findByRole('button', { name: 'Add to Day 3' })).toBeInTheDocument();
+      expect(search()).toBe('?day=2027-03-03');
+    });
+
+    it('opens Add to Day with a', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+      expect(screen.queryByText('composer open')).not.toBeInTheDocument();
+      await user.keyboard('a');
+      expect(await screen.findByText('composer open')).toBeInTheDocument();
+    });
+
+    it('closes Details with Escape', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+      expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(search()).toBe('?day=2027-03-02'));
+    });
+
+    it('goes through the discard prompt on Escape when Details has unsaved edits', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+      await screen.findAllByRole('heading', { name: 'Temple' });
+      await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+      await user.type(screen.getByLabelText('Notes'), 'Bring cash');
+      // Leave the field, as a keyboard user would, then press Escape.
+      (document.activeElement as HTMLElement).blur();
+      await user.keyboard('{Escape}');
+      expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(search()).toContain('item=activity-3');
+      expect(screen.getAllByLabelText('Notes')[0]).toHaveValue('Bring cash');
+    });
+
+    it('ignores single keys while typing, with a modifier held, or with a dialog open', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+
+      const field = document.createElement('input');
+      document.body.appendChild(field);
+      field.focus();
+      await user.keyboard(']');
+      expect(field).toHaveValue(']');
+      field.remove();
+      expect(search()).toBe('?day=2027-03-01');
+
+      await user.keyboard('{Control>}]{/Control}');
+      await user.keyboard('{Alt>}]{/Alt}');
+      await user.keyboard('{Meta>}a{/Meta}');
+      expect(search()).toBe('?day=2027-03-01');
+      expect(screen.queryByText('composer open')).not.toBeInTheDocument();
+
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      document.body.appendChild(dialog);
+      await user.keyboard(']');
+      expect(search()).toBe('?day=2027-03-01');
+      dialog.remove();
+    });
+
+    it('lists the Chronicle keys, and the search key, in the help dialog', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await screen.findByRole('button', { name: 'Add to Day 1' });
+      await user.keyboard('?');
+      const help = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      expect(within(help).getByRole('heading', { name: 'Trip' })).toBeInTheDocument();
+      ['Previous day', 'Next day', 'Go to today', 'Add to the day', 'Close Details', 'Search and commands'].forEach(
+        (text) => expect(within(help).getByText(text)).toBeInTheDocument()
+      );
+      // Esc closes it, so the next test does not start with the help open.
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument());
+    });
+  });
+
+  describe('leaving the page', () => {
+    const editDetails = async (user: ReturnType<typeof userEvent.setup>) => {
+      await screen.findAllByRole('heading', { name: 'Temple' });
+      await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+      await user.type(screen.getByLabelText('Notes'), 'Bring cash');
+    };
+    // What a link does in the app: a history push, outside the router's own state.
+    const followLink = (url: string) => act(() => window.history.pushState({ idx: 1 }, '', url));
+
+    it('asks before following a link away while Details has unsaved edits', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+      await editDetails(user);
+
+      followLink('/dashboard');
+      expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/');
+
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(window.location.pathname).toBe('/');
+      expect(screen.getByLabelText('Notes')).toHaveValue('Bring cash');
+
+      followLink('/dashboard');
+      await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/dashboard'));
+    });
+
+    it('does not ask when nothing is edited', async () => {
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+      await screen.findAllByRole('heading', { name: 'Temple' });
+      followLink('/dashboard');
+      expect(window.location.pathname).toBe('/dashboard');
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    });
+
+    it('does not ask when the Chronicle rewrites its own day, item or view parameters', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+      await editDetails(user);
+
+      act(() => window.history.replaceState(null, '', '/?day=2027-03-03&item=activity-1&view=trip&phase=live'));
+      expect(window.location.search).toBe('?day=2027-03-03&item=activity-1&view=trip&phase=live');
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    });
+
+    it('asks before leaving with an Add to Day form that has edits', async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-01' });
+      await user.click(await screen.findByRole('button', { name: 'Add to Day 1' }));
+      await user.click(await screen.findByText('composer open'));
+
+      followLink('/dashboard');
+      expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      expect(screen.getByText('Your edits to this form will be lost.')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('TripChronicleView unsaved edits in the inline Details panel (narrow layout)', () => {
+  const makeActivity = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  // Tokyo is UTC+9: Temple and Garden are on 2 March; Museum is on 1 March.
+  const activities = [
+    makeActivity(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    makeActivity(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+    makeActivity(4, 'Garden', '2027-03-02T05:00:00.000Z'),
+  ];
+  const originalMatchMedia = window.matchMedia;
+  type User = ReturnType<typeof userEvent.setup>;
+  type View = ReturnType<typeof renderChronicle>['view'];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+    // Below the desktop breakpoint: no side panel, Details opens under the tapped row.
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    window.history.replaceState(null, '', '/');
+  });
+
+  const inlinePanel = () => document.querySelector<HTMLElement>('[id^="inline-details-"]') as HTMLElement;
+  const rowButton = (view: View, title: string) =>
+    view.getAllByRole('button', { name: new RegExp(title) }).find((b) => b.hasAttribute('aria-expanded')) as HTMLElement;
+
+  /** Open Temple's inline Details and type into its Notes. */
+  const editInline = async (user: User) => {
+    const rendered = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await rendered.view.findAllByText('Temple');
+    await user.click(rowButton(rendered.view, 'Temple'));
+    await waitFor(() => expect(inlinePanel()).toBeTruthy());
+    await user.click(within(inlinePanel()).getByRole('button', { name: 'Edit' }));
+    await user.type(within(inlinePanel()).getByLabelText('Notes'), 'Bring cash');
+    (document.activeElement as HTMLElement).blur();
+    return rendered;
+  };
+  const dayPickerTrigger = () =>
+    screen.getAllByRole('button', { name: /Day 2/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog') as HTMLElement;
+  const surface = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Show on this screen' })).getByRole('radio', { name });
+  const keepEditing = async (user: User) => {
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument());
+    // The panel is still open with the edits intact.
+    expect(within(inlinePanel()).getByLabelText('Notes')).toHaveValue('Bring cash');
+  };
+
+  const triggers: Array<[string, (user: User, view: View) => Promise<void>]> = [
+    ['tapping another row', async (user, view) => user.click(rowButton(view, 'Garden'))],
+    ['tapping the same row to collapse it', async (user, view) => user.click(rowButton(view, 'Temple'))],
+    ['the Close details button', async (user) => user.click(screen.getByRole('button', { name: 'Close details' }))],
+    ['the next day stepper', async (user) => user.click(screen.getByRole('button', { name: 'Next day' }))],
+    ['the previous day stepper', async (user) => user.click(screen.getByRole('button', { name: 'Previous day' }))],
+    ['the ] key', async (user) => user.keyboard(']')],
+    ['the [ key', async (user) => user.keyboard('[[')],
+    [
+      'the day picker',
+      async (user) => {
+        await user.click(dayPickerTrigger());
+        const picker = await screen.findByRole('dialog', { name: 'Days' });
+        await user.click(within(picker).getByRole('button', { name: /Day 3/ }));
+      },
+    ],
+    ['switching to Whole trip', async (user) => user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0])],
+    ['switching the phone surface', async (user) => user.click(surface('Map'))],
+    ['switching to Places', async (user) => user.click(surface('Places'))],
+    ['a lens that hides the row', async (user) => user.click(screen.getAllByRole('button', { name: /^Meals/ })[0])],
+    ['switching phase', async (user) => user.click(screen.getByRole('radio', { name: '3. Relive' }))],
+    ['turning on Select', async (user) => user.click(screen.getByRole('button', { name: 'Select' }))],
+    ['Escape', async (user) => user.keyboard('{Escape}')],
+  ];
+
+  it.each(triggers)('asks before %s, and Keep editing leaves the edits intact', async (_name, act) => {
+    const user = userEvent.setup();
+    const { view } = await editInline(user);
+    await act(user, view);
+    await keepEditing(user);
+  });
+
+  it('closes the panel when the edits are discarded', async () => {
+    const user = userEvent.setup();
+    const { view } = await editInline(user);
+    await user.click(rowButton(view, 'Garden'));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(within(inlinePanel()).queryByLabelText('Notes')).not.toBeInTheDocument());
+    await waitFor(() => expect(inlinePanel().textContent).toContain('Garden'));
+  });
+
+  it('discarding on a day change moves the day and drops the panel', async () => {
+    const user = userEvent.setup();
+    await editInline(user);
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('day=2027-03-03'));
+    expect(inlinePanel()).toBeFalsy();
+  });
+
+  it('does not ask when the inline panel has no edits', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await view.findAllByText('Temple');
+    await user.click(rowButton(view, 'Temple'));
+    await waitFor(() => expect(inlinePanel()).toBeTruthy());
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await user.click(surface('Map'));
+    await user.click(surface('Days'));
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('day=2027-03-03');
+  });
+
+  it('does not ask for a lens that keeps the open row visible', async () => {
+    const user = userEvent.setup();
+    await editInline(user);
+    await user.click(screen.getAllByRole('button', { name: /^Activities/ })[0]);
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    expect(within(inlinePanel()).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+});
+
+describe('TripChronicleView side panel guards and accessibility (desktop)', () => {
+  const makeActivity = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  const activities = [
+    makeActivity(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    makeActivity(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  const editSide = async (user: ReturnType<typeof userEvent.setup>) => {
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    const panel = screen.getByRole('tabpanel', { name: 'Details' });
+    await user.click(within(panel).getByRole('button', { name: 'Edit' }));
+    await user.type(within(panel).getByLabelText('Notes'), 'Bring cash');
+    (document.activeElement as HTMLElement).blur();
+  };
+
+  it('asks before another side tab replaces Details with unsaved edits', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Details' });
+    expect(within(panel).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+
+  it('moves to the other tab once the edits are discarded', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('tabpanel', { name: 'Budget' })).toBeInTheDocument();
+  });
+
+  it('asks before the Places view replaces the stream and Details', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    const browse = screen.getByRole('radiogroup', { name: 'Browse the trip by' });
+    await user.click(within(browse).getByRole('radio', { name: 'Places' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText('Places list')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel', { name: 'Details' })).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+
+  it('does not ask for the same switches when nothing is edited, and does not double-ask on selection', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    const browse = screen.getByRole('radiogroup', { name: 'Browse the trip by' });
+    await user.click(within(browse).getByRole('radio', { name: 'Places' }));
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+  });
+
+  it('labels the regions and gives the stream its own heading', async () => {
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await screen.findAllByText('Temple');
+    expect(screen.getByRole('complementary', { name: 'Days and trip essentials' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details, map, budget and essentials' })).toBeInTheDocument();
+    const stream = screen.getByRole('region', { name: /^Day 2/ });
+    expect(within(stream).getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(within(stream).getAllByRole('list').length).toBeGreaterThan(0);
+    expect(screen.getByRole('list', { name: 'Days' })).toBeInTheDocument();
+    // Every SegmentedControl is named.
+    screen.getAllByRole('radiogroup').forEach((group) => expect(group).toHaveAccessibleName());
+    screen.getAllByRole('tablist').forEach((tabs) => expect(tabs).toHaveAccessibleName());
+  });
+
+  it('marks the open row as current and gives focus back to it when Details closes', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await view.findAllByText('Temple');
+    const row = view.getAllByRole('button', { name: /Temple/ })[0];
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-current', 'true');
+    // Details takes focus when opened on purpose; closing it returns focus to the row.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(screen.getByTestId('location')).not.toHaveTextContent('item=');
+  });
+
+  it('keeps Details closed after Esc even though the URL catches up a render later', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('item='));
+    expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeInTheDocument();
   });
 });

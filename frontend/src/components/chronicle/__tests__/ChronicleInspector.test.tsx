@@ -420,6 +420,29 @@ describe('ChronicleInspector core fields', () => {
     });
   });
 
+  it('refuses an arrival before the departure, next to the field', async () => {
+    const user = await edit(transportBlock);
+    // Departure is 14:00 in Tokyo on the 14th.
+    fireEvent.change(screen.getByLabelText('Arrival time'), { target: { value: '2026-10-14T13:00' } });
+    await save(user);
+    const message = await screen.findByText("The arrival can't be before the departure.");
+    expect(screen.getByLabelText('Arrival time')).toHaveAttribute('aria-describedby', message.id);
+    expect(updateTransportation).not.toHaveBeenCalled();
+  });
+
+  it('saves an arrival time zone of its own and rereads the arrival in it', async () => {
+    const user = await edit(transportBlock);
+    expect(screen.getByLabelText('Arrival time zone')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Arrival time zone'), { target: { value: 'Europe/London' } });
+    await save(user);
+    await waitFor(() => expect(updateTransportation).toHaveBeenCalledTimes(1));
+    // 16:15 on the 14th, now read in London (UTC+1 in October).
+    expect(updateTransportation).toHaveBeenCalledWith(4, {
+      endTimezone: 'Europe/London',
+      arrivalTime: '2026-10-14T15:15:00.000Z',
+    });
+  });
+
   it('edits a stay type, confirmation number and booking link', async () => {
     const user = await edit({
       ...checkOutBlock,
@@ -869,5 +892,81 @@ describe('ChronicleInspector unsaved edits and details', () => {
     expect(screen.getByRole('radio', { name: '4 stars' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: '2 stars' }));
     expect(screen.getByRole('radio', { name: '2 stars' })).toBeChecked();
+  });
+});
+
+describe('ChronicleInspector accessibility', () => {
+  const block: ChronicleBlock = {
+    key: 'activity-1',
+    number: 1,
+    entityType: 'activity',
+    entityId: 1,
+    lens: 'activity',
+    title: 'Tea ceremony',
+    subtitle: null,
+    notes: null,
+    time: '2026-10-14T05:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+    allDay: false,
+    cost: null,
+    currency: null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    legacyTab: 'activities',
+    raw: { name: 'Tea ceremony', notes: null, cost: null, currency: null, start: '2026-10-14T05:00:00.000Z' },
+  };
+
+  const mount = (headingLevel?: 2 | 3 | 4) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ChronicleInspector
+          tripId={10}
+          block={block}
+          dayKey="2026-10-14"
+          defaultCurrency="USD"
+          onOpenLegacyTab={vi.fn()}
+          headingLevel={headingLevel}
+        />
+      </QueryClientProvider>
+    );
+  };
+
+  it('puts the Details heading at level 2 by default, with the title one level down', () => {
+    mount();
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Tea ceremony' })).toBeInTheDocument();
+  });
+
+  it('follows the level the page gives it when it sits under a row', () => {
+    mount(4);
+    expect(screen.getByRole('heading', { level: 4 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 5, name: 'Tea ceremony' })).toBeInTheDocument();
+  });
+
+  it('moves focus into the form on Edit, and back to Edit on Cancel', async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Title')).toHaveFocus();
+    expect(screen.getByLabelText('Title')).toHaveAttribute('aria-required', 'true');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
+  });
+
+  it('marks an empty title invalid and describes it by its message', async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.clear(screen.getByLabelText('Title'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const title = screen.getByLabelText('Title');
+    await waitFor(() => expect(title).toHaveAttribute('aria-invalid', 'true'));
+    const message = document.getElementById(title.getAttribute('aria-describedby') as string);
+    expect(message).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(title).toHaveFocus());
   });
 });

@@ -175,7 +175,7 @@ describe('timeline', () => {
     const byKey = new Map(items.map((item) => [item.key, item]));
     expect(byKey.get('ACTIVITY:1')?.timezone).toBe('Asia/Tokyo');
     expect(byKey.get('ACTIVITY:2')?.timezone).toBe('Europe/Rome');
-    expect(byKey.get('TRANSPORTATION:3')?.title).toBe('Train: Santa Lucia → Verona');
+    expect(byKey.get('TRANSPORTATION:3')?.title).toBe('Santa Lucia to Verona');
     expect(byKey.get('TRANSPORTATION:3')?.subtitle).toBe('Trenitalia FR1');
     expect(byKey.get('LODGING_CHECK_IN:4')?.title).toBe('Check in: Hotel Danieli');
     expect(byKey.get('LODGING_CHECK_OUT:4')?.confirmation).toBe('HD-1');
@@ -526,6 +526,7 @@ describe('smart context', () => {
         transportation: [
           leg(1, {
             scheduledStart: '2026-06-02T12:05:00Z',
+            startLocationText: 'Padua',
             endLocationText: 'Verona',
             status: 'delayed',
             delayMinutes: 20,
@@ -538,7 +539,7 @@ describe('smart context', () => {
     );
     expect(buildWidgetSnapshot(trip, findNextUp(items, now), now)).toMatchObject({
       tripTitle: 'Venice',
-      title: 'Train: Verona',
+      title: 'Padua to Verona',
       timeLabel: '2:05 PM',
       countdown: 'in 2h 05m',
       detail: 'Delayed 20m · ABC123',

@@ -24,6 +24,11 @@ const router = Router();
  *         schema:
  *           type: string
  *         description: 64-character hex share token
+ *     description: >
+ *       Places carry city, countryCode and firstDate (to group and order cities). Transport
+ *       carries carrier and vehicleNumber. customItems and meals ride with the itinerary.
+ *       Never included: costs, confirmation or booking numbers, seats, addresses, meal ratings
+ *       and notes, custom item notes and links, companions, expenses.
  *     responses:
  *       200:
  *         description: Sanitized trip payload

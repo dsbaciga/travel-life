@@ -693,7 +693,7 @@ instead: gold text on a gold wash, `.chip-active`, a gold border.
 `options` (`value`, `label`, and optionally `icon`, `title`, `iconOnly`, `hiddenBelow`), `value`,
 `onChange`, a required `ariaLabel`, and optionally `size` (`sm` or `md`) and `fullWidth`.
 
-- `variant="toggle"` (the default) is a radio group: a setting or a view mode (Days / Cities, the
+- `variant="toggle"` (the default) is a radio group: a setting or a view mode (Days / Places, the
   layout choice).
 - `variant="tabs"` is a tablist that switches panels. Give each panel
   `id={segmentedPanelId(idBase, value)}`, `role="tabpanel"` and

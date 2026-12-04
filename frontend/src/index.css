@@ -971,7 +971,6 @@ html.offline-banner-top main {
   /* Day section styles */
   .print-day {
     margin-bottom: 18pt;
-    page-break-inside: avoid;
     background: #fff !important;
     color: #000 !important;
   }
@@ -982,6 +981,26 @@ html.offline-banner-top main {
     margin-bottom: 8pt;
     border-left: 4pt solid #333;
     color: #000 !important;
+    /* Never stranded at the foot of a page: it stays with the item after it. */
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  /* The Timeline's printout keeps each whole day together; the Chronicle's days may span pages. */
+  .print-itinerary:not(.print-chronicle) .print-day {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .print-also-today {
+    font-size: 10pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #555;
+    margin: 4pt 0 6pt 0;
+    page-break-after: avoid;
+    break-after: avoid;
   }
 
   .print-day-number {
@@ -1012,6 +1031,7 @@ html.offline-banner-top main {
     border: 1pt solid #ddd;
     border-radius: 4pt;
     page-break-inside: avoid;
+    break-inside: avoid;
     background: #fff !important;
     color: #000 !important;
   }
@@ -1168,6 +1188,13 @@ html.offline-banner-top main {
     font-weight: bold;
     margin-bottom: 12pt;
     color: #000;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .print-unscheduled li {
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 
   .print-unscheduled-group {

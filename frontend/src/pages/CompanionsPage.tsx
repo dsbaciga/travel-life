@@ -429,7 +429,7 @@ export default function CompanionsPage() {
             </div>
             <div>
               <label htmlFor="companion-dietary" className="label">Dietary preferences</label>
-              <p className="text-xs text-gray-500 dark:text-dusk-400 mb-2">
+              <p className="text-xs text-slate dark:text-dusk-400 mb-2">
                 Track dietary restrictions to easily find suitable restaurants when traveling together.
               </p>
               <DietaryTagSelector
@@ -467,19 +467,18 @@ export default function CompanionsPage() {
                 return (
                   <div
                     key={companion.id}
-                    className={`border rounded-lg p-5 hover:shadow-lg transition-shadow relative flex flex-col min-h-[180px] ${
-                      companion.isMyself
-                        ? "border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/20"
-                        : "border-gray-200 dark:border-dusk-700 bg-white dark:bg-dusk-800"
+                    className={`card relative flex flex-col min-h-[180px] p-5 ${
+                      companion.isMyself ? "ring-2 ring-primary-300 dark:ring-gold/50" : ""
                     }`}
                   >
                     {/* Add to Trip button: top right on wider screens, in the button row on phones */}
                     <button
                       onClick={() => handleOpenAddToTrip(companion)}
                       aria-label={`Add ${companion.name} to trip`}
-                      className="hidden sm:block absolute top-3 right-3 px-2 py-1 text-xs bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded hover:bg-green-200 dark:hover:bg-green-800 font-medium transition-colors"
+                      className="btn btn-secondary btn-sm hidden sm:inline-flex absolute top-3 right-3"
                     >
-                      + Add to trip
+                      <Icon name="add" size={16} />
+                      Add to trip
                     </button>
 
                     <div className="flex-1 flex flex-col">
@@ -494,11 +493,11 @@ export default function CompanionsPage() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <h4 className="font-semibold text-lg text-gray-900 dark:text-white break-words [overflow-wrap:anywhere] sm:truncate">
+                            <h3 className="font-display font-semibold text-xl text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere] sm:truncate">
                               {companion.name}
-                            </h4>
+                            </h3>
                             {companion.isMyself && (
-                              <span className="text-xs bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full flex-shrink-0">
+                              <span className="text-xs bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold px-2 py-0.5 rounded-full flex-shrink-0">
                                 You
                               </span>
                             )}
@@ -507,7 +506,7 @@ export default function CompanionsPage() {
                             companion._count.tripAssignments > 0 && (
                               <button
                                 onClick={() => handleShowTrips(companion.id)}
-                                className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                className="btn-link-sm !px-0"
                               >
                                 {companion._count.tripAssignments}{" "}
                                 {companion._count.tripAssignments === 1
@@ -517,7 +516,7 @@ export default function CompanionsPage() {
                             )}
                           {companion._count &&
                             companion._count.tripAssignments === 0 && (
-                              <p className="text-sm text-gray-500 dark:text-dusk-400">
+                              <p className="text-sm text-slate dark:text-dusk-400">
                                 0 trips
                               </p>
                             )}
@@ -537,7 +536,7 @@ export default function CompanionsPage() {
                             onClick={() =>
                               setExpandedId(isExpanded ? null : companion.id)
                             }
-                            className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                            className="btn-link-sm !px-0"
                           >
                             <span className="inline-flex items-center gap-1">
                               <Icon name={isExpanded ? "collapse" : "expand"} size={16} />
@@ -546,15 +545,15 @@ export default function CompanionsPage() {
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-3 pt-3 border-t border-gray-200 dark:border-dusk-700 space-y-2 text-sm">
+                            <div className="mt-3 pt-3 border-t border-warm-gray dark:border-dusk-700 space-y-2 text-sm">
                               {companion.email && (
                                 <div>
-                                  <span className="font-medium text-gray-600 dark:text-dusk-400">
+                                  <span className="font-medium text-slate dark:text-dusk-400">
                                     Email:{" "}
                                   </span>
                                   <a
                                     href={`mailto:${companion.email}`}
-                                    className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+                                    className="text-primary-600 dark:text-teal-300 hover:underline break-all"
                                   >
                                     {companion.email}
                                   </a>
@@ -562,12 +561,12 @@ export default function CompanionsPage() {
                               )}
                               {companion.phone && (
                                 <div>
-                                  <span className="font-medium text-gray-600 dark:text-dusk-400">
+                                  <span className="font-medium text-slate dark:text-dusk-400">
                                     Phone:{" "}
                                   </span>
                                   <a
                                     href={`tel:${companion.phone}`}
-                                    className="text-blue-600 dark:text-blue-400 hover:underline"
+                                    className="text-primary-600 dark:text-teal-300 hover:underline"
                                   >
                                     {companion.phone}
                                   </a>
@@ -575,10 +574,10 @@ export default function CompanionsPage() {
                               )}
                               {companion.notes && (
                                 <div>
-                                  <span className="font-medium text-gray-600 dark:text-dusk-400 block mb-1">
+                                  <span className="font-medium text-slate dark:text-dusk-400 block mb-1">
                                     Notes:
                                   </span>
-                                  <p className="text-gray-700 dark:text-dusk-300 whitespace-pre-wrap">
+                                  <p className="text-charcoal dark:text-dusk-300 whitespace-pre-wrap">
                                     {companion.notes}
                                   </p>
                                 </div>
@@ -593,21 +592,22 @@ export default function CompanionsPage() {
                       <button
                         onClick={() => handleOpenAddToTrip(companion)}
                         aria-label={`Add ${companion.name} to trip`}
-                        className="sm:hidden basis-full px-3 py-2 text-sm bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded hover:bg-green-200 dark:hover:bg-green-800 font-medium"
+                        className="btn btn-secondary btn-sm sm:hidden basis-full"
                       >
-                        + Add to trip
+                        <Icon name="add" size={16} />
+                        Add to trip
                       </button>
                       <button
                         onClick={() => startEdit(companion)}
                         aria-label={`Edit ${companion.name}`}
-                        className="flex-1 px-3 py-2 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800 font-medium"
+                        className="btn btn-secondary btn-sm flex-1"
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => handleDeleteCompanion(companion.id)}
                         aria-label={`Delete ${companion.name}`}
-                        className="flex-1 px-3 py-2 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 font-medium"
+                        className="btn-link-danger-sm flex-1 justify-center"
                       >
                         Delete
                       </button>
@@ -623,7 +623,7 @@ export default function CompanionsPage() {
       <Modal
         isOpen={showTripsModal}
         onClose={closeTripsModal}
-        title={`${selectedCompanionTrips?.name}'s Trips`}
+        title={`${selectedCompanionTrips?.name}'s trips`}
         maxWidth="2xl"
         footer={
           <button onClick={closeTripsModal} className="w-full btn btn-secondary">
@@ -641,7 +641,7 @@ export default function CompanionsPage() {
             {selectedCompanionTrips.tripAssignments.map((assignment) => (
               <div
                 key={assignment.trip.id}
-                className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-dusk-700 rounded-lg border border-gray-200 dark:border-dusk-600"
+                className="flex items-center gap-3 p-4 bg-parchment dark:bg-dusk-700 rounded-lg border border-warm-gray dark:border-dusk-600"
               >
                 {/* Trash icon button on left */}
                 <button
@@ -652,7 +652,7 @@ export default function CompanionsPage() {
                       e
                     )
                   }
-                  className="flex-shrink-0 p-2 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900 rounded transition-colors"
+                  className="focus-ring inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors"
                   title="Remove companion from this trip"
                   aria-label="Remove companion from this trip"
                 >
@@ -666,11 +666,11 @@ export default function CompanionsPage() {
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
-                      <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
+                      <h3 className="font-display font-semibold text-lg text-charcoal dark:text-warm-gray mb-1">
                         {assignment.trip.title}
-                      </h4>
-                      <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-dusk-400">
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${getTripStatusColor(assignment.trip.status)}`}>
+                      </h3>
+                      <div className="flex items-center gap-3 text-sm text-slate dark:text-dusk-400">
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getTripStatusColor(assignment.trip.status)}`}>
                           {assignment.trip.status}
                         </span>
                         {assignment.trip.startDate && (
@@ -682,14 +682,14 @@ export default function CompanionsPage() {
                         )}
                       </div>
                     </div>
-                    <ChevronRightIcon className="w-5 h-5 text-gray-400 flex-shrink-0 ml-2" />
+                    <ChevronRightIcon className="w-5 h-5 text-slate dark:text-dusk-400 flex-shrink-0 ml-2" />
                   </div>
                 </Link>
               </div>
             ))}
           </div>
         ) : (
-          <EmptyState.Compact icon="beach" message="No trips found" />
+          <EmptyState.Compact icon="beach" message="No trips yet" />
         )}
       </Modal>
 
@@ -697,7 +697,7 @@ export default function CompanionsPage() {
       <Modal
         isOpen={showAddToTripModal}
         onClose={closeAddToTripModal}
-        title={`Add ${selectedCompanionForTrip?.name} to Trip`}
+        title={`Add ${selectedCompanionForTrip?.name} to trip`}
         maxWidth="2xl"
         footer={
           <button onClick={closeAddToTripModal} className="w-full btn btn-secondary">
@@ -715,15 +715,15 @@ export default function CompanionsPage() {
               <button
                 key={trip.id}
                 onClick={() => handleAddToTrip(trip.id)}
-                className="w-full text-left p-4 bg-gray-50 dark:bg-dusk-700 rounded-lg hover:bg-gray-100 dark:hover:bg-dusk-600 transition-colors border border-gray-200 dark:border-dusk-600"
+                className="w-full text-left p-4 bg-parchment dark:bg-dusk-700 rounded-lg hover:bg-parchment dark:hover:bg-dusk-600 transition-colors border border-warm-gray dark:border-dusk-600"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
+                    <h3 className="font-display font-semibold text-lg text-charcoal dark:text-warm-gray mb-1">
                       {trip.title}
-                    </h4>
-                    <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-dusk-400">
-                      <span className={`px-2 py-1 rounded text-xs font-medium ${getTripStatusColor(trip.status)}`}>
+                    </h3>
+                    <div className="flex items-center gap-3 text-sm text-slate dark:text-dusk-400">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getTripStatusColor(trip.status)}`}>
                         {trip.status}
                       </span>
                       {trip.startDate && (
@@ -734,7 +734,7 @@ export default function CompanionsPage() {
                       )}
                     </div>
                   </div>
-                  <PlusIcon className="w-5 h-5 text-green-600 dark:text-green-400 flex-shrink-0 ml-2" />
+                  <PlusIcon className="w-5 h-5 text-primary-600 dark:text-gold flex-shrink-0 ml-2" />
                 </div>
               </button>
             ))}
@@ -742,12 +742,12 @@ export default function CompanionsPage() {
         ) : (
           <div className="text-center py-8">
             <div className="mb-2 flex justify-center">
-              <Icon name="success" size={40} className="text-green-600 dark:text-green-400" />
+              <Icon name="success" size={40} className="text-primary-600 dark:text-gold" />
             </div>
-            <p className="text-gray-900 dark:text-white font-semibold mb-1">
-              All caught up!
+            <p className="text-charcoal dark:text-warm-gray font-semibold mb-1">
+              All caught up
             </p>
-            <p className="text-gray-600 dark:text-dusk-400">
+            <p className="text-slate dark:text-dusk-400">
               {selectedCompanionForTrip?.name} is already added to all
               your trips
             </p>

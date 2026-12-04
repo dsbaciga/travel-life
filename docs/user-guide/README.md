@@ -122,8 +122,8 @@ item it belongs to, and see all of them grouped by city.
 
 ### Seeing places by city
 
-Open the **Cities** tab (under **Lists**), or choose **Cities** in the Chronicle's
-**Days / Cities** switch. Each city lists its places and the items at each one. A place that
+Open the **Places** tab (under **Lists**), or choose **Places** in the Chronicle's
+**Days / Places** switch. Places are grouped by city, and each city lists its places and the items at each one. A place that
 nothing points at yet appears under **Saved places**; use **Saved place** to add one without an item.
 Older links that say `?tab=locations` open this view.
 
@@ -451,10 +451,10 @@ tags, checklists and jet lag calculator, and a **More trip actions** menu.
 - **Phases.** **1. Plan**, **2. Go** and **3. Relive** change what the side panel offers: items to
   place on a day, a pocket reference for the road, and trip memories. The phase follows the trip's
   dates unless you pick one.
-- **Days and Cities.** The day list sits beside the day's items. Each row shows the time, an icon for
+- **Days and Places.** The day list sits beside the day's items. Each row shows the time, an icon for
   what it is, the title and small facts such as the place, rating or confirmation number. Items with
   no time of day are grouped under **Also today**. Days are numbered from the trip's first day; a day
-  outside the trip's dates is **Before the trip** or **After the trip**. **Cities** shows places
+  outside the trip's dates is **Before the trip** or **After the trip**. **Places** shows places
   grouped by city.
 - **Day or Trip.** Show one day, or the whole trip with every day under its own heading.
 - **Details.** Click a row to open **Details**: the item's fields, editable in place. On a phone
@@ -465,7 +465,7 @@ tags, checklists and jet lag calculator, and a **More trip actions** menu.
 - **Print.** Print this day or the whole trip.
 - **Map, Budget and Essentials** sit in the side panel beside **Details**.
 
-The address in your browser records the day, open item, Days or Cities view and phase, so you can
+The address in your browser records the day, open item, Days or Places view and phase, so you can
 copy it, bookmark it, or come back to it with the browser's back button.
 
 ### Tabs and sections
@@ -477,7 +477,7 @@ In the Tabs and Sidebar layouts, and when a link opens a tab, a trip's tabs are 
 | Overview | Overview |
 | Itinerary | Timeline, Trip map, Route planner |
 | Photos | Photos, Photo map, Photo timeline |
-| Lists | Cities, Activities, No day yet, Transport, Stays, Links, Custom |
+| Lists | Places, Activities, No day yet, Transport, Stays, Links, Custom |
 | Journal | Journal, Food log |
 | Essentials | Budget, Deadlines, Companions, Emergency, Local norms |
 
@@ -722,6 +722,11 @@ Because photo files are not in the JSON, back those up separately.
 | `Ctrl+S` (`Cmd+S` on Mac) | Save, while an add or edit form is open |
 | `Escape` | Close modal/panel |
 | `?` | Show keyboard shortcuts help |
+| `[` / `]` | Previous / next day, in the Trip Chronicle |
+| `t` | Go to today, when today is a day of the trip |
+| `a` | Add to the day shown |
+
+Single-key shortcuts do nothing while you are typing in a field or a dialog is open.
 
 ---
 

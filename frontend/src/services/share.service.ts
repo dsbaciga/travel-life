@@ -19,6 +19,12 @@ export interface PublicLocation {
   longitude: number | null;
   notes: string | null;
   excludeFromMap: boolean;
+  /** The city the place sits in. Optional: an older cached payload has none. */
+  city?: string | null;
+  /** ISO 3166-1 alpha-2, present only with a city. */
+  countryCode?: string | null;
+  /** Earliest dated item at the place (ISO); orders cities the way the trip reached them. */
+  firstDate?: string | null;
 }
 
 export interface PublicActivity {
@@ -42,6 +48,32 @@ export interface PublicTransportation {
   endTimezone: string | null;
   from: string | null;
   to: string | null;
+  /** Carrier or company. Optional: an older cached payload has none. */
+  carrier?: string | null;
+  /** Flight, train or vehicle number (never a booking number). */
+  vehicleNumber?: string | null;
+}
+
+export interface PublicCustomItem {
+  id: number;
+  name: string;
+  /** The custom item type's name, or null when untyped. */
+  type: string | null;
+  allDay: boolean;
+  startTime: string | null;
+  endTime: string | null;
+  timezone: string | null;
+  locationName: string | null;
+}
+
+export interface PublicMeal {
+  id: number;
+  restaurantName: string;
+  dish: string;
+  /** Calendar day (YYYY-MM-DD); null means "use the linked activity's day". */
+  date: string | null;
+  activityId: number | null;
+  locationName: string | null;
 }
 
 export interface PublicLodging {
@@ -86,6 +118,9 @@ export interface PublicTrip {
   activities: PublicActivity[];
   transportation: PublicTransportation[];
   lodging: PublicLodging[];
+  /** Optional: an older cached payload has neither. */
+  customItems?: PublicCustomItem[];
+  meals?: PublicMeal[];
   journalEntries: PublicJournalEntry[];
   photos: PublicPhoto[];
 }

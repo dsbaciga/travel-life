@@ -1,14 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useId } from "react";
 import type { PhotoAlbum } from "../types/photo";
 import LinkButton from "./LinkButton";
 import { useTripLinkSummary } from "../hooks/useTripLinkSummary";
 import MarkdownEditor from "./MarkdownEditor";
 import ImmichAlbumPanel from "./ImmichAlbumPanel";
-import { pushModal, popModal, isTopModal } from "../utils/modalStack";
 import Icon from "./ui/Icon";
-
-/** Selector for all focusable elements within a modal */
-const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import FormModal from "./FormModal";
 
 interface AlbumModalProps {
   album?: PhotoAlbum; // If provided, we're editing; otherwise creating
@@ -31,75 +28,13 @@ export default function AlbumModal({
   const [name, setName] = useState(album?.name || "");
   const [description, setDescription] = useState(album?.description || "");
   const [saving, setSaving] = useState(false);
-  const modalRef = useRef<HTMLDivElement>(null);
-  const triggerElementRef = useRef<HTMLElement | null>(null);
-  const modalStackIdRef = useRef<number | null>(null);
+  const formId = useId();
+  const nameId = useId();
 
   // Fetch link summary for this album
   const { getLinkSummary, invalidate: invalidateLinkSummary } = useTripLinkSummary(tripId);
 
   const isEdit = !!album;
-
-  // Handle keyboard events including focus trap
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    // A dialog stacked above this one (e.g. the Immich export confirmation) owns the keyboard.
-    if (!isTopModal(modalStackIdRef.current)) return;
-
-    // Escape to close
-    if (e.key === 'Escape') {
-      onClose();
-      return;
-    }
-
-    // Focus trap - keep Tab navigation within the modal
-    if (e.key === 'Tab' && modalRef.current) {
-      const focusableElements = modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (focusableElements.length === 0) return;
-
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements[focusableElements.length - 1];
-
-      if (e.shiftKey && document.activeElement === firstElement) {
-        e.preventDefault();
-        lastElement.focus();
-      } else if (!e.shiftKey && document.activeElement === lastElement) {
-        e.preventDefault();
-        firstElement.focus();
-      }
-    }
-  }, [onClose]);
-
-  // Register in the shared modal stack (ref-counted scroll lock, and tells a dialog
-  // opened on top of this one that it is the topmost). Declared before the keyboard
-  // effect so the id is set by the time a key can arrive.
-  useEffect(() => {
-    const id = pushModal();
-    modalStackIdRef.current = id;
-    return () => {
-      popModal(id);
-      modalStackIdRef.current = null;
-    };
-  }, []);
-
-  // Focus management and keyboard handling
-  useEffect(() => {
-    // Store the currently focused element to restore later
-    triggerElementRef.current = document.activeElement as HTMLElement;
-
-    // Focus the first input (the name input has autoFocus, but this ensures it)
-    setTimeout(() => {
-      const firstInput = modalRef.current?.querySelector<HTMLElement>('input, select, textarea');
-      firstInput?.focus();
-    }, 0);
-
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      // Return focus to the trigger element
-      triggerElementRef.current?.focus();
-    };
-  }, [handleKeyDown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,44 +55,45 @@ export default function AlbumModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[80] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="album-modal-title"
-    >
-      <div
-        ref={modalRef}
-        tabIndex={-1}
-        className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl max-w-md w-full"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-dusk-700">
-          <h2 id="album-modal-title" className="text-xl font-bold text-gray-900 dark:text-white">
-            {isEdit ? "Edit album" : "Create album"}
-          </h2>
+    <FormModal
+      isOpen
+      onClose={onClose}
+      title={isEdit ? "Edit album" : "Create album"}
+      maxWidth="md"
+      formId={formId}
+      footer={
+        <div className="flex w-full justify-end gap-3">
           <button
-            onClick={onClose}
             type="button"
-            aria-label="Close"
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-dusk-200 min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-dusk-700"
+            onClick={onClose}
+            className="btn btn-secondary"
+            disabled={saving}
           >
-            <Icon name="close" size={24} />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className="btn btn-primary"
+            disabled={saving || !name.trim()}
+          >
+            {saving ? "Saving…" : isEdit ? "Save changes" : "Create album"}
           </button>
         </div>
-
+      }
+    >
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
-              htmlFor="album-name"
-              className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+              htmlFor={nameId}
+              className="label"
             >
-              Album Name *
+              Album name *
             </label>
             <input
               type="text"
-              id="album-name"
+              id={nameId}
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="input"
@@ -172,14 +108,14 @@ export default function AlbumModal({
             onChange={(val) => setDescription(val)}
             rows={3}
             placeholder="Add a description for this album…"
-            label="Description (Optional)"
+            label="Description (optional)"
             compact
           />
 
           {/* Entity Linking Section */}
           {isEdit ? (
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2">
+              <label className="label">
                 Links
               </label>
               <div className="flex items-center gap-2">
@@ -194,41 +130,21 @@ export default function AlbumModal({
                   }}
                   size="md"
                 />
-                <span className="text-sm text-gray-600 dark:text-dusk-400">
-                  Link this album to locations, activities, photos, and more
+                <span className="text-sm text-slate dark:text-dusk-400">
+                  Link this album to places, activities, photos, and more
                 </span>
               </div>
             </div>
           ) : (
-            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-              <p className="text-sm text-blue-700 dark:text-blue-300">
-                <Icon name="lightbulb" size={16} className="align-text-bottom" /> After creating this album, you'll be able to link it to locations, activities, and other trip entities.
+            <div className="bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg p-3">
+              <p className="text-sm text-primary-800 dark:text-accent-200">
+                <Icon name="lightbulb" size={16} className="align-text-bottom" /> After creating this album, you'll be able to link it to places, activities, and other trip items.
               </p>
             </div>
           )}
 
           {isEdit && album && <ImmichAlbumPanel album={album} onChanged={onUpdate} />}
-
-          {/* Actions */}
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn btn-secondary"
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={saving || !name.trim()}
-            >
-              {saving ? "Saving…" : isEdit ? "Save changes" : "Create album"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </FormModal>
   );
 }

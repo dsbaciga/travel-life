@@ -513,7 +513,7 @@ token is done by the trip owner via `POST/DELETE /api/trips/:id/share*` (see Tri
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/trips/:token` | Get a sanitized, read-only view of a shared trip. Each photo carries an `isFavorite` flag; the public page shows the starred photos as a Highlights set | No |
+| GET | `/trips/:token` | Get a sanitized, read-only view of a shared trip. Each photo carries an `isFavorite` flag; the public page shows the starred photos as a Highlights set. Places carry `city`, `countryCode` and `firstDate` (earliest dated item there, to order cities); transport carries `carrier` and `vehicleNumber`; `customItems` and `meals` (restaurant, dish, day, place name) ride with the itinerary. Never included: costs, confirmation/booking numbers, seats, addresses, ratings, notes on meals and custom items, expenses | No |
 | GET | `/trips/:token/photos/:photoId/file` | Stream a shared trip's photo binary (the authenticated `/uploads` route is not reachable without a token) | No |
 | GET | `/trips/:token/photos/:photoId/thumbnail` | Stream a shared trip's photo thumbnail | No |
 

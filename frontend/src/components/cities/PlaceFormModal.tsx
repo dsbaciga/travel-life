@@ -69,7 +69,7 @@ function fieldsFromPlace(place: Location | null): PlaceFields {
 
 /**
  * The place form: name, map search, address, city, category, opening hours, notes, favourite and
- * "exclude from map". Used from the city view to edit a place or to save one that no item points
+ * "exclude from map". Used from the Places view to edit a place or to save one that no item points
  * at yet. (It is the form the standalone Places list used.)
  */
 export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved }: PlaceFormModalProps) {

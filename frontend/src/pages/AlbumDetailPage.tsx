@@ -18,6 +18,9 @@ import { getAccessToken } from "../lib/axios";
 import MarkdownRenderer from "../components/MarkdownRenderer";
 import toast from "react-hot-toast";
 import Icon from "../components/ui/Icon";
+import Modal from "../components/Modal";
+import LoadingSpinner from "../components/LoadingSpinner";
+import EmptyState from "../components/EmptyState";
 
 export default function AlbumDetailPage() {
   const { tripId, albumId } = useParams<{ tripId: string; albumId: string }>();
@@ -264,9 +267,9 @@ export default function AlbumDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8 text-gray-900 dark:text-white">
-          Loading
+      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
+        <div className="max-w-[1600px] mx-auto px-6 py-8">
+          <LoadingSpinner.FullPage message="Loading album…" />
         </div>
       </div>
     );
@@ -274,16 +277,20 @@ export default function AlbumDetailPage() {
 
   if (!album) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8 text-gray-900 dark:text-white">
-          Album not found
+      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
+        <div className="max-w-[1600px] mx-auto px-6 py-8">
+          <EmptyState
+            icon="album"
+            message="We can't find that album"
+            subMessage="It may have been deleted."
+          />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dusk-900">
+    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
       <div className="max-w-[1600px] mx-auto px-6 py-8">
         <div className="[@media(pointer:coarse)]:[&_a]:inline-flex [@media(pointer:coarse)]:[&_a]:items-center [@media(pointer:coarse)]:[&_a]:min-h-[44px]">
           <Breadcrumbs
@@ -296,17 +303,17 @@ export default function AlbumDetailPage() {
         </div>
 
         {isEditMode ? (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6 mb-8">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+          <div className="card mb-8">
+            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
               Edit album
             </h2>
             <form onSubmit={handleUpdateAlbum} className="space-y-4">
               <div>
                 <label
                   htmlFor={albumNameId}
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+                  className="label"
                 >
-                  Album Name *
+                  Album name *
                 </label>
                 <input
                   type="text"
@@ -321,7 +328,7 @@ export default function AlbumDetailPage() {
               <div>
                 <label
                   htmlFor={albumDescriptionId}
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+                  className="label"
                 >
                   Description
                 </label>
@@ -335,8 +342,8 @@ export default function AlbumDetailPage() {
               </div>
 
               {/* Entity Linking Info */}
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                <p className="text-sm text-blue-700 dark:text-blue-300">
+              <div className="bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg p-3">
+                <p className="text-sm text-primary-800 dark:text-accent-200">
                   <Icon name="lightbulb" size={16} className="align-text-bottom" /> Use the link button in the album header to connect this album to places, activities, and other trip entities.
                 </p>
               </div>
@@ -355,19 +362,19 @@ export default function AlbumDetailPage() {
             </form>
           </div>
         ) : (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6 mb-8">
+          <div className="card mb-8">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
               <div className="flex-1 min-w-0">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2 break-words">
+                <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray mb-2 break-words">
                   {album.name}
                 </h1>
                 {album.description && (
-                  <div className="text-gray-600 dark:text-dusk-400 mb-4">
+                  <div className="text-slate dark:text-dusk-400 mb-4">
                     <MarkdownRenderer content={album.description} />
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <p className="text-gray-500 dark:text-dusk-400">
+                  <p className="text-slate dark:text-dusk-400">
                     {photosPagination.total} photo
                     {photosPagination.total !== 1 ? "s" : ""}
                   </p>
@@ -402,7 +409,8 @@ export default function AlbumDetailPage() {
                   onClick={handleOpenPhotoSelector}
                   className="btn btn-primary w-full sm:w-auto"
                 >
-                  + Add photos
+                  <Icon name="add" size={20} />
+                  Add photos
                 </button>
                 <LinkButton
                   tripId={parseInt(tripId!)}
@@ -427,27 +435,26 @@ export default function AlbumDetailPage() {
         )}
 
         {photosPagination.items.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-dusk-800 rounded-lg shadow">
-            <p className="text-gray-500 dark:text-dusk-400 mb-4">
-              No photos in this album yet.
-            </p>
+          <div className="card text-center py-12">
+            <EmptyState.Compact icon="photo" message="No photos in this album yet" />
             <div className="flex gap-3 justify-center">
               <button
                 onClick={handleOpenPhotoSelector}
                 className="btn btn-primary"
               >
-                + Add photos
+                <Icon name="add" size={20} />
+                Add photos
               </button>
               <Link
                 to={`/trips/${tripId}`}
                 className="btn btn-secondary"
               >
-                Go to Trip Gallery
+                Go to trip gallery
               </Link>
             </div>
           </div>
         ) : (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
+          <div className="card">
             <PhotoGallery
               photos={photosPagination.items}
               canEdit={canEditTrip}
@@ -480,128 +487,105 @@ export default function AlbumDetailPage() {
             </div>
 
             {/* Debug info */}
-            <div className="mt-4 text-xs text-gray-400 text-center">
+            <div className="mt-4 text-xs text-slate dark:text-dusk-400 text-center">
               Page {photosPagination.currentPage}/{photosPagination.totalPages} | Photos: {photosPagination.items.length}/{photosPagination.total}
             </div>
           </div>
         )}
 
         {/* Photo Selector Modal */}
-        {showPhotoSelector && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[80] p-4">
-            <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] flex flex-col">
-              {/* Header */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-dusk-700">
-                <div>
-                  <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                    Add Photos to Album
-                  </h2>
-                  <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
-                    {selectedPhotoIds.size} photo{selectedPhotoIds.size !== 1 ? 's' : ''} selected
-                  </p>
-                </div>
+        <Modal
+          isOpen={showPhotoSelector}
+          onClose={() => setShowPhotoSelector(false)}
+          title="Add photos to album"
+          maxWidth="6xl"
+          footer={
+            <div className="flex w-full flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedPhotoIds.size === availablePhotos.length) {
+                    setSelectedPhotoIds(new Set());
+                  } else {
+                    setSelectedPhotoIds(new Set(availablePhotos.map(p => p.id)));
+                  }
+                }}
+                className="btn-link-sm self-start whitespace-nowrap sm:self-auto"
+              >
+                {selectedPhotoIds.size === availablePhotos.length ? "Deselect all" : "Select all"}
+              </button>
+              <div className="flex justify-end gap-3">
                 <button
+                  type="button"
                   onClick={() => setShowPhotoSelector(false)}
-                  type="button"
-                  aria-label="Close"
-                  className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-dusk-200 hover:bg-gray-100 dark:hover:bg-dusk-700"
+                  className="btn btn-secondary"
                 >
-                  <Icon name="close" size={24} />
+                  Cancel
                 </button>
-              </div>
-
-              {/* Photo Grid */}
-              <div className="flex-1 overflow-y-auto p-6">
-                {availablePhotos.length === 0 ? (
-                  <div className="text-center py-12">
-                    <p className="text-gray-500 dark:text-dusk-400">
-                      No more photos available to add to this album.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-4">
-                    {availablePhotos.map((photo) => {
-                      const isSelected = selectedPhotoIds.has(photo.id);
-                      let photoUrl: string | null = null;
-                      
-                      if (photo.source === "immich") {
-                        photoUrl = thumbnailCache[photo.id] || null;
-                      } else {
-                        photoUrl = getFullAssetUrl(photo.thumbnailPath);
-                      }
-
-                      return (
-                        <button
-                          key={photo.id}
-                          type="button"
-                          onClick={() => togglePhotoSelection(photo.id)}
-                          className={`relative aspect-square rounded-lg overflow-hidden border-4 transition-all ${
-                            isSelected
-                              ? "border-blue-500 ring-2 ring-blue-500"
-                              : "border-transparent hover:border-gray-300 dark:hover:border-dusk-600"
-                          }`}
-                        >
-                          {photoUrl ? (
-                            <img
-                              src={photoUrl}
-                              alt={photo.caption || "Photo"}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full bg-gray-200 dark:bg-dusk-700 flex items-center justify-center">
-                              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
-                            </div>
-                          )}
-                          {isSelected && (
-                            <div className="absolute inset-0 bg-blue-500 bg-opacity-30 flex items-center justify-center">
-                              <Icon name="check" size={32} className="text-white" />
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Footer */}
-              <div className="flex flex-col sm:flex-row sm:justify-between items-stretch sm:items-center gap-3 p-4 sm:p-6 border-t border-gray-200 dark:border-dusk-700">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (selectedPhotoIds.size === availablePhotos.length) {
-                      setSelectedPhotoIds(new Set());
-                    } else {
-                      setSelectedPhotoIds(new Set(availablePhotos.map(p => p.id)));
-                    }
-                  }}
-                  className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium whitespace-nowrap self-start sm:self-auto"
+                  onClick={handleAddSelectedPhotos}
+                  disabled={selectedPhotoIds.size === 0 || isAddingPhotos}
+                  className="btn btn-primary"
                 >
-                  {selectedPhotoIds.size === availablePhotos.length ? "Deselect all" : "Select all"}
+                  {isAddingPhotos
+                    ? "Adding…"
+                    : `Add ${selectedPhotoIds.size} photo${selectedPhotoIds.size !== 1 ? 's' : ''}`}
                 </button>
-                <div className="flex gap-3 justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setShowPhotoSelector(false)}
-                    className="btn btn-secondary"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddSelectedPhotos}
-                    disabled={selectedPhotoIds.size === 0 || isAddingPhotos}
-                    className="btn btn-primary"
-                  >
-                    {isAddingPhotos
-                      ? "Adding…"
-                      : `Add ${selectedPhotoIds.size} Photo${selectedPhotoIds.size !== 1 ? 's' : ''}`}
-                  </button>
-                </div>
               </div>
             </div>
-          </div>
-        )}
+          }
+        >
+          <p className="mb-4 text-sm text-slate dark:text-dusk-400">
+            {selectedPhotoIds.size} photo{selectedPhotoIds.size !== 1 ? 's' : ''} selected
+          </p>
+          {availablePhotos.length === 0 ? (
+            <EmptyState.Compact icon="photo" message="No more photos available to add to this album" />
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-4">
+              {availablePhotos.map((photo) => {
+                const isSelected = selectedPhotoIds.has(photo.id);
+                let photoUrl: string | null = null;
+
+                if (photo.source === "immich") {
+                  photoUrl = thumbnailCache[photo.id] || null;
+                } else {
+                  photoUrl = getFullAssetUrl(photo.thumbnailPath);
+                }
+
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => togglePhotoSelection(photo.id)}
+                    className={`focus-ring relative aspect-square rounded-lg overflow-hidden border-4 transition-all ${
+                      isSelected
+                        ? "border-primary-500 ring-2 ring-primary-500 dark:border-gold dark:ring-gold"
+                        : "border-transparent hover:border-warm-gray dark:hover:border-dusk-600"
+                    }`}
+                  >
+                    {photoUrl ? (
+                      <img
+                        src={photoUrl}
+                        alt={photo.caption || "Photo"}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-warm-gray dark:bg-dusk-700 flex items-center justify-center">
+                        <LoadingSpinner size="sm" />
+                      </div>
+                    )}
+                    {isSelected && (
+                      <div className="absolute inset-0 bg-primary-500 bg-opacity-30 flex items-center justify-center">
+                        <Icon name="check" size={32} className="text-white" />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Modal>
 
         <ConfirmDialogComponent />
       </div>

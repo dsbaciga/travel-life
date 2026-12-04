@@ -2,6 +2,10 @@ import { createRoot } from 'react-dom/client'
 import { Workbox } from 'workbox-window'
 import './index.css'
 import App from './App.tsx'
+import { installNavigationBlockListener } from './hooks/useNavigationBlock'
+
+// Must be added before the router's own popstate listener; see the function's comment.
+installNavigationBlockListener();
 
 declare global {
   interface Window {

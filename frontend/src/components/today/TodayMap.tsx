@@ -42,23 +42,36 @@ function MapFallback() {
   );
 }
 
+/** A map with nothing pinned on it yet: still a map, with a short note saying why it is empty. */
 function EmptyMap({
   message,
+  locations = [],
   actionLabel,
   actionTo,
 }: {
   message: string;
+  locations?: Location[];
   actionLabel?: string;
   actionTo?: string;
 }) {
   return (
-    <div className="h-full flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-primary-500/20 dark:border-navy-700 bg-white/60 dark:bg-navy-800/60 p-6 text-center">
-      <p className="text-sm text-slate dark:text-dusk-400 max-w-xs">{message}</p>
-      {actionLabel && actionTo && (
-        <Link to={actionTo} className="btn btn-secondary text-sm">
-          {actionLabel}
-        </Link>
-      )}
+    <div className="relative h-full rounded-xl overflow-hidden border border-primary-500/10 dark:border-navy-700">
+      <PlacesVisitedMapContainer locations={locations} transportation={[]} />
+      <div
+        className={`${
+          actionLabel && actionTo ? 'pointer-events-auto' : 'pointer-events-none'
+        } absolute inset-x-3 bottom-3 z-[400] mx-auto w-fit max-w-xs rounded-lg bg-white/95 dark:bg-navy-800/95 px-3 py-2 text-center text-sm text-slate dark:text-dusk-400 shadow-sm flex flex-col items-center gap-1.5`}
+      >
+        <p>{message}</p>
+        {actionLabel && actionTo && (
+          <Link
+            to={actionTo}
+            className="text-sm font-medium text-primary-600 dark:text-gold hover:underline"
+          >
+            {actionLabel}
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
@@ -145,9 +158,19 @@ export default function TodayMap({
 
       <div className="flex-1 min-h-0">
         <Suspense fallback={<MapFallback />}>
-          {scope === 'today' && (
-            <AgendaMap items={agenda} activeKey={activeKey} onSelect={onSelect} className="h-full" />
-          )}
+          {scope === 'today' &&
+            (todayHasPins ? (
+              <AgendaMap items={agenda} activeKey={activeKey} onSelect={onSelect} className="h-full" />
+            ) : (
+              <EmptyMap
+                locations={tripLocations}
+                message={
+                  agenda.length === 0
+                    ? 'Nothing planned for today yet.'
+                    : 'Add a place to today\u2019s items to see them here.'
+                }
+              />
+            ))}
 
           {scope === 'trip' &&
             (tripHasCoords ? (

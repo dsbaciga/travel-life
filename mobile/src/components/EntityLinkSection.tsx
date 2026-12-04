@@ -8,7 +8,6 @@ import { StyleSheet, View } from 'react-native';
 import type { EntityId, EntityLinkDto, EntityType, SyncEntityKind } from '@travel-life/shared';
 import {
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS,
   LINK_RELATIONSHIPS,
   LINK_RELATIONSHIP_LABELS,
 } from '@travel-life/shared';
@@ -17,6 +16,7 @@ import { removeLink, updateLink } from '../domain/mutations';
 import { getDb } from '../lib/db';
 import { isFormKind } from '../lib/entityForms';
 import { useLinks } from '../lib/hooks';
+import { linkGroupLabel } from '../lib/labels';
 import { notifyLocalChange, useSync } from '../lib/sync';
 import { spacing } from '../lib/theme';
 import { showActionSheet } from './ActionSheet';
@@ -37,12 +37,12 @@ interface ResolvedLink {
 
 /** Best human name for any linkable entity row. */
 export function entityLabel(type: EntityType, row: Record<string, unknown> | null): string {
-  if (!row) return `${ENTITY_TYPE_LABELS[type]} (unavailable offline)`;
+  if (!row) return `${linkGroupLabel(type)} (unavailable offline)`;
   for (const key of ['name', 'title', 'caption', 'dish', 'description', 'url']) {
     const value = row[key];
     if (typeof value === 'string' && value.trim()) return value;
   }
-  return ENTITY_TYPE_LABELS[type];
+  return linkGroupLabel(type);
 }
 
 export default function EntityLinkSection({ tripId, type, id }: EntityLinkSectionProps) {
@@ -148,7 +148,7 @@ export default function EntityLinkSection({ tripId, type, id }: EntityLinkSectio
         groups.map(({ groupType, items }) => (
           <Card key={groupType}>
             <AppText variant="label" muted>
-              {ENTITY_TYPE_LABELS[groupType]}
+              {linkGroupLabel(groupType)}
             </AppText>
             {items.map((item) => (
               <Row key={String(item.link.id)} style={styles.linkRow}>

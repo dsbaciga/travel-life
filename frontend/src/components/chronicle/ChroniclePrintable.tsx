@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import MarkdownRenderer from '../MarkdownRenderer';
 import formatCurrency from '../../utils/formatCurrency';
-import { formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
+import { formatDateOnly, formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
-import { chronicleTypeLabel } from './chronicleTypes';
+import { chronicleSubtitle, chronicleTypeLabel, splitAlsoToday } from './chronicleTypes';
 import { friendlyZoneLabel } from './chronicleOptions';
 
 export interface ChroniclePrintDay {
@@ -27,16 +27,28 @@ export interface ChroniclePrintableProps {
   defaultCurrency: string;
 }
 
-/** An item's time for print: "start to end" when it has an end, each in its own zone. */
-function printTimeLabel(block: ChronicleBlock): string {
-  if (!block.time) return 'All day';
+/** One instant for print, with the zone abbreviation only when the zone is not the trip's. */
+function timeInZone(iso: string, zone: string, tripTimezone: string): string {
+  const time = formatTimeInTimezone(iso, zone, null, false);
+  return zone && zone !== tripTimezone ? `${time} ${getTimezoneAbbreviation(zone, new Date(iso))}` : time;
+}
+
+/**
+ * A timed item's time for print: "start to end" when it has an end, each in its own zone. A zone is
+ * named only when it differs from the trip's, as on screen. Untimed items have no time text, except a
+ * real all-day activity (it has a start but is flagged all day), which says "All day".
+ */
+function printTimeLabel(block: ChronicleBlock, tripTimezone: string): string | null {
+  if (!block.time) {
+    const isTimedKind = block.entityType === 'activity' || block.entityType === 'custom';
+    return isTimedKind && block.raw?.start ? 'All day' : null;
+  }
   const isTransport = block.entityType === 'transportation';
   const end = isTransport ? block.raw?.arrivalTime : block.raw?.endTime;
-  if (!end) return formatTimeInTimezone(block.time, block.timezone);
+  const start = timeInZone(block.time, block.timezone, tripTimezone);
+  if (!end) return start;
   const endZone = (isTransport && block.raw?.endTimezone) || block.timezone;
-  // One zone label when both ends share it; otherwise each end names its own.
-  const sameZone = endZone === block.timezone;
-  return `${formatTimeInTimezone(block.time, block.timezone, null, !sameZone)} to ${formatTimeInTimezone(end, endZone)}`;
+  return `${start} to ${timeInZone(end, endZone, tripTimezone)}`;
 }
 
 /**
@@ -52,8 +64,40 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
       ? `${formatDateOnly(days[0].day)} to ${formatDateOnly(days[days.length - 1].day)}`
       : '';
 
+  const renderItem = (block: ChronicleBlock) => {
+    const time = printTimeLabel(block, tripTimezone);
+    const subtitle = chronicleSubtitle(block);
+    return (
+      <div key={block.key} className="print-item">
+        <div className="print-item-header">
+          <span className="print-item-type">{chronicleTypeLabel(block.entityType)}</span>
+          {time && <span className="print-item-time">{time}</span>}
+        </div>
+        <div className="print-item-title">{block.title}</div>
+        {subtitle && <div className="print-item-subtitle">{subtitle}</div>}
+        {block.place?.name && (
+          <div className="print-item-detail">
+            Place: {block.place.name}
+            {block.endPlace?.name ? ` to ${block.endPlace.name}` : ''}
+          </div>
+        )}
+        {block.confirmationNumber && (
+          <div className="print-item-detail">Confirmation number: {block.confirmationNumber}</div>
+        )}
+        {block.cost != null && block.cost > 0 && (
+          <div className="print-item-detail">Cost: {formatCurrency(block.cost, block.currency || defaultCurrency)}</div>
+        )}
+        {block.notes && (
+          <div className="print-item-notes">
+            <MarkdownRenderer content={block.notes} compact />
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="print-itinerary" data-testid="chronicle-printable">
+    <div className="print-itinerary print-chronicle" data-testid="chronicle-printable">
       <div className="print-header">
         <h1 className="print-title">{tripTitle}</h1>
         {subtitle && <p className="print-dates">{subtitle}</p>}
@@ -62,6 +106,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
 
       {days.map((printDay) => {
         const { day, blocks } = printDay;
+        const { timed, alsoToday } = splitAlsoToday(blocks);
         return (
         <div key={day} className="print-day">
           <div className="print-day-header">
@@ -72,37 +117,13 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
             <div className="print-day-empty">Nothing planned.</div>
           ) : (
             <div className="print-day-items">
-              {blocks.map((block) => (
-                <div key={block.key} className="print-item">
-                  <div className="print-item-header">
-                    <span className="print-item-type">{chronicleTypeLabel(block.entityType)}</span>
-                    <span className="print-item-time">
-                      {printTimeLabel(block)}
-                    </span>
-                  </div>
-                  <div className="print-item-title">{block.title}</div>
-                  {block.subtitle && <div className="print-item-subtitle">{block.subtitle}</div>}
-                  {block.place?.name && (
-                    <div className="print-item-detail">
-                      Place: {block.place.name}
-                      {block.endPlace?.name ? ` to ${block.endPlace.name}` : ''}
-                    </div>
-                  )}
-                  {block.confirmationNumber && (
-                    <div className="print-item-detail">Confirmation number: {block.confirmationNumber}</div>
-                  )}
-                  {block.cost != null && block.cost > 0 && (
-                    <div className="print-item-detail">
-                      Cost: {formatCurrency(block.cost, block.currency || defaultCurrency)}
-                    </div>
-                  )}
-                  {block.notes && (
-                    <div className="print-item-notes">
-                      <MarkdownRenderer content={block.notes} compact />
-                    </div>
-                  )}
-                </div>
-              ))}
+              {timed.map(renderItem)}
+              {alsoToday.length > 0 && (
+                <>
+                  {timed.length > 0 && <div className="print-also-today">Also today</div>}
+                  {alsoToday.map(renderItem)}
+                </>
+              )}
             </div>
           )}
         </div>

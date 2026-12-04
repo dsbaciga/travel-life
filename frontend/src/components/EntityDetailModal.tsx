@@ -3,6 +3,7 @@ import useTimezoneResolver from '../hooks/useTimezoneResolver';
 import Icon, { type IconName } from './ui/Icon';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
+import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntityType } from '../types/entityLink';
 import { ENTITY_TYPE_CONFIG, ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
@@ -29,6 +30,15 @@ import MarkdownRenderer from './MarkdownRenderer';
 import { formatDate } from '../utils/dateFormat';
 import { formatCurrency } from '../utils/formatCurrency';
 import { useUnits } from '../hooks/useUnits';
+
+/** Entity types the Chronicle opens with `?item=`. */
+const CHRONICLE_ITEM_FOR_ENTITY: Partial<Record<EntityType, ChronicleItemType>> = {
+  ACTIVITY: 'activity',
+  LODGING: 'lodging',
+  TRANSPORTATION: 'transportation',
+  JOURNAL_ENTRY: 'journal',
+  CUSTOM_ITEM: 'custom',
+};
 
 interface EntityDetailModalProps {
   isOpen: boolean;
@@ -547,6 +557,7 @@ export default function EntityDetailModal({
   entityId,
 }: EntityDetailModalProps) {
   const navigate = useNavigate();
+  const tripLinks = useTripLinks();
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -631,9 +642,15 @@ export default function EntityDetailModal({
     if (entityType === 'PHOTO_ALBUM') {
       navigate(`/trips/${tripId}/albums/${entityId}?edit=true`);
     } else {
+      const itemType = CHRONICLE_ITEM_FOR_ENTITY[entityType];
       const tab = ENTITY_TYPE_TO_TAB[entityType];
-      if (tab) {
-        navigate(`/trips/${tripId}?tab=${tab}&edit=${entityId}`);
+      if (itemType) {
+        // Chronicle: opens the item. Tabs and sidebar: the tab with `edit`.
+        navigate(tripLinks.itemUrl(tripId, { type: itemType, id: entityId }));
+      } else if (entityType === 'LOCATION' && tripLinks.layout === 'chronicle') {
+        navigate(tripLinks.placeUrl(tripId, entityId));
+      } else if (tab) {
+        navigate(`${tripLinks.tabUrl(tripId, tab)}&edit=${entityId}`);
       }
     }
   };

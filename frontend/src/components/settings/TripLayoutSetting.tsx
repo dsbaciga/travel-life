@@ -12,11 +12,11 @@ export default function TripLayoutSetting() {
   const groupId = useId();
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 id={groupId} className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+    <div className="card">
+      <h2 id={groupId} className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
         Trip layout
       </h2>
-      <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
+      <p className="text-sm text-slate dark:text-dusk-400 mb-4">
         How a trip page is laid out. Saved on this device, so each device can use its own.
       </p>
       <div role="radiogroup" aria-labelledby={groupId} className="flex flex-col gap-3">
@@ -25,8 +25,8 @@ export default function TripLayoutSetting() {
             key={option.value}
             className={`flex items-start gap-3 min-h-[44px] px-4 py-3 rounded-lg border cursor-pointer ${
               layout === option.value
-                ? "border-blue-600 bg-blue-50 dark:bg-blue-900/20"
-                : "border-gray-300 dark:border-dusk-600"
+                ? "border-primary-500 bg-primary-50 dark:border-gold dark:bg-gold/10"
+                : "border-warm-gray dark:border-dusk-600"
             }`}
           >
             <input
@@ -38,8 +38,8 @@ export default function TripLayoutSetting() {
               onChange={() => setLayout(option.value)}
             />
             <span>
-              <span className="block font-medium text-gray-900 dark:text-white">{option.label}</span>
-              <span className="block text-sm text-gray-600 dark:text-dusk-400">
+              <span className="block font-medium text-charcoal dark:text-warm-gray">{option.label}</span>
+              <span className="block text-sm text-slate dark:text-dusk-400">
                 {option.description}
               </span>
             </span>

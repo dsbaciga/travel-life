@@ -124,7 +124,7 @@ export default function AlbumsSidebar({
 
       {/* Sidebar - Desktop fixed, Mobile drawer */}
       <div className={`
-        w-72 md:w-48 lg:w-64 flex-shrink-0 bg-white dark:bg-dusk-800 border-r border-gray-200 dark:border-dusk-700 overflow-y-auto
+        w-72 md:w-48 lg:w-64 flex-shrink-0 bg-white dark:bg-dusk-800 border-r border-warm-gray dark:border-dusk-700 overflow-y-auto
         md:static md:transform-none md:z-auto
         fixed top-0 left-0 h-full z-40 transform transition-transform duration-300 ease-in-out
         ${isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'}
@@ -132,11 +132,11 @@ export default function AlbumsSidebar({
       <div className="p-4 space-y-2">
         {/* Close button for mobile */}
         {onCloseMobileDrawer && (
-          <div className="md:hidden flex items-center justify-between mb-4 pb-4 border-b border-gray-200 dark:border-dusk-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Albums</h3>
+          <div className="md:hidden flex items-center justify-between mb-4 pb-4 border-b border-warm-gray dark:border-dusk-700">
+            <h3 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray">Albums</h3>
             <button
               onClick={onCloseMobileDrawer}
-              className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-600 dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-dusk-700"
+              className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:bg-parchment dark:hover:bg-dusk-700"
               aria-label="Close albums"
             >
               <Icon name="close" />
@@ -147,15 +147,15 @@ export default function AlbumsSidebar({
         {/* All Photos Option */}
         <button
           onClick={() => handleSelectAlbum(null)}
-          className={`w-full text-left px-4 py-3 rounded-lg transition-colors ${
+          className={`focus-ring w-full text-left px-4 py-3 rounded-lg transition-colors ${
             selectedAlbumId === null
-              ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
-              : 'hover:bg-gray-100 dark:hover:bg-dusk-700 text-gray-700 dark:text-dusk-300'
+              ? 'bg-primary-100 dark:bg-gold/15 text-primary-900 dark:text-gold'
+              : 'hover:bg-parchment dark:hover:bg-dusk-700 text-charcoal dark:text-dusk-300'
           }`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 flex-shrink-0 rounded bg-gray-200 dark:bg-dusk-700 flex items-center justify-center">
-              <Icon name="photos" size={24} className="text-gray-500 dark:text-dusk-400" />
+            <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-warm-gray dark:bg-dusk-700 flex items-center justify-center">
+              <Icon name="photos" size={24} className="text-slate dark:text-dusk-400" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="font-medium truncate">All photos</div>
@@ -167,15 +167,15 @@ export default function AlbumsSidebar({
         {/* Unsorted Photos Option */}
         <button
           onClick={() => handleSelectAlbum(-1)}
-          className={`w-full text-left px-4 py-3 rounded-lg transition-colors ${
+          className={`focus-ring w-full text-left px-4 py-3 rounded-lg transition-colors ${
             selectedAlbumId === -1
-              ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
-              : 'hover:bg-gray-100 dark:hover:bg-dusk-700 text-gray-700 dark:text-dusk-300'
+              ? 'bg-primary-100 dark:bg-gold/15 text-primary-900 dark:text-gold'
+              : 'hover:bg-parchment dark:hover:bg-dusk-700 text-charcoal dark:text-dusk-300'
           }`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 flex-shrink-0 rounded bg-gray-200 dark:bg-dusk-700 flex items-center justify-center">
-              <Icon name="document" size={24} className="text-gray-500 dark:text-dusk-400" />
+            <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-warm-gray dark:bg-dusk-700 flex items-center justify-center">
+              <Icon name="document" size={24} className="text-slate dark:text-dusk-400" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="font-medium truncate">Unsorted</div>
@@ -185,7 +185,7 @@ export default function AlbumsSidebar({
         </button>
 
         {/* Divider */}
-        <div className="border-t border-gray-200 dark:border-dusk-700 my-2"></div>
+        <div className="border-t border-warm-gray dark:border-dusk-700 my-2"></div>
 
         {/* Albums List */}
         <div className="space-y-1">
@@ -200,14 +200,14 @@ export default function AlbumsSidebar({
               >
                 <button
                   onClick={() => handleSelectAlbum(album.id)}
-                  className={`w-full text-left px-4 py-3 pr-24 md:pr-4 rounded-lg transition-colors ${
+                  className={`focus-ring w-full text-left px-4 py-3 pr-24 md:pr-4 rounded-lg transition-colors ${
                     selectedAlbumId === album.id
-                      ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
-                      : 'hover:bg-gray-100 dark:hover:bg-dusk-700 text-gray-700 dark:text-dusk-300'
+                      ? 'bg-primary-100 dark:bg-gold/15 text-primary-900 dark:text-gold'
+                      : 'hover:bg-parchment dark:hover:bg-dusk-700 text-charcoal dark:text-dusk-300'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 flex-shrink-0 rounded bg-gray-200 dark:bg-dusk-700 overflow-hidden">
+                    <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-warm-gray dark:bg-dusk-700 overflow-hidden">
                       {thumbnail ? (
                         <img
                           src={thumbnail}
@@ -216,7 +216,7 @@ export default function AlbumsSidebar({
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
-                          <Icon name="album" size={24} className="text-gray-500 dark:text-dusk-400" />
+                          <Icon name="album" size={24} className="text-slate dark:text-dusk-400" />
                         </div>
                       )}
                     </div>
@@ -238,18 +238,18 @@ export default function AlbumsSidebar({
                       e.stopPropagation();
                       onEditAlbum(album);
                     }}
-                    className="p-1.5 bg-white dark:bg-dusk-700 rounded hover:bg-gray-100 dark:hover:bg-dusk-600 shadow-sm min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    className="focus-ring p-1.5 bg-white dark:bg-dusk-700 rounded-lg hover:bg-parchment dark:hover:bg-dusk-600 shadow-sm min-w-[44px] min-h-[44px] flex items-center justify-center"
                     title="Edit album"
                     aria-label={`Edit album ${album.name}`}
                   >
-                    <Icon name="edit" size={16} className="text-gray-600 dark:text-dusk-300" />
+                    <Icon name="edit" size={16} className="text-slate dark:text-dusk-300" />
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       onDeleteAlbum(album.id);
                     }}
-                    className="p-1.5 bg-white dark:bg-dusk-700 rounded hover:bg-red-100 dark:hover:bg-red-900 shadow-sm min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    className="focus-ring p-1.5 bg-white dark:bg-dusk-700 rounded-lg hover:bg-red-100 dark:hover:bg-red-900 shadow-sm min-w-[44px] min-h-[44px] flex items-center justify-center"
                     title="Delete album"
                     aria-label={`Delete album ${album.name}`}
                   >
@@ -264,7 +264,7 @@ export default function AlbumsSidebar({
         {/* Create Album Button */}
         <button
           onClick={onCreateAlbum}
-          className="w-full px-4 py-3 rounded-lg border-2 border-dashed border-gray-300 dark:border-dusk-600 hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-gray-600 dark:text-dusk-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+          className="focus-ring w-full px-4 py-3 rounded-lg border-2 border-dashed border-warm-gray dark:border-dusk-600 hover:border-primary-500 dark:hover:border-gold hover:bg-primary-50 dark:hover:bg-gold/10 text-slate dark:text-dusk-400 hover:text-primary-600 dark:hover:text-teal-300 transition-colors"
         >
           <div className="flex items-center justify-center gap-2">
             <Icon name="add" />

@@ -123,7 +123,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add places',
       done: locationCount > 0,
       icon: 'place',
-      to: buildTripTabUrl(trip.id, 'locations'),
+      to: buildTripTabUrl(trip.id, 'places'),
     },
     {
       key: 'transport',

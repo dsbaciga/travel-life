@@ -19,6 +19,7 @@ import MarkdownEditor from '../components/MarkdownEditor';
 import TripCoverImageField from '../components/TripCoverImageField';
 import { useNavigationBlock } from '../hooks/useNavigationBlock';
 import Icon from '../components/ui/Icon';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 interface FormErrors {
   title?: string;
@@ -375,59 +376,44 @@ export default function TripFormPage() {
   };
 
   return (
-    <div className="bg-gray-50 dark:bg-dusk-900 min-h-screen">
+    <div className="bg-parchment dark:bg-dusk-900 min-h-screen">
       {/* Unsaved changes confirmation dialog for in-app navigation */}
-      {blocker.state === 'blocked' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl p-6 max-w-sm mx-4 border border-gray-200 dark:border-dusk-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unsaved changes</h3>
-            <p className="text-gray-600 dark:text-dusk-400 mb-4">
-              Your edits to this trip will be lost if you leave now.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                type="button"
-                onClick={() => blocker.reset?.()}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-200 dark:hover:bg-dusk-600 transition-colors"
-              >
-                Stay
-              </button>
-              <button
-                type="button"
-                onClick={() => blocker.proceed?.()}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors"
-              >
-                Leave
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={blocker.state === 'blocked'}
+        onClose={() => blocker.reset?.()}
+        onConfirm={() => blocker.proceed?.()}
+        title="Discard unsaved changes?"
+        message="Your edits to this trip will be lost if you leave now."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        variant="warning"
+      />
 
       <main className="max-w-3xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate(-1)}
-            className="inline-flex items-center min-h-[44px] text-blue-600 dark:text-blue-400 hover:underline"
+            className="focus-ring inline-flex items-center gap-1 min-h-[44px] rounded-lg text-primary-600 dark:text-teal-300 hover:underline"
           >
-            &larr; Back
+            <Icon name="back" size={16} />
+            Back
           </button>
           {isEdit && id && (
             <button
               type="button"
               onClick={() => navigate(`/trips/${id}`)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+              className="btn btn-secondary"
             >
-              <Icon name="visible" size={16} />
+              <Icon name="visible" size={20} />
               View trip
             </button>
           )}
         </div>
 
-        <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6 border border-gray-200 dark:border-dusk-700">
-          <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-dusk-100">
+        <div className="card border border-warm-gray dark:border-dusk-700">
+          <h1 className="font-display text-2xl font-bold mb-6 text-charcoal dark:text-warm-gray">
             {isEdit ? 'Edit trip' : 'New trip'}
-          </h2>
+          </h1>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
@@ -440,7 +426,7 @@ export default function TripFormPage() {
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 className={`input scroll-mt-24 scroll-mb-44 ${errors.title ? 'border-red-500 dark:border-red-400 focus:border-red-500 dark:focus:border-red-400 focus:ring-red-500' : ''}`}
-                placeholder="My Amazing Trip"
+                placeholder="Summer in Lisbon"
                 aria-invalid={!!errors.title}
                 aria-describedby={errors.title ? 'title-error' : undefined}
               />
@@ -463,11 +449,7 @@ export default function TripFormPage() {
                     type="button"
                     onClick={() => setStatus(s)}
                     aria-pressed={status === s}
-                    className={`min-h-[44px] px-4 py-2 rounded-full text-sm font-medium border-2 transition-colors ${
-                      status === s
-                        ? 'bg-primary-500 dark:bg-gold border-primary-500 dark:border-gold text-white dark:text-navy-900'
-                        : 'bg-white dark:bg-navy-800 border-gray-300 dark:border-dusk-600 text-gray-700 dark:text-dusk-300 hover:border-primary-400'
-                    }`}
+                    className={`chip min-h-[44px] px-4 py-2 text-sm ${status === s ? 'chip-active' : ''}`}
                   >
                     {s}
                   </button>
@@ -483,7 +465,7 @@ export default function TripFormPage() {
                 type="button"
                 onClick={() => setShowOptionalFields((shown) => !shown)}
                 aria-expanded={showOptionalFields}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-4 py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
+                className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-warm-gray px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
               >
                 <span>
                   {showOptionalFields ? 'Hide' : 'Add'} dates, description and more
@@ -565,8 +547,8 @@ export default function TripFormPage() {
                   </option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
-                If not specified, your default timezone from settings will be used
+              <p className="text-xs text-slate dark:text-dusk-400 mt-1">
+                Leave this blank to use your default timezone from Settings.
               </p>
             </div>
 
@@ -575,12 +557,12 @@ export default function TripFormPage() {
               {isEdit && id ? (
                 <>
                   <TripLanguageSelector tripId={Number(id)} />
-                  <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+                  <p className="text-xs text-slate dark:text-dusk-400 mt-1">
                     Languages are saved as you add them. They load the phrase book here and in the mobile app.
                   </p>
                 </>
               ) : (
-                <p className="text-sm text-gray-500 dark:text-dusk-400">
+                <p className="text-sm text-slate dark:text-dusk-400">
                   Save the trip first, then edit it to add languages for the phrase book.
                 </p>
               )}
@@ -609,7 +591,7 @@ export default function TripFormPage() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+                <p className="text-xs text-slate dark:text-dusk-400 mt-1">
                   Categorize your trip. Manage trip types in Settings.
                 </p>
               </div>
@@ -637,15 +619,15 @@ export default function TripFormPage() {
 
             {/* Public share link (owner only, edit mode only) */}
             {isEdit && isOwner && (
-              <div className="p-4 bg-gray-50 dark:bg-dusk-900/40 border border-gray-200 dark:border-dusk-700 rounded-lg space-y-3">
+              <div className="p-4 bg-parchment dark:bg-dusk-900/40 border border-warm-gray dark:border-dusk-700 rounded-lg space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-medium text-gray-900 dark:text-white flex items-center gap-2">
+                    <h3 className="font-medium text-charcoal dark:text-warm-gray flex items-center gap-2">
                       <Icon name="link" size={16} />
                       Public share link
                     </h3>
-                    <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
-                      Anyone with the link can view a read-only version of this trip — no account needed.
+                    <p className="text-sm text-slate dark:text-dusk-400 mt-1">
+                      Anyone with the link can view a read-only version of this trip. No account needed.
                       Costs, confirmation numbers, and booking details are never shown.
                     </p>
                   </div>
@@ -666,7 +648,7 @@ export default function TripFormPage() {
                         type="button"
                         onClick={handleCopyShareUrl}
                         disabled={shareLoading}
-                        className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+                        className="btn btn-primary"
                       >
                         Copy link
                       </button>
@@ -676,7 +658,7 @@ export default function TripFormPage() {
                         type="button"
                         onClick={handleRotateShare}
                         disabled={shareLoading}
-                        className="px-4 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-200 dark:hover:bg-dusk-600 transition-colors disabled:opacity-50"
+                        className="btn btn-secondary"
                       >
                         Regenerate link
                       </button>
@@ -684,7 +666,7 @@ export default function TripFormPage() {
                         type="button"
                         onClick={handleDisableShare}
                         disabled={shareLoading}
-                        className="px-4 py-2 text-sm font-medium rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
+                        className="btn-link-danger-sm"
                       >
                         Disable sharing
                       </button>
@@ -695,7 +677,7 @@ export default function TripFormPage() {
                     type="button"
                     onClick={handleEnableShare}
                     disabled={shareLoading}
-                    className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+                    className="btn btn-primary"
                   >
                     {shareLoading ? 'Enabling…' : 'Enable sharing'}
                   </button>
@@ -705,20 +687,20 @@ export default function TripFormPage() {
 
             {/* Travel Partner Auto-Share Toggle - only show for new trips when partner is set */}
             {!isEdit && travelPartnerSettings?.travelPartner && (
-              <div className="p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg">
+              <div className="p-4 bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg">
                 <div className="flex items-start gap-3">
                   <input
                     type="checkbox"
                     id="excludeFromAutoShare"
                     checked={excludeFromAutoShare}
                     onChange={(e) => setExcludeFromAutoShare(e.target.checked)}
-                    className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-dusk-600 dark:bg-dusk-700"
+                    className="mt-1 rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold dark:border-dusk-600 dark:bg-dusk-700"
                   />
                   <div>
-                    <label htmlFor="excludeFromAutoShare" className="font-medium text-gray-900 dark:text-white cursor-pointer">
+                    <label htmlFor="excludeFromAutoShare" className="font-medium text-charcoal dark:text-warm-gray cursor-pointer">
                       Don't share with my travel partner
                     </label>
-                    <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
+                    <p className="text-sm text-slate dark:text-dusk-400 mt-1">
                       This trip will not be automatically shared with{' '}
                       <span className="font-medium">{travelPartnerSettings.travelPartner.username}</span>.
                       You can still manually add them as a collaborator later.
@@ -731,13 +713,13 @@ export default function TripFormPage() {
             {/* Sticky on mobile so the primary action is reachable no matter
                 how far the optional fields push the page down. `bottom-16`
                 clears the bottom nav. */}
-            <div className="flex gap-3 md:gap-4 pt-4 sticky bottom-16 md:static bg-white dark:bg-dusk-800 pb-4 md:pb-0 -mx-6 px-6 md:mx-0 md:px-0 border-t border-gray-200 dark:border-dusk-700 md:border-0">
+            <div className="flex gap-3 md:gap-4 pt-4 sticky bottom-16 md:static bg-white dark:bg-dusk-800 pb-4 md:pb-0 -mx-6 px-6 md:mx-0 md:px-0 border-t border-warm-gray dark:border-dusk-700 md:border-0">
               <button
                 type="submit"
                 className="flex-auto md:flex-1 btn btn-primary !px-4 md:!px-6 whitespace-normal md:whitespace-nowrap text-center mt-4 md:mt-0"
                 disabled={loading}
               >
-                {loading ? 'Saving…' : isEdit ? 'Update trip' : 'Begin your journey'}
+                {loading ? 'Saving…' : isEdit ? 'Update trip' : 'Create trip'}
               </button>
               <button
                 type="button"

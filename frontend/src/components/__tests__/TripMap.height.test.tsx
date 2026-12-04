@@ -21,6 +21,7 @@ vi.mock('react-leaflet', () => ({
   Popup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+vi.mock('../../components/map/MapUnmountGuard', () => ({ default: () => null }));
 vi.mock('../../hooks/useMapTiles', () => ({
   useMapTiles: () => ({ url: 'https://tiles.test/{z}/{x}/{y}.png', attribution: '', maxZoom: 18 }),
 }));

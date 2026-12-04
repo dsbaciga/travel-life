@@ -20,6 +20,7 @@ import type { CacheProgress, CacheSizeEstimate } from '../../services/mapTileCac
 import { mapTileCacheService } from '../../services/mapTileCache.service';
 import { useMapTiles } from '../../hooks/useMapTiles';
 import Icon from '../ui/Icon';
+import MapUnmountGuard from '../map/MapUnmountGuard';
 
 /**
  * Props for MapCachePreview
@@ -90,7 +91,7 @@ function MapBoundsUpdater({ bounds }: { bounds: BoundingBox }) {
     map.fitBounds([
       [bounds.south, bounds.west],
       [bounds.north, bounds.east],
-    ]);
+    ], { animate: false });
   }, [map, bounds]);
 
   return null;
@@ -257,6 +258,7 @@ export function MapCachePreview({
             attribution=""
             maxZoom={tileConfig.maxZoom}
           />
+          <MapUnmountGuard />
           <MapBoundsUpdater bounds={bounds} />
           {/* Cache area rectangle */}
           <Rectangle

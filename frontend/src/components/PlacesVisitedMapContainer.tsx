@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import PlacesVisitedMap from "./PlacesVisitedMap";
 import MapTouchGuard from "./map/MapTouchGuard";
+import MapUnmountGuard from "./map/MapUnmountGuard";
 import type { Location } from "../types/location";
 import type { Transportation } from "../types/transportation";
 import { useMapTiles } from "../hooks/useMapTiles";
@@ -39,9 +40,9 @@ function FitToLocations({ points }: { points: [number, number][] }) {
         if (points.length === 0) return;
         map.invalidateSize();
         if (isSinglePoint(points)) {
-            map.setView(points[0], SINGLE_PLACE_ZOOM);
+            map.setView(points[0], SINGLE_PLACE_ZOOM, { animate: false });
         } else {
-            map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 15 });
+            map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 15, animate: false });
         }
         // `points` is represented by `signature`.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,6 +69,7 @@ const PlacesVisitedMapContainer = ({ locations, transportation }: PlacesVisitedM
                 attribution={tileConfig.attribution}
                 maxZoom={tileConfig.maxZoom}
             />
+            <MapUnmountGuard />
             <InvalidateOnResize />
             <FitToLocations points={points} />
             <MapTouchGuard />

@@ -459,7 +459,7 @@ describe('RoutePlanner', () => {
 
     const links = screen.getAllByRole('link', { name: /Open Rome/ });
     expect(links).toHaveLength(2);
-    expect(links[0]).toHaveAttribute('href', `/trips/${TRIP_ID}?tab=cities&highlight=7`);
+    expect(links[0]).toHaveAttribute('href', `/trips/${TRIP_ID}?view=places&place=7`);
     expect(screen.getAllByText('Return visit')).toHaveLength(1);
   });
 

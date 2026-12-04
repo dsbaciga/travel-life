@@ -96,6 +96,7 @@ function DaySection({
           type="button"
           onClick={() => onToggle(day)}
           aria-expanded={!collapsed}
+          aria-controls={`trip-day-body-${day}`}
           className="focus-ring flex min-h-[44px] w-full items-center justify-between gap-2 rounded-t-2xl px-3.5 py-2 text-left"
         >
           <span className="min-w-0 flex items-center gap-2">
@@ -132,7 +133,7 @@ function DaySection({
       </h3>
 
       {!collapsed && (
-        <div className="p-2.5">
+        <div id={`trip-day-body-${day}`} className="p-2.5">
           {blocks.length === 0 ? (
             dataPending ? null : <EmptyState.Compact message="Nothing planned." className="py-3" />
           ) : (

@@ -29,6 +29,7 @@ import { getEntity } from '@/db/repository';
 import { adjustTime, listLinkedEntities, reorderActivities } from '@/domain/mutations';
 import { buildRouteLine } from '@/domain/routeLine';
 import { computeBurnRate, meterStatus, type ParkingPin } from '@/domain/smart';
+import { tripDayLabel } from '@/domain/rowTitles';
 import {
   buildTripDays,
   findNextUp,
@@ -168,6 +169,11 @@ export default function TodayScreen() {
   const activeDay = pickedDay && dayKeys.includes(pickedDay) ? pickedDay : followDay;
   const isToday = activeDay === todayKey;
   const activeIndex = dayKeys.indexOf(activeDay);
+  /** "Day 3 · ", "Before the trip · " or nothing, counted from the trip's start date like the web app. */
+  const dayPrefix = (key: string): string => {
+    const label = trip ? tripDayLabel(trip, key, dayKeys) : null;
+    return label ? `${label} · ` : '';
+  };
   const todayItems = useMemo(() => itemsForDay(items, activeDay), [items, activeDay]);
   const unscheduled = useMemo(() => unscheduledItems(items), [items]);
   const nextUp = useMemo(() => findNextUp(items, now), [items, now]);
@@ -336,7 +342,7 @@ export default function TodayScreen() {
               <Pressable
                 key={key}
                 accessibilityRole="button"
-                accessibilityLabel={`${formatDateOnly(date, { weekday: 'long', month: 'long', day: 'numeric' })}${today ? ', today' : ''}`}
+                accessibilityLabel={`${dayPrefix(key)}${formatDateOnly(date, { weekday: 'long', month: 'long', day: 'numeric' })}${today ? ', today' : ''}`}
                 accessibilityState={{ selected }}
                 onPress={() => setPickedDay(key)}
                 android_ripple={{ color: palette.ripple }}
@@ -370,6 +376,7 @@ export default function TodayScreen() {
       {!isToday ? (
         <Row style={styles.dayNav}>
           <AppText variant="heading" style={styles.flex}>
+            {dayPrefix(activeDay)}
             {formatDateOnly(`${activeDay}T00:00:00Z`, { weekday: 'long', month: 'long', day: 'numeric' })}
           </AppText>
           {dayKeys.includes(todayKey) ? (
@@ -498,13 +505,13 @@ export default function TodayScreen() {
         ListEmptyComponent={
           <EmptyState
             title={isToday ? 'Nothing planned today' : 'Nothing planned this day'}
-            message="Use + to add a stop, or pull one in from Unscheduled below."
+            message="Use + to add a stop, or pull one in from No day yet below."
           />
         }
         ListFooterComponent={
           unscheduled.length > 0 ? (
             <View style={styles.unscheduled}>
-              <AppText variant="heading">Unscheduled · {unscheduled.length}</AppText>
+              <AppText variant="heading">No day yet · {unscheduled.length}</AppText>
               <AppText muted>Ideas with no time yet. Tap for details, or add one to this day.</AppText>
               {unscheduled.map((item) => (
                 <View key={item.key} style={styles.unscheduledItem}>
