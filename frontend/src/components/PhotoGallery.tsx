@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Photo, PhotoAlbum } from "../types/photo";
 import { stripMarkdown } from "../utils/stripMarkdown";
@@ -17,6 +17,8 @@ import { useInvalidatePlaces } from "../hooks/usePlaces";
 import EmptyState, { EmptyIllustrations } from "./EmptyState";
 import { formatDuration } from "../utils/duration";
 import Icon from "./ui/Icon";
+import SegmentedControl from "./ui/SegmentedControl";
+import Modal from "./Modal";
 
 /** Number of photos beyond which we enable virtual scrolling for the grid */
 const VIRTUALIZATION_THRESHOLD = 50;
@@ -253,7 +255,11 @@ function PhotoGridItem({
       tabIndex={0}
       aria-label={photo.caption || `Photo ${index + 1}`}
       {...(selectionMode && { 'aria-pressed': isSelected })}
-      className="relative group cursor-pointer aspect-square overflow-hidden rounded-xl bg-parchment dark:bg-navy-800 shadow-md hover:shadow-2xl transition-transform duration-300 hover:scale-105 active:scale-100 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-sky focus:ring-offset-2"
+      className={`focus-ring relative group cursor-pointer aspect-square overflow-hidden rounded-xl border bg-cream transition-colors duration-200 dark:bg-navy-900 ${
+        isSelected
+          ? 'border-transparent ring-2 ring-primary-500 dark:ring-gold'
+          : 'border-gray-200 hover:border-primary-300 dark:border-dusk-700 dark:hover:border-dusk-500'
+      }`}
       onClick={(e) =>
         selectionMode
           ? onToggleSelection(photo.id, e.shiftKey)
@@ -275,28 +281,28 @@ function PhotoGridItem({
           src={thumbnailUrl}
           alt={photo.caption || "Photo"}
           aspectRatio="1/1"
-          imgClassName="transform group-hover:scale-110 transition-transform duration-500"
+          imgClassName="transform group-hover:scale-[1.03] transition-transform duration-500"
           lazy={index > 20}
           rootMargin="400px"
         />
       ) : (
         <div className="w-full h-full flex items-center justify-center text-slate/40 dark:text-warm-gray/40">
-          <Icon name="photo" size={64} />
+          <Icon name="photo" size={40} />
         </div>
       )}
 
       {/* Video indicator */}
       {photo.mediaType === 'video' && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="bg-black/60 rounded-full p-3 shadow-lg">
-            <Icon name="play" size={32} className="text-white" />
+          <div className="bg-black/60 rounded-full p-2.5">
+            <Icon name="play" size={24} className="text-white" />
           </div>
         </div>
       )}
 
       {/* Video duration badge */}
       {photo.mediaType === 'video' && photo.duration && (
-        <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded font-mono z-10">
+        <div className="absolute bottom-2 right-2 z-10 rounded bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">
           {formatDuration(photo.duration)}
         </div>
       )}
@@ -314,8 +320,8 @@ function PhotoGridItem({
 
       {/* Badges */}
       {coverPhotoId === photo.id && (
-        <div className="absolute bottom-1.5 left-1.5 sm:bottom-auto sm:top-3 sm:left-3 bg-gradient-to-r from-accent-500 to-accent-600 text-white text-[10px] sm:text-xs px-2 sm:px-3 py-0.5 sm:py-1.5 rounded-full font-body font-semibold shadow-lg z-10 whitespace-nowrap">
-          Cover<span className="hidden sm:inline"> Photo</span>
+        <div className="absolute bottom-1.5 left-1.5 z-10 whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-gold ring-1 ring-gold/50 sm:bottom-auto sm:left-2 sm:top-2 sm:text-xs">
+          Cover<span className="hidden sm:inline"> photo</span>
         </div>
       )}
 
@@ -325,7 +331,7 @@ function PhotoGridItem({
           readOnly={!canEdit}
           isFavorite={photo.isFavorite === true}
           onToggle={() => onToggleFavorite(photo)}
-          className={`absolute top-3 right-3 z-20 ${
+          className={`absolute top-2 right-2 z-20 ${
             photo.isFavorite
               ? ""
               : "opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
@@ -335,16 +341,16 @@ function PhotoGridItem({
 
       {/* Selection checkbox */}
       {selectionMode && (
-        <div className="absolute top-3 left-3 z-10">
+        <div className="absolute top-2 left-2 z-10">
           <div
-            className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center shadow-lg transition-all ${
+            className={`flex h-6 w-6 items-center justify-center rounded-md border-2 transition-colors ${
               isSelected
-                ? "bg-primary-600 dark:bg-accent-500 border-primary-600 dark:border-accent-500 scale-110"
-                : "bg-white/90 dark:bg-navy-800/90 border-primary-200 dark:border-navy-700 backdrop-blur-sm hover:border-primary-400 dark:hover:border-accent-400"
+                ? "border-primary-600 bg-primary-600 dark:border-gold dark:bg-gold"
+                : "border-gray-300 bg-white/90 backdrop-blur-sm dark:border-dusk-500 dark:bg-navy-800/90"
             }`}
           >
             {isSelected && (
-              <Icon name="check" className="text-white" />
+              <Icon name="check" className="text-white dark:text-navy-900" />
             )}
           </div>
         </div>
@@ -489,7 +495,6 @@ export default function PhotoGallery({
   const [newAlbumName, setNewAlbumName] = useState("");
   const [newAlbumDescription, setNewAlbumDescription] = useState("");
   const [isCreatingAlbum, setIsCreatingAlbum] = useState(false);
-  const albumModalTitleId = useId();
 
   const closeAlbumSelectModal = useCallback(() => {
     setShowAlbumSelectModal(false);
@@ -498,16 +503,6 @@ export default function PhotoGallery({
     setNewAlbumDescription("");
   }, []);
 
-  useEffect(() => {
-    if (!showAlbumSelectModal) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isAddingToAlbum && !isCreatingAlbum) {
-        closeAlbumSelectModal();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showAlbumSelectModal, isAddingToAlbum, isCreatingAlbum, closeAlbumSelectModal]);
   const [isDeletingPhotos, setIsDeletingPhotos] = useState(false);
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(
     null
@@ -829,6 +824,12 @@ export default function PhotoGallery({
     }
   };
 
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedPhotoIds(new Set());
+    setLastSelectedIndex(null);
+  };
+
   const deselectAllPhotos = () => {
     setSelectedPhotoIds(new Set());
     setLastSelectedIndex(null);
@@ -1064,62 +1065,37 @@ export default function PhotoGallery({
     <div data-testid="photo-gallery" className={selectionMode ? 'pb-36 md:pb-24' : ''}>
       <ConfirmDialogComponent />
 
-      {/* View Controls */}
-      <div className="mb-4 flex items-center justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-2">
-          {/* View Toggle */}
-          <div className="flex items-center bg-gray-100 dark:bg-dusk-700 rounded-lg p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`px-3 py-2 rounded-md transition-colors duration-200 ${
-                viewMode === "grid"
-                  ? "bg-white dark:bg-dusk-800 text-primary-600 dark:text-sky shadow-sm"
-                  : "text-gray-600 dark:text-dusk-400 hover:text-gray-900 dark:hover:text-dusk-200"
-              }`}
-              title="Grid view"
-              aria-label="Grid view"
-              {...{ 'aria-pressed': viewMode === "grid" }}
-            >
-              <Icon name="grid" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`px-3 py-2 rounded-md transition-colors duration-200 ${
-                viewMode === "list"
-                  ? "bg-white dark:bg-dusk-800 text-primary-600 dark:text-sky shadow-sm"
-                  : "text-gray-600 dark:text-dusk-400 hover:text-gray-900 dark:hover:text-dusk-200"
-              }`}
-              title="List view"
-              aria-label="List view"
-              {...{ 'aria-pressed': viewMode === "list" }}
-            >
-              <Icon name="list" />
-            </button>
-          </div>
+      {/* Controls: layout, sort and filter on the left; count, retry and select on the right */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Gallery layout"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: "grid", label: "Grid view", icon: "grid", title: "Grid view", iconOnly: true },
+              { value: "list", label: "List view", icon: "list", title: "List view", iconOnly: true },
+            ]}
+          />
 
-          {/* Sort Dropdown */}
           <select
             value={`${sortBy}-${sortOrder}`}
             onChange={(e) => {
               const [newSortBy, newSortOrder] = e.target.value.split("-");
               handleSortChange(newSortBy, newSortOrder);
             }}
-            className="px-3 py-2 bg-white dark:bg-dusk-800 border-2 border-gray-200 dark:border-dusk-700 rounded-lg text-sm font-medium text-gray-700 dark:text-dusk-300 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-sky transition-all"
+            className="input focus-ring !w-auto py-1.5 text-sm"
             aria-label="Sort photos"
           >
             <option value="date-desc">Latest first</option>
             <option value="date-asc">Oldest first</option>
-            <option value="caption-asc">Caption A-Z</option>
-            <option value="caption-desc">Caption Z-A</option>
+            <option value="caption-asc">Caption A to Z</option>
+            <option value="caption-desc">Caption Z to A</option>
             <option value="created-desc">Recently added</option>
             <option value="created-asc">First added</option>
           </select>
-        </div>
 
-        {/* Photo Count and Failed Thumbnails Info */}
-        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() =>
@@ -1133,16 +1109,20 @@ export default function PhotoGallery({
                 ? "No favorites yet. Star a photo to add it here."
                 : "Show only favorite photos"
             }
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border-2 transition-colors ${
-              favoritesOnly
-                ? "bg-amber-100 dark:bg-amber-900/30 border-amber-400 text-amber-800 dark:text-amber-300"
-                : "bg-white dark:bg-dusk-800 border-gray-200 dark:border-dusk-700 text-gray-700 dark:text-dusk-300 hover:border-amber-300"
-            }`}
+            className={`chip ${favoritesOnly ? "chip-active" : ""}`}
           >
-            <Icon name={favoritesOnly ? "starFilled" : "star"} size={16} />
-            Favorites{favoriteCount > 0 && (!isFavoritesControlled || (favoritesOnly && favoritesTotal !== undefined)) ? ` (${favoriteCount})` : ""}
+            <Icon name={favoritesOnly ? "starFilled" : "star"} size={14} />
+            <span className="tabular-nums">
+              Favorites
+              {favoriteCount > 0 && (!isFavoritesControlled || (favoritesOnly && favoritesTotal !== undefined))
+                ? ` (${favoriteCount})`
+                : ""}
+            </span>
           </button>
-          <span className="text-sm text-gray-600 dark:text-dusk-400">
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs tabular-nums text-slate dark:text-dusk-400">
             {(() => {
               // Controlled filter: show the full favorites count, not the page size
               const count =
@@ -1153,66 +1133,59 @@ export default function PhotoGallery({
             })()}
           </span>
 
-          {/* Failed Thumbnails Indicator */}
-          {(retryableFailedCount > 0 || permanentlyFailedCount > 0) && (
-            <div className="flex items-center gap-2">
-              {retryableFailedCount > 0 && (
-                <button
-                  onClick={handleRetryFailedThumbnails}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/30 rounded-full hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors"
-                  title={`${retryableFailedCount} thumbnail(s) failed to load. Click to retry.`}
-                >
-                  <Icon name="refresh" size={14} />
-                  Retry {retryableFailedCount}
-                </button>
-              )}
-              {permanentlyFailedCount > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 rounded-full"
-                  title={`${permanentlyFailedCount} thumbnail(s) failed after maximum retries`}
-                >
-                  <Icon name="error" size={12} />
-                  {permanentlyFailedCount} failed
-                </span>
-              )}
-            </div>
+          {retryableFailedCount > 0 && (
+            <button
+              type="button"
+              onClick={handleRetryFailedThumbnails}
+              className="chip"
+              title={`${retryableFailedCount} thumbnail(s) failed to load. Click to retry.`}
+            >
+              <Icon name="refresh" size={14} />
+              <span className="tabular-nums">Retry {retryableFailedCount}</span>
+            </button>
           )}
-        </div>
-      </div>
-      {/* Selection Mode Toggle */}
-      <div className="mb-4">
-        {!selectionMode ? (
+          {permanentlyFailedCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-red-200 px-2 py-1 text-xs tabular-nums text-red-700 dark:border-red-400/30 dark:text-red-300"
+              title={`${permanentlyFailedCount} thumbnail(s) failed after maximum retries`}
+            >
+              <Icon name="error" size={12} />
+              {permanentlyFailedCount} failed
+            </span>
+          )}
+
           <button
             type="button"
-            onClick={() => setSelectionMode(true)}
-            className="btn btn-secondary inline-flex items-center gap-2"
+            onClick={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+            aria-pressed={selectionMode}
+            className={`btn-ghost-sm ${
+              selectionMode
+                ? "!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold"
+                : ""
+            }`}
           >
-            <Icon name="success" size={16} />
-            Select photos
+            <Icon name={selectionMode ? "close" : "success"} size={16} />
+            {selectionMode ? "Done" : "Select"}
           </button>
-        ) : (
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Selection hint */}
-            <span className="text-sm text-gray-600 dark:text-dusk-400">
-              <span className="[@media(pointer:coarse)]:hidden">Click photos to select. Hold Shift for range selection.</span>
-              <span className="hidden [@media(pointer:coarse)]:inline">Tap photos to select.</span>
-            </span>
-            {/* Quick select all if more photos available */}
-            {totalPhotosInView > photos.length && onLoadAllPhotos && (
-              <button
-                type="button"
-                onClick={selectAllPhotosInFolderWithEffect}
-                className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
-              >
-                Load all {totalPhotosInView} photos
-              </button>
-            )}
-          </div>
-        )}
+        </div>
       </div>
 
+      {selectionMode && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-slate dark:text-dusk-400">
+            <span className="[@media(pointer:coarse)]:hidden">Click photos to select. Hold Shift for range selection.</span>
+            <span className="hidden [@media(pointer:coarse)]:inline">Tap photos to select.</span>
+          </span>
+          {totalPhotosInView > photos.length && onLoadAllPhotos && (
+            <button type="button" onClick={selectAllPhotosInFolderWithEffect} className="btn-link-sm">
+              Load all <span className="tabular-nums">{totalPhotosInView}</span> photos
+            </button>
+          )}
+        </div>
+      )}
+
       {favoritesOnly && photos.length === 0 && (
-        <p className="py-10 text-center text-sm text-gray-600 dark:text-dusk-400">
+        <p className="py-10 text-center text-sm text-slate dark:text-dusk-400">
           No favorites among these photos yet. Tap the star on a photo to add it.
         </p>
       )}
@@ -1221,7 +1194,7 @@ export default function PhotoGallery({
           rows of scrolling, and it disagreed with the virtualized path below,
           which has always rendered 4 columns at every width. */}
       {viewMode === "grid" && !shouldVirtualize && (
-        <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4">
+        <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
           {sortedPhotos.map((photo, index) => (
             <PhotoGridItem
               key={photo.id}
@@ -1256,7 +1229,7 @@ export default function PhotoGallery({
               return (
                 <div
                   key={virtualRow.key}
-                  className="absolute top-0 left-0 w-full grid grid-cols-4 gap-2 sm:gap-4"
+                  className="absolute top-0 left-0 w-full grid grid-cols-4 gap-1.5 sm:gap-3"
                   style={{
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${virtualRow.start}px)`,
@@ -1296,7 +1269,7 @@ export default function PhotoGallery({
 
       {/* List View */}
       {viewMode === "list" && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {sortedPhotos.map((photo, index) => {
             const thumbnailUrl = getThumbnailUrl(photo);
             const isSelected = selectedPhotoIds.has(photo.id);
@@ -1307,7 +1280,11 @@ export default function PhotoGallery({
                 tabIndex={0}
                 aria-label={photo.caption || `Photo ${index + 1}`}
                 {...(selectionMode && { 'aria-pressed': isSelected })}
-                className="relative group cursor-pointer bg-white dark:bg-navy-800 rounded-xl p-4 shadow-md hover:shadow-xl transition-shadow duration-300 border-2 border-transparent hover:border-primary-200 dark:hover:border-sky/30 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-sky focus:ring-offset-2"
+                className={`focus-ring relative group cursor-pointer rounded-xl border bg-white p-3 transition-colors dark:bg-navy-800 ${
+                  isSelected
+                    ? "border-transparent ring-2 ring-primary-500 dark:ring-gold"
+                    : "border-gray-200 hover:border-primary-300 dark:border-dusk-700 dark:hover:border-dusk-500"
+                }`}
                 onClick={(e) =>
                   selectionMode
                     ? togglePhotoSelection(photo.id, e.shiftKey)
@@ -1324,63 +1301,65 @@ export default function PhotoGallery({
                   }
                 }}
               >
-                <div className="flex items-center gap-4">
-                  {/* Selection checkbox */}
+                <div className="flex items-center gap-3">
                   {selectionMode && (
                     <div className="flex-shrink-0">
                       <div
-                        className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center shadow-lg transition-all ${
+                        className={`flex h-6 w-6 items-center justify-center rounded-md border-2 transition-colors ${
                           isSelected
-                            ? "bg-primary-600 dark:bg-accent-500 border-primary-600 dark:border-accent-500 scale-110"
-                            : "bg-white/90 dark:bg-navy-800/90 border-primary-200 dark:border-navy-700 backdrop-blur-sm hover:border-primary-400 dark:hover:border-accent-400"
+                            ? "border-primary-600 bg-primary-600 dark:border-gold dark:bg-gold"
+                            : "border-gray-300 bg-white dark:border-dusk-500 dark:bg-navy-800"
                         }`}
                       >
                         {isSelected && (
-                          <Icon name="check" className="text-white" />
+                          <Icon name="check" className="text-white dark:text-navy-900" />
                         )}
                       </div>
                     </div>
                   )}
 
                   {/* Thumbnail */}
-                  <div className="flex-shrink-0 w-24 h-24 overflow-hidden rounded-lg">
+                  <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900">
                     {thumbnailUrl ? (
                       <ProgressiveImage
                         src={thumbnailUrl}
                         alt={photo.caption || "Photo"}
                         aspectRatio="1/1"
-                        imgClassName="transform group-hover:scale-110 transition-transform duration-500"
+                        imgClassName="transform group-hover:scale-[1.03] transition-transform duration-500"
                         lazy={true}
                         rootMargin="400px"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gray-100 dark:bg-dusk-700 text-gray-400">
-                        <Icon name="photo" size={40} />
+                      <div className="flex h-full w-full items-center justify-center text-slate/40 dark:text-warm-gray/40">
+                        <Icon name="photo" size={32} />
                       </div>
                     )}
                   </div>
 
                   {/* Info */}
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {photo.caption && (
-                          <p className="font-medium text-gray-900 dark:text-white line-clamp-2 mb-1">
+                          <p className="mb-1 line-clamp-2 font-display text-base font-semibold text-charcoal dark:text-white">
                             {photo.caption}
                           </p>
                         )}
-                        <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-dusk-400">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate dark:text-dusk-400">
                           {photo.takenAt && (
-                            <span className="flex items-center gap-1">
-                              <Icon name="calendar" size={16} />
+                            <span className="flex items-center gap-1 tabular-nums">
+                              <Icon name="calendar" size={14} />
                               {new Date(photo.takenAt).toLocaleDateString()}
                             </span>
+                          )}
+                          {photo.location?.name && (
+                            <span className="place-name">{photo.location.name}</span>
                           )}
                         </div>
                       </div>
 
                       {/* Badges */}
-                      <div className="flex-shrink-0 flex items-center gap-2">
+                      <div className="flex flex-shrink-0 items-center gap-1.5">
                         {!selectionMode && (
                           <FavoriteStarButton
                             readOnly={!canEdit}
@@ -1390,22 +1369,22 @@ export default function PhotoGallery({
                           />
                         )}
                         {photo.mediaType === 'video' && (
-                          <span className="flex items-center gap-1 px-2 py-1 bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 rounded text-xs">
+                          <span className="flex items-center gap-1 rounded border border-gray-200 px-1.5 py-0.5 text-xs text-slate dark:border-dusk-700 dark:text-dusk-300">
                             <Icon name="play" size={12} />
                             Video
                             {photo.duration && (
-                              <span className="font-mono">
+                              <span className="tabular-nums">
                                 ({formatDuration(photo.duration)})
                               </span>
                             )}
                           </span>
                         )}
                         {coverPhotoId === photo.id && (
-                          <span className="bg-gradient-to-r from-accent-500 to-accent-600 text-white text-xs px-3 py-1.5 rounded-full font-semibold shadow-lg">
+                          <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-gold/15 dark:text-gold">
                             Cover
                           </span>
                         )}
-                        <span className="px-2 py-1 bg-gray-100 dark:bg-dusk-700 rounded text-xs text-gray-600 dark:text-dusk-400">
+                        <span className="rounded border border-gray-200 px-1.5 py-0.5 text-xs text-slate dark:border-dusk-700 dark:text-dusk-300">
                           {photo.source === "local" ? "Uploaded" : "Immich"}
                         </span>
                       </div>
@@ -1477,158 +1456,128 @@ export default function PhotoGallery({
         />
       )}
 
-      {/* Album Selection Modal */}
-      {showAlbumSelectModal && albums && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-[80] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={albumModalTitleId}
-          onClick={() => {
-            if (!isAddingToAlbum && !isCreatingAlbum) {
-              closeAlbumSelectModal();
-            }
+      {/* Album selection modal */}
+      {albums && (
+        <Modal
+          isOpen={showAlbumSelectModal}
+          onClose={() => {
+            if (!isAddingToAlbum && !isCreatingAlbum) closeAlbumSelectModal();
           }}
-        >
-          <div
-            className="bg-white dark:bg-dusk-800 rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
-            style={{ overscrollBehavior: 'contain' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 id={albumModalTitleId} className="text-xl font-bold text-gray-900 dark:text-white">
-                {showCreateAlbumForm ? "Create new album" : "Select album"}
-              </h3>
-              <button
-                onClick={closeAlbumSelectModal}
-                disabled={isAddingToAlbum || isCreatingAlbum}
-                type="button"
-                aria-label="Close"
-                className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 dark:text-dusk-400 dark:hover:text-dusk-200 hover:bg-gray-100 dark:hover:bg-dusk-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Icon name="close" size={24} />
-              </button>
-            </div>
-
-            {!showCreateAlbumForm ? (
-              <>
-                <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
-                  Add {selectedPhotoIds.size} selected photo
-                  {selectedPhotoIds.size !== 1 ? "s" : ""} to:
-                </p>
-
-                {/* Create New Album Button */}
+          closeOnBackdropClick={!isAddingToAlbum && !isCreatingAlbum}
+          closeOnEscape={!isAddingToAlbum && !isCreatingAlbum}
+          title={showCreateAlbumForm ? "Create new album" : "Select album"}
+          icon="album"
+          maxWidth="md"
+          footer={
+            showCreateAlbumForm ? (
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateAlbumForm(true)}
-                  className="w-full p-4 mb-4 rounded-lg border-2 border-dashed border-blue-500 dark:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-blue-600 dark:text-blue-400 font-medium flex items-center justify-center gap-2"
+                  onClick={() => {
+                    setShowCreateAlbumForm(false);
+                    setNewAlbumName("");
+                    setNewAlbumDescription("");
+                  }}
+                  className="btn btn-secondary btn-sm"
                 >
-                  <Icon name="add" />
-                  Create new album
+                  Back
                 </button>
-
-                {/* Existing Albums List */}
-                <div className="space-y-2 max-h-96 overflow-y-auto">
-                  {albums.map((album) => (
-                    <button
-                      type="button"
-                      key={album.id}
-                      onClick={() => handleAddToAlbum(album.id)}
-                      disabled={isAddingToAlbum}
-                      className="w-full text-left p-4 rounded-lg border-2 border-gray-200 dark:border-dusk-700 hover:border-blue-500 dark:hover:border-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <div className="font-medium text-gray-900 dark:text-white">
-                        {album.name}
-                      </div>
-                      {album.description && (
-                        <div className="text-sm text-gray-600 dark:text-dusk-400 mt-1 line-clamp-2">
-                          {stripMarkdown(album.description)}
-                        </div>
-                      )}
-                      <div className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
-                        {album._count?.photoAssignments || 0} photos
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </>
+                <button
+                  type="button"
+                  onClick={handleCreateAlbum}
+                  disabled={!newAlbumName.trim() || isCreatingAlbum || isAddingToAlbum}
+                  className="btn btn-primary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isCreatingAlbum ? "Creating…" : "Create album"}
+                </button>
+              </div>
             ) : (
-              <>
-                {/* Create Album Form */}
-                <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
-                  Create a new album with {selectedPhotoIds.size} selected
-                  photo
-                  {selectedPhotoIds.size !== 1 ? "s" : ""}
-                </p>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                      Album Name *
-                    </label>
-                    <input
-                      type="text"
-                      value={newAlbumName}
-                      onChange={(e) => setNewAlbumName(e.target.value)}
-                      placeholder="Enter album name"
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      autoFocus
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                      Description (Optional)
-                    </label>
-                    <textarea
-                      value={newAlbumDescription}
-                      onChange={(e) => setNewAlbumDescription(e.target.value)}
-                      placeholder="Enter album description"
-                      rows={3}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-6">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCreateAlbumForm(false);
-                      setNewAlbumName("");
-                      setNewAlbumDescription("");
-                    }}
-                    className="flex-1 btn btn-secondary"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCreateAlbum}
-                    disabled={
-                      !newAlbumName.trim() || isCreatingAlbum || isAddingToAlbum
-                    }
-                    className="flex-1 btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isCreatingAlbum ? "Creating…" : "Create album"}
-                  </button>
-                </div>
-              </>
-            )}
+              <div className="flex justify-end">
+                <button type="button" onClick={closeAlbumSelectModal} className="btn-ghost-sm">
+                  Cancel
+                </button>
+              </div>
+            )
+          }
+        >
+          {!showCreateAlbumForm ? (
+            <>
+              <p className="mb-4 text-sm text-slate dark:text-dusk-400">
+                Add <span className="tabular-nums">{selectedPhotoIds.size}</span> selected photo
+                {selectedPhotoIds.size !== 1 ? "s" : ""} to:
+              </p>
 
-            {!showCreateAlbumForm && (
               <button
                 type="button"
-                onClick={() => {
-                  setShowAlbumSelectModal(false);
-                  setShowCreateAlbumForm(false);
-                  setNewAlbumName("");
-                  setNewAlbumDescription("");
-                }}
-                className="mt-4 w-full btn btn-secondary"
+                onClick={() => setShowCreateAlbumForm(true)}
+                className="focus-ring mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-cream p-3 text-sm font-semibold text-primary-700 transition-colors hover:border-primary-300 dark:border-dusk-600 dark:bg-navy-900 dark:text-teal-300 dark:hover:border-dusk-500"
               >
-                Cancel
+                <Icon name="add" size={16} />
+                Create new album
               </button>
-            )}
-          </div>
-        </div>
+
+              <div className="max-h-96 space-y-2 overflow-y-auto">
+                {albums.map((album) => (
+                  <button
+                    type="button"
+                    key={album.id}
+                    onClick={() => handleAddToAlbum(album.id)}
+                    disabled={isAddingToAlbum}
+                    className="focus-ring w-full rounded-xl border border-gray-200 p-3 text-left transition-colors hover:border-primary-300 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dusk-700 dark:hover:border-dusk-500"
+                  >
+                    <div className="text-sm font-semibold text-charcoal dark:text-white">
+                      {album.name}
+                    </div>
+                    {album.description && (
+                      <div className="mt-1 line-clamp-2 text-xs text-slate dark:text-dusk-400">
+                        {stripMarkdown(album.description)}
+                      </div>
+                    )}
+                    <div className="mt-1 text-xs tabular-nums text-slate dark:text-dusk-400">
+                      {album._count?.photoAssignments || 0} photos
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mb-4 text-sm text-slate dark:text-dusk-400">
+                Create a new album with <span className="tabular-nums">{selectedPhotoIds.size}</span> selected
+                photo{selectedPhotoIds.size !== 1 ? "s" : ""}.
+              </p>
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="new-album-name" className="label">
+                    Album name
+                  </label>
+                  <input
+                    id="new-album-name"
+                    type="text"
+                    value={newAlbumName}
+                    onChange={(e) => setNewAlbumName(e.target.value)}
+                    placeholder="Name this album"
+                    className="input"
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <label htmlFor="new-album-description" className="label">
+                    Description (optional)
+                  </label>
+                  <textarea
+                    id="new-album-description"
+                    value={newAlbumDescription}
+                    onChange={(e) => setNewAlbumDescription(e.target.value)}
+                    placeholder="What belongs in this album?"
+                    rows={3}
+                    className="input"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </Modal>
       )}
 
       {/* Entity Picker Modal for Bulk Linking */}
@@ -1665,11 +1614,7 @@ export default function PhotoGallery({
           totalCount={photos.length}
           onSelectAll={selectAllLoadedPhotos}
           onDeselectAll={deselectAllPhotos}
-          onExitSelectionMode={() => {
-            setSelectionMode(false);
-            setSelectedPhotoIds(new Set());
-            setLastSelectedIndex(null);
-          }}
+          onExitSelectionMode={exitSelectionMode}
           onAddToAlbum={() => setShowAlbumSelectModal(true)}
           onLinkToEntity={() => setShowEntityPickerModal(true)}
           onSetPlace={() => setShowBatchPlaceModal(true)}

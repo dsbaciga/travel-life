@@ -37,7 +37,7 @@ export default function Pagination({
     <div className={`flex flex-col sm:flex-row items-center justify-between gap-4 ${className}`}>
       {/* Range info */}
       {rangeStart !== undefined && rangeEnd !== undefined && total !== undefined && (
-        <div className="text-sm text-slate dark:text-warm-gray/70">
+        <div className="text-sm tabular-nums text-slate dark:text-warm-gray/70">
           Showing {rangeStart}-{rangeEnd} of {total.toLocaleString()}
         </div>
       )}
@@ -48,7 +48,7 @@ export default function Pagination({
         <button
           onClick={onPrevious}
           disabled={!hasPreviousPage || loading}
-          className="px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-white dark:bg-navy-800 border border-primary-200 dark:border-gold/30 text-charcoal dark:text-warm-gray hover:bg-parchment dark:hover:bg-navy-700 disabled:hover:bg-white dark:disabled:hover:bg-navy-800"
+          className="px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring border border-gray-200 bg-white text-charcoal hover:bg-cream dark:border-dusk-700 dark:bg-navy-800 dark:text-warm-gray dark:hover:bg-navy-700 disabled:hover:bg-white dark:disabled:hover:bg-navy-800"
           aria-label="Previous page"
         >
           <Icon name="chevronLeft" />
@@ -69,10 +69,10 @@ export default function Pagination({
                 key={page}
                 onClick={() => onPageChange(page)}
                 disabled={loading}
-                className={`px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed ${
+                className={`px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium tabular-nums transition-colors focus-ring disabled:cursor-not-allowed ${
                   page === currentPage
-                    ? 'bg-primary-500 dark:bg-gold text-white'
-                    : 'bg-white dark:bg-navy-800 border border-primary-200 dark:border-gold/30 text-charcoal dark:text-warm-gray hover:bg-parchment dark:hover:bg-navy-700'
+                    ? 'border border-primary-500/50 bg-primary-50 text-primary-700 dark:border-gold/40 dark:bg-gold/15 dark:text-gold'
+                    : 'border border-gray-200 bg-white text-charcoal hover:bg-cream dark:border-dusk-700 dark:bg-navy-800 dark:text-warm-gray dark:hover:bg-navy-700'
                 }`}
                 aria-label={`Page ${page}`}
                 aria-current={page === currentPage ? 'page' : undefined}
@@ -84,7 +84,7 @@ export default function Pagination({
         </div>
 
         {/* Mobile page indicator */}
-        <span className="sm:hidden px-3 py-2 text-sm text-slate dark:text-warm-gray/70">
+        <span className="sm:hidden px-3 py-2 text-sm tabular-nums text-slate dark:text-warm-gray/70">
           Page {currentPage} of {totalPages}
         </span>
 
@@ -92,7 +92,7 @@ export default function Pagination({
         <button
           onClick={onNext}
           disabled={!hasNextPage || loading}
-          className="px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-white dark:bg-navy-800 border border-primary-200 dark:border-gold/30 text-charcoal dark:text-warm-gray hover:bg-parchment dark:hover:bg-navy-700 disabled:hover:bg-white dark:disabled:hover:bg-navy-800"
+          className="px-3 py-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-ring border border-gray-200 bg-white text-charcoal hover:bg-cream dark:border-dusk-700 dark:bg-navy-800 dark:text-warm-gray dark:hover:bg-navy-700 disabled:hover:bg-white dark:disabled:hover:bg-navy-800"
           aria-label="Next page"
         >
           <Icon name="chevronRight" />
