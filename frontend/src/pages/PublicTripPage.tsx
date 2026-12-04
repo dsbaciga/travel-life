@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppTileLayer from '../components/AppTileLayer';
+import MapUnmountGuard from '../components/map/MapUnmountGuard';
 import { useParams } from 'react-router';
 import { MapContainer, Marker, Popup } from 'react-leaflet';
 import { LatLngBounds } from 'leaflet';
@@ -406,6 +407,7 @@ function TripMap({ trip }: { trip: PublicTrip }) {
           className="z-0"
         >
           <AppTileLayer />
+          <MapUnmountGuard />
           {points.map((location) => (
             <Marker
               key={location.id}
