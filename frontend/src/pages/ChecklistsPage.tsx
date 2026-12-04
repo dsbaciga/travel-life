@@ -195,7 +195,7 @@ export default function ChecklistsPage() {
   
   if (checklists.length === 0) {
     secondaryActions.push({
-      label: isInitializing ? 'Initializing…' : 'Initialize All Defaults',
+      label: isInitializing ? 'Initializing…' : 'Add all defaults',
       onClick: handleInitializeDefaults,
       disabled: isInitializing,
       variant: 'secondary' as const,
@@ -212,7 +212,7 @@ export default function ChecklistsPage() {
   }
 
   secondaryActions.push({
-    label: isAutoChecking ? 'Syncing…' : 'Sync Default Lists from Trips',
+    label: isAutoChecking ? 'Syncing…' : 'Sync default lists from trips',
     onClick: handleAutoCheck,
     disabled: isAutoChecking || checklists.length === 0,
     variant: 'secondary' as const,
@@ -245,13 +245,13 @@ export default function ChecklistsPage() {
         />
 
         {showCreateForm && (
-          <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6 mb-8">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+          <div className="card mb-8">
+            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
               Create custom checklist
             </h2>
             <form onSubmit={handleCreateChecklist}>
               <div className="mb-4">
-                <label htmlFor="checklist-name" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+                <label htmlFor="checklist-name" className="label">
                   Name*
                 </label>
                 <input
@@ -265,7 +265,7 @@ export default function ChecklistsPage() {
                 />
               </div>
               <div className="mb-4">
-                <label htmlFor="checklist-description" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+                <label htmlFor="checklist-description" className="label">
                   Description
                 </label>
                 <textarea
@@ -278,8 +278,8 @@ export default function ChecklistsPage() {
                 />
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                  Associate with Trip (Optional)
+                <label className="label">
+                  Associate with trip (optional)
                 </label>
                 <select
                   value={newChecklistTripId ?? ''}
@@ -294,7 +294,7 @@ export default function ChecklistsPage() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+                <p className="text-xs text-slate dark:text-dusk-400 mt-1">
                   Link this checklist to a specific trip. It will appear in the trip header.
                 </p>
               </div>
@@ -328,18 +328,18 @@ export default function ChecklistsPage() {
               <Link
                 key={checklist.id}
                 to={`/checklists/${checklist.id}`}
-                className="block bg-white dark:bg-dusk-800 rounded-lg shadow hover:shadow-lg transition-shadow"
+                className="card-interactive block focus-ring"
               >
-                <div className="p-6">
+                <div>
                   <div className="flex justify-between items-start mb-4">
                     <div className="flex items-center gap-2">
                       <Icon name={getChecklistIcon(checklist.type)} size={32} />
                       <div>
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                        <h3 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray">
                           {checklist.name}
                         </h3>
                         {checklist.description && (
-                          <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
+                          <p className="text-sm text-slate dark:text-dusk-400 mt-1">
                             {checklist.description}
                           </p>
                         )}
@@ -352,7 +352,7 @@ export default function ChecklistsPage() {
                           e.stopPropagation();
                           handleDeleteChecklist(checklist.id);
                         }}
-                        className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
+                        className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
                         title="Delete checklist"
                         aria-label="Delete checklist"
                       >
@@ -363,16 +363,16 @@ export default function ChecklistsPage() {
 
                   {checklist.stats && (
                     <div className="mt-4">
-                      <div className="flex justify-between text-sm text-gray-600 dark:text-dusk-400 mb-2">
+                      <div className="flex justify-between text-sm text-slate dark:text-dusk-400 mb-2">
                         <span>
                           {checklist.stats.checked} / {checklist.stats.total} completed
                         </span>
                         <span>{checklist.stats.percentage}%</span>
                       </div>
-                      <div className="w-full bg-gray-200 dark:bg-dusk-700 rounded-full h-2">
+                      <div className="w-full bg-warm-gray dark:bg-dusk-700 rounded-full h-2">
                         {/* Dynamic progress width requires CSS variable - cannot be moved to static CSS */}
                         <div
-                          className="bg-blue-600 dark:bg-blue-500 h-2 rounded-full transition-[width] progress-bar"
+                          className="bg-primary-600 dark:bg-gold h-2 rounded-full transition-[width] progress-bar"
                           style={{ '--progress-width': `${checklist.stats.percentage}%` }}
                         />
                       </div>
@@ -386,12 +386,12 @@ export default function ChecklistsPage() {
 
         {/* Remove Defaults button at bottom of page */}
         {checklists.some(c => c.isDefault) && (
-          <div className="mt-8 pt-6 border-t border-gray-200 dark:border-dusk-700">
+          <div className="mt-8 pt-6 border-t border-warm-gray dark:border-dusk-700">
             <button
               onClick={handleOpenRemoveModal}
-              className="text-sm text-gray-500 dark:text-dusk-400 hover:text-red-600 dark:hover:text-red-400"
+              className="focus-ring inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm text-slate dark:text-dusk-400 hover:text-red-600 dark:hover:text-red-400"
             >
-              Remove Default Checklist(s)
+              Remove default checklists
             </button>
           </div>
         )}

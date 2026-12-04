@@ -6,6 +6,9 @@ import { getFullAssetUrl } from "../lib/config";
 import { getAccessToken } from "../lib/axios";
 import ProgressiveImage from "./ProgressiveImage";
 import Icon from "./ui/Icon";
+import Modal from "./Modal";
+import LoadingSpinner from "./LoadingSpinner";
+import EmptyState from "./EmptyState";
 
 interface AddPhotosToAlbumModalProps {
   tripId: number;
@@ -202,60 +205,66 @@ export default function AddPhotosToAlbumModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white dark:bg-dusk-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-dusk-700">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              Add Photos to Album
-            </h2>
-            <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
-              Select photos to add to "{albumName}"
-            </p>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Add photos to album"
+      maxWidth="4xl"
+      footer={
+        <div className="flex w-full items-center justify-between">
+          <p className="hidden text-sm text-slate dark:text-dusk-400 sm:block">
+            Tip: Hold Shift and click to select a range of photos
+          </p>
+          <div className="ml-auto flex gap-2">
+            <button onClick={onClose} className="btn btn-secondary">
+              Cancel
+            </button>
+            <button
+              onClick={handleAddToAlbum}
+              disabled={selectedPhotoIds.size === 0 || isAdding}
+              className="btn btn-primary"
+            >
+              {isAdding
+                ? "Adding…"
+                : `Add ${selectedPhotoIds.size} photo${
+                    selectedPhotoIds.size !== 1 ? "s" : ""
+                  }`}
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-dusk-700 transition-colors"
-            aria-label="Close"
-          >
-            <Icon name="close" size={24} />
-          </button>
         </div>
-
+      }
+    >
+      <p className="mb-4 text-sm text-slate dark:text-dusk-400">
+        Select photos to add to "{albumName}"
+      </p>
+      <div>
         {/* Selection Toolbar */}
-        <div className="flex items-center gap-3 p-4 border-b border-gray-200 dark:border-dusk-700">
+        <div className="mb-4 flex items-center gap-3">
           {/* Selection Status Badge */}
           <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium ${
             selectedPhotoIds.size > 0
-              ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300"
-              : "bg-gray-100 dark:bg-dusk-700 text-gray-600 dark:text-dusk-400"
+              ? "bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold"
+              : "bg-parchment dark:bg-dusk-700 text-slate dark:text-dusk-400"
           }`}>
             <Icon name="photo" size={16} className="mr-1.5" />
             {selectedPhotoIds.size} of {photos.length} selected
           </span>
 
           {/* Selection Controls */}
-          <div className="inline-flex items-center rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-dusk-800 shadow-sm ml-auto">
+          <div className="inline-flex items-center rounded-lg border border-warm-gray dark:border-dusk-700 bg-white dark:bg-dusk-800 shadow-sm ml-auto">
             <button
               onClick={selectAll}
-              className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-dusk-300 hover:bg-gray-50 dark:hover:bg-dusk-700 rounded-l-lg transition-colors"
+              className="focus-ring px-3 py-2 text-sm font-medium text-charcoal dark:text-dusk-300 hover:bg-parchment dark:hover:bg-dusk-700 rounded-l-lg transition-colors"
               title={`Select all ${photos.length} photos`}
             >
               All
             </button>
             {selectedPhotoIds.size > 0 && (
               <>
-                <span className="w-px h-6 bg-gray-200 dark:bg-dusk-700"></span>
+                <span className="w-px h-6 bg-warm-gray dark:bg-dusk-700"></span>
                 <button
                   onClick={deselectAll}
-                  className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-dusk-300 hover:bg-gray-50 dark:hover:bg-dusk-700 rounded-r-lg transition-colors"
+                  className="focus-ring px-3 py-2 text-sm font-medium text-charcoal dark:text-dusk-300 hover:bg-parchment dark:hover:bg-dusk-700 rounded-r-lg transition-colors"
                   title="Deselect all photos"
                 >
                   None
@@ -266,19 +275,15 @@ export default function AddPhotosToAlbumModal({
         </div>
 
         {/* Photo Grid */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div>
           {loading ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            </div>
+            <LoadingSpinner.FullPage message="Loading photos…" />
           ) : photos.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-gray-500 dark:text-dusk-400">
-              <Icon name="photo" size={64} className="mb-4" />
-              <p className="text-lg font-medium">No photos available</p>
-              <p className="text-sm mt-1">
-                All photos are already in this album
-              </p>
-            </div>
+            <EmptyState
+              icon="photo"
+              message="No photos available"
+              subMessage="All photos are already in this album."
+            />
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
               {photos.map((photo) => {
@@ -289,8 +294,8 @@ export default function AddPhotosToAlbumModal({
                     key={photo.id}
                     className={`relative aspect-square cursor-pointer rounded-lg overflow-hidden transition-all duration-200 ${
                       isSelected
-                        ? "ring-4 ring-blue-500 dark:ring-blue-400 scale-95"
-                        : "hover:ring-2 hover:ring-gray-300 dark:hover:ring-dusk-600"
+                        ? "ring-4 ring-primary-500 dark:ring-gold scale-95"
+                        : "hover:ring-2 hover:ring-dusk-300 dark:hover:ring-dusk-600"
                     }`}
                     onClick={(e) => togglePhotoSelection(photo.id, e.shiftKey)}
                   >
@@ -303,7 +308,7 @@ export default function AddPhotosToAlbumModal({
                         rootMargin="200px"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gray-100 dark:bg-dusk-700 text-gray-400">
+                      <div className="w-full h-full flex items-center justify-center bg-parchment dark:bg-dusk-700 text-slate dark:text-dusk-400">
                         <Icon name="photo" size={32} />
                       </div>
                     )}
@@ -313,8 +318,8 @@ export default function AddPhotosToAlbumModal({
                       <div
                         className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${
                           isSelected
-                            ? "bg-blue-600 dark:bg-blue-500 border-blue-600 dark:border-blue-500"
-                            : "bg-white/80 dark:bg-dusk-800/80 border-gray-300 dark:border-dusk-600 backdrop-blur-sm"
+                            ? "bg-primary-600 dark:bg-gold border-primary-600 dark:border-gold"
+                            : "bg-white/80 dark:bg-dusk-800/80 border-warm-gray dark:border-dusk-600 backdrop-blur-sm"
                         }`}
                       >
                         {isSelected && (
@@ -337,30 +342,7 @@ export default function AddPhotosToAlbumModal({
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between p-4 border-t border-gray-200 dark:border-dusk-700 bg-gray-50 dark:bg-dusk-900/50">
-          <p className="hidden sm:block text-sm text-gray-600 dark:text-dusk-400">
-            Tip: Hold Shift and click to select a range of photos
-          </p>
-          <div className="flex gap-2 ml-auto">
-            <button onClick={onClose} className="btn btn-secondary">
-              Cancel
-            </button>
-            <button
-              onClick={handleAddToAlbum}
-              disabled={selectedPhotoIds.size === 0 || isAdding}
-              className="btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isAdding
-                ? "Adding…"
-                : `Add ${selectedPhotoIds.size} Photo${
-                    selectedPhotoIds.size !== 1 ? "s" : ""
-                  }`}
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

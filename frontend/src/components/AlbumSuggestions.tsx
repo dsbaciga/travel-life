@@ -6,6 +6,7 @@ import photoService, {
 import { useImmichThumbnailCache } from '../hooks/useImmichThumbnail';
 import toast from 'react-hot-toast';
 import Icon from './ui/Icon';
+import LoadingSpinner from './LoadingSpinner';
 
 interface AlbumSuggestionsProps {
   tripId: number;
@@ -122,7 +123,7 @@ function SuggestionPreview({ albumName, photos, totalCount }: SuggestionPreviewP
         }}
         aria-expanded={open}
         aria-label={`Preview photos in "${albumName}"`}
-        className="block w-12 h-12 rounded overflow-hidden border border-primary-200 dark:border-gold/25 bg-primary-100 dark:bg-navy-700"
+        className="block w-12 h-12 rounded-lg overflow-hidden border border-primary-200 dark:border-gold/25 bg-primary-100 dark:bg-navy-700"
       >
         {firstUrl ? (
           <img src={firstUrl} alt="" className="w-full h-full object-cover" />
@@ -252,17 +253,17 @@ export default function AlbumSuggestions({
   const listId = `album-suggestions-${tripId}`;
 
   return (
-    <div className="bg-primary-50 dark:bg-navy-800/80 border border-primary-200 dark:border-gold/25 rounded-lg">
+    <div className="bg-primary-50 dark:bg-navy-800/80 border border-primary-200 dark:border-gold/25 rounded-2xl">
       <div className="flex items-center justify-between gap-2 px-4 py-2.5">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
           aria-controls={listId}
-          className="flex flex-1 min-w-0 items-center gap-2 text-left"
+          className="focus-ring flex flex-1 min-w-0 items-center gap-2 rounded-lg text-left"
         >
           <Icon name="lightbulb" className="text-primary-600 dark:text-gold" />
-          <h3 className="text-sm font-semibold text-charcoal dark:text-warm-gray truncate">
+          <h3 className="font-display text-base font-semibold text-charcoal dark:text-warm-gray truncate">
             Smart album suggestions
           </h3>
           <span className="flex-shrink-0 rounded-full bg-primary-100 dark:bg-navy-700 px-2 py-0.5 text-xs font-medium text-primary-700 dark:text-gold">
@@ -273,7 +274,7 @@ export default function AlbumSuggestions({
         <button
           type="button"
           onClick={handleDismissAll}
-          className="flex-shrink-0 text-slate/60 dark:text-warm-gray/50 hover:text-slate dark:hover:text-warm-gray"
+          className="focus-ring inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-warm-gray"
           title="Dismiss all suggestions"
           aria-label="Dismiss all suggestions"
         >
@@ -326,7 +327,7 @@ export default function AlbumSuggestions({
                     type="button"
                     onClick={() => handleDismiss(suggestion)}
                     disabled={isAccepting}
-                    className="px-2 py-1 text-xs text-slate dark:text-warm-gray/70 hover:bg-primary-50 dark:hover:bg-navy-700 rounded"
+                    className="btn-link-sm"
                   >
                     Dismiss
                   </button>
@@ -334,11 +335,11 @@ export default function AlbumSuggestions({
                     type="button"
                     onClick={() => handleAccept(suggestion)}
                     disabled={isAccepting}
-                    className="px-3 py-1 text-xs font-medium bg-primary-500 dark:bg-gold text-white dark:text-navy-900 rounded hover:bg-primary-600 dark:hover:bg-gold/80 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                    className="btn btn-primary btn-sm"
                   >
                     {isAccepting ? (
                       <>
-                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <LoadingSpinner.Inline />
                         Creating…
                       </>
                     ) : (

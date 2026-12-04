@@ -3,6 +3,7 @@ import type { Photo } from '../types/photo';
 import type { ImmichAsset } from '../types/immich';
 import immichService from '../services/immich.service';
 import Icon from './ui/Icon';
+import LoadingSpinner from './LoadingSpinner';
 
 interface PhotoDetailsPanelProps {
   photo: Photo;
@@ -33,7 +34,7 @@ function DetailRow({ label, value, icon }: DetailRowProps) {
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-4">
-      <h3 className="text-white/80 font-medium text-sm mb-2 pb-1 border-b border-white/20">
+      <h3 className="font-display text-white/80 font-semibold text-base mb-2 pb-1 border-b border-white/20">
         {title}
       </h3>
       <div className="space-y-1">{children}</div>
@@ -136,21 +137,21 @@ export default function PhotoDetailsPanel({ photo, isOpen, onClose }: PhotoDetai
         role="dialog"
         aria-modal="true"
         aria-label="Photo details"
-        className={`fixed top-0 right-0 h-full w-80 max-w-[90vw] bg-gray-900 z-[102] shadow-2xl transform transition-transform duration-300 ease-out ${
+        className={`fixed top-0 right-0 h-full w-80 max-w-[90vw] bg-navy-900 border-l border-white/10 z-[102] shadow-2xl transform transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
         style={{ overscrollBehavior: 'contain' }}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/10">
-          <h2 className="text-white font-semibold flex items-center gap-2">
+          <h2 className="font-display text-lg text-white font-semibold flex items-center gap-2">
             <Icon name="info" />
             Photo details
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-white/60 hover:text-white p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded transition-colors"
+            className="focus-ring text-white/60 hover:text-white p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg transition-colors"
             aria-label="Close details panel"
           >
             <Icon name="close" />
@@ -161,7 +162,7 @@ export default function PhotoDetailsPanel({ photo, isOpen, onClose }: PhotoDetai
         <div className="p-4 overflow-y-auto h-[calc(100%-64px)]">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-2 border-white/20 border-t-white"></div>
+              <LoadingSpinner color="white" size="md" label="Loading details…" />
             </div>
           ) : error ? (
             <div className="text-red-400 text-sm py-4">{error}</div>
@@ -217,25 +218,25 @@ export default function PhotoDetailsPanel({ photo, isOpen, onClose }: PhotoDetai
                 <DetailSection title="Exposure settings">
                   <div className="grid grid-cols-2 gap-2">
                     {exif.fNumber && (
-                      <div className="bg-white/5 rounded p-2 text-center">
+                      <div className="bg-white/5 rounded-lg p-2 text-center">
                         <div className="text-white/60 text-xs mb-1">Aperture</div>
                         <div className="text-white font-medium">{formatAperture(exif.fNumber)}</div>
                       </div>
                     )}
                     {exif.exposureTime && (
-                      <div className="bg-white/5 rounded p-2 text-center">
+                      <div className="bg-white/5 rounded-lg p-2 text-center">
                         <div className="text-white/60 text-xs mb-1">Shutter</div>
                         <div className="text-white font-medium">{formatExposure(exif.exposureTime)}</div>
                       </div>
                     )}
                     {exif.iso && (
-                      <div className="bg-white/5 rounded p-2 text-center">
+                      <div className="bg-white/5 rounded-lg p-2 text-center">
                         <div className="text-white/60 text-xs mb-1">ISO</div>
                         <div className="text-white font-medium">{exif.iso}</div>
                       </div>
                     )}
                     {exif.focalLength && (
-                      <div className="bg-white/5 rounded p-2 text-center">
+                      <div className="bg-white/5 rounded-lg p-2 text-center">
                         <div className="text-white/60 text-xs mb-1">Focal length</div>
                         <div className="text-white font-medium">{formatFocalLength(exif.focalLength)}</div>
                       </div>
@@ -244,12 +245,12 @@ export default function PhotoDetailsPanel({ photo, isOpen, onClose }: PhotoDetai
                 </DetailSection>
               )}
 
-              {/* Location Info */}
+              {/* Place info */}
               {(photo.latitude !== null || exif?.latitude || exif?.city) && (
-                <DetailSection title="Location">
+                <DetailSection title="Place">
                   {(exif?.city || exif?.state || exif?.country) && (
                     <DetailRow
-                      label="Place"
+                      label="Area"
                       value={[exif.city, exif.state, exif.country].filter(Boolean).join(', ')}
                       icon={
                         <Icon name="place" size={14} />

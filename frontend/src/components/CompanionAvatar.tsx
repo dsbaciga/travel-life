@@ -181,8 +181,8 @@ export default function CompanionAvatar({
     <span
       className={
         companion.isMyself
-          ? "text-blue-600 dark:text-blue-400"
-          : "text-gray-600 dark:text-dusk-400"
+          ? "text-primary-600 dark:text-teal-300"
+          : "text-slate dark:text-dusk-400"
       }
     >
       {getInitials()}
@@ -202,33 +202,33 @@ export default function CompanionAvatar({
         disabled={!editable || uploading}
         className={`
           ${sizeClasses[size]}
-          rounded-full overflow-hidden flex items-center justify-center
+          focus-ring rounded-full overflow-hidden flex items-center justify-center
           ${
             companion.isMyself && !avatarBlobUrl
-              ? "bg-blue-100 dark:bg-blue-900"
-              : "bg-gray-200 dark:bg-dusk-700"
+              ? "bg-primary-100 dark:bg-gold/15"
+              : "bg-warm-gray dark:bg-dusk-700"
           }
           ${
             editable
-              ? "cursor-pointer hover:ring-2 hover:ring-blue-500 transition-all"
+              ? "cursor-pointer hover:ring-2 hover:ring-primary-500 dark:hover:ring-gold transition-all"
               : "cursor-default"
           }
           ${uploading ? "opacity-50" : ""}
         `}
       >
         {uploading ? (
-          <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-500 border-t-transparent" />
+          <div className="animate-spin rounded-full h-4 w-4 border-2 border-slate border-t-transparent" />
         ) : (
           avatarContent
         )}
       </button>
 
       {editable && showMenu && (
-        <div className={`absolute ${verticalClass} ${horizontalClass} bg-white dark:bg-dusk-800 rounded-lg shadow-lg border border-gray-200 dark:border-dusk-700 py-1 z-20 min-w-[160px]`}>
+        <div className={`absolute ${verticalClass} ${horizontalClass} bg-white dark:bg-dusk-800 rounded-lg shadow-lg border border-warm-gray dark:border-dusk-700 py-1 z-20 min-w-[160px]`}>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-dusk-300 hover:bg-gray-100 dark:hover:bg-dusk-700 flex items-center gap-2"
+            className="w-full px-4 py-2 text-left text-sm text-charcoal dark:text-dusk-300 hover:bg-parchment dark:hover:bg-dusk-700 flex items-center gap-2"
           >
             <Icon name="upload" size={16} />
             Upload photo
@@ -238,7 +238,7 @@ export default function CompanionAvatar({
             <button
               type="button"
               onClick={handleImmichSelect}
-              className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-dusk-300 hover:bg-gray-100 dark:hover:bg-dusk-700 flex items-center gap-2"
+              className="w-full px-4 py-2 text-left text-sm text-charcoal dark:text-dusk-300 hover:bg-parchment dark:hover:bg-dusk-700 flex items-center gap-2"
             >
               <Icon name="photo" size={16} />
               Choose from Immich

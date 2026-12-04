@@ -424,17 +424,17 @@ export default function GlobalAlbumsPage() {
 
         {/* Create Album Form */}
         {showCreateForm && (
-          <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm rounded-xl border-2 border-primary-500/10 dark:border-sky/10 p-6 mb-6">
-            <h2 className="text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
+          <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 p-6 mb-6">
+            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
               Create new album
             </h2>
             <form onSubmit={handleCreateAlbum} className="space-y-4">
               <div>
                 <label
                   htmlFor="trip-select"
-                  className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1"
+                  className="label"
                 >
-                  Select Trip *
+                  Select trip *
                 </label>
                 <select
                   id="trip-select"
@@ -457,7 +457,7 @@ export default function GlobalAlbumsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
+                <label className="label">
                   Album Name *
                 </label>
                 <input
@@ -471,7 +471,7 @@ export default function GlobalAlbumsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
+                <label className="label">
                   Description
                 </label>
                 <textarea
@@ -505,7 +505,7 @@ export default function GlobalAlbumsPage() {
         )}
 
         {/* Search and Sort Bar */}
-        <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-xl border-2 border-primary-500/10 dark:border-sky/10 mb-6">
+        <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 mb-6">
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Search Input */}
             <div className="relative flex-1">

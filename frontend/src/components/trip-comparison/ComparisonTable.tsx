@@ -33,7 +33,7 @@ function CostNotes({ trip }: { trip: TripComparisonTrip }) {
   if (cost.restated) {
     notes.push(`Converted from ${cost.summaryCurrency} at the latest rate`);
   }
-  if (notes.length === 0) return <span className="text-slate/60 dark:text-warm-gray/50">None</span>;
+  if (notes.length === 0) return <span className="text-slate dark:text-dusk-400">None</span>;
   return (
     <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-300">
       {notes.map((note) => (
@@ -56,7 +56,7 @@ export default function ComparisonTable({ comparison }: ComparisonTableProps) {
     { label: 'Length', render: (t) => (t.days === null ? '—' : `${t.days} ${t.days === 1 ? 'day' : 'days'}`) },
     { label: 'Status', render: (t) => t.status },
     { label: 'Country', render: (t) => t.countryCode ?? '—' },
-    { label: 'Locations', render: (t) => t.locationCount },
+    { label: 'Places', render: (t) => t.locationCount },
     { label: 'Activities', render: (t) => t.activityCount },
     { label: 'Photos', render: (t) => t.photoCount },
     { label: 'Transport legs', render: (t) => t.transportationCount },
@@ -79,7 +79,7 @@ export default function ComparisonTable({ comparison }: ComparisonTableProps) {
   ];
 
   return (
-    <div className="overflow-x-auto rounded-xl border-2 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800">
+    <div className="overflow-x-auto rounded-2xl border-2 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800">
       <table className="min-w-full text-sm" data-testid="comparison-table">
         <caption className="sr-only">Side-by-side comparison of the selected trips</caption>
         <thead>
@@ -106,7 +106,7 @@ export default function ComparisonTable({ comparison }: ComparisonTableProps) {
                   </span>
                   <Link
                     to={`/trips/${trip.id}`}
-                    className="min-w-0 break-words [overflow-wrap:anywhere] text-primary-600 dark:text-gold hover:underline"
+                    className="min-w-0 break-words [overflow-wrap:anywhere] text-primary-600 dark:text-teal-300 hover:underline"
                   >
                     {trip.title}
                   </Link>
