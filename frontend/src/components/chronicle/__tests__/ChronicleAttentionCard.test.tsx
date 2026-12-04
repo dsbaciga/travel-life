@@ -106,13 +106,13 @@ describe('ChronicleAttentionCard', () => {
     const props = setup();
     await user.click(await screen.findByRole('button', { name: '3 things need attention' }));
 
-    await user.click(screen.getByRole('button', { name: 'Show in plan' }));
+    await user.click(screen.getByRole('button', { name: /^Show in plan/ }));
     expect(props.onSelectBlock).toHaveBeenCalledWith('2027-03-02', 'activity-7');
 
-    await user.click(screen.getByRole('button', { name: 'Go to day' }));
+    await user.click(screen.getByRole('button', { name: /^Go to day/ }));
     expect(props.onSelectDay).toHaveBeenCalledWith('2027-03-01');
 
-    await user.click(screen.getByRole('button', { name: 'Open deadlines' }));
+    await user.click(screen.getByRole('button', { name: /^Open deadlines/ }));
     expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
   });
 

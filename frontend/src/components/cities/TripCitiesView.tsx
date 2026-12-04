@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -214,6 +214,8 @@ export default function TripCitiesView({
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const { data, isLoading, isError, refetch } = useTripCities(tripId);
+  // The card a delete removes had focus; the heading is where focus goes instead.
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: places = [], isLoading: placesLoading } = usePlaces(tripId);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [form, setForm] = useState<{ open: boolean; place: Location | null }>({ open: false, place: null });
@@ -244,7 +246,8 @@ export default function TripCitiesView({
   useEffect(() => {
     if (!highlightPlaceId || !data) return;
     const element = document.getElementById(`place-${highlightPlaceId}`);
-    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    element?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
   }, [highlightPlaceId, data]);
 
   const refreshAll = () => {
@@ -264,6 +267,7 @@ export default function TripCitiesView({
     try {
       await locationService.deleteLocation(place.id);
       toast.success(`Deleted ${place.name}`);
+      headingRef.current?.focus();
       refreshAll();
       // The items that were at the place lose it, so their lists are stale too.
       for (const key of ['activities', 'lodging', 'transportation', 'customItems', 'journal', 'photos']) {
@@ -342,7 +346,13 @@ export default function TripCitiesView({
     <div className={`space-y-6 ${className}`}>
       <ConfirmDialogComponent />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-bold text-charcoal dark:text-warm-gray">Places</h2>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-display text-2xl font-bold text-charcoal focus:outline-none dark:text-warm-gray"
+        >
+          Places
+        </h2>
         <button
           type="button"
           onClick={() => setForm({ open: true, place: null })}

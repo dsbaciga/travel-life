@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -152,6 +152,13 @@ const BROWSE_OPTIONS: Array<{ value: 'days' | 'places'; label: string }> = [
 const STICKY_TOP =
   'top-[calc(4rem+var(--trip-floating-header-h,0px))] sm:top-[calc(5rem+var(--trip-floating-header-h,0px))]';
 
+/** Smooth scrolling unless the user asked for less motion. */
+function scrollBehavior(): ScrollBehavior {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
+}
+
 type ChronicleUrlPatch = { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] };
 
 /** The Go phase's hero: what is next today. Its own component so the clock only re-renders this card. */
@@ -185,7 +192,7 @@ function GoHeroCard({
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="eyebrow text-primary-700 dark:text-gold">{eyebrow}</div>
-          <div className="mt-0.5 font-display text-xl font-semibold text-charcoal dark:text-white">{headline}</div>
+          <h3 className="mt-0.5 font-display text-xl font-semibold text-charcoal dark:text-white">{headline}</h3>
         </div>
         <ChronicleWeatherChip weather={weather} />
       </div>
@@ -266,6 +273,20 @@ export default function TripChronicleView({
   const [announcement, setAnnouncement] = useState('');
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
   const isDesktop = useIsDesktop();
+  // Where focus goes when the control that had it is removed (a delete, a schedule, a bulk action).
+  const streamHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusStreamHeading = () => {
+    requestAnimationFrame(() => streamHeadingRef.current?.focus());
+  };
+  // Closing Details: back to the row it was opened from, unless focus is already somewhere sensible.
+  const focusRowAfterClose = (day: string, key: string | null) => {
+    if (!key) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest?.('[data-chronicle-details]')) return;
+      document.querySelector<HTMLElement>(`[data-block-id="${day}|${key}"]`)?.querySelector<HTMLElement>('button')?.focus();
+    });
+  };
 
   // Composer modal state (supports pre-fill from Saved Links)
   const [composerOpen, setComposerOpen] = useState(false);
@@ -455,7 +476,7 @@ export default function TripChronicleView({
     const frame = requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-block-id="${scrollTarget.day}|${scrollTarget.key}"]`)
-        ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        ?.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
       setScrollTarget(null);
     });
     return () => cancelAnimationFrame(frame);
@@ -610,8 +631,16 @@ export default function TripChronicleView({
 
   // `?item=` opens that item: on its day (the check-in day for a stay) with the Inspector showing it.
   const urlItem = urlState.item;
+  // The `?item=` value a close just removed. The router applies the removal a render later than the
+  // selection state, and without this the effect below reads the old value as a link and reopens it.
+  const closedItemParam = useRef<string | null>(null);
   useEffect(() => {
-    if (!urlItem || !dataReady || pendingJump) return;
+    if (!urlItem) {
+      closedItemParam.current = null;
+      return;
+    }
+    if (closedItemParam.current === formatItemParam(urlItem)) return;
+    if (!dataReady || pendingJump) return;
     const openItem = blockKeyToItem(selectedKey);
     if (openItem && formatItemParam(openItem) === formatItemParam(urlItem)) return;
     if (urlState.day === selectedDay) {
@@ -672,7 +701,7 @@ export default function TripChronicleView({
     tripId: trip.id,
     days,
     todayKey,
-    onSelectDay: setSelectedDay,
+    onSelectDay: (day) => requestDay(day),
     onCompose: () => openComposer('activity'),
   });
 
@@ -687,6 +716,7 @@ export default function TripChronicleView({
 
   // Select a block and record it in the URL.
   const selectKey = (key: string | null) => {
+    if (key === null && urlItem) closedItemParam.current = formatItemParam(urlItem);
     setSelectedKey(key);
     updateUrl({ item: blockKeyToItem(key) });
   };
@@ -746,8 +776,14 @@ export default function TripChronicleView({
   // Tapping a stream block. Below `lg` there is no side Inspector, so the
   // block also expands its Inspector in place (tap again to collapse it).
   const handleStreamBlockClick = (key: string) => {
-    openBlockInInspector(key);
-    if (!selectMode) setMobileInspectKey((prev) => (prev === key ? null : key));
+    if (selectMode) {
+      openBlockInInspector(key);
+      return;
+    }
+    void guardDetailsEdits(() => {
+      openBlockInInspector(key);
+      setMobileInspectKey((prev) => (prev === key ? null : key));
+    });
   };
 
   // A block clicked in the whole-trip view: select it and move the day to it.
@@ -756,28 +792,45 @@ export default function TripChronicleView({
       handleStreamBlockClick(key);
       return;
     }
-    jumpTo(day, key);
+    void guardDetailsEdits(() => jumpTo(day, key));
   };
 
   // Jump to a block from elsewhere (an attention link): show it whatever the lens, in the stream.
   const handleJumpToBlock = (day: string, key: string) => {
-    setLens('all');
-    jumpTo(day, key);
+    void guardDetailsEdits(() => {
+      setLens('all');
+      jumpTo(day, key);
+    });
   };
 
   const handleJumpToDay = (day: string) => {
-    setMobileSurface('stream');
-    if (showPlaces) updateUrl({ view: null, place: null });
-    setSelectedDay(day);
-    if (viewMode === 'trip') {
-      document.querySelector<HTMLElement>(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'start' });
-    }
+    const go = () => {
+      setMobileSurface('stream');
+      if (showPlaces) updateUrl({ view: null, place: null });
+      setSelectedDay(day);
+      if (viewMode === 'trip') {
+        document.querySelector<HTMLElement>(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'start' });
+      }
+    };
+    if (day === selectedDay) go();
+    else void guardDetailsEdits(go);
   };
 
-  // Closing Details drops what is open. The side panel asks about its own unsaved edits; the inline
-  // one under a row goes away with the selection, so it is asked about here.
-  const closeDetails = async () => {
-    if (inlineDirty && !sideDirty) {
+  // One prompt for every action that would drop edits the user cannot see being dropped. The inline
+  // Details panel under a row on a phone is unmounted by anything that moves the selection, the day,
+  // the surface or the view, so its own "another item selected" prompt never runs; each such action
+  // goes through here and asks first, with the same wording as the side panel's prompt. "Keep editing"
+  // leaves everything as it was. The side panel on desktop asks for itself when the selection moves,
+  // so it is only covered here (`sidePanel`) for the actions that unmount it without moving the
+  // selection (another side tab, the Places view). `closeInline` also closes the inline panel once
+  // the edits are discarded, for actions that would otherwise leave it mounted but out of sight.
+  const guardDetailsEdits = async (
+    action: () => void | Promise<void>,
+    options: { closeInline?: boolean; sidePanel?: boolean } = {}
+  ) => {
+    const inlineAtRisk = inlineDirty && !sideDirty;
+    const sideAtRisk = Boolean(options.sidePanel) && sideDirty;
+    if (inlineAtRisk || sideAtRisk) {
       const discard = await confirm({
         title: 'Discard unsaved changes?',
         message: 'Your edits to this item will be lost.',
@@ -786,9 +839,28 @@ export default function TripChronicleView({
         variant: 'warning',
       });
       if (!discard) return;
+      if (options.closeInline) setMobileInspectKey(null);
     }
-    selectKey(null);
-    setMobileInspectKey(null);
+    await action();
+  };
+
+  // Closing Details drops what is open. The side panel asks about its own unsaved edits; the inline
+  // one under a row goes away with the selection, so it is asked about here.
+  const closeDetails = () =>
+    guardDetailsEdits(() => {
+      const closing = selectedKey ?? mobileInspectKey;
+      selectKey(null);
+      setMobileInspectKey(null);
+      focusRowAfterClose(selectedDay, closing);
+    });
+
+  // The inline panel's own "Close details" button (the row takes focus back once the panel is gone).
+  const closeInlineDetails = () => guardDetailsEdits(() => setMobileInspectKey(null));
+
+  // Move to a day from a control (stepper, day list, command palette). The same day is not a change.
+  const requestDay = (day: string) => {
+    if (day === selectedDay) setSelectedDay(day);
+    else void guardDetailsEdits(() => setSelectedDay(day));
   };
 
   // Keys for moving around the trip. They stand down while typing or while a dialog is open (see
@@ -837,11 +909,41 @@ export default function TripChronicleView({
   ]);
 
   const handleChangeViewMode = (mode: ChronicleViewMode) => {
-    setViewMode(mode);
-    if (mode === 'trip') {
-      setSelectMode(false);
-      setSelectedBulkKeys(new Set());
-    }
+    if (mode === viewMode) return;
+    void guardDetailsEdits(
+      () => {
+        setViewMode(mode);
+        if (mode === 'trip') {
+          setSelectMode(false);
+          setSelectedBulkKeys(new Set());
+        }
+      },
+      { closeInline: true }
+    );
+  };
+
+  // The phase switch re-lays the stream (heroes, notes), so it asks like the other view changes.
+  const handleChangePhase = (next: TripPhase) => {
+    if (next === phase) return;
+    void guardDetailsEdits(() => setPhase(next), { closeInline: true });
+  };
+
+  // A lens only matters to the open row when it would hide it.
+  const handleChangeLens = (next: ChronicleLens) => {
+    const open = mobileInspectKey;
+    const hidesOpenRow =
+      open !== null &&
+      next !== lens &&
+      !filterChronicleBlocks(viewMode === 'trip' ? allBlocksFlat : dayBlocks, next).some((b) => b.key === open);
+    if (hidesOpenRow) void guardDetailsEdits(() => setLens(next), { closeInline: true });
+    else setLens(next);
+  };
+
+  // Places replaces the stream and the side panel, so unsaved edits in either would be dropped.
+  const handleChangeBrowse = (places: boolean) => {
+    if (places === showPlaces) return;
+    if (places) void guardDetailsEdits(() => setShowPlaces(true), { closeInline: true, sidePanel: true });
+    else setShowPlaces(false);
   };
 
   const printDays = useMemo(() => {
@@ -867,16 +969,18 @@ export default function TripChronicleView({
   }, [viewMode, days, dayInfo, allDayBlocks, selectedDay, activeDayInfo, activeDayLabel, dayBlocks]);
 
   // Open an item with no day yet in Details (the side panel, or inline under its row on a phone).
-  const handleInspectUnscheduled = (block: ChronicleBlock) => {
-    selectKey(block.key);
-    setRightTab('inspector');
-    announceDetails(unscheduledTitle(block));
-    setMobileInspectKey((prev) => (prev === block.key ? null : block.key));
-  };
+  const handleInspectUnscheduled = (block: ChronicleBlock) =>
+    guardDetailsEdits(() => {
+      selectKey(block.key);
+      setRightTab('inspector');
+      announceDetails(unscheduledTitle(block));
+      setMobileInspectKey((prev) => (prev === block.key ? null : block.key));
+    });
 
   // 1-click schedule an unscheduled item onto the active day. Activities and custom items go on as
   // all-day; transport has no all-day, so it starts at midnight and the toast says so.
-  const handleQuickSchedule = async (block: ChronicleBlock) => {
+  const handleQuickSchedule = (block: ChronicleBlock) => guardDetailsEdits(() => scheduleOnActiveDay(block));
+  const scheduleOnActiveDay = async (block: ChronicleBlock) => {
     const plan = planScheduleOnDay(block, selectedDay);
     if (!plan) return;
     const title = unscheduledTitle(block);
@@ -909,6 +1013,8 @@ export default function TripChronicleView({
         toast.success(`Scheduled "${title}" on ${activeDayShortLabel} as all-day.`);
       }
       setMobileInspectKey(null);
+      // The Schedule button left the tray with the item.
+      focusStreamHeading();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't schedule that item. Try again."));
     }
@@ -960,6 +1066,7 @@ export default function TripChronicleView({
       );
       setSelectedBulkKeys(new Set());
       setSelectMode(false);
+      focusStreamHeading();
     } catch (err) {
       toast.error(
         getApiErrorMessage(
@@ -1020,6 +1127,7 @@ export default function TripChronicleView({
       toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
       setSelectedBulkKeys(new Set());
       setSelectMode(false);
+      focusStreamHeading();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't delete the selected items. Try again."));
     } finally {
@@ -1093,7 +1201,11 @@ export default function TripChronicleView({
     );
   };
 
-  const renderInspector = (block: ChronicleBlock | null, slot: 'side' | 'inline' = 'side') => (
+  const renderInspector = (
+    block: ChronicleBlock | null,
+    slot: 'side' | 'inline' = 'side',
+    inlineHeadingLevel: 3 | 4 = 3
+  ) => (
     <ChronicleInspector
       tripId={trip.id}
       block={block}
@@ -1103,9 +1215,11 @@ export default function TripChronicleView({
       onOpenLegacyTab={onOpenLegacyTab}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
+      headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}
       onDeleted={() => {
         selectKey(null);
         setMobileInspectKey(null);
+        focusStreamHeading();
       }}
       // "Keep editing": the selection (or the day) already moved on, so point the URL back at the
       // edited item with no day and let the `?item=` effect return to that item's day.
@@ -1118,7 +1232,9 @@ export default function TripChronicleView({
     />
   );
 
-  const renderInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline');
+  // Under a row in the day stream Details sits below the stream's h2; in the whole-trip stream it sits below a day's h3.
+  const renderInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline', 3);
+  const renderTripInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline', 4);
 
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
@@ -1352,7 +1468,7 @@ export default function TripChronicleView({
           ariaLabel="Trip lifecycle phase"
           options={PHASE_OPTIONS}
           value={phase}
-          onChange={setPhase}
+          onChange={handleChangePhase}
         />
         {!showPlaces && (
           <div className="hidden lg:block">
@@ -1365,10 +1481,14 @@ export default function TripChronicleView({
             <button
               type="button"
               onClick={() => {
-                setSelectMode((v) => !v);
-                setSelectedBulkKeys(new Set());
+                void guardDetailsEdits(
+                  () => {
+                    setSelectMode((v) => !v);
+                    setSelectedBulkKeys(new Set());
+                  },
+                  { closeInline: true }
+                );
               }}
-              aria-pressed={selectMode}
               className={`btn-ghost-sm ${
                 selectMode
                   ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
@@ -1394,9 +1514,11 @@ export default function TripChronicleView({
       {/* Bulk action bar: stays in view while Select is on */}
       {selectMode && (
         <div
+          role="region"
+          aria-label="Bulk actions"
           className={`panel-tight sticky z-20 flex flex-wrap items-center justify-between gap-3 text-sm shadow-sm ${bulkStickyTop}`}
         >
-          <span className="font-semibold text-charcoal dark:text-white">
+          <span role="status" className="font-semibold text-charcoal dark:text-white">
             {bulkTargets.length > 0 ? `${bulkTargets.length} selected` : 'Tick the items to move or delete.'}
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -1446,8 +1568,14 @@ export default function TripChronicleView({
           fullWidth
           value={showPlaces ? 'places' : mobileSurface}
           onChange={(surface) => {
-            setShowPlaces(surface === 'places');
-            if (surface !== 'places') setMobileSurface(surface);
+            if (surface === (showPlaces ? 'places' : mobileSurface)) return;
+            void guardDetailsEdits(
+              () => {
+                setShowPlaces(surface === 'places');
+                if (surface !== 'places') setMobileSurface(surface);
+              },
+              { closeInline: true, sidePanel: true }
+            );
           }}
           options={
             [
@@ -1471,7 +1599,7 @@ export default function TripChronicleView({
             <button
               type="button"
               disabled={activeDayIndex <= 0}
-              onClick={() => setSelectedDay(days[Math.max(0, activeDayIndex - 1)])}
+              onClick={() => requestDay(days[Math.max(0, activeDayIndex - 1)])}
               className="btn-ghost-sm min-w-[44px] !px-2"
               aria-label="Previous day"
             >
@@ -1491,7 +1619,7 @@ export default function TripChronicleView({
             <button
               type="button"
               disabled={activeDayIndex >= days.length - 1}
-              onClick={() => setSelectedDay(days[Math.min(days.length - 1, activeDayIndex + 1)])}
+              onClick={() => requestDay(days[Math.min(days.length - 1, activeDayIndex + 1)])}
               className="btn-ghost-sm min-w-[44px] !px-2"
               aria-label="Next day"
             >
@@ -1510,14 +1638,17 @@ export default function TripChronicleView({
       {/* Main 3-pane workspace */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         {/* LEFT PANE: the day list + the phase's card (desktop) */}
-        <aside className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block">
+        <aside
+          aria-label="Days and trip essentials"
+          className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
+        >
           <div className="panel space-y-3">
             <SegmentedControl
               ariaLabel="Browse the trip by"
               size="sm"
               fullWidth
               value={showPlaces ? 'places' : 'days'}
-              onChange={(value) => setShowPlaces(value === 'places')}
+              onChange={(value) => handleChangeBrowse(value === 'places')}
               options={BROWSE_OPTIONS}
             />
             <div className="flex items-center justify-between">
@@ -1542,7 +1673,7 @@ export default function TripChronicleView({
                     updateUrl({ day: d, item: null, view: null, place: null });
                     setSelectedKey(null);
                   } else {
-                    setSelectedDay(d);
+                    requestDay(d);
                   }
                 }}
               />
@@ -1555,7 +1686,10 @@ export default function TripChronicleView({
 
         {/* Phase surface on a phone: the left aside's essentials, which the desktop aside hides below lg */}
         {!showPlaces && mobileSurface === 'phase' && (
-          <section className="space-y-3 lg:hidden" aria-label="Trip essentials">
+          <section className="space-y-3 lg:hidden" aria-labelledby="chronicle-essentials-heading">
+            <h2 id="chronicle-essentials-heading" className="sr-only">
+              Trip essentials
+            </h2>
             <div className="flex justify-end">
               <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
                 Overview
@@ -1567,7 +1701,7 @@ export default function TripChronicleView({
 
         {/* Places: the trip browsed by city, in place of the day stream and its side panel */}
         {showPlaces && (
-          <section className="panel min-w-0 lg:col-span-9">
+          <section className="panel min-w-0 lg:col-span-9" aria-label="Places">
             <Suspense fallback={<LoadingSpinner label="Loading places…" className="py-12" />}>
               <TripCitiesView
                 tripId={trip.id}
@@ -1583,8 +1717,17 @@ export default function TripChronicleView({
         {/* CENTER PANE: the stream */}
         {!showPlaces && (
           <section
+            aria-labelledby="chronicle-stream-heading"
             className={`min-w-0 space-y-3.5 lg:col-span-5 ${mobileSurface !== 'stream' ? 'hidden lg:block' : ''}`}
           >
+            <h2
+              id="chronicle-stream-heading"
+              ref={streamHeadingRef}
+              tabIndex={-1}
+              className="sr-only focus:not-sr-only focus:text-sm focus:font-semibold focus:outline-none"
+            >
+              {viewMode === 'trip' ? 'Whole trip' : `${activeDayLabel}, ${formatDateOnly(selectedDay)}`}
+            </h2>
             {/* Phase hero */}
             {viewMode === 'day' && phase === 'go' && (
               <GoHeroCard
@@ -1659,7 +1802,7 @@ export default function TripChronicleView({
             <ChronicleLensFilter
               blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
               activeLens={lens}
-              onChange={setLens}
+              onChange={handleChangeLens}
             />
 
             {/* A query still loading or failed must not read as an empty day */}
@@ -1689,9 +1832,9 @@ export default function TripChronicleView({
                 displayCurrency={displayCurrency}
                 tripTimezone={tripTimezone}
                 inlineInspectKey={mobileInspectKey}
-                renderInspector={renderInlineInspector}
+                renderInspector={renderTripInlineInspector}
                 onSelectBlock={handleTripBlockSelect}
-                onCloseInline={() => setMobileInspectKey(null)}
+                onCloseInline={closeInlineDetails}
                 showNotes={phase === 'relive'}
                 getDayLabel={getDayLabel}
                 dayCountLabel={dayCountLabel}
@@ -1731,7 +1874,7 @@ export default function TripChronicleView({
                     onToggleSelect={toggleBulkKey}
                     onClick={() => handleStreamBlockClick(block.key)}
                     inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInlineInspector(block) : undefined}
-                    onCloseInline={() => setMobileInspectKey(null)}
+                    onCloseInline={closeInlineDetails}
                   />
                 )}
               />
@@ -1742,6 +1885,7 @@ export default function TripChronicleView({
         {/* RIGHT PANE: the side panel (desktop) and the phone's map, budget and essentials surfaces */}
         {!showPlaces && (
           <aside
+            aria-label="Details, map, budget and essentials"
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
               mobileSurface === 'stream' || mobileSurface === 'phase' ? 'hidden lg:block' : ''
             }`}
@@ -1754,14 +1898,22 @@ export default function TripChronicleView({
                 fullWidth
                 value={activeContextTab}
                 onChange={(tab) => {
-                  setRightTab(tab);
-                  setMobileSurface('stream');
+                  if (tab === activeContextTab) return;
+                  // Leaving the Details tab unmounts the form, so unsaved edits there are asked about.
+                  void guardDetailsEdits(
+                    () => {
+                      setRightTab(tab);
+                      setMobileSurface('stream');
+                    },
+                    { sidePanel: activeContextTab === 'inspector' }
+                  );
                 }}
                 options={CONTEXT_TABS}
               />
             </div>
 
             <div
+              data-chronicle-details=""
               {...(isDesktop
                 ? {
                     role: 'tabpanel',
