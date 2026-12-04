@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.1] - 2026-12-04
+
 ### Added
 
 - **Leaving with unsaved edits asks first.** The Chronicle's Details panel and the Add to Day form ask before you follow a link or use the browser's back button with unsaved changes.
