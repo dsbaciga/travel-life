@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.2] - 2026-12-04
+
 ### Added
 
 - **Save trips for offline use and manage device storage.** Trips can now be saved to your device from the trip actions bar or overflow menu (with optional photo quality and map tile caching), downloaded trips show a subtle offline badge, and Settings includes an **Offline & storage** tab to inspect and clear cached trips, photos, and map tiles. Global search also falls back to cached offline trips when you're disconnected.
