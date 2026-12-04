@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
-import UpcomingTripsWidget from '../components/widgets/UpcomingTripsWidget';
+import Icon from '../components/ui/Icon';
 import OnThisDayWidget from '../components/widgets/OnThisDayWidget';
 import DeadlinesWidget from '../components/widgets/DeadlinesWidget';
 import YearInReviewWidget from '../components/widgets/YearInReviewWidget';
@@ -10,15 +10,23 @@ import RecentlyViewedWidget from '../components/widgets/RecentlyViewedWidget';
 import PendingInvitations from '../components/PendingInvitations';
 import AgendaList from '../components/agenda/AgendaList';
 import TodayMap from '../components/today/TodayMap';
+import PlanningTripCard from '../components/home/PlanningTripCard';
+import HeroTripSwitcher, { type HeroTripSwitcherProps } from '../components/home/HeroTripSwitcher';
+import HomeStatsStrip from '../components/home/HomeStatsStrip';
+import TripPipelineSection from '../components/home/TripPipelineSection';
+import RecentCompletedTripsSection from '../components/home/RecentCompletedTripsSection';
+import DocumentAlertsCard from '../components/home/DocumentAlertsCard';
 import { usePullToRefresh, PullToRefreshIndicator } from '../hooks/usePullToRefresh';
 import { useActiveTrip, getDayOfTrip, getTripLength } from '../hooks/useActiveTrip';
 import { useTripAgendaData } from '../hooks/useTripAgendaData';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { buildDayAgenda, type AgendaItem } from '../utils/dayAgenda';
-import { dayKeyInTimezone, formatDateOnly } from '../utils/timezone';
+import { dayKeyInTimezone } from '../utils/timezone';
 import { useTripLinks } from '../utils/tripLinks';
+import tripService from '../services/trip.service';
 import pdfImportService from '../services/pdfImport.service';
 import savedLinkService from '../services/savedLink.service';
+import { TripStatus, type Trip } from '../types/trip';
 
 /**
  * Whole days from today until a date-only trip start. Today is the calendar day in the trip's
@@ -33,12 +41,17 @@ function daysUntil(startDate: string | null | undefined, todayKey: string): numb
 }
 
 /**
- * Today: what is happening on the current trip, what needs doing, and where.
+ * Home: an adaptive travel hub.
  *
- * On large screens a work column sits beside a map; each agenda row carries
- * the number of its pin. Below `lg` the map is a short strip above the
- * agenda that can be expanded. On This Day and Year in Review follow
- * underneath.
+ * The primary hero adapts to the user's current phase:
+ * - On a trip: "Today" with the day's agenda synced to numbered pins on the map.
+ * - Planning / upcoming / dream placeholder: a planning workbench showing what is
+ *   already in place and what still needs attention, with direct jump-ins.
+ * - Between trips: a clean prompt to start a trip or revisit past travels.
+ *
+ * Always-present hub elements (inbox, deadlines, document alerts, travel stats,
+ * all-trips map fallback, other upcoming & dream trips, recent completed trips,
+ * and memories) keep the page useful regardless of travel phase.
  */
 export default function DashboardPage() {
   const { user } = useAuthStore();
@@ -49,17 +62,84 @@ export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
 
   const { trip: activeTrip } = useActiveTrip();
-  // Today is the calendar day in the trip's zone (then the user's), the same zone the agenda uses.
-  const tripTimezone = resolveTz(activeTrip?.timezone);
-  const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? '';
-  const dayOfTrip = getDayOfTrip(activeTrip, new Date(), tripTimezone);
-  const tripLength = getTripLength(activeTrip);
-  // Under way: started, and not past its last day (when it has one).
-  const inProgress = activeTrip != null && dayOfTrip != null;
 
-  const tripData = useTripAgendaData(activeTrip?.id);
+  // Shares the exact query key and fetch as useActiveTrip and RecentlyViewedWidget.
+  const { data: allTrips = [] } = useQuery<Trip[]>({
+    queryKey: ['trips', 'active-candidates'],
+    queryFn: async () => {
+      const response = await tripService.getTrips({ limit: 50, sort: 'startDate-asc' });
+      return response.trips;
+    },
+    staleTime: 5 * 60 * 1000,
+    enabled: !!user,
+  });
+
+  // Cycleable hero trips: In Progress, Planned, and Planning, ordered by status then earliest start date.
+  const heroCandidates = useMemo<Trip[]>(() => {
+    const rank: Partial<Record<Trip['status'], number>> = {
+      [TripStatus.IN_PROGRESS]: 0,
+      [TripStatus.PLANNED]: 1,
+      [TripStatus.PLANNING]: 2,
+    };
+    return allTrips
+      .filter((t) => !t.archived && rank[t.status] !== undefined)
+      .sort((a, b) => {
+        const rankDiff = (rank[a.status] ?? 99) - (rank[b.status] ?? 99);
+        if (rankDiff !== 0) return rankDiff;
+        const startA = a.startDate ? Date.parse(a.startDate) : Number.MAX_SAFE_INTEGER;
+        const startB = b.startDate ? Date.parse(b.startDate) : Number.MAX_SAFE_INTEGER;
+        return startA - startB;
+      });
+  }, [allTrips]);
+
+  const featuredIndex = useMemo(() => {
+    if (heroCandidates.length === 0) return -1;
+    if (selectedTripId != null) {
+      const idx = heroCandidates.findIndex((t) => t.id === selectedTripId);
+      if (idx !== -1) return idx;
+    }
+    return 0;
+  }, [heroCandidates, selectedTripId]);
+
+  // Fall back to the first Dream trip placeholder when there is no In Progress / Planned / Planning trip.
+  const featuredTrip = useMemo<Trip | null>(() => {
+    if (featuredIndex >= 0) return heroCandidates[featuredIndex];
+    if (activeTrip) return activeTrip;
+    return allTrips.find((t) => !t.archived && t.status === TripStatus.DREAM) ?? null;
+  }, [featuredIndex, heroCandidates, activeTrip, allTrips]);
+
+  const heroSwitcher = useMemo<HeroTripSwitcherProps | undefined>(() => {
+    if (heroCandidates.length <= 1 || featuredIndex < 0) return undefined;
+    const total = heroCandidates.length;
+    return {
+      current: featuredIndex + 1,
+      total,
+      onPrevious: () => {
+        const nextIndex = (featuredIndex - 1 + total) % total;
+        setSelectedTripId(heroCandidates[nextIndex].id);
+        setActiveKey(null);
+      },
+      onNext: () => {
+        const nextIndex = (featuredIndex + 1) % total;
+        setSelectedTripId(heroCandidates[nextIndex].id);
+        setActiveKey(null);
+      },
+    };
+  }, [heroCandidates, featuredIndex]);
+
+  // Today is the calendar day in the featured trip's zone (then the user's), the same zone the agenda uses.
+  const tripTimezone = resolveTz(featuredTrip?.timezone);
+  const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? '';
+  const dayOfTrip = getDayOfTrip(featuredTrip, new Date(), tripTimezone);
+  const tripLength = getTripLength(featuredTrip);
+  // Under way: started, and not past its last day (when it has one).
+  const inProgress =
+    featuredTrip != null && featuredTrip.status !== TripStatus.DREAM && dayOfTrip != null;
+
+  const tripData = useTripAgendaData(featuredTrip?.id);
 
   const agenda = useMemo<AgendaItem[]>(() => {
     if (!inProgress || !todayKey) return [];
@@ -74,7 +154,7 @@ export default function DashboardPage() {
       journalEntries: tripData.journalEntries,
       expenses: tripData.expenses,
       dayKey: todayKey,
-      resolveTimezone: (entityTimezone) => resolveTz(entityTimezone, activeTrip?.timezone),
+      resolveTimezone: (entityTimezone) => resolveTz(entityTimezone, featuredTrip?.timezone),
     });
   }, [
     inProgress,
@@ -89,7 +169,7 @@ export default function DashboardPage() {
     tripData.journalEntries,
     tripData.expenses,
     resolveTz,
-    activeTrip?.timezone,
+    featuredTrip?.timezone,
   ]);
 
   // Same keys as the navigation bars, so these cost no extra request.
@@ -106,13 +186,18 @@ export default function DashboardPage() {
   const linkCount = inboxLinks?.count ?? 0;
   const importCount = pendingImports?.count ?? 0;
 
+  const hasCompletedTrips = useMemo(
+    () => allTrips.some((trip) => !trip.archived && trip.status === TripStatus.COMPLETED),
+    [allTrips]
+  );
+
   const handleRefresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries(),
       // Minimum refresh time so the indicator does not flash.
       new Promise((resolve) => setTimeout(resolve, 500)),
     ]);
-    // The older widgets load in effects rather than queries; remount them.
+    // Remount widgets that keep local state or side effects.
     setRefreshKey((prev) => prev + 1);
   };
 
@@ -128,11 +213,11 @@ export default function DashboardPage() {
     timeZone: tripTimezone,
   });
 
-  const countdown = daysUntil(activeTrip?.startDate, todayKey);
+  const countdown = daysUntil(featuredTrip?.startDate, todayKey);
   const openItem = (item: AgendaItem) => {
-    if (!activeTrip) return;
+    if (!featuredTrip) return;
     // The agenda is built for today, so the row's day is today in the trip's zone.
-    navigate(tripLinks.itemUrl(activeTrip.id, { type: item.type, id: item.entityId, day: todayKey || null }));
+    navigate(tripLinks.itemUrl(featuredTrip.id, { type: item.type, id: item.entityId, day: todayKey || null }));
   };
 
   return (
@@ -142,15 +227,42 @@ export default function DashboardPage() {
     >
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-6">
-        {/* Header, map and work column are three grid children so that below
-            `lg` they stack as header, map, work, and at `lg` the map takes
-            the whole right-hand column beside the other two. */}
-        <div className="grid gap-4 lg:gap-x-6 lg:grid-cols-[minmax(0,500px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-          <header className="lg:col-start-1">
-            <p className="text-sm text-slate dark:text-dusk-400">{todayLabel}</p>
-            <h1 className="text-3xl md:text-4xl font-display font-bold text-charcoal dark:text-white tracking-tight">
-              Today
-            </h1>
+        {/* Header, map and primary column are three grid children so that below
+            `lg` they stack as header, map, primary, and at `lg` the map sits
+            beside the other two. */}
+        <div className="grid gap-4 lg:gap-x-6 lg:grid-cols-[minmax(0,540px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+          <header className="lg:col-start-1 flex flex-col gap-3">
+            <div>
+              <p className="eyebrow text-slate dark:text-dusk-400">{todayLabel}</p>
+              <h1 className="text-3xl md:text-4xl font-display font-bold text-charcoal dark:text-white tracking-tight">
+                Home
+              </h1>
+            </div>
+
+            {/* Always-available quick actions */}
+            <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/trips/new"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-sm font-medium bg-primary-600 hover:bg-primary-700 dark:bg-gold dark:hover:bg-accent-300 text-white dark:text-navy-950 transition-colors"
+              >
+                <Icon name="add" size={16} />
+                New trip
+              </Link>
+              <Link
+                to="/checklists"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-sm font-medium bg-white dark:bg-navy-800 border border-primary-500/15 dark:border-navy-700 text-charcoal dark:text-warm-gray hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
+              >
+                <Icon name="checklist" size={16} />
+                Checklists
+              </Link>
+              <Link
+                to="/places-visited"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-sm font-medium bg-white dark:bg-navy-800 border border-primary-500/15 dark:border-navy-700 text-charcoal dark:text-warm-gray hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
+              >
+                <Icon name="globe" size={16} />
+                Places
+              </Link>
+            </nav>
           </header>
 
           <section
@@ -165,8 +277,8 @@ export default function DashboardPage() {
                 activeKey={activeKey}
                 onSelect={setActiveKey}
                 hasToday={inProgress}
-                hasTrip={activeTrip != null}
-                tripId={activeTrip?.id ?? null}
+                hasTrip={featuredTrip != null}
+                tripId={featuredTrip?.id ?? null}
                 tripLocations={tripData.locations}
                 tripTransportation={tripData.transportation}
               />
@@ -175,7 +287,7 @@ export default function DashboardPage() {
               type="button"
               onClick={() => setMapExpanded((value) => !value)}
               aria-expanded={mapExpanded}
-              className="lg:hidden flex-none mt-1 min-h-[44px] text-sm font-medium text-primary-600 dark:text-teal-300"
+              className="lg:hidden flex-none mt-1 min-h-[44px] text-sm font-medium text-primary-600 dark:text-gold"
             >
               {mapExpanded ? 'Smaller map' : 'Larger map'}
             </button>
@@ -185,20 +297,25 @@ export default function DashboardPage() {
             {/* Needs a decision, so it stays first. Renders nothing when empty. */}
             <PendingInvitations />
 
-            {activeTrip && inProgress && (
+            {/* Phase A: Currently traveling -> Today agenda */}
+            {featuredTrip && inProgress && (
               <section className="card" aria-labelledby="today-agenda-heading">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <p className="eyebrow text-primary-700 dark:text-gold">Today</p>
+                  {heroSwitcher && <HeroTripSwitcher {...heroSwitcher} />}
+                </div>
                 <div className="flex items-baseline justify-between gap-3 mb-2">
                   <h2
                     id="today-agenda-heading"
-                    className="text-lg font-display font-bold text-charcoal dark:text-white min-w-0 truncate"
+                    className="text-lg font-display font-bold text-charcoal dark:text-white min-w-0 truncate tabular-nums"
                   >
                     Day {dayOfTrip}
                     {tripLength ? ` of ${tripLength}` : ''}
-                    <span className="font-normal text-slate dark:text-dusk-400"> · {activeTrip.title}</span>
+                    <span className="font-normal text-slate dark:text-dusk-400"> · {featuredTrip.title}</span>
                   </h2>
                   <Link
-                    to={`/trips/${activeTrip.id}`}
-                    className="flex-none inline-flex items-center min-h-[44px] -my-2 text-sm font-medium text-primary-600 dark:text-teal-300 hover:underline"
+                    to={`/trips/${featuredTrip.id}`}
+                    className="flex-none inline-flex items-center min-h-[44px] -my-2 text-sm font-medium text-primary-600 dark:text-gold hover:underline"
                   >
                     Open trip
                   </Link>
@@ -207,7 +324,7 @@ export default function DashboardPage() {
                   <p className="py-6 text-sm text-slate dark:text-dusk-400">Loading today…</p>
                 ) : tripData.isError ? (
                   <p className="py-6 text-sm text-red-700 dark:text-red-300">
-                    Today's plan could not be loaded. Pull down to try again.
+                    Today's plan couldn't be loaded. Pull down to try again.
                   </p>
                 ) : (
                   <AgendaList
@@ -222,57 +339,51 @@ export default function DashboardPage() {
               </section>
             )}
 
-            {activeTrip && !inProgress && (
-              <section className="card" aria-labelledby="next-trip-heading">
-                <p className="text-sm text-slate dark:text-dusk-400">Next trip</p>
+            {/* Phase B: Planning, Planned, or Dream placeholder -> Planning workbench */}
+            {featuredTrip && !inProgress && (
+              <PlanningTripCard
+                trip={featuredTrip}
+                countdown={countdown}
+                switcher={heroSwitcher}
+              />
+            )}
+
+            {/* Phase C: Between trips (no active, upcoming, or dream trip) */}
+            {!featuredTrip && (
+              <section className="card" aria-labelledby="between-trips-heading">
+                <p className="eyebrow text-slate dark:text-dusk-400">Next trip</p>
                 <h2
-                  id="next-trip-heading"
-                  className="text-xl font-display font-bold text-charcoal dark:text-white break-words"
+                  id="between-trips-heading"
+                  className="mt-0.5 text-xl font-display font-bold text-charcoal dark:text-white"
                 >
-                  {activeTrip.title}
+                  Where to next?
                 </h2>
-                <p className="mt-1 text-slate dark:text-warm-gray">
-                  {countdown == null
-                    ? 'No dates yet'
-                    : countdown > 1
-                      ? `Starts in ${countdown} days, on ${formatDateOnly(activeTrip.startDate)}`
-                      : countdown === 1
-                        ? 'Starts tomorrow'
-                        : countdown === 0
-                          ? 'Starts today'
-                          : `Was due to start ${formatDateOnly(activeTrip.startDate)}`}
+                <p className="mt-1 text-sm text-slate dark:text-dusk-300">
+                  Start planning a trip or jot down a dream destination and it will show up here.
                 </p>
-                <Link to={`/trips/${activeTrip.id}`} className="btn btn-primary mt-4 inline-flex">
-                  Open trip
-                </Link>
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  <Link to="/trips/new" className="btn btn-primary inline-flex items-center gap-1.5">
+                    <Icon name="add" size={16} />
+                    Plan a trip
+                  </Link>
+                  {hasCompletedTrips && (
+                    <Link to="/trips" className="btn btn-secondary inline-flex">
+                      Browse past trips
+                    </Link>
+                  )}
+                </div>
               </section>
             )}
 
-            {!activeTrip && (
-              <section className="card">
-                <h2 className="text-xl font-display font-bold text-charcoal dark:text-white">
-                  No trip planned
-                </h2>
-                <p className="mt-1 text-slate dark:text-warm-gray">
-                  Start one and its days will show up here.
-                </p>
-                <Link to="/trips/new" className="btn btn-primary mt-4 inline-flex">
-                  Plan a trip
-                </Link>
-              </section>
-            )}
-
-            {/* Renders nothing when there are no deadlines. */}
-            <DeadlinesWidget />
-
+            {/* Always-present attention items (independent of travel phase) */}
             {linkCount + importCount > 0 && (
               <Link
                 to="/saved-links"
-                className="card flex items-center justify-between gap-4 hover:border-primary-300 dark:hover:border-navy-500 transition-colors"
+                className="card flex items-center justify-between gap-4 hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
               >
                 <span className="min-w-0">
                   <span className="block font-display font-bold text-charcoal dark:text-white">Inbox</span>
-                  <span className="block text-sm text-slate dark:text-dusk-400">
+                  <span className="block text-sm text-slate dark:text-dusk-400 tabular-nums">
                     {[
                       linkCount > 0 && `${linkCount} saved ${linkCount === 1 ? 'link' : 'links'} to file`,
                       importCount > 0 &&
@@ -282,24 +393,42 @@ export default function DashboardPage() {
                       .join(' · ')}
                   </span>
                 </span>
-                <span className="flex-none text-sm font-medium text-primary-600 dark:text-teal-300">Open</span>
+                <span className="flex-none text-sm font-medium text-primary-600 dark:text-gold">Open</span>
               </Link>
             )}
 
-            <div key={`trips-${refreshKey}`}>
-              <UpcomingTripsWidget />
-            </div>
+            {/* Renders nothing when there are no deadlines. */}
+            <DeadlinesWidget />
 
-            <RecentlyViewedWidget />
+            {/* Renders nothing when there are no expiring documents. */}
+            <DocumentAlertsCard />
           </div>
         </div>
 
-        {/* Memories. Both render nothing when they have no content, and the
-            wrapper collapses with them. Travel stats and the trip calendar
-            have their own pages under Library. */}
-        <div key={refreshKey} className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6 empty:hidden">
-          <OnThisDayWidget />
-          <YearInReviewWidget />
+        {/* Always-present Travel Hub below the fold */}
+        <div className="mt-8 space-y-6">
+          <HomeStatsStrip trips={allTrips} />
+
+          <div
+            className={`grid grid-cols-1 gap-6 ${
+              hasCompletedTrips ? 'lg:grid-cols-2' : ''
+            }`}
+          >
+            <TripPipelineSection
+              trips={allTrips}
+              featuredTripId={featuredTrip?.id ?? null}
+            />
+            <RecentCompletedTripsSection trips={allTrips} />
+          </div>
+
+          <RecentlyViewedWidget />
+
+          {/* Memories. Both render nothing when they have no content, and the
+              wrapper collapses with them. */}
+          <div key={refreshKey} className="grid grid-cols-1 lg:grid-cols-2 gap-6 empty:hidden">
+            <OnThisDayWidget />
+            <YearInReviewWidget />
+          </div>
         </div>
       </div>
     </div>

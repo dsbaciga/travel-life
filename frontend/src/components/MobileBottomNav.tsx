@@ -79,9 +79,9 @@ const MobileBottomNav = memo(function MobileBottomNav() {
       kind: 'link',
       path: '/dashboard',
       icon: (
-        <Icon name="today" size={24} />
+        <Icon name="home" size={24} />
       ),
-      label: 'Today',
+      label: 'Home',
     },
     {
       kind: 'link',

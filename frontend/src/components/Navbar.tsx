@@ -202,7 +202,7 @@ const Navbar = memo(function Navbar() {
   // still exists; everything that is a collection or a look back sits under
   // Library.
   const navLinks: NavLinkEntry[] = [
-    { path: "/dashboard", label: "Today" },
+    { path: "/dashboard", label: "Home" },
     {
       path: "/trips",
       label: "Trips",
