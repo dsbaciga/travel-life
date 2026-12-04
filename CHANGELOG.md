@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Photo gallery matches the rest of the app.** Grid or list, sort order, the Favorites filter and Select now sit in one row. Photo tiles and rows are flatter, the batch toolbar for selected photos stays clear of the phone's bottom bar, the album picker opens in the standard dialog, the active page in page controls is easier to read in dark mode, and the photo edit panel uses the same fields and wording as the rest of the app.
+
 ## [9.0.2] - 2026-12-04
 
 ### Added

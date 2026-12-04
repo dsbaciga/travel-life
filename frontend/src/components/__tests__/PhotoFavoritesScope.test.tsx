@@ -115,7 +115,7 @@ describe('PhotoGallery permissions', () => {
     expect(screen.queryByRole('button', { name: /favorites$/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: 'Favorite' })).toHaveLength(1);
 
-    await userEvent.click(screen.getByRole('button', { name: 'List view' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'List view' }));
     expect(screen.queryByRole('button', { name: /^(Add to|Remove from) favorites$/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: 'Favorite' })).toHaveLength(1);
 
@@ -142,7 +142,7 @@ describe('PhotoGallery permissions', () => {
     renderG(true);
     expect(screen.getAllByRole('button', { name: /^(Add to|Remove from) favorites$/ })).toHaveLength(2);
 
-    await userEvent.click(screen.getByRole('button', { name: 'List view' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'List view' }));
     expect(screen.getAllByRole('button', { name: /^(Add to|Remove from) favorites$/ })).toHaveLength(2);
 
     await userEvent.click(screen.getByRole('button', { name: 'P2' }));
