@@ -32,6 +32,12 @@ export function resolveLegacyOverride(
  * Params the Chronicle reads to restore where you were: `day` (YYYY-MM-DD), `item`
  * (`<type>-<id>`), `view` (`cities`), `place` (place id) and `phase` (`plan|go|relive`).
  * They survive every tab change and every trip to the full editor and back.
+ *
+ * `day` is one calendar day (YYYY-MM-DD, trip-local) with the same meaning in every view: the
+ * Chronicle's selected day, and the day the Timeline tab scrolls to and marks. So
+ * `?tab=timeline&day=D` is both the Tabs/Sidebar day link (`buildTripDayUrl`) and a Chronicle
+ * visit to Timeline, and `clearLegacyParams` (back to the Chronicle) keeps `D`. The Timeline
+ * scrolls once per mount and per change of `D`; other tabs ignore it.
  */
 export const CHRONICLE_STATE_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
 

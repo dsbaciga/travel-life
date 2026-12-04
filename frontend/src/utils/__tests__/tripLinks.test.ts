@@ -67,8 +67,13 @@ describe('buildTripDayUrl', () => {
   it('falls back to the trip when there is no usable day or no day deep link', () => {
     expect(buildTripDayUrl(5, null, 'chronicle')).toBe('/trips/5');
     expect(buildTripDayUrl(5, 'nope', 'chronicle')).toBe('/trips/5');
-    expect(buildTripDayUrl(5, '2027-03-14', 'tabs')).toBe('/trips/5');
-    expect(buildTripDayUrl(5, '2027-03-14', 'sidebar')).toBe('/trips/5');
+    expect(buildTripDayUrl(5, null, 'tabs')).toBe('/trips/5');
+    expect(buildTripDayUrl(5, 'nope', 'sidebar')).toBe('/trips/5');
+  });
+
+  it('opens the Timeline tab at the day in the tabs and sidebar layouts', () => {
+    expect(buildTripDayUrl(5, '2027-03-14', 'tabs')).toBe('/trips/5?tab=timeline&day=2027-03-14');
+    expect(buildTripDayUrl(5, '2027-03-14', 'sidebar')).toBe('/trips/5?tab=timeline&day=2027-03-14');
   });
 });
 

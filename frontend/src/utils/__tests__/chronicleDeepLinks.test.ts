@@ -92,3 +92,30 @@ describe('buildTabParams', () => {
     expect(out.has('highlight')).toBe(false);
   });
 });
+
+describe('the day param across Chronicle, Timeline and back', () => {
+  it('keeps the same day through Chronicle -> Timeline -> Chronicle', () => {
+    const chronicle = new URLSearchParams('day=2027-03-15&item=activity-4');
+    const timeline = buildTabParams(chronicle, 'timeline');
+    expect(timeline.get('tab')).toBe('timeline');
+    expect(timeline.get('day')).toBe('2027-03-15');
+
+    const back = clearLegacyParams(timeline);
+    expect(back.get('tab')).toBeNull();
+    expect(back.get('day')).toBe('2027-03-15');
+    expect(back.get('item')).toBe('activity-4');
+  });
+
+  it('a Tabs/Sidebar day link keeps its day when the visitor returns to the Chronicle', () => {
+    const link = new URLSearchParams('tab=timeline&day=2027-03-16');
+    expect(resolveLegacyOverride('chronicle', link).isOverride).toBe(true);
+    expect(resolveLegacyOverride('tabs', link).effectiveLayout).toBe('tabs');
+    expect(clearLegacyParams(link).toString()).toBe('day=2027-03-16');
+  });
+
+  it('opening another tab from the Timeline keeps the day too', () => {
+    const next = buildTabParams(new URLSearchParams('tab=timeline&day=2027-03-16'), 'photos');
+    expect(next.get('tab')).toBe('photos');
+    expect(next.get('day')).toBe('2027-03-16');
+  });
+});

@@ -265,14 +265,10 @@ export default function TripDashboard({
     onNavigateToTab(tabs[action.type]);
   }, [onNavigateToTab]);
 
-  // A day row opens that day in the Chronicle; the Tabs and Sidebar layouts have no day link,
-  // so they open the Timeline.
+  // A day row opens that day: in the Chronicle, or the Timeline tab at that day under Tabs/Sidebar.
   const handleOpenDay = useCallback(
-    (dayKey: string) => {
-      if (tripLinks.layout === 'chronicle') navigate(tripLinks.dayUrl(trip.id, dayKey));
-      else onNavigateToTab('timeline', { scrollToDate: dayKey });
-    },
-    [tripLinks, navigate, trip.id, onNavigateToTab]
+    (dayKey: string) => navigate(tripLinks.dayUrl(trip.id, dayKey)),
+    [tripLinks, navigate, trip.id]
   );
 
   // Handle navigate to transportation tab

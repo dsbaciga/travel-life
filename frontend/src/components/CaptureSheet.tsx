@@ -167,7 +167,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         const url = tripLinks.placeUrl(trip.id);
         navigate(tripLinks.layout === 'chronicle' ? url : `${url}${option.opensForm ? '&action=new' : ''}`);
       } else {
-        navigate(`/trips/${trip.id}?tab=${option.tab}${option.opensForm ? '&action=new' : ''}`);
+        navigate(`${tripLinks.tabUrl(trip.id, option.tab)}${option.opensForm ? '&action=new' : ''}`);
       }
       onClose();
     }

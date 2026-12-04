@@ -112,6 +112,10 @@ export default function TripDetailPage() {
       { replace: true }
     );
   }, [setSearchParams]);
+  // `?day=YYYY-MM-DD`: the Chronicle's selected day, and the day the Timeline tab scrolls to.
+  const rawDayParam = searchParams.get("day");
+  const dayParam =
+    rawDayParam != null && /^\d{4}-\d{2}-\d{2}$/.test(rawDayParam) ? rawDayParam : null;
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
@@ -391,9 +395,16 @@ export default function TripDetailPage() {
 
   // Function to change tabs and update URL
   const changeTab = useCallback(
-    (tab: TabId) => {
+    (tab: TabId, options?: { scrollToDate?: string }) => {
       setActiveTab(tab);
-      setSearchParams((current) => buildTabParams(current, tab));
+      setSearchParams((current) => {
+        const next = buildTabParams(current, tab);
+        // Only the Timeline can open at a day; the day is the shared `day` param.
+        if (tab === "timeline" && options?.scrollToDate) {
+          next.set("day", options.scrollToDate);
+        }
+        return next;
+      });
     },
     [setSearchParams]
   );
@@ -699,10 +710,7 @@ export default function TripDetailPage() {
                             return;
                           }
                           const target = toTabId(tab);
-                          if (target) changeTab(target);
-                          if (options?.action === "add") {
-                            // Handle specific actions if needed
-                          }
+                          if (target) changeTab(target, options);
                         }}
                         onToggleChecklistItem={handleToggleChecklistItem}
                         onNavigateToEntity={handleNavigateToEntity}
@@ -736,6 +744,7 @@ export default function TripDetailPage() {
                           tripStatus={trip.status || undefined}
                           tripType={trip.tripType || undefined}
                           tripTypeEmoji={trip.tripTypeEmoji || undefined}
+                          scrollToDay={dayParam}
                           onNavigateToTab={(tab) => {
                             const target = toTabId(tab);
                             if (target) changeTab(target);

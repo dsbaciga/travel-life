@@ -2,6 +2,7 @@ import Icon from '../ui/Icon';
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { useTripLinks } from '../../utils/tripLinks';
 import toast from 'react-hot-toast';
 import {
   DndContext,
@@ -111,6 +112,7 @@ function StopRow({
 }: StopRowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: stop.id });
+  const tripLinks = useTripLinks();
   const [nightsText, setNightsText] = useState(stop.nights === null ? '' : String(stop.nights));
 
   // Follow the server value after a save, an undo or a reload.
@@ -179,7 +181,7 @@ function StopRow({
         {stop.locationId !== null && (
           <p className="text-xs text-slate dark:text-dusk-400 truncate">
             <Link
-              to={`/trips/${tripId}?tab=cities&highlight=${stop.locationId}`}
+              to={tripLinks.placeUrl(tripId, stop.locationId)}
               className="inline-flex items-center gap-1 underline hover:text-charcoal dark:hover:text-white"
               aria-label={`Open ${stop.name} in this trip's places`}
             >
