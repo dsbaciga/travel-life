@@ -103,14 +103,15 @@ export default function RecentlyViewedWidget() {
   return (
     <section
       aria-labelledby="recently-viewed-heading"
-      className="animate-fade-in bg-white dark:bg-navy-800 rounded-2xl p-6 shadow-lg border-2 border-primary-100 dark:border-gold/20"
+      className="card"
     >
-      <h3
+      <p className="eyebrow text-slate dark:text-dusk-400">Jump back in</p>
+      <h2
         id="recently-viewed-heading"
-        className="text-xl font-display font-bold text-gray-900 dark:text-white mb-3"
+        className="text-xl font-display font-bold text-charcoal dark:text-white mb-3"
       >
         Recently viewed
-      </h3>
+      </h2>
       <ul className="space-y-1">
         {visible.map(({ entry, trip }) => {
           const dates = dateRange(trip);
@@ -118,15 +119,15 @@ export default function RecentlyViewedWidget() {
             <li key={entry.tripId}>
               <Link
                 to={`/trips/${entry.tripId}`}
-                className="flex items-center gap-3 min-h-[44px] rounded-lg p-1 hover:bg-gray-50 dark:hover:bg-navy-700 transition-colors"
+                className="flex items-center gap-3 min-h-[44px] rounded-xl p-1.5 -mx-1.5 hover:bg-primary-50/70 dark:hover:bg-navy-900/60 transition-colors"
               >
                 <TripThumb trip={trip} />
                 <span className="min-w-0">
-                  <span className="block font-semibold text-gray-900 dark:text-white truncate">
+                  <span className="block font-display font-bold text-base text-charcoal dark:text-white truncate">
                     {trip?.title ?? entry.title}
                   </span>
                   {dates && (
-                    <span className="block text-sm text-gray-600 dark:text-dusk-400 truncate">
+                    <span className="block text-xs text-slate dark:text-dusk-400 truncate tabular-nums">
                       {dates}
                     </span>
                   )}

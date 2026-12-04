@@ -64,7 +64,7 @@ const SECTIONS: Array<{ title: string; subtitle: string; entries: LibraryEntry[]
       },
       {
         path: '/companions',
-        label: 'People',
+        label: 'Companions',
         description: 'Travel companions',
         icon: 'users',
       },

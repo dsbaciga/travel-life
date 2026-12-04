@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router';
 import ContourBackdrop from './brand/ContourBackdrop';
 import Icon, { type IconName } from './ui/Icon';
 
@@ -30,7 +31,7 @@ interface EmptyStateProps {
  *   icon="photo"
  *   message="No photos yet"
  *   subMessage="Upload your first photo"
- *   actionLabel="Upload Photo"
+ *   actionLabel="Upload photo"
  *   onAction={() => setShowUploadModal(true)}
  * />
  *
@@ -52,13 +53,21 @@ export default function EmptyState({
   actionHref,
   className = '',
 }: EmptyStateProps) {
+  const inRouter = useInRouterContext();
+
   const ActionButton = () => {
     if (!actionLabel) return null;
 
-    const buttonClasses =
-      'px-6 py-3 rounded-lg font-semibold font-body bg-gradient-to-r from-primary-500 to-primary-600 dark:from-accent-400 dark:to-accent-600 text-white shadow-lg shadow-primary-500/20 dark:shadow-accent-400/20 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200';
+    const buttonClasses = 'btn btn-primary inline-flex items-center justify-center';
 
     if (actionHref) {
+      if (inRouter && actionHref.startsWith('/')) {
+        return (
+          <Link to={actionHref} className={buttonClasses}>
+            {actionLabel}
+          </Link>
+        );
+      }
       return (
         <a href={actionHref} className={buttonClasses}>
           {actionLabel}
@@ -68,7 +77,7 @@ export default function EmptyState({
 
     if (onAction) {
       return (
-        <button onClick={onAction} className={buttonClasses}>
+        <button type="button" onClick={onAction} className={buttonClasses}>
           {actionLabel}
         </button>
       );
@@ -79,29 +88,32 @@ export default function EmptyState({
 
   return (
     <div
-      className={`relative overflow-hidden text-center py-12 px-6 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm rounded-2xl border-2 border-primary-500/10 dark:border-gold/20 ${className}`}
+      className={`relative overflow-hidden text-center py-12 px-6 bg-white dark:bg-navy-800 rounded-xl border border-dashed border-primary-500/20 dark:border-navy-700 ${className}`}
       role="status"
     >
       <ContourBackdrop seed={message} />
       {icon && (
-        <div className="relative mb-4 flex justify-center text-primary-300 dark:text-sky/60 animate-bounce-slow" aria-hidden="true">
+        <div
+          className="relative mb-4 mx-auto w-14 h-14 rounded-xl bg-primary-50 dark:bg-navy-700/80 flex items-center justify-center text-primary-600 dark:text-gold"
+          aria-hidden="true"
+        >
           {typeof icon === 'string' ? (
-            <Icon name={icon as IconName} size={64} />
+            <Icon name={icon as IconName} size={28} />
           ) : (
             icon
           )}
         </div>
       )}
-      <p className="relative text-lg font-medium text-charcoal dark:text-warm-gray mb-2 font-body">
+      <p className="relative text-lg font-display font-bold text-charcoal dark:text-white mb-1.5">
         {message}
       </p>
       {subMessage && (
-        <p className="relative text-sm text-slate dark:text-warm-gray/70 font-body max-w-md mx-auto mb-2">
+        <p className="relative text-sm text-slate dark:text-dusk-400 font-body max-w-md mx-auto">
           {subMessage}
         </p>
       )}
       {actionLabel && (actionHref || onAction) && (
-        <div className="relative mt-6">
+        <div className="relative mt-5">
           <ActionButton />
         </div>
       )}

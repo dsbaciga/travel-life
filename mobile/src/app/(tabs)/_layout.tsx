@@ -51,7 +51,7 @@ export default function TabsLayout() {
           tabBarStyle: { backgroundColor: palette.surface, borderTopColor: palette.border },
           tabBarLabelStyle: styles.tabLabel,
         }}>
-        <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: tabIcon('today') }} />
+        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home') }} />
         <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: tabIcon('map') }} />
         <Tabs.Screen name="trip" options={{ title: 'Trip', tabBarIcon: tabIcon('trip') }} />
         <Tabs.Screen name="vault" options={{ title: 'Vault', tabBarIcon: tabIcon('vault') }} />
