@@ -4,6 +4,7 @@ import prisma from '../config/database';
 import { hashPassword, comparePassword } from '../auth/password';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../auth/jwt';
 import { AppError } from '../middleware/errorHandler';
+import { invalidatePasswordVersionCache } from '../middleware/auth';
 import logger from '../config/logger';
 import { RegisterInput, LoginInput, AuthResponse } from '../types/auth.types';
 import { companionService } from './companion.service';
@@ -208,10 +209,14 @@ export class AuthService {
         logger.warn(
           `Refresh token reuse detected for user ${decoded.userId}; invalidating all sessions for that user`
         );
+        // Evict cached passwordVersion before and after the write so concurrent
+        // auth requests re-read the incremented version from the DB.
+        invalidatePasswordVersionCache(decoded.userId);
         await prisma.user.update({
           where: { id: decoded.userId },
           data: { passwordVersion: { increment: 1 } },
         });
+        invalidatePasswordVersionCache(decoded.userId);
         throw new AppError('You were signed out. Sign in again to continue.', 401);
       }
 

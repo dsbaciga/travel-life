@@ -129,17 +129,22 @@ export default function StorageQuotaWarning({
 
   // Check if warning was recently dismissed
   useEffect(() => {
-    const dismissedAt = localStorage.getItem(DISMISS_KEY);
-    if (dismissedAt) {
-      const elapsed = Date.now() - parseInt(dismissedAt, 10);
-      if (elapsed < dismissDuration) {
-        setDismissed(true);
-        // Set timeout to show again
-        const timeout = setTimeout(() => setDismissed(false), dismissDuration - elapsed);
-        return () => clearTimeout(timeout);
-      } else {
-        localStorage.removeItem(DISMISS_KEY);
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const dismissedAt = localStorage.getItem(DISMISS_KEY);
+      if (dismissedAt) {
+        const elapsed = Date.now() - parseInt(dismissedAt, 10);
+        if (elapsed < dismissDuration) {
+          setDismissed(true);
+          // Set timeout to show again
+          const timeout = setTimeout(() => setDismissed(false), dismissDuration - elapsed);
+          return () => clearTimeout(timeout);
+        } else {
+          localStorage.removeItem(DISMISS_KEY);
+        }
       }
+    } catch {
+      // localStorage unavailable (e.g. restricted contexts)
     }
   }, [dismissDuration]);
 
@@ -161,13 +166,19 @@ export default function StorageQuotaWarning({
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   // Handle dismiss
   const handleDismiss = () => {
     setDismissed(true);
-    localStorage.setItem(DISMISS_KEY, Date.now().toString());
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(DISMISS_KEY, Date.now().toString());
+      } catch {
+        // localStorage unavailable
+      }
+    }
   };
 
   // Handle quick clear action
@@ -248,7 +259,7 @@ export default function StorageQuotaWarning({
                 }
               `}
             >
-              {isCritical ? 'Storage Almost Full' : 'Storage Running Low'}
+              {isCritical ? 'Storage almost full' : 'Storage running low'}
             </h4>
             <p
               className={`
@@ -313,16 +324,13 @@ export default function StorageQuotaWarning({
             <button
               type="button"
               onClick={handleDismiss}
-              className={`
+              className="
                 flex-shrink-0 p-1.5 rounded-lg
-                ${isCritical
-                  ? 'text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40'
-                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40'
-                }
+                text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40
                 transition-colors duration-200
-                min-w-[36px] min-h-[36px]
+                min-w-[44px] min-h-[44px]
                 flex items-center justify-center
-              `}
+              "
               aria-label="Dismiss warning"
             >
               <Icons.X className="w-4 h-4" />
@@ -333,7 +341,7 @@ export default function StorageQuotaWarning({
         {/* Expanded quick actions */}
         {expanded && (
           <div className="mt-4 space-y-2 animate-fade-in">
-            <p className="text-xs text-slate dark:text-warm-gray/70 mb-2">
+            <p className="text-xs text-slate dark:text-dusk-400 mb-2">
               These caches can be safely cleared and will re-download as needed:
             </p>
 
@@ -360,10 +368,10 @@ export default function StorageQuotaWarning({
                   >
                     {cat.label}
                   </span>
-                  <span className="ml-2 text-xs text-slate dark:text-warm-gray/70">
+                  <span className="ml-2 text-xs text-slate dark:text-dusk-400">
                     {formatBytes(breakdown?.[cat.key] || 0)}
                   </span>
-                  <p className="text-xs text-slate dark:text-warm-gray/70 mt-0.5">
+                  <p className="text-xs text-slate dark:text-dusk-400 mt-0.5">
                     {cat.description}
                   </p>
                 </div>
@@ -376,7 +384,7 @@ export default function StorageQuotaWarning({
                     text-xs font-medium
                     ${isCritical
                       ? 'bg-red-600 dark:bg-red-700 text-white hover:bg-red-700 dark:hover:bg-red-800'
-                      : 'bg-amber-500 dark:bg-amber-600 text-white hover:bg-amber-600 dark:hover:bg-amber-700'
+                      : 'bg-amber-700 dark:bg-amber-700 text-white hover:bg-amber-800 dark:hover:bg-amber-600'
                     }
                     disabled:opacity-50 disabled:cursor-not-allowed
                     transition-colors duration-200

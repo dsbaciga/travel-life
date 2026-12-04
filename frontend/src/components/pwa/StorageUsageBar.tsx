@@ -242,7 +242,7 @@ export default function StorageUsageBar({
             {formatBytes(usage.used)} used
           </span>
         </div>
-        <span className="text-slate dark:text-warm-gray/70">
+        <span className="text-slate dark:text-dusk-400">
           {formatBytes(usage.quota)} available
         </span>
       </div>
@@ -308,7 +308,7 @@ export default function StorageUsageBar({
               ? 'text-red-600 dark:text-red-400'
               : isWarning
                 ? 'text-amber-600 dark:text-amber-400'
-                : 'text-slate dark:text-warm-gray/70'
+                : 'text-slate dark:text-dusk-400'
           }`}
         >
           {Math.round(usage.percentUsed)}% used
@@ -353,7 +353,7 @@ export default function StorageUsageBar({
                   <span className="text-xs font-medium text-charcoal dark:text-warm-gray truncate">
                     {segment.label}
                   </span>
-                  <span className="text-xs text-slate dark:text-warm-gray/70">
+                  <span className="text-xs text-slate dark:text-dusk-400">
                     {formatBytes(segment.size)}
                   </span>
                 </div>

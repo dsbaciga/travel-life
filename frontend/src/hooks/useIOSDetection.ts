@@ -164,7 +164,7 @@ function detectIPadOS(): boolean {
   const hasTouch = maxTouchPoints > 0;
 
   // Additional check: real Macs typically don't have touch events
-  const hasTouchEvent = 'ontouchend' in document;
+  const hasTouchEvent = typeof document !== 'undefined' && 'ontouchend' in document;
 
   return isMacPlatform && (hasTouch || hasTouchEvent);
 }

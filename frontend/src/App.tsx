@@ -1,49 +1,10 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router';
 import AppToaster from './components/AppToaster';
 import React, { useEffect, useState, Suspense } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
 import PdfImportWatcher from './components/PdfImportWatcher';
 import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
-
-// Lazy-loaded page components for route-level code splitting
-const LoginPage = React.lazy(() => import('./pages/LoginPage'));
-const RegisterPage = React.lazy(() => import('./pages/RegisterPage'));
-const AcceptInvitePage = React.lazy(() => import('./pages/AcceptInvitePage'));
-const PublicTripPage = React.lazy(() => import('./pages/PublicTripPage'));
-const DashboardPage = React.lazy(() => import('./pages/DashboardPage'));
-const TripsPage = React.lazy(() => import('./pages/TripsPage'));
-const TripFormPage = React.lazy(() => import('./pages/TripFormPage'));
-const TripDetailPage = React.lazy(() => import('./pages/TripDetailPage'));
-const AlbumDetailPage = React.lazy(() => import('./pages/AlbumDetailPage'));
-const GlobalAlbumsPage = React.lazy(() => import('./pages/GlobalAlbumsPage'));
-const CompanionsPage = React.lazy(() => import('./pages/CompanionsPage'));
-const PlacesVisitedPage = React.lazy(() => import('./pages/PlacesVisitedPage'));
-const TripComparisonPage = React.lazy(() => import('./pages/TripComparisonPage'));
-const SettingsPage = React.lazy(() => import('./pages/SettingsPage'));
-const LibraryPage = React.lazy(() => import('./pages/LibraryPage'));
-const TravelStatsPage = React.lazy(() => import('./pages/TravelStatsPage'));
-const TripCalendarPage = React.lazy(() => import('./pages/TripCalendarPage'));
-const ChecklistsPage = React.lazy(() => import('./pages/ChecklistsPage'));
-const SavedLinksInboxPage = React.lazy(() => import('./pages/SavedLinksInboxPage'));
-const FoodLogPage = React.lazy(() => import('./pages/FoodLogPage'));
-const YearInReviewPage = React.lazy(() => import('./pages/YearInReviewPage'));
-const ChecklistDetailPage = React.lazy(() => import('./pages/ChecklistDetailPage'));
-const TripSeriesListPage = React.lazy(() =>
-  import('./pages/TripSeriesListPage').catch((err) => {
-    if (err?.name === 'ChunkLoadError' || err?.message?.includes('Loading chunk')) {
-      window.location.reload();
-    }
-    return import('./pages/TripSeriesListPage');
-  })
-);
-const TripSeriesPage = React.lazy(() =>
-  import('./pages/TripSeriesPage').catch((err) => {
-    if (err?.name === 'ChunkLoadError' || err?.message?.includes('Loading chunk')) {
-      window.location.reload();
-    }
-    return import('./pages/TripSeriesPage');
-  })
-);
+import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import HomeTimezonePrompt from './components/HomeTimezonePrompt';
@@ -54,7 +15,11 @@ import PwaStatusLayer from './components/pwa/PwaStatusLayer';
 import { debugLogger } from './utils/debugLogger';
 import { migrateFromLocalStorage } from './utils/authMigration';
 import { cleanupExpiredDrafts } from './utils/draftStorage';
-import { useAuthStore } from './store/authStore';
+import {
+  useInitializeAuth,
+  useIsAuthInitialized,
+  useIsAuthenticated,
+} from './store/authStore';
 import {
   getQueryClient,
   getQueryPersister,
@@ -63,13 +28,173 @@ import {
   dehydrateQueryFilter,
 } from './lib/queryClientSetup';
 
+const CHUNK_RELOAD_SESSION_KEY = 'travel_life_chunk_reload';
+
+function isChunkLoadError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = 'name' in err ? String(err.name) : '';
+  const message = 'message' in err ? String(err.message) : '';
+  return (
+    name === 'ChunkLoadError' ||
+    message.includes('Loading chunk') ||
+    message.includes('Failed to fetch dynamically imported module') ||
+    message.includes('Importing a module script failed') ||
+    message.includes('error loading dynamically imported module') ||
+    message.includes('Load failed')
+  );
+}
+
+/**
+ * Wrap React.lazy so a stale chunk hash after a deploy triggers at most one
+ * full-page reload per session (guarded by sessionStorage), then retries.
+ */
+function lazyWithRetry<T extends React.ComponentType<Record<string, unknown>>>(
+  importFn: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(() =>
+    importFn()
+      .then((mod) => {
+        try {
+          sessionStorage.removeItem(CHUNK_RELOAD_SESSION_KEY);
+        } catch {
+          // Ignore storage access errors in restricted browsing contexts
+        }
+        return mod;
+      })
+      .catch((err: unknown) => {
+        if (isChunkLoadError(err) && typeof window !== 'undefined') {
+          try {
+            if (!sessionStorage.getItem(CHUNK_RELOAD_SESSION_KEY)) {
+              sessionStorage.setItem(CHUNK_RELOAD_SESSION_KEY, '1');
+              window.location.reload();
+            }
+          } catch {
+            // Avoid an infinite reload loop if sessionStorage is unavailable
+          }
+        }
+        return importFn();
+      })
+  );
+}
+
+// Lazy-loaded page components for route-level code splitting
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
+const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'));
+const AcceptInvitePage = lazyWithRetry(() => import('./pages/AcceptInvitePage'));
+const PublicTripPage = lazyWithRetry(() => import('./pages/PublicTripPage'));
+const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
+const TripsPage = lazyWithRetry(() => import('./pages/TripsPage'));
+const TripFormPage = lazyWithRetry(() => import('./pages/TripFormPage'));
+const TripDetailPage = lazyWithRetry(() => import('./pages/TripDetailPage'));
+const AlbumDetailPage = lazyWithRetry(() => import('./pages/AlbumDetailPage'));
+const GlobalAlbumsPage = lazyWithRetry(() => import('./pages/GlobalAlbumsPage'));
+const CompanionsPage = lazyWithRetry(() => import('./pages/CompanionsPage'));
+const PlacesVisitedPage = lazyWithRetry(() => import('./pages/PlacesVisitedPage'));
+const TripComparisonPage = lazyWithRetry(() => import('./pages/TripComparisonPage'));
+const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
+const LibraryPage = lazyWithRetry(() => import('./pages/LibraryPage'));
+const TravelStatsPage = lazyWithRetry(() => import('./pages/TravelStatsPage'));
+const TripCalendarPage = lazyWithRetry(() => import('./pages/TripCalendarPage'));
+const ChecklistsPage = lazyWithRetry(() => import('./pages/ChecklistsPage'));
+const SavedLinksInboxPage = lazyWithRetry(() => import('./pages/SavedLinksInboxPage'));
+const FoodLogPage = lazyWithRetry(() => import('./pages/FoodLogPage'));
+const YearInReviewPage = lazyWithRetry(() => import('./pages/YearInReviewPage'));
+const ChecklistDetailPage = lazyWithRetry(() => import('./pages/ChecklistDetailPage'));
+const TripSeriesListPage = lazyWithRetry(() => import('./pages/TripSeriesListPage'));
+const TripSeriesPage = lazyWithRetry(() => import('./pages/TripSeriesPage'));
+
+const STATIC_ROUTE_TITLES: Record<string, string> = {
+  '/dashboard': 'Home — Travel Life',
+  '/trips': 'Trips — Travel Life',
+  '/trips/new': 'New trip — Travel Life',
+  '/trips/compare': 'Compare trips — Travel Life',
+  '/library': 'Library — Travel Life',
+  '/places-visited': 'Places — Travel Life',
+  '/albums': 'Albums — Travel Life',
+  '/food-log': 'Food log — Travel Life',
+  '/travel-stats': 'Travel stats — Travel Life',
+  '/year-in-review': 'Year in review — Travel Life',
+  '/checklists': 'Checklists — Travel Life',
+  '/companions': 'Companions — Travel Life',
+  '/trip-calendar': 'Trip calendar — Travel Life',
+  '/trip-series': 'Trip series — Travel Life',
+  '/saved-links': 'Inbox — Travel Life',
+  '/settings': 'Settings — Travel Life',
+  '/login': 'Sign in — Travel Life',
+  '/register': 'Register — Travel Life',
+  '/accept-invite': 'Accept invitation — Travel Life',
+};
+
+function resolveRouteTitle(pathname: string): string | null {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (normalized === '/') return null;
+  if (STATIC_ROUTE_TITLES[normalized]) {
+    return STATIC_ROUTE_TITLES[normalized];
+  }
+  if (/^\/trips\/[^/]+\/edit$/.test(normalized)) {
+    return 'Edit trip — Travel Life';
+  }
+  if (/^\/trips\/[^/]+\/albums\/[^/]+$/.test(normalized)) {
+    return 'Album — Travel Life';
+  }
+  if (/^\/checklists\/[^/]+$/.test(normalized)) {
+    return 'Checklist — Travel Life';
+  }
+  if (/^\/trip-series\/[^/]+$/.test(normalized)) {
+    return 'Trip series — Travel Life';
+  }
+  // TripDetailPage (/trips/:id) and PublicTripPage (/share/:token) set trip-specific titles
+  if (/^\/trips\/[^/]+$/.test(normalized) || /^\/share\/[^/]+$/.test(normalized)) {
+    return null;
+  }
+  return 'Page not found — Travel Life';
+}
+
+function RouteTitleSync() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const title = resolveRouteTitle(pathname);
+    if (title) {
+      document.title = title;
+    }
+  }, [pathname]);
+
+  return null;
+}
+
+function NotFoundView() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
+      <div className="text-center max-w-md space-y-4">
+        <div className="flex justify-center text-primary-600 dark:text-gold" aria-hidden="true">
+          <Icon name="explore" size={48} />
+        </div>
+        <h1 className="text-2xl font-display font-bold text-charcoal dark:text-white">
+          Page not found
+        </h1>
+        <p className="text-sm text-slate dark:text-dusk-400">
+          This page doesn&apos;t exist or may have moved.
+        </p>
+        <div className="pt-2">
+          <Link to="/dashboard" className="btn btn-primary inline-flex items-center gap-2">
+            Back to Home
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Get the configured query client and persister for PWA offline support
 const queryClient = getQueryClient();
 const persister = getQueryPersister();
 const maxAge = getMaxCacheAge();
 
 function App() {
-  const { initializeAuth, isInitialized, isAuthenticated } = useAuthStore();
+  const initializeAuth = useInitializeAuth();
+  const isInitialized = useIsAuthInitialized();
+  const isAuthenticated = useIsAuthenticated();
   // Toasts sit below the 64px top bar on phones so they never cover its controls.
   const [isPhone, setIsPhone] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
@@ -167,6 +292,7 @@ function App() {
             });
           }}
         >
+          <RouteTitleSync />
           <ScrollToTop />
           <AppToaster
             position={isPhone ? 'top-center' : 'top-right'}
@@ -411,6 +537,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="*" element={<NotFoundView />} />
             </Routes>
             </Suspense>
           </main>

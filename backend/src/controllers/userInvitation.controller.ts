@@ -5,6 +5,7 @@ import { sendUserInvitationSchema, acceptInvitationSchema } from '../types/userI
 import { AppError } from '../errors/errors';
 import { generateAccessToken, generateRefreshToken } from '../auth/jwt';
 import { setRefreshTokenCookie } from '../http/cookies';
+import { parseId } from '../http/parseId';
 import { generateCsrfToken, setCsrfCookie } from '../security/csrf';
 import { config } from '../config';
 
@@ -159,10 +160,7 @@ export const userInvitationController = {
         throw new AppError('Sign in to continue.', 401);
       }
 
-      const invitationId = parseInt(req.params.invitationId, 10);
-      if (isNaN(invitationId)) {
-        throw new AppError("That invitation link isn't valid.", 400);
-      }
+      const invitationId = parseId(req.params.invitationId, 'invitationId');
 
       const result = await userInvitationService.cancelInvitation(userId, invitationId);
 
@@ -186,10 +184,7 @@ export const userInvitationController = {
         throw new AppError('Sign in to continue.', 401);
       }
 
-      const invitationId = parseInt(req.params.invitationId, 10);
-      if (isNaN(invitationId)) {
-        throw new AppError("That invitation link isn't valid.", 400);
-      }
+      const invitationId = parseId(req.params.invitationId, 'invitationId');
 
       const invitation = await userInvitationService.resendInvitation(userId, invitationId);
 

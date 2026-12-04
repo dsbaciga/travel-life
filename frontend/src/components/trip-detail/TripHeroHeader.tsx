@@ -13,6 +13,9 @@ import TripSeriesBadge from "../TripSeriesBadge";
 import TripHeaderActions from "../TripHeaderActions";
 import MarkdownRenderer from "../MarkdownRenderer";
 import JetLagCalculator from "../JetLagCalculator";
+import OfflineStatusBadge from "../pwa/OfflineStatusBadge";
+import SyncStatus from "../pwa/SyncStatus";
+import DataFreshnessIndicator from "../pwa/DataFreshnessIndicator";
 import {
   formatTripDates,
   getTripDateStatus,
@@ -169,9 +172,19 @@ export default function TripHeroHeader({
                     />
                   </span>
                 )}
+                <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
+                  <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
+                  <SyncStatus tripId={String(trip.id)} compact />
+                  <DataFreshnessIndicator
+                    tripId={String(trip.id)}
+                    showRefreshButton={false}
+                    variant="overlay"
+                  />
+                </div>
               </div>
               <TripHeaderActions
                 tripId={trip.id}
+                tripTitle={trip.title}
                 tagsCount={tagsCount}
                 onManageTags={onManageTags}
                 onShare={onShare}
@@ -315,9 +328,18 @@ export default function TripHeroHeader({
                   {trip.tripType}
                 </span>
               )}
+              <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
+                <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
+                <SyncStatus tripId={String(trip.id)} compact />
+                <DataFreshnessIndicator
+                  tripId={String(trip.id)}
+                  showRefreshButton={false}
+                />
+              </div>
             </div>
             <TripHeaderActions
               tripId={trip.id}
+              tripTitle={trip.title}
               tagsCount={tagsCount}
               onManageTags={onManageTags}
               onShare={onShare}

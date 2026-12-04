@@ -222,7 +222,7 @@ export default function ConflictResolutionModal({
                   <div className="font-medium text-charcoal dark:text-warm-gray">
                     {RESOLUTION_LABELS['keep-local']}
                   </div>
-                  <div className="text-xs text-slate dark:text-warm-gray/70">
+                  <div className="text-xs text-slate dark:text-dusk-400">
                     {RESOLUTION_DESCRIPTIONS['keep-local']}
                   </div>
                 </div>
@@ -256,7 +256,7 @@ export default function ConflictResolutionModal({
                   <div className="font-medium text-charcoal dark:text-warm-gray">
                     {RESOLUTION_LABELS['keep-server']}
                   </div>
-                  <div className="text-xs text-slate dark:text-warm-gray/70">
+                  <div className="text-xs text-slate dark:text-dusk-400">
                     {RESOLUTION_DESCRIPTIONS['keep-server']}
                   </div>
                 </div>
@@ -290,7 +290,7 @@ export default function ConflictResolutionModal({
                   <div className="font-medium text-charcoal dark:text-warm-gray">
                     {RESOLUTION_LABELS['merge']}
                   </div>
-                  <div className="text-xs text-slate dark:text-warm-gray/70">
+                  <div className="text-xs text-slate dark:text-dusk-400">
                     {RESOLUTION_DESCRIPTIONS['merge']}
                   </div>
                 </div>
@@ -306,7 +306,7 @@ export default function ConflictResolutionModal({
               Changed Fields ({fieldDiffs.length})
             </h4>
             {selectedResolution === 'merge' && (
-              <span className="text-xs text-slate dark:text-warm-gray/70">
+              <span className="text-xs text-slate dark:text-dusk-400">
                 Select which version to keep for each field
               </span>
             )}
@@ -324,7 +324,7 @@ export default function ConflictResolutionModal({
                 />
               ))
             ) : (
-              <div className="text-center py-8 text-slate dark:text-warm-gray/70">
+              <div className="text-center py-8 text-slate dark:text-dusk-400">
                 <p>The visible details match. Only background data differs.</p>
               </div>
             )}

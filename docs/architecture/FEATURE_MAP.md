@@ -24,7 +24,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Route line (a day's itinerary drawn as a journey) and contour backdrops | none (client only). Shared: `packages/shared/src/brand/routeProgress.ts` and `contours.ts`, vendored to `frontend/src/lib/vendored/` by `npm run sync:vendored`. Mobile: `RouteRail`, `ContourBackdrop`, `domain/routeLine` | `components/brand/` (`ContourBackdrop`, `RouteSegment`), used by `timeline/TimelineEventCard`, `trip-dashboard/TodaysItinerary` and `EmptyState` |
 | Custom items | `customItem` ([spec](../development/CUSTOM_ITEM_SPEC.md)) | `CustomItemsManager`, `CustomItemTypeManager` |
 | Journal (+ AI drafting, per-day AI draft) | `journalEntry`, `journalEntryAi`, `journalDayDraft`, `services/_shared/dayDraft` | `JournalManager`, `MarkdownEditor` |
-| Entity links (any entity to any entity) | `entityLink`, `services/_shared/entityLinkCleanup` | `LinkPanel`, `LinkedEntitiesDisplay`, `EntityPickerModal`, `useEntityLinking` |
+| Entity links (any entity to any entity) | `entityLink`, `services/_shared/entityLinkCleanup` | `LinkPanel`, `LinkedEntitiesDisplay`, `EntityPickerModal` |
 | Timeline / agenda | (client-side, from trip data) | `Timeline`, `components/timeline/`, `components/agenda/` (`AgendaList`, `AgendaMap`), `useTripAgendaData`, `utils/dayAgenda` (`buildDayAgenda` is a thin layer over `buildDayChronicle`, so the dashboard Today list and the Overview's day-by-day card show what the Chronicle shows). The Day plan and Day by day tabs are retired; `?tab=itinerary` and `?tab=daily` open the Chronicle, or Timeline in the Tabs and Sidebar layouts (`LEGACY_TAB_ALIASES`) |
 | Trip Chronicle (default trip layout: one day stream with Plan / Go / Relive phases, lens filter, map/Inspector/budget/essentials side panel, Add to Day composer, bulk move and delete, day photo strip, mobile inline Inspector) | none (client-side, from trip data and the existing entity services) | `components/chronicle/` (`TripChronicleView`, `ChronicleInspector` (the Details panel) with `inspectorForm` (form state, which inputs a block offers) and `InspectorExtraFields`, `ChroniclePhasePanel` (Triage tray, Pocket reference, Trip memories, upcoming deadlines; also the phone "phase" surface), `ChronicleLensFilter`, `DayPhotoStrip`, `TripItemComposerModal`), `utils/dayChronicle` (builds a day's blocks, custom items included; `buildUnscheduledChronicle` for activities, transport and custom items with no start, meals and expenses with no date, and trip-level journal entries (stays always have a day); `unscheduledTitle`), `utils/chronicleSchedule` (`planScheduleOnDay`: all-day for activities and custom items, start of day for transport, the date itself for meals, journal entries and expenses), `utils/chronicleDeadlines` (`upcomingDeadlines`, `deadlineLabel`), `utils/chronicleBulkMove` (whole-day shift planning, custom items included), `utils/chronicleSpend` (per-currency totals), `utils/chronicleDeepLinks` (`?tab=` legacy override), `ChroniclePlaceChip` (a block's "name · city" chip), `ChronicleTripStream` + `ChronicleViewModeToggle` (Day / Whole trip: every day under sticky headers), `ChroniclePrintMenu` + `ChroniclePrintable` (`ChroniclePrintHost` mounts the paper version under `.print-itinerary-wrapper` only while printing), `ChronicleAttentionCard` (health-check issues in the Plan panel, dismiss via `tripService.dismissValidationIssue`) and `ChronicleOverlapChip`, `ChronicleWeatherChip` (a day's high/low chip in the day headers), `hooks/useTripWeather` (trip weather, persisted for offline), `utils/chronicleWeather` (`buildWeatherByDay`, `weatherForChronicleDays`, `weatherSummary`, `nextUpcomingFlight`), `FlightStatusBadge` on flight blocks, the Inspector flight panel and the Go Pocket reference (today's weather, next flight, Refresh flights), `utils/chronicleOverlaps` (`findOverlappingBlocks`), `utils/chronicleAttention` (`attentionTarget`, `splitIssueId`, `activeIssues`), `hooks/useTripPhase`, `store/navigationStore` (stored layout) |
 | Command palette quick actions (new trip, layout switch, inbox, checklists, stats; arrow keys and Enter). On a Chronicle trip page also "Add to today", and "Add to day N" / "Go to day N" when you type a day number: the palette posts a command to `store/tripCommandStore` and `TripChronicleView` handles it with `hooks/useTripCommands` | none | `GlobalSearch` (⌘K), `globalSearchModel` (grouping, trip actions), `store/tripCommandStore`, `hooks/useTripCommands` |
@@ -33,7 +33,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Compare 2-8 trips (table, map, timeline, cost) | `tripComparison` | `TripComparisonPage`, `components/trip-comparison/` |
 | CSV import of places, activities, lodging and transportation | `bulkImport`, `services/_shared/bulkImportRows`, `bulkImportEvaluators` | `BulkImportModal`, `BulkImportPreviewTable` |
 | No day yet tab (items with no day, shown as the Chronicle's Triage tray lists them) and the trips Kanban | `activity` etc. | `UnscheduledItems`, `trip-detail/useUnscheduledBlocks` (the tab and its count), `ScheduleOnDay`, `TripsKanbanView`, `KanbanCard` |
-| Tags, companions | `tag`, `companion` | `TagManager`, `CompanionManager`, `CompanionsPage` |
+| Tags, companions | `tag`, `companion` | `TagsModal`, `settings/TagsAndCategoriesSection`, `CompanionManager`, `CompanionsPage` |
 
 ## Money, documents and logistics
 
@@ -44,14 +44,13 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Receipt scan (LLM) and receipt images | `receiptScan`, `expenseReceipt`, `llm` (`chatWithImage`) | `ReceiptScanButton`, `ReceiptViewer` |
 | Loyalty programs / membership numbers | `loyaltyProgram` | `LoyaltyProgramManager`, `LoyaltyProgramField` |
 | Booking deadlines | `bookingDeadline` | `DeadlinesManager`, `widgets/DeadlinesWidget` |
-| Travel documents / visas | `travelDocument`, `visaRequirement`, `services/_shared/countryCodes` | `TravelDocumentManager`, `DocumentAlerts` |
+| Travel documents / visas | `travelDocument`, `visaRequirement`, `services/_shared/countryCodes` | `TravelDocumentManager`, `home/DocumentAlertsCard` |
 | Emergency info / local norms | `emergencyInfo` | `EmergencyCard`, `components/emergency/`, `LocalNormsCard` |
-| Checklists and packing | `checklist`, `packingSuggestion`, `data/checklist-defaults` | `ChecklistsPage`, `ChecklistDetailPage`, `PackingSuggestions` |
-| Weather | `weather` | `WeatherCard`, `WeatherSettings` |
-| Language phrases | `languagePhrase`, `tripLanguage`, `data/language-phrases*` | `PhraseBank`, `TripLanguageSelector` |
+| Checklists and packing | `checklist`, `packingSuggestion`, `data/checklist-defaults` | `ChecklistsPage`, `ChecklistDetailPage` |
+| Weather | `weather` | `trip-dashboard/WeatherForecastWidget`, `chronicle/ChronicleWeatherChip`, `WeatherSettings` |
+| Language phrases | `languagePhrase`, `tripLanguage`, `data/language-phrases*` | `TripLanguageSelector` |
 | Food log / nearby food (an entry has an optional calendar `date`; `?edit=<id>` on the Food log tab opens that entry) | `foodLog`, `nearbyFood` | `FoodLogPage`, `FoodLogManager`, `DietaryTagSelector` |
 | Saved links inbox (+ email ingest) | `savedLink`, `linkMetadata`, `emailIngest`, `emailLinkExtractor` | `SavedLinksInboxPage`, `SavedLinksManager`, `LinkIngestSettings` |
-| Souvenirs | `checklist` (a checklist type) | `SouvenirManager` |
 
 ## Photos
 
@@ -80,7 +79,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | ------- | ------- | -------- |
 | LLM client + prompt safety | `llm`, `security/promptSafety` | `LlmSettings` |
 | PDF import (itinerary/booking PDFs) | `pdfImport`, `pdfParser` | `PdfImportButton`, `PdfUploadModal`, `PdfReviewModal`, `PendingImportsPanel`, `ImportsInProgressPanel` (Inbox list of PDFs being read), `PdfImportWatcher`, `useCancelPdfImport`, `usePdfImportPolling` |
-| AI suggestions (links, packing, albums) | `aiSuggestion`, `packingSuggestion` | `AlbumSuggestions`, `PackingSuggestions` |
+| AI suggestions (links, packing, albums) | `aiSuggestion`, `packingSuggestion` | `AlbumSuggestions` |
 | Push notifications | `pushNotification`, `push.routes`, `config/cron` | `PushNotificationSettings`, `push.service`, `sw.ts` |
 | On This Day / Year in Review | `memories` | `widgets/OnThisDayWidget`, `YearInReviewPage` |
 | Global search (trips, places, journal, photo captions, series, plus every trip item: activities, transport, stays, custom items, meals, expenses; results are grouped by type and every `url` opens the item, photos via `?photo=` which `PhotoGallery` `openPhotoId` opens in the lightbox) | `search` | `GlobalSearch`, `globalSearchModel`, `OfflineSearchResults` |
@@ -161,7 +160,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Distance/temperature display in the user's units | `useUnits`, `utils/units` | `hooks/`, `utils/` |
 | Modals and form footers | `Modal`, `FormModal`, `shared/FormModalFooter`, `ConfirmDialog`, `useConfirmDialog` | `components/` |
 | Bulk select / actions | `useBulkSelection`, `useBulkOperations`, `BulkActionBar` | `hooks/`, `components/` |
-| Toasts | `utils/toast`, `components/AppToaster` (the app's Toaster: tap to dismiss, no touch pause) | `utils/` |
+| Toasts | `react-hot-toast`, `components/AppToaster` (the app's Toaster: tap to dismiss, no touch pause) | `components/AppToaster.tsx` |
 | Error message extraction | `lib/errors` | `lib/` |
 | Map tiles / config | `useMapTiles`, `utils/mapConfig`, `AppTileLayer` | `hooks/`, `utils/`, `components/` |
 | Stop a map trapping page scroll on touch screens | `map/MapTouchGuard` (child of `MapContainer`) | `components/` |
@@ -169,8 +168,9 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | List the calendar days of a trip (date-only, device-zone safe) | `timeline/tripDays` | `components/` |
 | Clamped text with "Show more" | `shared/ExpandableText` | `components/` |
 | Trip row actions menu (edit, archive, delete) | `TripActionsMenu` | `components/` |
-| Per-trip tint for hero surfaces and photo overlays (used by `TripHeroHeader`, `DashboardHero`, `TripCard`) | `useTripTint`, `tintOverlay`, `withAlpha` | `hooks/useTripTint.ts` |
+| Per-trip tint for hero surfaces and photo overlays (used by `TripHeroHeader`, `TripCompactHeader`, `TripCard`) | `useTripTint`, `tintOverlay`, `withAlpha` | `hooks/useTripTint.ts` |
 | Safe post-login redirect / auth-page checks | `lib/authRedirect` | `lib/` |
+| Safe external link URLs (blocks unsafe schemes like `javascript:` / `data:`) | `safeHref` | `utils/safeUrl.ts` |
 | Photo viewer touch gestures (swipe, pinch, double-tap) | `utils/lightboxGestures` | `utils/` |
 | Chronicle overlap warnings: blocks on one day whose times overlap, with the titles they clash with | `findOverlappingBlocks` | `utils/chronicleOverlaps.ts` |
 | Chronicle attention list: where a trip health-check issue links to (block, day or tab), splitting an issue id for the dismiss API | `attentionTarget`, `splitIssueId`, `activeIssues` | `utils/chronicleAttention.ts` |
@@ -202,5 +202,5 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | The day key a timeline item belongs under, in the resolved zone (matches the Chronicle; date-only journal entries and stay nights keep their calendar day) | `timelineItemDayKey` | `components/timeline/utils.ts` |
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |
-| Pagination | `usePagination`, `usePagedPagination`, `Pagination` | `hooks/`, `components/` |
+| Pagination | `usePagedPagination`, `Pagination` | `hooks/`, `components/` |
 | Fetch every page of a paginated list (service methods that need the whole set) | `fetchAllPages` | `frontend/src/lib/fetchAllPages.ts` |

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Icon from '../ui/Icon';
 import { offlineDownloadService, type OfflineDownloadStatus } from '../../services/offlineDownload.service';
+import { OFFLINE_SYNC_UPDATE_EVENT } from '../../hooks/useOfflineReady';
 
 export interface OfflineStatusBadgeProps {
   /** Trip ID to check status for */
@@ -9,68 +10,62 @@ export interface OfflineStatusBadgeProps {
   size?: 'sm' | 'md' | 'lg';
   /** Whether to show text label */
   showLabel?: boolean;
+  /** Whether to render an "Online only" badge when the trip isn't downloaded */
+  showOnlineOnly?: boolean;
   /** Custom class name */
   className?: string;
 }
 
 /**
- * Small badge to show on trip cards indicating offline status.
+ * Small badge to show on trip cards and headers indicating offline status.
  *
- * States:
- * - not-downloaded: Cloud icon, shows download available
- * - downloading: Spinner, shows in progress
- * - downloaded: Check/CloudArrowDownIcon icon, shows available offline
- * - outdated: Warning icon, shows needs update
- *
- * @example
- * ```tsx
- * // On a trip card
- * <div className="trip-card relative">
- *   <OfflineStatusBadge
- *     tripId={trip.id}
- *     size="sm"
- *     className="absolute top-2 right-2"
- *   />
- *   {/<!-- rest of card -->/}
- * </div>
- *
- * // With label
- * <OfflineStatusBadge tripId={trip.id} showLabel />
- * ```
+ * Returns null while loading or when a trip isn't downloaded (unless
+ * `showOnlineOnly` is true) so undownloaded cards stay uncluttered.
  */
 export default function OfflineStatusBadge({
   tripId,
   size = 'sm',
   showLabel = false,
+  showOnlineOnly = false,
   className = '',
 }: OfflineStatusBadgeProps) {
   const [status, setStatus] = useState<OfflineDownloadStatus>('not-downloaded');
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load status on mount and periodically check for changes
+  const loadStatus = useCallback(async () => {
+    try {
+      const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
+      setStatus(currentStatus);
+    } catch (err) {
+      console.error('Failed to get offline status:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [tripId]);
+
   useEffect(() => {
-    const loadStatus = async () => {
-      try {
-        const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
-        setStatus(currentStatus);
-      } catch (err) {
-        console.error('Failed to get offline status:', err);
-      } finally {
-        setIsLoading(false);
+    void loadStatus();
+
+    const handleSyncUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ tripId?: string }>).detail;
+      if (!detail?.tripId || detail.tripId === String(tripId)) {
+        void loadStatus();
       }
     };
 
-    loadStatus();
+    window.addEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    return () => {
+      window.removeEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    };
+  }, [tripId, loadStatus]);
 
-    // Check status periodically if downloading
+  useEffect(() => {
+    if (status !== 'downloading') return;
     const interval = setInterval(() => {
-      if (status === 'downloading') {
-        loadStatus();
-      }
+      void loadStatus();
     }, 2000);
-
     return () => clearInterval(interval);
-  }, [tripId, status]);
+  }, [status, loadStatus]);
 
   // Size classes
   const sizeClasses = {
@@ -88,8 +83,7 @@ export default function OfflineStatusBadge({
     },
   };
 
-  // Don't show badge if not downloaded and not showing label
-  if (status === 'not-downloaded' && !showLabel && !isLoading) {
+  if (isLoading || (status === 'not-downloaded' && !showOnlineOnly)) {
     return null;
   }
 
@@ -125,7 +119,7 @@ export default function OfflineStatusBadge({
       default:
         return {
           bg: 'bg-parchment dark:bg-navy-700',
-          text: 'text-slate dark:text-warm-gray/70',
+          text: 'text-slate dark:text-dusk-400',
           icon: 'cloud' as const,
           label: 'Online only',
           tooltip: 'Not downloaded for offline',
@@ -135,24 +129,6 @@ export default function OfflineStatusBadge({
 
   const config = getStatusConfig();
   const sizeConfig = sizeClasses[size];
-
-  // Loading state
-  if (isLoading) {
-    return (
-      <span
-        className={`
-          inline-flex items-center rounded-full font-medium
-          ${sizeConfig.container}
-          bg-parchment dark:bg-navy-700
-          text-slate dark:text-warm-gray/70
-          ${className}
-        `}
-      >
-        <Icon name="refresh" className={`${sizeConfig.icon} animate-spin`} />
-        {showLabel && <span>Loading</span>}
-      </span>
-    );
-  }
 
   return (
     <span
@@ -187,24 +163,36 @@ OfflineStatusBadge.Icon = function OfflineStatusIcon({
   tripId,
   size = 'sm',
   className = '',
-}: Omit<OfflineStatusBadgeProps, 'showLabel'>) {
+}: Omit<OfflineStatusBadgeProps, 'showLabel' | 'showOnlineOnly'>) {
   const [status, setStatus] = useState<OfflineDownloadStatus>('not-downloaded');
   const [isLoading, setIsLoading] = useState(true);
 
+  const loadStatus = useCallback(async () => {
+    try {
+      const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
+      setStatus(currentStatus);
+    } catch (err) {
+      console.error('Failed to get offline status:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [tripId]);
+
   useEffect(() => {
-    const loadStatus = async () => {
-      try {
-        const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
-        setStatus(currentStatus);
-      } catch (err) {
-        console.error('Failed to get offline status:', err);
-      } finally {
-        setIsLoading(false);
+    void loadStatus();
+
+    const handleSyncUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ tripId?: string }>).detail;
+      if (!detail?.tripId || detail.tripId === String(tripId)) {
+        void loadStatus();
       }
     };
 
-    loadStatus();
-  }, [tripId]);
+    window.addEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    return () => {
+      window.removeEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    };
+  }, [tripId, loadStatus]);
 
   // Size classes for icon-only variant
   const iconSizes = {
@@ -213,22 +201,13 @@ OfflineStatusBadge.Icon = function OfflineStatusIcon({
     lg: 'w-6 h-6',
   };
 
-  // Don't show if not downloaded
-  if (status === 'not-downloaded' && !isLoading) {
+  // Don't show while loading or if not downloaded
+  if (isLoading || status === 'not-downloaded') {
     return null;
   }
 
   // Get icon based on status
   const getIcon = () => {
-    if (isLoading) {
-      return (
-        <Icon
-          name="refresh"
-          className={`${iconSizes[size]} text-slate dark:text-warm-gray/70 animate-spin`}
-        />
-      );
-    }
-
     switch (status) {
       case 'downloaded':
         return (
@@ -289,20 +268,32 @@ OfflineStatusBadge.Pill = function OfflineStatusPill({
   const [status, setStatus] = useState<OfflineDownloadStatus>('not-downloaded');
   const [isLoading, setIsLoading] = useState(true);
 
+  const loadStatus = useCallback(async () => {
+    try {
+      const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
+      setStatus(currentStatus);
+    } catch (err) {
+      console.error('Failed to get offline status:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [tripId]);
+
   useEffect(() => {
-    const loadStatus = async () => {
-      try {
-        const currentStatus = await offlineDownloadService.getOfflineStatus(tripId);
-        setStatus(currentStatus);
-      } catch (err) {
-        console.error('Failed to get offline status:', err);
-      } finally {
-        setIsLoading(false);
+    void loadStatus();
+
+    const handleSyncUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ tripId?: string }>).detail;
+      if (!detail?.tripId || detail.tripId === String(tripId)) {
+        void loadStatus();
       }
     };
 
-    loadStatus();
-  }, [tripId]);
+    window.addEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    return () => {
+      window.removeEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleSyncUpdate);
+    };
+  }, [tripId, loadStatus]);
 
   if (isLoading) {
     return (
@@ -310,7 +301,7 @@ OfflineStatusBadge.Pill = function OfflineStatusPill({
         className={`
           inline-flex items-center gap-2 px-3 py-1.5 rounded-full
           bg-parchment dark:bg-navy-700
-          text-sm font-medium text-slate dark:text-warm-gray/70
+          text-sm font-medium text-slate dark:text-dusk-400
           ${className}
         `}
       >
@@ -325,14 +316,14 @@ OfflineStatusBadge.Pill = function OfflineStatusPill({
     switch (status) {
       case 'downloaded':
         return {
-          bg: 'bg-emerald-500 dark:bg-emerald-600',
+          bg: 'bg-emerald-700 dark:bg-emerald-700',
           text: 'text-white',
           icon: 'check' as const,
           label: 'Available offline',
         };
       case 'downloading':
         return {
-          bg: 'bg-primary-500 dark:bg-gold',
+          bg: 'bg-primary-600 dark:bg-gold',
           text: 'text-white dark:text-navy-900',
           icon: 'refresh' as const,
           label: 'Downloading…',
@@ -340,7 +331,7 @@ OfflineStatusBadge.Pill = function OfflineStatusPill({
         };
       case 'outdated':
         return {
-          bg: 'bg-amber-500 dark:bg-amber-600',
+          bg: 'bg-amber-700 dark:bg-amber-700',
           text: 'text-white',
           icon: 'refresh' as const,
           label: 'Update available',

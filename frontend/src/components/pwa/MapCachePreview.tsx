@@ -10,7 +10,6 @@ import { MapContainer, TileLayer, Rectangle, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { BoundingBox, CoordinateLocation } from '../../lib/tileUtils';
 import {
-  calculateBufferedBounds,
   formatBytes,
   getBoundsCenter,
   getRecommendedZoomLevels,
@@ -19,6 +18,7 @@ import {
 import type { CacheProgress, CacheSizeEstimate } from '../../services/mapTileCache.service';
 import { mapTileCacheService } from '../../services/mapTileCache.service';
 import { useMapTiles } from '../../hooks/useMapTiles';
+import { useOfflineTripMap } from '../../hooks/useOfflineMap';
 import Icon from '../ui/Icon';
 import MapUnmountGuard from '../map/MapUnmountGuard';
 
@@ -44,6 +44,15 @@ export interface MapCachePreviewProps {
     cachedAt: Date;
     size: number;
   } | null;
+  /** Whether to show standalone download/clear action buttons (default: true) */
+  showActions?: boolean;
+  /** Notifies parent when selected zoom range or estimate changes */
+  onZoomRangeChange?: (info: {
+    minZoom: number;
+    maxZoom: number;
+    estimatedSize: number;
+    totalTiles: number;
+  }) => void;
 }
 
 /**
@@ -108,31 +117,58 @@ export function MapCachePreview({
   onCacheClear,
   hasCachedTiles = false,
   existingCacheInfo = null,
+  showActions = true,
+  onZoomRangeChange,
 }: MapCachePreviewProps) {
   const tileConfig = useMapTiles();
+  const {
+    hasTripCache,
+    tripCacheInfo,
+    tripBounds: bounds,
+    cacheTripTiles,
+    clearTripCache,
+  } = useOfflineTripMap({ tripId, locations, bufferKm });
+
   const [selectedZoomConfig, setSelectedZoomConfig] = useState<ZoomConfig>(ZOOM_OPTIONS[1]);
   const [isDownloading, setIsDownloading] = useState(false);
   const [progress, setProgress] = useState<CacheProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
-  // Calculate bounds from locations
-  const bounds = useMemo(() => {
+  const effectiveHasCachedTiles = hasCachedTiles || hasTripCache;
+  const effectiveCacheInfo =
+    existingCacheInfo ??
+    (tripCacheInfo
+      ? {
+          tileCount: tripCacheInfo.tileCount,
+          cachedAt: tripCacheInfo.cachedAt ?? new Date(),
+          size: tripCacheInfo.size,
+        }
+      : null);
+
+  // Calculate cache size estimate safely across multi-city spans
+  const sizeEstimate = useMemo((): CacheSizeEstimate | null => {
+    if (!bounds || locations.length === 0) return null;
     try {
-      return calculateBufferedBounds(locations, bufferKm);
+      return mapTileCacheService.estimateCacheSizeForTrip(locations, {
+        minZoom: selectedZoomConfig.minZoom,
+        maxZoom: selectedZoomConfig.maxZoom,
+        bufferKm,
+      });
     } catch {
       return null;
     }
-  }, [locations, bufferKm]);
+  }, [bounds, locations, selectedZoomConfig, bufferKm]);
 
-  // Calculate cache size estimate
-  const sizeEstimate = useMemo((): CacheSizeEstimate | null => {
-    if (!bounds) return null;
-    return mapTileCacheService.estimateCacheSize(bounds, {
-      min: selectedZoomConfig.minZoom,
-      max: selectedZoomConfig.maxZoom,
+  useEffect(() => {
+    if (!onZoomRangeChange || !sizeEstimate) return;
+    onZoomRangeChange({
+      minZoom: selectedZoomConfig.minZoom,
+      maxZoom: selectedZoomConfig.maxZoom,
+      estimatedSize: sizeEstimate.estimatedBytes,
+      totalTiles: sizeEstimate.totalTiles,
     });
-  }, [bounds, selectedZoomConfig]);
+  }, [onZoomRangeChange, selectedZoomConfig, sizeEstimate]);
 
   // Get recommended zoom levels
   const recommendedZoom = useMemo(() => {
@@ -160,19 +196,18 @@ export function MapCachePreview({
     setAbortController(controller);
 
     try {
-      const result = await mapTileCacheService.cacheTilesForTrip(
-        tripId,
-        locations,
-        (p) => setProgress(p),
-        {
-          minZoom: selectedZoomConfig.minZoom,
-          maxZoom: selectedZoomConfig.maxZoom,
-          bufferKm,
-          signal: controller.signal,
-        }
-      );
+      const result = await cacheTripTiles({
+        minZoom: selectedZoomConfig.minZoom,
+        maxZoom: selectedZoomConfig.maxZoom,
+        onProgress: (p) => setProgress(p),
+        signal: controller.signal,
+      });
 
-      onCacheComplete?.(result);
+      onCacheComplete?.({
+        cached: result.cached,
+        failed: result.failed,
+        totalSize: result.totalSize,
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setError('Download cancelled');
@@ -183,7 +218,7 @@ export function MapCachePreview({
       setIsDownloading(false);
       setAbortController(null);
     }
-  }, [bounds, tripId, locations, selectedZoomConfig, bufferKm, onCacheComplete]);
+  }, [bounds, cacheTripTiles, selectedZoomConfig, onCacheComplete]);
 
   /**
    * Handle download cancel
@@ -197,12 +232,12 @@ export function MapCachePreview({
    */
   const handleClearCache = useCallback(async () => {
     try {
-      await mapTileCacheService.clearTripTiles(tripId);
+      await clearTripCache();
       onCacheClear?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't clear cache. Try again.");
     }
-  }, [tripId, onCacheClear]);
+  }, [clearTripCache, onCacheClear]);
 
   // No valid locations
   if (!bounds) {
@@ -230,13 +265,13 @@ export function MapCachePreview({
               Download map tiles for offline access during your trip
             </p>
           </div>
-          {hasCachedTiles && existingCacheInfo && (
+          {effectiveHasCachedTiles && effectiveCacheInfo && (
             <div className="text-right">
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
                 Cached
               </span>
               <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
-                {existingCacheInfo.tileCount} tiles ({formatBytes(existingCacheInfo.size)})
+                {effectiveCacheInfo.tileCount} tiles ({formatBytes(effectiveCacheInfo.size)})
               </p>
             </div>
           )}
@@ -290,9 +325,10 @@ export function MapCachePreview({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {ZOOM_OPTIONS.map((option) => {
             const isSelected = selectedZoomConfig.id === option.id;
-            const estimate = mapTileCacheService.estimateCacheSize(bounds, {
-              min: option.minZoom,
-              max: option.maxZoom,
+            const estimate = mapTileCacheService.estimateCacheSizeForTrip(locations, {
+              minZoom: option.minZoom,
+              maxZoom: option.maxZoom,
+              bufferKm,
             });
 
             return (
@@ -408,40 +444,42 @@ export function MapCachePreview({
       )}
 
       {/* Action buttons */}
-      <div className="px-6 py-4 border-t border-gray-200 dark:border-dusk-700 flex flex-wrap gap-3">
-        {isDownloading ? (
-          <button
-            type="button"
-            onClick={handleCancel}
-            className="btn-secondary flex items-center gap-2"
-          >
-            <Icon name="close" size={16} />
-            Cancel download
-          </button>
-        ) : (
-          <>
+      {showActions && (
+        <div className="px-6 py-4 border-t border-gray-200 dark:border-dusk-700 flex flex-wrap gap-3">
+          {isDownloading ? (
             <button
               type="button"
-              onClick={handleDownload}
-              className="btn-primary flex items-center gap-2"
+              onClick={handleCancel}
+              className="btn-secondary flex items-center gap-2"
             >
-              <Icon name="download" size={16} />
-              {hasCachedTiles ? 'Update cache' : 'Download for Offline'}
+              <Icon name="close" size={16} />
+              Cancel download
             </button>
-
-            {hasCachedTiles && (
+          ) : (
+            <>
               <button
                 type="button"
-                onClick={handleClearCache}
-                className="btn-secondary text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                onClick={handleDownload}
+                className="btn-primary flex items-center gap-2"
               >
-                <Icon name="delete" size={16} className="mr-2 inline-block" />
-                Clear cache
+                <Icon name="download" size={16} />
+                {effectiveHasCachedTiles ? 'Update cache' : 'Download for offline'}
               </button>
-            )}
-          </>
-        )}
-      </div>
+
+              {effectiveHasCachedTiles && (
+                <button
+                  type="button"
+                  onClick={handleClearCache}
+                  className="btn-secondary text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                >
+                  <Icon name="delete" size={16} className="mr-2 inline-block" />
+                  Clear cache
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Usage tips */}
       <div className="px-6 py-4 bg-blue-50 dark:bg-blue-900/20 border-t border-blue-200 dark:border-blue-800">

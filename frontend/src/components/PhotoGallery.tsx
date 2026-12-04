@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Photo, PhotoAlbum } from "../types/photo";
 import { stripMarkdown } from "../utils/stripMarkdown";
@@ -489,6 +489,25 @@ export default function PhotoGallery({
   const [newAlbumName, setNewAlbumName] = useState("");
   const [newAlbumDescription, setNewAlbumDescription] = useState("");
   const [isCreatingAlbum, setIsCreatingAlbum] = useState(false);
+  const albumModalTitleId = useId();
+
+  const closeAlbumSelectModal = useCallback(() => {
+    setShowAlbumSelectModal(false);
+    setShowCreateAlbumForm(false);
+    setNewAlbumName("");
+    setNewAlbumDescription("");
+  }, []);
+
+  useEffect(() => {
+    if (!showAlbumSelectModal) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isAddingToAlbum && !isCreatingAlbum) {
+        closeAlbumSelectModal();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showAlbumSelectModal, isAddingToAlbum, isCreatingAlbum, closeAlbumSelectModal]);
   const [isDeletingPhotos, setIsDeletingPhotos] = useState(false);
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(
     null
@@ -1462,11 +1481,13 @@ export default function PhotoGallery({
       {showAlbumSelectModal && albums && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 z-[80] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={albumModalTitleId}
           onClick={() => {
-            setShowAlbumSelectModal(false);
-            setShowCreateAlbumForm(false);
-            setNewAlbumName("");
-            setNewAlbumDescription("");
+            if (!isAddingToAlbum && !isCreatingAlbum) {
+              closeAlbumSelectModal();
+            }
           }}
         >
           <div
@@ -1475,19 +1496,15 @@ export default function PhotoGallery({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+              <h3 id={albumModalTitleId} className="text-xl font-bold text-gray-900 dark:text-white">
                 {showCreateAlbumForm ? "Create new album" : "Select album"}
               </h3>
               <button
-                onClick={() => {
-                  setShowAlbumSelectModal(false);
-                  setShowCreateAlbumForm(false);
-                  setNewAlbumName("");
-                  setNewAlbumDescription("");
-                }}
+                onClick={closeAlbumSelectModal}
+                disabled={isAddingToAlbum || isCreatingAlbum}
                 type="button"
                 aria-label="Close"
-                className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 dark:text-dusk-400 dark:hover:text-dusk-200 hover:bg-gray-100 dark:hover:bg-dusk-700"
+                className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 dark:text-dusk-400 dark:hover:text-dusk-200 hover:bg-gray-100 dark:hover:bg-dusk-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name="close" size={24} />
               </button>

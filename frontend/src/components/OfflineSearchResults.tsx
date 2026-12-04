@@ -210,7 +210,7 @@ function EmptyState({ query }: { query: string }) {
       <p className="text-sm text-gray-500 dark:text-dusk-400 mt-1">
         Nothing saved on this device matches that.
       </p>
-      <p className="text-xs text-gray-400 dark:text-dusk-600 mt-3">
+      <p className="text-xs text-gray-500 dark:text-dusk-400 mt-3">
         Try different keywords or check your downloaded trips
       </p>
     </div>
@@ -235,6 +235,7 @@ function ResultItem({
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className={`
         w-full text-left px-3 py-3 rounded-lg transition-all duration-150

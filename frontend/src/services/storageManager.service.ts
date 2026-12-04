@@ -5,6 +5,13 @@
  * Works with IndexedDB, Cache API, and localStorage to track and manage storage.
  */
 
+import {
+  getStorageInfo,
+  requestPersistentStorage as requestPersistentStorageFromLib,
+} from '../lib/persistentStorage';
+import { isIndexedDBSupported } from '../lib/offlineDb';
+import { mapTileCacheService } from './mapTileCache.service';
+
 // ============================================
 // TYPES
 // ============================================
@@ -84,11 +91,11 @@ export interface AutoCleanupSettings {
 
 const DB_NAME = 'travel-life-offline';
 const CACHE_NAMES = {
-  photos: 'travel-life-photos',
-  thumbnails: 'travel-life-thumbnails',
-  mapTiles: 'travel-life-map-tiles',
-  immich: 'travel-life-immich',
-  videos: 'travel-life-videos',
+  photos: ['photo-cache', 'travel-life-photos'],
+  thumbnails: ['photo-thumbnails', 'travel-life-thumbnails'],
+  mapTiles: ['map-tiles', 'map-tiles-v1', 'travel-life-map-tiles'],
+  immich: ['travel-life-immich'],
+  videos: ['travel-life-videos'],
 };
 
 const AUTO_CLEANUP_KEY = 'travel-life-auto-cleanup-settings';
@@ -128,27 +135,31 @@ function estimateObjectSize(obj: unknown): number {
 }
 
 /**
- * Get size of a Cache API cache
+ * Get size of one or more Cache API caches
  */
-async function getCacheSize(cacheName: string): Promise<number> {
-  try {
-    const cache = await caches.open(cacheName);
-    const keys = await cache.keys();
-    let totalSize = 0;
+async function getCacheSize(cacheNames: string | string[]): Promise<number> {
+  if (typeof caches === 'undefined') return 0;
+  const names = Array.isArray(cacheNames) ? cacheNames : [cacheNames];
+  let totalSize = 0;
 
-    for (const request of keys) {
-      const response = await cache.match(request);
-      if (response) {
-        const blob = await response.blob();
-        totalSize += blob.size;
+  for (const cacheName of names) {
+    try {
+      const cache = await caches.open(cacheName);
+      const keys = await cache.keys();
+
+      for (const request of keys) {
+        const response = await cache.match(request);
+        if (response) {
+          const blob = await response.blob();
+          totalSize += blob.size;
+        }
       }
+    } catch {
+      // Cache doesn't exist or error accessing it
     }
-
-    return totalSize;
-  } catch {
-    // Cache doesn't exist or error accessing it
-    return 0;
   }
+
+  return totalSize;
 }
 
 /**
@@ -186,6 +197,10 @@ async function getIndexedDBStoreSize(
  * Open the IndexedDB database
  */
 async function openDatabase(): Promise<IDBDatabase | null> {
+  if (!isIndexedDBSupported()) {
+    return null;
+  }
+
   return new Promise((resolve) => {
     try {
       const request = indexedDB.open(DB_NAME);
@@ -211,27 +226,13 @@ async function openDatabase(): Promise<IDBDatabase | null> {
  * Get overall storage usage information
  */
 async function getStorageUsage(): Promise<StorageUsage> {
-  try {
-    const estimate = await navigator.storage.estimate();
-    const persisted = await navigator.storage.persisted();
-
-    const used = estimate.usage || 0;
-    const quota = estimate.quota || 0;
-
-    return {
-      used,
-      quota,
-      percentUsed: quota > 0 ? (used / quota) * 100 : 0,
-      isPersisted: persisted,
-    };
-  } catch {
-    return {
-      used: 0,
-      quota: 0,
-      percentUsed: 0,
-      isPersisted: false,
-    };
-  }
+  const info = await getStorageInfo();
+  return {
+    used: info.usage,
+    quota: info.quota,
+    percentUsed: info.percentUsed,
+    isPersisted: info.isPersistent,
+  };
 }
 
 /**
@@ -271,8 +272,22 @@ async function getStorageBreakdown(): Promise<StorageBreakdown> {
     const storeNames = Array.from(db.objectStoreNames);
 
     // Group stores by category
-    const tripStores = ['trips', 'locations', 'activities', 'transportation', 'lodging', 'journals', 'checklists', 'checklistItems'];
-    const photoMetadataStores = ['photos', 'albums'];
+    const tripStores = [
+      'trips',
+      'locations',
+      'activities',
+      'transportation',
+      'lodging',
+      'journals',
+      'checklists',
+      'checklistItems',
+      'entityLinks',
+      'tripTags',
+      'tagAssignments',
+      'travelCompanions',
+      'tripCompanions',
+    ];
+    const photoMetadataStores = ['photos', 'photoAlbums'];
     const otherStores = storeNames.filter(
       (name) => !tripStores.includes(name) && !photoMetadataStores.includes(name)
     );
@@ -300,16 +315,18 @@ async function getStorageBreakdown(): Promise<StorageBreakdown> {
   }
 
   // Add localStorage size estimate
-  try {
-    let localStorageSize = 0;
-    for (const key in localStorage) {
-      if (Object.prototype.hasOwnProperty.call(localStorage, key)) {
-        localStorageSize += (localStorage[key]?.length || 0) * 2; // UTF-16 encoding
+  if (typeof localStorage !== 'undefined') {
+    try {
+      let localStorageSize = 0;
+      for (const key in localStorage) {
+        if (Object.prototype.hasOwnProperty.call(localStorage, key)) {
+          localStorageSize += (localStorage[key]?.length || 0) * 2; // UTF-16 encoding
+        }
       }
+      breakdown.other += localStorageSize;
+    } catch {
+      // localStorage not available or quota exceeded
     }
-    breakdown.other += localStorageSize;
-  } catch {
-    // localStorage not available or quota exceeded
   }
 
   // Calculate total
@@ -360,25 +377,33 @@ async function getCachedTrips(): Promise<CachedTripInfo[]> {
           try {
             const photoTx = db.transaction('photos', 'readonly');
             const photoStore = photoTx.objectStore('photos');
-            const photoIndex = photoStore.index('tripId');
-            const photoRequest = photoIndex.getAll(tripId);
+            const indexName = photoStore.indexNames.contains('by-trip')
+              ? 'by-trip'
+              : photoStore.indexNames.contains('tripId')
+                ? 'tripId'
+                : null;
 
-            await new Promise<void>((photoResolve) => {
-              photoRequest.onsuccess = () => {
-                const photos = photoRequest.result || [];
-                photoCount = photos.length;
+            if (indexName) {
+              const photoIndex = photoStore.index(indexName);
+              const photoRequest = photoIndex.getAll(tripId);
 
-                for (const photo of photos) {
-                  size += estimateObjectSize(photo);
-                  if (photo.thumbnailCached) thumbnailsCached++;
-                  if (photo.fullCached) fullPhotosCached++;
-                }
-                photoResolve();
-              };
-              photoRequest.onerror = () => photoResolve();
-            });
+              await new Promise<void>((photoResolve) => {
+                photoRequest.onsuccess = () => {
+                  const photos = photoRequest.result || [];
+                  photoCount = photos.length;
+
+                  for (const photo of photos) {
+                    size += estimateObjectSize(photo);
+                    if (photo.thumbnailCached) thumbnailsCached++;
+                    if (photo.fullCached) fullPhotosCached++;
+                  }
+                  photoResolve();
+                };
+                photoRequest.onerror = () => photoResolve();
+              });
+            }
           } catch {
-            // Photos store might not have tripId index
+            // Photos store might not be available
           }
 
           trips.push({
@@ -405,25 +430,33 @@ async function getCachedTrips(): Promise<CachedTripInfo[]> {
   return trips;
 }
 
+async function deleteCacheBuckets(cacheNames: string[]): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  await Promise.all(
+    cacheNames.map((name) => caches.delete(name).catch(() => false))
+  );
+}
+
 /**
  * Clear a specific storage category
  */
 async function clearCategory(category: StorageCategory): Promise<void> {
   switch (category) {
     case 'photoThumbnails':
-      await caches.delete(CACHE_NAMES.thumbnails);
+      await deleteCacheBuckets(CACHE_NAMES.thumbnails);
       break;
 
     case 'photoFull':
-      await caches.delete(CACHE_NAMES.photos);
+      await deleteCacheBuckets(CACHE_NAMES.photos);
       break;
 
     case 'mapTiles':
-      await caches.delete(CACHE_NAMES.mapTiles);
+      await deleteCacheBuckets(CACHE_NAMES.mapTiles);
+      await mapTileCacheService.clearAllTiles();
       break;
 
     case 'immichCache': {
-      await caches.delete(CACHE_NAMES.immich);
+      await deleteCacheBuckets(CACHE_NAMES.immich);
       // Also clear IndexedDB immich cache if exists
       const db = await openDatabase();
       if (db) {
@@ -440,7 +473,7 @@ async function clearCategory(category: StorageCategory): Promise<void> {
     }
 
     case 'videoCache': {
-      await caches.delete(CACHE_NAMES.videos);
+      await deleteCacheBuckets(CACHE_NAMES.videos);
       // Also clear IndexedDB video cache if exists
       const videoDb = await openDatabase();
       if (videoDb) {
@@ -531,17 +564,20 @@ async function clearCategory(category: StorageCategory): Promise<void> {
       }
 
       // Clear localStorage items related to offline data
-      const keysToRemove: string[] = [];
-      for (const key in localStorage) {
-        if (
-          key.startsWith('travel-life-') &&
-          !key.includes('auth') &&
-          !key.includes('theme')
-        ) {
-          keysToRemove.push(key);
+      if (typeof localStorage !== 'undefined') {
+        const keysToRemove: string[] = [];
+        for (const key in localStorage) {
+          if (
+            Object.prototype.hasOwnProperty.call(localStorage, key) &&
+            key.startsWith('travel-life-') &&
+            !key.includes('auth') &&
+            !key.includes('theme')
+          ) {
+            keysToRemove.push(key);
+          }
         }
+        keysToRemove.forEach((key) => localStorage.removeItem(key));
       }
-      keysToRemove.forEach((key) => localStorage.removeItem(key));
       break;
     }
   }
@@ -553,12 +589,16 @@ async function clearCategory(category: StorageCategory): Promise<void> {
 async function clearAllOfflineData(): Promise<void> {
   // Clear all Cache API caches
   await Promise.all([
-    caches.delete(CACHE_NAMES.thumbnails),
-    caches.delete(CACHE_NAMES.photos),
-    caches.delete(CACHE_NAMES.mapTiles),
-    caches.delete(CACHE_NAMES.immich),
-    caches.delete(CACHE_NAMES.videos),
+    deleteCacheBuckets(CACHE_NAMES.thumbnails),
+    deleteCacheBuckets(CACHE_NAMES.photos),
+    deleteCacheBuckets(CACHE_NAMES.mapTiles),
+    deleteCacheBuckets(CACHE_NAMES.immich),
+    deleteCacheBuckets(CACHE_NAMES.videos),
   ]);
+
+  if (!isIndexedDBSupported()) {
+    return;
+  }
 
   // Delete the entire IndexedDB database
   return new Promise((resolve, reject) => {
@@ -764,18 +804,17 @@ async function getOldestData(limit = 10): Promise<OldDataInfo[]> {
  * Request persistent storage from the browser
  */
 async function requestPersistentStorage(): Promise<boolean> {
-  try {
-    const result = await navigator.storage.persist();
-    return result;
-  } catch {
-    return false;
-  }
+  return requestPersistentStorageFromLib();
 }
 
 /**
  * Get auto-cleanup settings
  */
 function getAutoCleanupSettings(): AutoCleanupSettings {
+  if (typeof localStorage === 'undefined') {
+    return DEFAULT_AUTO_CLEANUP;
+  }
+
   try {
     const stored = localStorage.getItem(AUTO_CLEANUP_KEY);
     if (stored) {
@@ -791,6 +830,10 @@ function getAutoCleanupSettings(): AutoCleanupSettings {
  * Save auto-cleanup settings
  */
 function setAutoCleanupSettings(settings: Partial<AutoCleanupSettings>): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
   const current = getAutoCleanupSettings();
   const updated = { ...current, ...settings };
   localStorage.setItem(AUTO_CLEANUP_KEY, JSON.stringify(updated));
@@ -801,61 +844,78 @@ function setAutoCleanupSettings(settings: Partial<AutoCleanupSettings>): void {
  */
 async function clearTripData(tripId: string): Promise<void> {
   const db = await openDatabase();
-  if (!db) return;
 
-  try {
-    const stores = [
-      'locations',
-      'activities',
-      'transportation',
-      'lodging',
-      'journals',
-      'photos',
-      'checklists',
-      'checklistItems',
-      'entityLinks',
-    ];
+  if (db) {
+    try {
+      const stores = [
+        'locations',
+        'activities',
+        'transportation',
+        'lodging',
+        'journals',
+        'photos',
+        'photoAlbums',
+        'checklists',
+        'entityLinks',
+        'tripTags',
+        'tagAssignments',
+        'tripCompanions',
+      ];
 
-    // Clear trip-scoped data
-    for (const storeName of stores) {
-      if (!db.objectStoreNames.contains(storeName)) continue;
+      // Clear trip-scoped data
+      for (const storeName of stores) {
+        if (!db.objectStoreNames.contains(storeName)) continue;
 
-      try {
-        const transaction = db.transaction(storeName, 'readwrite');
-        const store = transaction.objectStore(storeName);
+        try {
+          const transaction = db.transaction(storeName, 'readwrite');
+          const store = transaction.objectStore(storeName);
 
-        // Try to use tripId index if available
-        if (store.indexNames.contains('tripId')) {
-          const index = store.index('tripId');
-          const request = index.openCursor(IDBKeyRange.only(tripId));
+          const indexName = store.indexNames.contains('by-trip')
+            ? 'by-trip'
+            : store.indexNames.contains('tripId')
+              ? 'tripId'
+              : null;
 
-          await new Promise<void>((resolve) => {
-            request.onsuccess = (event) => {
-              const cursor = (event.target as IDBRequest).result as IDBCursorWithValue;
-              if (cursor) {
-                cursor.delete();
-                cursor.continue();
-              } else {
-                resolve();
-              }
-            };
-            request.onerror = () => resolve();
-          });
+          if (indexName) {
+            const index = store.index(indexName);
+            const request = index.openCursor(IDBKeyRange.only(tripId));
+
+            await new Promise<void>((resolve) => {
+              request.onsuccess = (event) => {
+                const cursor = (event.target as IDBRequest).result as IDBCursorWithValue;
+                if (cursor) {
+                  cursor.delete();
+                  cursor.continue();
+                } else {
+                  resolve();
+                }
+              };
+              request.onerror = () => resolve();
+            });
+          }
+        } catch {
+          // Store doesn't exist or error accessing it
         }
-      } catch {
-        // Store doesn't exist or error accessing it
       }
-    }
 
-    // Delete the trip itself
-    if (db.objectStoreNames.contains('trips')) {
-      const transaction = db.transaction('trips', 'readwrite');
-      const store = transaction.objectStore('trips');
-      store.delete(tripId);
+      // Delete offline download metadata entry
+      if (db.objectStoreNames.contains('metadata')) {
+        const transaction = db.transaction('metadata', 'readwrite');
+        transaction.objectStore('metadata').delete(`offline-download-${tripId}`);
+      }
+
+      // Delete the trip itself
+      if (db.objectStoreNames.contains('trips')) {
+        const transaction = db.transaction('trips', 'readwrite');
+        const store = transaction.objectStore('trips');
+        store.delete(tripId);
+      }
+    } finally {
+      db.close();
     }
-  } finally {
-    db.close();
   }
+
+  await mapTileCacheService.clearTripTiles(tripId);
 }
 
 // ============================================

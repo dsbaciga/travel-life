@@ -388,7 +388,7 @@ export default function GlobalAlbumsPage() {
 
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
-      <main className="max-w-[1600px] mx-auto px-4 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 py-8">
         <LibraryBackLink />
         {/* Header */}
         <div className="mb-8">
@@ -792,7 +792,7 @@ export default function GlobalAlbumsPage() {
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

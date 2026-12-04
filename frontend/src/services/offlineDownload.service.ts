@@ -5,8 +5,13 @@
  * Handles metadata, photos, and map tiles with progress reporting.
  */
 
-import { getDb, getStorageEstimate } from '../lib/offlineDb';
+import { getDb, getStorageEstimate, isIndexedDBSupported } from '../lib/offlineDb';
+import { getAccessToken } from '../lib/tokenManager';
+import { getFullAssetUrl } from '../lib/config';
 import { toStringId } from '../types/offline.types';
+import { mapTileCacheService } from './mapTileCache.service';
+import { offlineSearchService } from './offlineSearch.service';
+import { notifyOfflineSyncUpdate } from '../hooks/useOfflineReady';
 import tripService from './trip.service';
 import locationService from './location.service';
 import activityService from './activity.service';
@@ -40,6 +45,8 @@ export interface DownloadOptions {
   includeMapTiles: boolean;
   /** Photo quality to download */
   photoQuality: 'thumbnail' | 'medium' | 'full';
+  /** Optional zoom level range for map tile caching */
+  mapZoomRange?: { minZoom: number; maxZoom: number };
 }
 
 /**
@@ -78,6 +85,8 @@ export interface DownloadSizeEstimate {
   photoCount: number;
   /** Location count (for map tiles estimation) */
   locationCount: number;
+  /** Geocoded trip locations for map cache preview */
+  locations?: Array<{ latitude: number | null; longitude: number | null; name?: string }>;
 }
 
 /**
@@ -175,7 +184,20 @@ class OfflineDownloadService {
       ]);
 
     const photoCount = photosResult.total;
-    const locationCount = locations.length;
+    const geocodedLocations = locations
+      .filter(
+        (loc) =>
+          loc.latitude !== null &&
+          loc.longitude !== null &&
+          Number.isFinite(Number(loc.latitude)) &&
+          Number.isFinite(Number(loc.longitude))
+      )
+      .map((loc) => ({
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        name: loc.name,
+      }));
+    const locationCount = geocodedLocations.length;
 
     // Calculate metadata size
     const metadataSize =
@@ -203,6 +225,7 @@ class OfflineDownloadService {
       totalSize: metadataSize + thumbnailSize,
       photoCount,
       locationCount,
+      locations: geocodedLocations,
     };
   }
 
@@ -426,7 +449,9 @@ class OfflineDownloadService {
               currentItem: locationName,
               bytesDownloaded,
             });
-          }
+          },
+          abortController.signal,
+          options.mapZoomRange
         );
         bytesDownloaded += tilesSize;
       }
@@ -458,6 +483,17 @@ class OfflineDownloadService {
           hasMapTiles: options.includeMapTiles,
         },
       });
+
+      // Build offline search index so newly downloaded trip data is searchable offline
+      try {
+        await offlineSearchService.buildSearchIndex(toStringId(tripId));
+      } catch (err) {
+        console.warn(`Failed to build offline search index for trip ${tripId}:`, err);
+      }
+
+      if (typeof window !== 'undefined') {
+        notifyOfflineSyncUpdate(toStringId(tripId));
+      }
 
       onProgress({
         phase: 'complete',
@@ -496,6 +532,7 @@ class OfflineDownloadService {
    * Checks if a trip is fully downloaded for offline
    */
   async isOfflineDownloaded(tripId: number): Promise<boolean> {
+    if (!isIndexedDBSupported()) return false;
     const db = await getDb();
     const tripRecord = await db.get('trips', toStringId(tripId));
     return tripRecord?.downloadedForOffline === true;
@@ -508,6 +545,10 @@ class OfflineDownloadService {
     // Check if download is in progress
     if (this.activeDownloads.has(tripId)) {
       return 'downloading';
+    }
+
+    if (!isIndexedDBSupported()) {
+      return 'not-downloaded';
     }
 
     const db = await getDb();
@@ -534,8 +575,38 @@ class OfflineDownloadService {
    * Removes a trip from offline storage
    */
   async removeOfflineTrip(tripId: number): Promise<void> {
+    if (!isIndexedDBSupported()) return;
     const db = await getDb();
     const tripIdStr = toStringId(tripId);
+
+    // Snapshot photo URLs before deleting photo records so Cache API entries can be removed
+    const tripPhotos = await db.getAllFromIndex('photos', 'by-trip', tripIdStr);
+    const photoCacheUrls = new Set<string>();
+    for (const photoRecord of tripPhotos) {
+      const p = photoRecord.metadata;
+      if (p.source === 'immich' && p.immichAssetId) {
+        const thumbPath = `/api/immich/assets/${p.immichAssetId}/thumbnail`;
+        const origPath = `/api/immich/assets/${p.immichAssetId}/original`;
+        photoCacheUrls.add(getFullAssetUrl(thumbPath) ?? thumbPath);
+        photoCacheUrls.add(getFullAssetUrl(origPath) ?? origPath);
+      }
+      if (p.thumbnailPath) {
+        photoCacheUrls.add(getFullAssetUrl(p.thumbnailPath) ?? p.thumbnailPath);
+      }
+      if (p.localPath) {
+        photoCacheUrls.add(getFullAssetUrl(p.localPath) ?? p.localPath);
+      }
+    }
+
+    // Handle checklistItems separately - they're indexed by checklist, not trip.
+    // Query checklists BEFORE deleting them from the checklists store.
+    const checklists = await db.getAllFromIndex('checklists', 'by-trip', tripIdStr);
+    for (const checklist of checklists) {
+      const items = await db.getAllFromIndex('checklistItems', 'by-checklist', checklist.id);
+      for (const item of items) {
+        await db.delete('checklistItems', item.id);
+      }
+    }
 
     // Remove from entity stores that have by-trip index
     const storesWithTripIndex: Array<'locations' | 'activities' | 'transportation' | 'lodging' | 'journals' | 'photos' | 'photoAlbums' | 'checklists' | 'entityLinks'> = [
@@ -557,36 +628,36 @@ class OfflineDownloadService {
       }
     }
 
-    // Handle checklistItems separately - they're indexed by checklist, not trip
-    // Get all checklists for this trip, then delete their items
-    const checklists = await db.getAllFromIndex('checklists', 'by-trip', tripIdStr);
-    for (const checklist of checklists) {
-      const items = await db.getAllFromIndex('checklistItems', 'by-checklist', checklist.id);
-      for (const item of items) {
-        await db.delete('checklistItems', item.id);
-      }
-    }
-
     // Clear photo cache for this trip
-    try {
-      const cache = await caches.open('photo-cache');
-      const keys = await cache.keys();
-      for (const request of keys) {
-        if (request.url.includes(`/trip/${tripId}/`) || request.url.includes(`tripId=${tripId}`)) {
-          await cache.delete(request);
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open('photo-cache');
+        for (const url of photoCacheUrls) {
+          await cache.delete(url);
         }
+        const keys = await cache.keys();
+        for (const request of keys) {
+          if (request.url.includes(`/trip/${tripId}/`) || request.url.includes(`tripId=${tripId}`)) {
+            await cache.delete(request);
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to clear photo cache:', error);
       }
-    } catch (error) {
-      console.warn('Failed to clear photo cache:', error);
     }
 
     // Clear map tile cache for this trip
     try {
-      await caches.open('map-tiles');
-      // Map tiles are cached by bounds, so we need to clear based on trip metadata
-      // For simplicity, we'll leave this to manual cleanup or periodic purge
+      await mapTileCacheService.clearTripTiles(tripIdStr);
     } catch (error) {
       console.warn('Failed to clear map cache:', error);
+    }
+
+    // Remove search index entries for this trip
+    try {
+      await offlineSearchService.removeFromIndex(tripIdStr);
+    } catch (error) {
+      console.warn('Failed to clear offline search index:', error);
     }
 
     // Update trip record
@@ -600,12 +671,17 @@ class OfflineDownloadService {
 
     // Remove download metadata
     await db.delete('metadata', `${METADATA_KEYS.DOWNLOAD_INFO}${tripId}`);
+
+    if (typeof window !== 'undefined') {
+      notifyOfflineSyncUpdate(tripIdStr);
+    }
   }
 
   /**
    * Gets all trips that are available offline
    */
   async getOfflineTrips(): Promise<OfflineTripInfo[]> {
+    if (!isIndexedDBSupported()) return [];
     const db = await getDb();
     // Get all trips and filter for downloaded ones
     // (IndexedDB boolean indexes have type compatibility issues with idb library)
@@ -654,6 +730,16 @@ class OfflineDownloadService {
     photoCount: number;
   }> {
     const estimate = await getStorageEstimate();
+    if (!isIndexedDBSupported()) {
+      return {
+        used: estimate?.usage || 0,
+        quota: estimate?.quota || 0,
+        percentUsed: estimate ? ((estimate.usage || 0) / (estimate.quota || 1)) * 100 : 0,
+        tripCount: 0,
+        photoCount: 0,
+      };
+    }
+
     const db = await getDb();
 
     const tripCount = await db.count('trips');
@@ -855,6 +941,10 @@ class OfflineDownloadService {
       lastSync: Date.now(),
     });
 
+    if (typeof caches === 'undefined') {
+      return bytesDownloaded;
+    }
+
     // Download and cache the photo image
     try {
       const cache = await caches.open('photo-cache');
@@ -863,9 +953,9 @@ class OfflineDownloadService {
       let photoUrl: string;
       if (photo.source === 'immich' && photo.immichAssetId) {
         // For Immich photos, use the proxy endpoint
-        photoUrl = `/api/immich/asset/${photo.immichAssetId}/thumbnail`;
+        photoUrl = `/api/immich/assets/${photo.immichAssetId}/thumbnail`;
         if (quality === 'full') {
-          photoUrl = `/api/immich/asset/${photo.immichAssetId}/original`;
+          photoUrl = `/api/immich/assets/${photo.immichAssetId}/original`;
         }
       } else if (photo.thumbnailPath) {
         // For local photos
@@ -877,11 +967,16 @@ class OfflineDownloadService {
         return bytesDownloaded;
       }
 
-      // Fetch and cache the image
-      const response = await fetch(photoUrl);
+      // Fetch and cache the image with credentials + auth header for protected endpoints
+      const resolvedUrl = getFullAssetUrl(photoUrl) ?? photoUrl;
+      const token = getAccessToken();
+      const response = await fetch(resolvedUrl, {
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       if (response.ok) {
         const blob = await response.blob();
-        await cache.put(photoUrl, new Response(blob));
+        await cache.put(resolvedUrl, new Response(blob));
         bytesDownloaded += blob.size;
 
         // Update the cached flag
@@ -902,91 +997,47 @@ class OfflineDownloadService {
   }
 
   private async cacheMapTilesForTrip(
-    _tripId: number,
+    tripId: number,
     locations: Location[],
-    onProgress: (current: number, total: number, locationName: string) => void
+    onProgress: (current: number, total: number, locationName: string) => void,
+    signal?: AbortSignal,
+    zoomRange?: { minZoom: number; maxZoom: number }
   ): Promise<number> {
-    let totalSize = 0;
+    if (typeof caches === 'undefined') {
+      return 0;
+    }
 
-    // Calculate bounding box for all locations
     const validLocations = locations.filter(
-      (loc) => loc.latitude !== null && loc.longitude !== null
+      (loc) =>
+        loc.latitude !== null &&
+        loc.longitude !== null &&
+        Number.isFinite(Number(loc.latitude)) &&
+        Number.isFinite(Number(loc.longitude))
     );
 
     if (validLocations.length === 0) {
       return 0;
     }
 
-    // For each location, cache tiles at multiple zoom levels
-    const zoomLevels = [10, 12, 14, 16]; // From overview to street level
-
-    for (let i = 0; i < validLocations.length; i++) {
-      const location = validLocations[i];
-      onProgress(i + 1, validLocations.length, location.name);
-
-      // Cache tiles around this location
-      for (const zoom of zoomLevels) {
-        const tiles = this.getTilesForLocation(
-          location.latitude!,
-          location.longitude!,
-          zoom
+    const result = await mapTileCacheService.cacheTilesForTrip(
+      toStringId(tripId),
+      validLocations,
+      (progress) => {
+        onProgress(
+          progress.current,
+          progress.total,
+          progress.currentTile ? `Map tiles (z${progress.currentTile.z})` : 'Map tiles'
         );
-
-        for (const tile of tiles) {
-          const size = await this.cacheTile(tile.x, tile.y, tile.z);
-          totalSize += size;
-        }
+      },
+      {
+        minZoom: zoomRange?.minZoom ?? 10,
+        maxZoom: zoomRange?.maxZoom ?? 16,
+        zoomLevelsList: zoomRange ? undefined : [10, 12, 14, 16],
+        signal,
       }
-    }
+    );
 
-    return totalSize;
-  }
-
-  private getTilesForLocation(
-    lat: number,
-    lng: number,
-    zoom: number
-  ): Array<{ x: number; y: number; z: number }> {
-    // Convert lat/lng to tile coordinates
-    const n = Math.pow(2, zoom);
-    const x = Math.floor(((lng + 180) / 360) * n);
-    const latRad = (lat * Math.PI) / 180;
-    const y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n);
-
-    // Get surrounding tiles (3x3 grid)
-    const tiles: Array<{ x: number; y: number; z: number }> = [];
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        tiles.push({ x: x + dx, y: y + dy, z: zoom });
-      }
-    }
-
-    return tiles;
-  }
-
-  private async cacheTile(x: number, y: number, z: number): Promise<number> {
-    try {
-      const cache = await caches.open('map-tiles');
-      const tileUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-
-      // Check if already cached
-      const cached = await cache.match(tileUrl);
-      if (cached) {
-        return 0; // Already cached
-      }
-
-      // Fetch and cache the tile
-      const response = await fetch(tileUrl);
-      if (response.ok) {
-        const blob = await response.blob();
-        await cache.put(tileUrl, new Response(blob));
-        return blob.size;
-      }
-    } catch (error) {
-      console.warn(`Failed to cache tile ${z}/${x}/${y}:`, error);
-    }
-
-    return 0;
+    return result.totalSize;
   }
 }
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { getApiErrorMessage } from "../lib/errors";
+import { safeHref } from "../utils/safeUrl";
 import savedLinkService from "../services/savedLink.service";
 import tripService from "../services/trip.service";
 import {
@@ -307,7 +308,7 @@ export default function SavedLinksInboxPage() {
 
               <div className="min-w-0 flex-1">
                 <a
-                  href={link.url}
+                  href={safeHref(link.url)}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   className="font-medium text-charcoal dark:text-dusk-100 hover:text-primary-600 dark:hover:text-gold line-clamp-2 break-words [overflow-wrap:anywhere]"

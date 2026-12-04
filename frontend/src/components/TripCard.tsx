@@ -19,6 +19,7 @@ import { formatTripDates, getTripDateStatus, formatTripDuration } from '../utils
 import { MapPinIcon, PhotoIcon, CalendarIcon } from './icons';
 import { stripMarkdown } from '../utils/stripMarkdown';
 import TripActionsMenu from './TripActionsMenu';
+import OfflineStatusBadge from './pwa/OfflineStatusBadge';
 import { useTripTint, tintOverlay } from '../hooks/useTripTint';
 import { useTripLinks } from '../utils/tripLinks';
 
@@ -113,6 +114,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
                 {trip.tripType}
               </span>
             )}
+            <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
           </div>
         </div>
       </Link>
@@ -196,6 +198,16 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
               {trip.tripType}
             </div>
           )}
+        </div>
+
+        {/* Offline availability badge (renders only when downloaded/outdated/downloading) */}
+        <div className="absolute top-3 right-3">
+          <OfflineStatusBadge
+            tripId={trip.id}
+            size="sm"
+            showLabel
+            className="shadow-md backdrop-blur-sm"
+          />
         </div>
 
         {/* Tags overlay on photo */}

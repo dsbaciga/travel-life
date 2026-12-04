@@ -20,8 +20,12 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useMatch, useLocation } from 'react-router';
+import { isAxiosError } from 'axios';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { useOfflineSearch, type UnifiedSearchResult } from '../hooks/useOfflineSearch';
 import searchService, { type SearchResult } from '../services/search.service';
+import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
 import { useNavigationStore } from '../store/navigationStore';
 import { LAYOUT_OPTIONS } from '../utils/tripLayoutOptions';
@@ -45,7 +49,35 @@ interface QuickAction {
 
 type NavItem =
   | { kind: 'result'; result: SearchResult }
+  | { kind: 'offline-result'; result: UnifiedSearchResult }
   | { kind: 'action'; action: QuickAction };
+
+const OFFLINE_SEARCH_HOOK_OPTIONS = {
+  preferOffline: true,
+  debounceMs: 0,
+} as const;
+
+const OFFLINE_MAX_PER_GROUP = 5;
+
+function isNetworkOrOfflineError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  if (isAxiosError(error)) {
+    return (
+      !error.response ||
+      error.code === 'ERR_NETWORK' ||
+      error.code === 'ECONNABORTED'
+    );
+  }
+  if (error instanceof TypeError) {
+    return true;
+  }
+  if (error instanceof Error) {
+    return /network|offline|failed to fetch|load failed/i.test(error.message);
+  }
+  return false;
+}
 
 interface GlobalSearchProps {
   /** Show as compact mode (for navbar) */
@@ -60,6 +92,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isUsingOfflineSearch, setIsUsingOfflineSearch] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showResults, setShowResults] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -67,10 +100,22 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const resultsRef = useRef<HTMLDivElement>(null);
   const queryRef = useRef(query);
   queryRef.current = query;
+  const requestGenerationRef = useRef(0);
   const navigate = useNavigate();
   const layout = useNavigationStore((state) => state.layout);
   const setLayout = useNavigationStore((state) => state.setLayout);
   const postTripCommand = useTripCommandStore((state) => state.post);
+
+  const { isOnline } = useNetworkStatus();
+  const {
+    results: offlineResults,
+    groupedResults: offlineGroupedResults,
+    isSearching: isOfflineSearching,
+    lastIndexed,
+    error: offlineError,
+    search: runOfflineSearch,
+    clearResults: clearOfflineResults,
+  } = useOfflineSearch(OFFLINE_SEARCH_HOOK_OPTIONS);
 
   // On a trip page in the Chronicle layout the palette can act on that trip:
   // add to a day, jump to a day. Not on `?tab=` views, which have no day stream.
@@ -112,30 +157,64 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     });
   }, []);
 
-  // Mock search function - replace with actual API call
-  const performSearch = useCallback(async (searchQuery: string) => {
-    if (!searchQuery.trim()) {
-      setResults([]);
-      return;
-    }
+  // Online search with automatic fallback to IndexedDB offline search
+  const performSearch = useCallback(
+    async (searchQuery: string) => {
+      const generation = ++requestGenerationRef.current;
 
-    setIsLoading(true);
+      if (!searchQuery.trim()) {
+        setResults([]);
+        setIsUsingOfflineSearch(false);
+        clearOfflineResults();
+        setIsLoading(false);
+        return;
+      }
 
-    try {
-      const response = await searchService.globalSearch(searchQuery, 'all', undefined, 40);
-      setResults(response.results);
-    } catch (error) {
-      console.error('Search failed:', error);
-      setResults([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+      setIsLoading(true);
+
+      if (!isOnline) {
+        setResults([]);
+        setIsUsingOfflineSearch(true);
+        try {
+          await runOfflineSearch(searchQuery);
+        } finally {
+          if (generation === requestGenerationRef.current) {
+            setIsLoading(false);
+          }
+        }
+        return;
+      }
+
+      try {
+        const response = await searchService.globalSearch(searchQuery, 'all', undefined, 40);
+        if (generation !== requestGenerationRef.current) return;
+        setIsUsingOfflineSearch(false);
+        clearOfflineResults();
+        setResults(response.results);
+      } catch (error) {
+        if (generation !== requestGenerationRef.current) return;
+        if (isNetworkOrOfflineError(error)) {
+          setResults([]);
+          setIsUsingOfflineSearch(true);
+          await runOfflineSearch(searchQuery);
+        } else {
+          console.error('Search failed:', error);
+          setIsUsingOfflineSearch(false);
+          setResults([]);
+        }
+      } finally {
+        if (generation === requestGenerationRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [isOnline, runOfflineSearch, clearOfflineResults]
+  );
 
   // Debounced search
   useEffect(() => {
     const timer = setTimeout(() => {
-      performSearch(query);
+      void performSearch(query);
     }, 300);
 
     return () => clearTimeout(timer);
@@ -197,24 +276,47 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     return [...tripActions, ...filtered];
   }, [layout, setLayout, navigate, query, onChronicleTrip, openTripId, postTripCommand]);
 
+  const showOfflineView = isUsingOfflineSearch && query.trim().length >= 2;
+
+  const offlineVisibleResults = useMemo<UnifiedSearchResult[]>(() => {
+    if (!showOfflineView) return [];
+    if (offlineGroupedResults && offlineGroupedResults.groups.length > 0) {
+      return offlineGroupedResults.groups.flatMap((group) =>
+        group.results.slice(0, OFFLINE_MAX_PER_GROUP).map((result) => ({
+          id: `${result.entityType}:${result.entityId}`,
+          type: result.entityType.toLowerCase() as UnifiedSearchResult['type'],
+          title: result.title,
+          subtitle: result.subtitle || result.snippet,
+          url: result.url,
+          score: result.score,
+          isOfflineResult: true,
+        }))
+      );
+    }
+    return offlineResults;
+  }, [showOfflineView, offlineGroupedResults, offlineResults]);
+
   // One keyboard-navigable list in the order it is drawn: results first while
   // searching (so Enter opens the top hit), quick actions first otherwise.
   // Grouped by type; the keyboard list follows the grouped order, not the API's.
   const resultGroups = useMemo(() => groupResults(query ? results : []), [query, results]);
   const visibleResults = useMemo(() => resultGroups.flatMap((g) => g.results), [resultGroups]);
-  const resultsFirst = visibleResults.length > 0;
+  const activeResultCount = showOfflineView ? offlineVisibleResults.length : visibleResults.length;
+  const resultsFirst = activeResultCount > 0;
   const navItems = useMemo<NavItem[]>(() => {
-    const resultItems: NavItem[] = visibleResults.map((result) => ({ kind: 'result', result }));
+    const resultItems: NavItem[] = showOfflineView
+      ? offlineVisibleResults.map((result) => ({ kind: 'offline-result', result }))
+      : visibleResults.map((result) => ({ kind: 'result', result }));
     const actionItems: NavItem[] = quickActions.map((action) => ({ kind: 'action', action }));
     return resultsFirst ? [...resultItems, ...actionItems] : actionItems;
-  }, [visibleResults, quickActions, resultsFirst]);
+  }, [showOfflineView, offlineVisibleResults, visibleResults, quickActions, resultsFirst]);
   const resultsOffset = 0;
-  const actionsOffset = resultsFirst ? visibleResults.length : 0;
+  const actionsOffset = resultsFirst ? activeResultCount : 0;
 
   // A new query or result set restarts at the top of the list.
   useEffect(() => {
     setSelectedIndex(0);
-  }, [query, results]);
+  }, [query, results, offlineResults, isUsingOfflineSearch]);
 
   const runQuickAction = (action: QuickAction) => {
     action.run();
@@ -222,6 +324,28 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     setQuery('');
     onClose?.();
   };
+
+  // Handle result selection - uses ref for query to keep stable identity
+  const handleSelectResult = useCallback((result: SearchResult) => {
+    saveRecentSearch(queryRef.current);
+    navigate(resolveResultUrl(result, layout));
+    setShowResults(false);
+    setQuery('');
+    onClose?.();
+  }, [navigate, saveRecentSearch, onClose, layout]);
+
+  const handleSelectOfflineResult = useCallback(
+    (result: UnifiedSearchResult) => {
+      saveRecentSearch(queryRef.current);
+      navigate(result.url);
+      setShowResults(false);
+      setQuery('');
+      setIsUsingOfflineSearch(false);
+      clearOfflineResults();
+      onClose?.();
+    },
+    [navigate, saveRecentSearch, clearOfflineResults, onClose]
+  );
 
   // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -236,6 +360,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       const item = navItems[selectedIndex];
       if (!item) return;
       if (item.kind === 'result') handleSelectResult(item.result);
+      else if (item.kind === 'offline-result') handleSelectOfflineResult(item.result);
       else runQuickAction(item.action);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -243,15 +368,6 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       onClose?.();
     }
   };
-
-  // Handle result selection - uses ref for query to keep stable identity
-  const handleSelectResult = useCallback((result: SearchResult) => {
-    saveRecentSearch(queryRef.current);
-    navigate(resolveResultUrl(result, layout));
-    setShowResults(false);
-    setQuery('');
-    onClose?.();
-  }, [navigate, saveRecentSearch, onClose, layout]);
 
   // Handle recent search selection
   const handleRecentSearch = (searchQuery: string) => {
@@ -375,6 +491,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       </div>
     );
 
+  const isBusy = isLoading || (showOfflineView && isOfflineSearching);
+
   return (
     <div className={`relative ${compact ? 'w-full max-w-md' : 'w-full max-w-2xl mx-auto'}`}>
       {/* Search Input */}
@@ -409,13 +527,16 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           `}
         />
         <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-          {isLoading ? (
+          {isBusy ? (
             <div className="w-5 h-5 border-2 border-primary-500 dark:border-sky border-t-transparent rounded-full animate-spin" />
           ) : query ? (
             <button
+              type="button"
               onClick={() => {
                 setQuery('');
                 setResults([]);
+                setIsUsingOfflineSearch(false);
+                clearOfflineResults();
               }}
               className="text-gray-400 hover:text-gray-600 dark:hover:text-dusk-300"
               aria-label="Clear search"
@@ -446,6 +567,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
                   Recent searches
                 </span>
                 <button
+                  type="button"
                   onClick={clearRecentSearches}
                   className="text-xs text-gray-500 hover:text-gray-700 dark:text-dusk-400 dark:hover:text-dusk-300"
                 >
@@ -454,6 +576,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
               </div>
               {recentSearches.map((search) => (
                 <button
+                  type="button"
                   key={search}
                   onClick={() => handleRecentSearch(search)}
                   className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors"
@@ -467,17 +590,39 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
             </div>
           )}
 
-          {/* Search results sit above quick actions while searching */}
-          {resultsFirst && renderedResults}
-          {quickActionsNode}
-          {!resultsFirst && renderedResults}
+          {/* Offline IndexedDB search fallback vs online search results */}
+          {showOfflineView ? (
+            <>
+              <OfflineSearchResults
+                results={offlineResults}
+                groupedResults={offlineGroupedResults}
+                query={query}
+                isSearching={isOfflineSearching}
+                isOfflineMode={true}
+                lastIndexed={lastIndexed}
+                error={offlineError}
+                selectedIndex={selectedIndex}
+                showGrouped={true}
+                maxPerGroup={OFFLINE_MAX_PER_GROUP}
+                onSelect={handleSelectOfflineResult}
+              />
+              {quickActionsNode}
+            </>
+          ) : (
+            <>
+              {/* Search results sit above quick actions while searching */}
+              {resultsFirst && renderedResults}
+              {quickActionsNode}
+              {!resultsFirst && renderedResults}
 
-          {/* No Results */}
-          {query && !isLoading && results.length === 0 && quickActions.length === 0 && (
-            <div className="p-6 text-center">
-              <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
-              <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;. Try a different spelling.</p>
-            </div>
+              {/* No Results */}
+              {query && !isLoading && results.length === 0 && quickActions.length === 0 && (
+                <div className="p-6 text-center">
+                  <Icon name="search" size={36} className="mx-auto mb-2 text-gray-400 dark:text-dusk-400" />
+                  <p className="text-sm text-gray-600 dark:text-dusk-400 font-medium">Nothing matches &ldquo;{query}&rdquo;. Try a different spelling.</p>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

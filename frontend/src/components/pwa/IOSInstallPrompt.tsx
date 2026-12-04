@@ -60,12 +60,17 @@ export default function IOSInstallPrompt({
     }
 
     // Check if previously dismissed
-    const dismissedAt = localStorage.getItem(DISMISSAL_KEY);
-    if (dismissedAt) {
-      const dismissedTime = parseInt(dismissedAt, 10);
-      if (Date.now() - dismissedTime < DISMISSAL_DURATION) {
-        // Still within dismissal period
-        return;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const dismissedAt = localStorage.getItem(DISMISSAL_KEY);
+        if (dismissedAt) {
+          const dismissedTime = parseInt(dismissedAt, 10);
+          if (Date.now() - dismissedTime < DISMISSAL_DURATION) {
+            return;
+          }
+        }
+      } catch {
+        // localStorage unavailable
       }
     }
 
@@ -87,7 +92,13 @@ export default function IOSInstallPrompt({
     setIsVisible(false);
     // Wait for animation before unmounting
     setTimeout(() => {
-      localStorage.setItem(DISMISSAL_KEY, Date.now().toString());
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(DISMISSAL_KEY, Date.now().toString());
+        } catch {
+          // localStorage unavailable
+        }
+      }
       setShow(false);
       onDismiss?.();
     }, 300);
@@ -97,7 +108,13 @@ export default function IOSInstallPrompt({
     setIsVisible(false);
     setTimeout(() => {
       // Mark as permanently dismissed since they installed
-      localStorage.setItem(DISMISSAL_KEY, (Date.now() + 365 * 24 * 60 * 60 * 1000).toString());
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(DISMISSAL_KEY, (Date.now() + 365 * 24 * 60 * 60 * 1000).toString());
+        } catch {
+          // localStorage unavailable
+        }
+      }
       setShow(false);
       onInstalled?.();
     }, 300);
@@ -139,11 +156,12 @@ export default function IOSInstallPrompt({
       >
         {/* Close button */}
         <button
+          type="button"
           onClick={handleDismiss}
           className="
             absolute top-3 right-3
-            p-2 rounded-full
-            text-slate dark:text-warm-gray/70
+            min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full
+            text-slate dark:text-dusk-400
             hover:bg-navy-100 dark:hover:bg-navy-700
             transition-colors
           "
@@ -170,7 +188,7 @@ export default function IOSInstallPrompt({
             >
               Install Travel Life
             </h3>
-            <p className="text-sm text-slate dark:text-warm-gray/70">
+            <p className="text-sm text-slate dark:text-dusk-400">
               Add to your home screen for the best experience
             </p>
           </div>
@@ -229,12 +247,14 @@ export default function IOSInstallPrompt({
         {/* Action buttons */}
         <div className="flex gap-3">
           <button
+            type="button"
             onClick={handleDismiss}
             className="btn-secondary flex-1 py-2.5"
           >
             Maybe later
           </button>
           <button
+            type="button"
             onClick={handleInstalled}
             className="btn-primary flex-1 py-2.5"
           >

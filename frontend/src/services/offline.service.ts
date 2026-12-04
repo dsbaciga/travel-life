@@ -9,7 +9,7 @@
  * and parseInt(id, 10) when making API calls.
  */
 
-import { getDb } from '../lib/offlineDb';
+import { getDb, isIndexedDBSupported } from '../lib/offlineDb';
 import type { Trip } from '../types/trip';
 import type { Location } from '../types/location';
 import type { Activity } from '../types/activity';
@@ -398,6 +398,7 @@ class OfflineService {
    * @returns Array of pending sync operations
    */
   async getPendingChanges(): Promise<SyncOperation[]> {
+    if (!isIndexedDBSupported()) return [];
     const db = await getDb();
     return db.getAll('syncQueue');
   }
@@ -408,6 +409,7 @@ class OfflineService {
    * @returns Array of pending sync operations for the trip
    */
   async getPendingChangesForTrip(tripId: number | string): Promise<SyncOperation[]> {
+    if (!isIndexedDBSupported()) return [];
     const db = await getDb();
     const allChanges = await db.getAll('syncQueue');
     return allChanges.filter(change => change.tripId === String(tripId));
@@ -418,6 +420,7 @@ class OfflineService {
    * @returns Number of pending operations
    */
   async getPendingChangeCount(): Promise<number> {
+    if (!isIndexedDBSupported()) return 0;
     const db = await getDb();
     const changes = await db.getAll('syncQueue');
     return changes.length;
@@ -476,6 +479,7 @@ class OfflineService {
    * @returns The last sync timestamp or null if never synced
    */
   async getLastSyncTime(tripId: number | string): Promise<number | null> {
+    if (!isIndexedDBSupported()) return null;
     const db = await getDb();
     const trip = await db.get('trips', String(tripId));
     return trip?.lastSync ?? null;
@@ -611,6 +615,7 @@ class OfflineService {
    * @returns True if the trip is cached
    */
   async isTripCached(tripId: number | string): Promise<boolean> {
+    if (!isIndexedDBSupported()) return false;
     const db = await getDb();
     const trip = await db.get('trips', String(tripId));
     return trip !== undefined;
@@ -622,6 +627,7 @@ class OfflineService {
    * @returns True if the trip is marked for offline use
    */
   async isTripDownloadedForOffline(tripId: number | string): Promise<boolean> {
+    if (!isIndexedDBSupported()) return false;
     const db = await getDb();
     const trip = await db.get('trips', String(tripId));
     return trip?.downloadedForOffline ?? false;

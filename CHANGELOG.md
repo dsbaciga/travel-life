@@ -19,7 +19,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Trip header buttons match and follow one order.** Import PDF now looks like the buttons beside it, every button has an icon, and the order is Edit trip, Manage tags, Import PDF, Import CSV, Share. The phone menu uses the same order.
+- **Trip header buttons match and follow one order.** Import PDF now looks like the buttons beside it, every button has an icon, and the order is Edit trip, Manage tags, Import PDF, Import CSV, Share, Offline copy. The phone menu uses the same order.
+
+## [9.0.2] - 2026-12-04
+
+### Added
+
+- **Save trips for offline use and manage device storage.** Trips can now be saved to your device from the trip actions bar or overflow menu (with optional photo quality and map tile caching), downloaded trips show a subtle offline badge, and Settings includes an **Offline & storage** tab to inspect and clear cached trips, photos, and map tiles. Global search also falls back to cached offline trips when you're disconnected.
+
+### Changed
+
+- **Cleaner browser tab titles and navigation polish.** Pages now show contextual tab titles (`Trips — Travel Life`, trip name on trip pages, etc.), visiting an unknown route displays an in-theme not-found screen, and Settings immediately updates your active home timezone on save.
+
+### Fixed
+
+- **Date and time picker icons are now visible in light mode.** Native calendar/clock icons inside inputs are no longer inverted to white against white fields.
+- **Tablet quick-log capture sheet now opens cleanly.** Tapping **Log** from the tablet drawer no longer renders the sheet hidden by the mobile-only breakpoint.
+- **Offline journal caching and photo downloads.** The service worker now caches `/api/journal` responses, skips intercepting `/uploads/` links, and authenticates local and Immich photo downloads when saving a trip offline.
+- **Auth and password validation feedback.** Login and registration forms now display the actual server error message in toasts, and Settings password changes match the 8-character minimum enforced by the server.
+- **Keyboard and screen-reader accessibility across dialogs.** Added dialog roles, `aria-label` attributes, and Escape-key dismissal to custom modals and the sync conflict indicator, and removed duplicate skip-links and nested `<main>` landmarks.
+
+### Security
+
+- **Immediate session cache invalidation on refresh-token reuse.** Reusing a revoked refresh token now clears the in-memory `passwordVersion` cache immediately across API and `/uploads` requests.
+- **Cross-user upload path protection on backup restore.** Backup restores now verify upload subdirectories and reject photo, cover, or avatar paths belonging to another user.
+- **Link metadata SSRF and scheme hardening.** Outbound saved-link metadata requests now use the DNS-rebinding-protected HTTP/HTTPS agents, and scraped `og:image` / `twitter:image` URLs restrict schemes to `http:` and `https:`.
+- **Public share photo content headers & defense-in-depth `safeHref`.** Publicly shared photos enforce the same non-inline `Content-Disposition: attachment` header guard as `/uploads`, and external links in the UI filter out unsafe URL schemes.
 
 ## [9.0.1] - 2026-12-04
 

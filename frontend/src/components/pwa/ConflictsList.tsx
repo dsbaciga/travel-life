@@ -138,7 +138,7 @@ export default function ConflictsList({
           </div>
           <div>
             <h3 className="font-semibold text-charcoal dark:text-warm-gray">No sync conflicts</h3>
-            <p className="text-sm text-slate dark:text-warm-gray/70 mt-1">
+            <p className="text-sm text-slate dark:text-dusk-400 mt-1">
               All your data is synchronized with the server
             </p>
           </div>
@@ -249,7 +249,7 @@ export default function ConflictsList({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 mt-1 text-xs text-slate dark:text-warm-gray/70">
+                    <div className="flex items-center gap-3 mt-1 text-xs text-slate dark:text-dusk-400">
                       <span>{fieldDiffs.length} {fieldDiffs.length === 1 ? 'field' : 'fields'} changed</span>
                       <span className="text-warm-gray/50 dark:text-navy-500">|</span>
                       <span>Detected {formatRelativeTime(conflict.conflictDetectedAt)}</span>
@@ -257,7 +257,7 @@ export default function ConflictsList({
                   </div>
 
                   {/* Chevron */}
-                  <Icon name="chevronRight" className="text-slate dark:text-warm-gray/50 flex-shrink-0" />
+                  <Icon name="chevronRight" className="text-slate dark:text-dusk-400 flex-shrink-0" />
                 </div>
               </button>
             );
@@ -311,9 +311,9 @@ export default function ConflictsList({
 
               <div className="flex-1">
                 <h3 className="text-lg font-display font-semibold text-charcoal dark:text-warm-gray">
-                  Resolve All Conflicts?
+                  Resolve all conflicts?
                 </h3>
-                <p className="text-sm text-slate dark:text-warm-gray/80 mt-2">
+                <p className="text-sm text-slate dark:text-dusk-400 mt-2">
                   {showResolveAllConfirm === 'keep-local'
                     ? `This will keep your offline changes for all ${conflicts.length} conflicts and overwrite the server versions.`
                     : `This will use the server versions for all ${conflicts.length} conflicts and discard your offline changes.`
@@ -418,9 +418,13 @@ ConflictsList.Indicator = function ConflictsIndicator({
         focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500
       "
       title={`${count} sync ${count === 1 ? 'conflict' : 'conflicts'}`}
+      aria-label={`${count} sync ${count === 1 ? 'conflict' : 'conflicts'}`}
     >
       <Icon name="alert" size={16} />
-      <span className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold">
+      <span
+        aria-hidden="true"
+        className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold"
+      >
         {count > 9 ? '9+' : count}
       </span>
     </button>

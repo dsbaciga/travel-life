@@ -285,17 +285,18 @@ export default function StorageManagement({
             <h3 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray">
               Storage management
             </h3>
-            <p className="text-sm text-slate dark:text-warm-gray/70">
+            <p className="text-sm text-slate dark:text-dusk-400">
               Manage offline data and cache
             </p>
           </div>
         </div>
         <button
+          type="button"
           onClick={loadData}
           disabled={loading}
           className="
             p-2 rounded-lg
-            text-slate dark:text-warm-gray/70
+            text-slate dark:text-dusk-400
             hover:bg-parchment dark:hover:bg-navy-700
             disabled:opacity-50
             transition-colors duration-200
@@ -327,12 +328,13 @@ export default function StorageManagement({
                 Request persistent storage to prevent automatic deletion.
               </p>
               <button
+                type="button"
                 onClick={handleRequestPersistent}
                 className="
                   mt-3 px-4 py-2 rounded-lg
-                  bg-amber-500 dark:bg-amber-600
+                  bg-amber-700 dark:bg-amber-700
                   text-white font-medium text-sm
-                  hover:bg-amber-600 dark:hover:bg-amber-700
+                  hover:bg-amber-800 dark:hover:bg-amber-600
                   transition-colors duration-200
                   min-h-[44px]
                 "
@@ -347,6 +349,7 @@ export default function StorageManagement({
       {/* Storage Breakdown Section */}
       <div className="rounded-xl bg-white/80 dark:bg-navy-800/90 border border-primary-100 dark:border-gold/20 backdrop-blur-sm overflow-hidden">
         <button
+          type="button"
           onClick={() => toggleSection('breakdown')}
           className="
             w-full flex items-center justify-between p-4
@@ -355,10 +358,10 @@ export default function StorageManagement({
           "
         >
           <h4 className="font-semibold text-charcoal dark:text-warm-gray">
-            Storage by Category
+            Storage by category
           </h4>
           <Icons.ChevronRight
-            className={`w-5 h-5 text-slate dark:text-warm-gray/70 transition-transform duration-200 ${
+            className={`w-5 h-5 text-slate dark:text-dusk-400 transition-transform duration-200 ${
               expandedSection === 'breakdown' ? 'rotate-90' : ''
             }`}
           />
@@ -384,17 +387,18 @@ export default function StorageManagement({
                   "
                 >
                   <div className="flex items-center gap-3">
-                    <Icon className="w-5 h-5 text-slate dark:text-warm-gray/70" />
+                    <Icon className="w-5 h-5 text-slate dark:text-dusk-400" />
                     <div>
                       <span className="text-sm font-medium text-charcoal dark:text-warm-gray">
                         {config.label}
                       </span>
-                      <span className="ml-2 text-xs text-slate dark:text-warm-gray/70">
+                      <span className="ml-2 text-xs text-slate dark:text-dusk-400">
                         {formatBytes(size)}
                       </span>
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() =>
                       showConfirm(
                         config.clearLabel,
@@ -430,6 +434,7 @@ export default function StorageManagement({
       {cachedTrips.length > 0 && (
         <div className="rounded-xl bg-white/80 dark:bg-navy-800/90 border border-primary-100 dark:border-gold/20 backdrop-blur-sm overflow-hidden">
           <button
+            type="button"
             onClick={() => toggleSection('trips')}
             className="
               w-full flex items-center justify-between p-4
@@ -438,10 +443,10 @@ export default function StorageManagement({
             "
           >
             <h4 className="font-semibold text-charcoal dark:text-warm-gray">
-              Cached Trips ({cachedTrips.length})
+              Cached trips ({cachedTrips.length})
             </h4>
             <Icons.ChevronRight
-              className={`w-5 h-5 text-slate dark:text-warm-gray/70 transition-transform duration-200 ${
+              className={`w-5 h-5 text-slate dark:text-dusk-400 transition-transform duration-200 ${
                 expandedSection === 'trips' ? 'rotate-90' : ''
               }`}
             />
@@ -463,7 +468,7 @@ export default function StorageManagement({
                     <span className="text-sm font-medium text-charcoal dark:text-warm-gray truncate block">
                       {trip.tripTitle}
                     </span>
-                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate dark:text-warm-gray/70">
+                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate dark:text-dusk-400">
                       <span>{formatBytes(trip.size)}</span>
                       {trip.photoCount > 0 && (
                         <span>{trip.photoCount} photos</span>
@@ -475,6 +480,7 @@ export default function StorageManagement({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() =>
                       showConfirm(
                         'Remove trip data',
@@ -486,7 +492,7 @@ export default function StorageManagement({
                     disabled={clearing !== null}
                     className="
                       ml-3 p-2 rounded-lg
-                      text-slate dark:text-warm-gray/70
+                      text-slate dark:text-dusk-400
                       hover:bg-red-50 dark:hover:bg-red-900/30
                       hover:text-red-600 dark:hover:text-red-400
                       disabled:opacity-50 disabled:cursor-not-allowed
@@ -512,6 +518,7 @@ export default function StorageManagement({
       {/* Auto-Cleanup Settings Section */}
       <div className="rounded-xl bg-white/80 dark:bg-navy-800/90 border border-primary-100 dark:border-gold/20 backdrop-blur-sm overflow-hidden">
         <button
+          type="button"
           onClick={() => toggleSection('autocleanup')}
           className="
             w-full flex items-center justify-between p-4
@@ -520,13 +527,13 @@ export default function StorageManagement({
           "
         >
           <div className="flex items-center gap-2">
-            <Icons.Clock className="w-5 h-5 text-slate dark:text-warm-gray/70" />
+            <Icons.Clock className="w-5 h-5 text-slate dark:text-dusk-400" />
             <h4 className="font-semibold text-charcoal dark:text-warm-gray">
-              Auto-Cleanup Settings
+              Auto-cleanup settings
             </h4>
           </div>
           <Icons.ChevronRight
-            className={`w-5 h-5 text-slate dark:text-warm-gray/70 transition-transform duration-200 ${
+            className={`w-5 h-5 text-slate dark:text-dusk-400 transition-transform duration-200 ${
               expandedSection === 'autocleanup' ? 'rotate-90' : ''
             }`}
           />

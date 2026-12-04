@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAuthStore } from '../store/authStore';
+import { useUser } from '../store/authStore';
 import Icon from '../components/ui/Icon';
 import OnThisDayWidget from '../components/widgets/OnThisDayWidget';
 import DeadlinesWidget from '../components/widgets/DeadlinesWidget';
@@ -54,7 +54,7 @@ function daysUntil(startDate: string | null | undefined, todayKey: string): numb
  * and memories) keep the page useful regardless of travel phase.
  */
 export default function DashboardPage() {
-  const { user } = useAuthStore();
+  const user = useUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();

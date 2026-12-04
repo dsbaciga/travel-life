@@ -1,6 +1,6 @@
 import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useId } from "react";
 import type { Activity } from "../types/activity";
 import type { Transportation } from "../types/transportation";
 import { isTransportationType } from "../types/transportation";
@@ -30,6 +30,7 @@ import { useUnscheduledBlocks } from "./trip-detail/useUnscheduledBlocks";
 import { useTripLinks } from "../utils/tripLinks";
 import { unscheduledTitle, type ChronicleBlock } from "../utils/dayChronicle";
 import { invalidateTripItems } from "../lib/invalidateTripItems";
+import { safeHref } from "../utils/safeUrl";
 
 interface UnscheduledItemsProps {
   tripId: number;
@@ -111,10 +112,22 @@ export default function UnscheduledItems({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const addMenuHeadingId = useId();
   // Activity-specific state for shared form
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
   const [editingActivityLocationId, setEditingActivityLocationId] = useState<number | null>(null);
   const [activityFormKey, setActivityFormKey] = useState(0);
+
+  useEffect(() => {
+    if (!showAddMenu) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowAddMenu(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showAddMenu]);
 
   const transportationForm = useFormFields<TransportationFormFields>(
     initialTransportationFormState
@@ -506,15 +519,21 @@ export default function UnscheduledItems({
 
       {/* Entity Type Chooser Modal */}
       {showAddMenu && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-[80] flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 z-[80] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={addMenuHeadingId}
+        >
           <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl max-w-md w-full">
             <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-dusk-700">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+              <h3 id={addMenuHeadingId} className="text-lg font-semibold text-gray-900 dark:text-white">
                 Add new item
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddMenu(false)}
+                aria-label="Close"
                 className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 dark:text-dusk-400 dark:hover:text-dusk-200 hover:bg-gray-100 dark:hover:bg-dusk-700"
               >
                 <Icon name="close" className="w-6 h-6" />
@@ -991,7 +1010,7 @@ export default function UnscheduledItems({
                             <div className="flex items-center gap-2">
                               <span className="font-medium">Booking:</span>
                               <a
-                                href={activity.bookingUrl}
+                                href={safeHref(activity.bookingUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-blue-600 hover:underline dark:text-blue-400"

@@ -42,6 +42,7 @@ import { ListItemSkeleton } from "./SkeletonLoader";
 import BulkActionBar from "./BulkActionBar";
 import BulkEditModal from "./BulkEditModal";
 import { getLastUsedCurrency, saveLastUsedCurrency } from "../utils/currencyStorage";
+import { safeHref } from "../utils/safeUrl";
 import { useUnsavedChangesWarning } from "../hooks/useUnsavedChangesWarning";
 import MarkdownRenderer from "./MarkdownRenderer";
 import LoyaltyProgramField from "./LoyaltyProgramField";
@@ -964,7 +965,7 @@ export default function LodgingManager({
                   <div className="flex flex-wrap gap-x-2">
                     <span className="font-medium">Booking:</span>
                     <a
-                      href={lodging.bookingUrl}
+                      href={safeHref(lodging.bookingUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-600 hover:underline dark:text-blue-400"
