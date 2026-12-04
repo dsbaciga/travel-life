@@ -69,7 +69,7 @@ describe('deep links', () => {
     expect(createdEntityPath(39, 'TRANSPORTATION', 8, 'chronicle')).toBe(
       '/trips/39?item=transportation-8'
     );
-    expect(createdEntityPath(39, 'LOCATION', 2, 'chronicle')).toBe('/trips/39?view=cities&place=2');
+    expect(createdEntityPath(39, 'LOCATION', 2, 'chronicle')).toBe('/trips/39?view=places&place=2');
   });
 });
 

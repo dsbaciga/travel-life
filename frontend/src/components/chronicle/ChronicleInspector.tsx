@@ -118,7 +118,7 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
     ['budget-summary', tripId],
     ['settle-up', tripId],
   ];
-  // An item's place decides where it sits in the by-city view.
+  // An item's place decides where it sits in the Places view.
   const cities: unknown[][] = [[...tripCitiesQueryKey(tripId)]];
   switch (entityType) {
     case 'activity':

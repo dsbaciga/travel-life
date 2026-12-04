@@ -1,5 +1,5 @@
 /**
- * View models for the trip's Cities view: one place's items as rows, and a photo's thumbnail
+ * View models for the trip's Places view: one place's items as rows, and a photo's thumbnail
  * source. The grouping itself is `groupTripByCity` in `@travel-life/shared`, the same rules the
  * server's `GET /trips/:id/cities` uses, so the view works with no connection.
  */

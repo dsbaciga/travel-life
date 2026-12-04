@@ -139,12 +139,12 @@ export function buildTripPlaceUrl(
 ): string {
   if (layout === 'chronicle') {
     return withQuery(tripPath(tripId), [
-      ['view', 'cities'],
+      ['view', 'places'],
       ['place', placeId],
     ]);
   }
   return withQuery(tripPath(tripId), [
-    ['tab', 'cities'],
+    ['tab', 'places'],
     ['highlight', placeId],
   ]);
 }

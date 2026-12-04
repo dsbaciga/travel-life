@@ -27,7 +27,7 @@ vi.mock('../../../services/trip.service', () => ({
 vi.mock('../../../services/weather.service', () => ({
   default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
 }));
-vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Cities list</div> }));
+vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Places list</div> }));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 // Stands in for the composer: shows when it is open and can report unsaved edits.
@@ -459,15 +459,21 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     expect(search()).toBe('');
   });
 
-  it('keeps the Days and Cities switch in the URL', async () => {
+  it('keeps the Days and Places switch in the URL', async () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
     await screen.findByRole('button', { name: 'Add to Feb 28' });
-    await user.click(screen.getAllByRole('radio', { name: 'Cities' }).at(-1)!);
-    expect(await screen.findByText('Cities list')).toBeInTheDocument();
-    expect(search()).toBe('?view=cities');
+    await user.click(screen.getAllByRole('radio', { name: 'Places' }).at(-1)!);
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    expect(search()).toBe('?view=places');
     await user.click(screen.getAllByRole('radio', { name: 'Days' })[0]);
     expect(search()).toBe('');
+  });
+
+  it('opens an old view=cities link as Places and rewrites the URL', async () => {
+    renderChronicle({ activities, url: '/trips/10?view=cities&place=7' });
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    await waitFor(() => expect(search()).toBe('?view=places&place=7'));
   });
 
   it('opens the Inspector on the first click, even with the Map tab showing', async () => {

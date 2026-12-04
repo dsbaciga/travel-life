@@ -292,7 +292,7 @@ Chronicle user into the old layout with a "full editor" banner (`utils/chronicle
 | ---- | ------------- | ------------ |
 | Dashboard Today rows (`DashboardPage.tsx:121`) | `?tab=activities` etc., the whole list, item not opened | Chronicle, that day, item selected |
 | Every ⌘K item result (`backend/src/services/search.service.ts:37`) | `?tab=…&edit=id`, full editor | Chronicle, that day, item open |
-| Place results, trip card place count, capture sheet "Location" | `?tab=cities` in the old layout | Chronicle Cities view, place highlighted |
+| Place results, trip card place count, capture sheet "Location" | `?tab=places` in the old layout | Chronicle Places view, place highlighted |
 | Calendar day popup (`widgets/calendar/TripPopup.tsx:196`) | `/trips/:id`, day dropped | Chronicle on the clicked day |
 | On This Day photo and journal rows, Year in Review photos | `/trips/:id` | that day, or `?tab=photos&photo=id` which already exists |
 | Deadlines widget | `/trips/:id` | the deadline's item or the Deadlines view |
@@ -300,7 +300,7 @@ Chronicle user into the old layout with a "full editor" banner (`utils/chronicle
 | Offline search | `?tab=…&highlight=id` (online uses `edit`) | same helper as online |
 | After creating a trip (`TripFormPage.tsx:336`) | the trips list | the new trip, Plan phase |
 
-Recommended: give the Chronicle `?day=YYYY-MM-DD`, `?item=<type>-<id>`, `?view=cities` and
+Recommended: give the Chronicle `?day=YYYY-MM-DD`, `?item=<type>-<id>`, `?view=places` and
 `?phase=`; write one frontend `buildTripItemUrl()` that picks the target by stored layout; and
 stop composing frontend URLs in the backend search service. This also fixes Back and reload
 inside the Chronicle, which today always return to today or day 1.

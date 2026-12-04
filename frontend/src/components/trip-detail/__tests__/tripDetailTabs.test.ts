@@ -4,15 +4,16 @@ import { isLegacyTabAlias, isRetiredTabAlias, isTabId, toTabId, useTripTabGroups
 import { resolveLegacyOverride } from '../../../utils/chronicleDeepLinks';
 
 describe('trip tab ids', () => {
-  it('knows the Cities tab', () => {
-    expect(isTabId('cities')).toBe(true);
-    expect(toTabId('cities')).toBe('cities');
+  it('knows the Places tab', () => {
+    expect(isTabId('places')).toBe(true);
+    expect(toTabId('places')).toBe('places');
   });
 
-  it('opens Cities for an old ?tab=locations link', () => {
-    expect(isTabId('locations')).toBe(false);
-    expect(isLegacyTabAlias('locations')).toBe(true);
-    expect(toTabId('locations')).toBe('cities');
+  it.each(['locations', 'cities'])('opens Places for an old ?tab=%s link', (id) => {
+    expect(isTabId(id)).toBe(false);
+    expect(isLegacyTabAlias(id)).toBe(true);
+    expect(isRetiredTabAlias(id)).toBe(false);
+    expect(toTabId(id)).toBe('places');
   });
 
   it.each(['itinerary', 'daily'])('opens Timeline for an old ?tab=%s link, and the tab is gone', (id) => {

@@ -342,7 +342,7 @@ export default function TripCitiesView({
     <div className={`space-y-6 ${className}`}>
       <ConfirmDialogComponent />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-bold text-charcoal dark:text-warm-gray">Cities</h2>
+        <h2 className="font-display text-2xl font-bold text-charcoal dark:text-warm-gray">Places</h2>
         <button
           type="button"
           onClick={() => setForm({ open: true, place: null })}
@@ -354,10 +354,10 @@ export default function TripCitiesView({
       </div>
 
       {isLoading ? (
-        <LoadingSpinner label="Loading cities…" className="py-8" />
+        <LoadingSpinner label="Loading places…" className="py-8" />
       ) : isError ? (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
-          Couldn&apos;t load the cities.{' '}
+          Couldn&apos;t load the places.{' '}
           <button type="button" onClick={() => void refetch()} className="focus-ring rounded font-semibold underline">
             Try again
           </button>

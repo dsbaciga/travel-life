@@ -402,7 +402,7 @@ export default function TripDetailPage() {
         />
       )}
 
-      {activeTab === 'cities' && (
+      {activeTab === 'places' && (
         <TripCitiesView tripId={trip.id} onOpenItem={openItem} />
       )}
     </div>
@@ -739,7 +739,7 @@ sub-tabs.
 | Overview | `dashboard` |
 | Itinerary | `timeline`, `trip-map`, `route-planner` |
 | Photos | `photos`, `photo-map`, `photo-timeline` |
-| Lists (group id `plans`) | `cities` (Places), `activities`, `unscheduled` (No day yet), `transportation`, `lodging`, `links`, `custom` |
+| Lists (group id `plans`) | `places`, `activities`, `unscheduled` (No day yet), `transportation`, `lodging`, `links`, `custom` |
 | Journal | `journal`, `food-log` |
 | Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
 
@@ -760,7 +760,7 @@ layout. `effectiveLayout` is worked out in two steps:
 1. A valid `?tab=` (with an optional `?edit=<id>`) forces the tab views for that visit
    (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`). The stored layout is not changed;
    removing the param returns to it, and choosing Chronicle from the layout toggle clears the
-   params. `?tab=locations` is an alias for `cities`.
+   params. `?tab=locations` and `?tab=cities` (the earlier id) are aliases for `places` (`LEGACY_TAB_ALIASES` in `tripDetailTabs.tsx`).
 2. Below the `md` breakpoint a stored `sidebar` layout renders as `tabs` (`useIsNarrowViewport`).
 
 Under `chronicle` the header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates,
@@ -775,7 +775,7 @@ button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; t
 | ----- | ----- |
 | `day` | `YYYY-MM-DD`, the selected day |
 | `item` | `<type>-<id>` (`activity`, `transportation`, `lodging`, `custom`, `food`, `journal`, `expense`), the open item |
-| `view` | `cities` for the Places browse view (grouped by city); absent means Days |
+| `view` | `places` for the Places browse view (grouped by city); absent means Days. An old `cities` value is read as `places` and rewritten on the next URL update |
 | `place` | A place id, highlighted in the Places view |
 | `phase` | `plan`, `go` or `relive`, only when the user overrode the automatic phase |
 

@@ -78,14 +78,14 @@ describe('buildTripDayUrl', () => {
 });
 
 describe('buildTripPlaceUrl', () => {
-  it('opens the Cities view in the Chronicle', () => {
-    expect(buildTripPlaceUrl(5, undefined, 'chronicle')).toBe('/trips/5?view=cities');
-    expect(buildTripPlaceUrl(5, 8, 'chronicle')).toBe('/trips/5?view=cities&place=8');
+  it('opens the Places view in the Chronicle', () => {
+    expect(buildTripPlaceUrl(5, undefined, 'chronicle')).toBe('/trips/5?view=places');
+    expect(buildTripPlaceUrl(5, 8, 'chronicle')).toBe('/trips/5?view=places&place=8');
   });
 
-  it('opens the Cities tab in tabs and sidebar', () => {
-    expect(buildTripPlaceUrl(5, undefined, 'tabs')).toBe('/trips/5?tab=cities');
-    expect(buildTripPlaceUrl(5, 8, 'sidebar')).toBe('/trips/5?tab=cities&highlight=8');
+  it('opens the Places tab in tabs and sidebar', () => {
+    expect(buildTripPlaceUrl(5, undefined, 'tabs')).toBe('/trips/5?tab=places');
+    expect(buildTripPlaceUrl(5, 8, 'sidebar')).toBe('/trips/5?tab=places&highlight=8');
   });
 });
 
@@ -98,7 +98,7 @@ describe('buildTripTabUrl and helpers', () => {
     const links = createTripLinks('chronicle');
     expect(links.itemUrl(5, { type: 'journal', id: 4 })).toBe('/trips/5?item=journal-4');
     expect(links.dayUrl(5, '2027-03-14')).toBe('/trips/5?day=2027-03-14');
-    expect(links.placeUrl(5, 2)).toBe('/trips/5?view=cities&place=2');
+    expect(links.placeUrl(5, 2)).toBe('/trips/5?view=places&place=2');
     expect(links.tabUrl(5, 'links')).toBe('/trips/5?tab=links');
   });
 

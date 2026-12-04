@@ -30,7 +30,7 @@ export function resolveLegacyOverride(
 
 /**
  * Params the Chronicle reads to restore where you were: `day` (YYYY-MM-DD), `item`
- * (`<type>-<id>`), `view` (`cities`), `place` (place id) and `phase` (`plan|go|relive`).
+ * (`<type>-<id>`), `view` (`places`), `place` (place id) and `phase` (`plan|go|relive`).
  * They survive every tab change and every trip to the full editor and back.
  *
  * `day` is one calendar day (YYYY-MM-DD, trip-local) with the same meaning in every view: the

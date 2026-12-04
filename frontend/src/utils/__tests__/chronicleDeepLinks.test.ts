@@ -60,7 +60,7 @@ describe('legacy params', () => {
   });
 
   it('keeps the Chronicle state params through a round trip to the full form', () => {
-    const start = new URLSearchParams('day=2027-03-02&item=activity-9&view=cities&place=4&phase=go');
+    const start = new URLSearchParams('day=2027-03-02&item=activity-9&view=places&place=4&phase=go');
     const out = buildLegacyParams(start, 'activities', 9);
     expect(out.get('tab')).toBe('activities');
     expect(out.get('day')).toBe('2027-03-02');
@@ -79,13 +79,13 @@ describe('legacy params', () => {
 describe('buildTabParams', () => {
   it('replaces the query with the tab but keeps Chronicle state params', () => {
     const out = buildTabParams(
-      new URLSearchParams('tab=photos&edit=3&highlight=x&day=2027-03-02&item=stay-1&view=cities&place=8&phase=plan'),
+      new URLSearchParams('tab=photos&edit=3&highlight=x&day=2027-03-02&item=stay-1&view=places&place=8&phase=plan'),
       'budget'
     );
     expect(out.get('tab')).toBe('budget');
     expect(out.get('day')).toBe('2027-03-02');
     expect(out.get('item')).toBe('stay-1');
-    expect(out.get('view')).toBe('cities');
+    expect(out.get('view')).toBe('places');
     expect(out.get('place')).toBe('8');
     expect(out.get('phase')).toBe('plan');
     expect(out.has('edit')).toBe(false);

@@ -44,7 +44,7 @@ import { entityTypeLabel } from '@/lib/labels';
 import { formatMoney } from '@/lib/summaries';
 import { showToast } from '@/lib/toast';
 
-type Mode = 'days' | 'cities' | 'types' | 'checklists' | 'review';
+type Mode = 'days' | 'places' | 'types' | 'checklists' | 'review';
 
 const TYPE_TABS: readonly { kind: FormKind; label: string; empty: string }[] = [
   { kind: 'ACTIVITY', label: 'Activities', empty: 'No activities yet' },
@@ -279,7 +279,7 @@ export default function TripScreen() {
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip label="Day by day" selected={mode === 'days'} onPress={() => setMode('days')} />
-        <Chip label="Places" selected={mode === 'cities'} onPress={() => setMode('cities')} />
+        <Chip label="Places" selected={mode === 'places'} onPress={() => setMode('places')} />
         <Chip label="By type" selected={mode === 'types'} onPress={() => setMode('types')} />
         <Chip label="Checklists" selected={mode === 'checklists'} onPress={() => setMode('checklists')} />
         <Chip label="Review queue" selected={mode === 'review'} onPress={() => setMode('review')} />
@@ -326,7 +326,7 @@ export default function TripScreen() {
     );
   }
 
-  if (mode === 'cities') {
+  if (mode === 'places') {
     return (
       <Screen scroll={false} padded={false}>
         <CitiesList

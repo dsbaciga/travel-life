@@ -126,12 +126,12 @@ export default function TripDetailPage() {
     }
   }, [searchParams, activeTab]);
 
-  // The `#locations` hash an old global-search link carries also opens Cities.
+  // The `#locations` hash an old global-search link carries also opens Places.
   const hash = typeof window !== "undefined" ? window.location.hash : "";
   useEffect(() => {
     if (hash === "#locations") {
-      setActiveTab("cities");
-      setSearchParams({ tab: "cities" }, { replace: true });
+      setActiveTab("places");
+      setSearchParams({ tab: "places" }, { replace: true });
     }
     // Only a hash on arrival matters; `setSearchParams` clears nothing else.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +153,7 @@ export default function TripDetailPage() {
   // changes it.
   const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
     resolveLegacyOverride(navigationLayout, searchParams);
-  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
+  // An old `?tab=locations` link opens the Places tab (as does `?tab=cities`): rewrite it to `?tab=places`, keeping
   // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
   // and `?tab=daily` links open Timeline in the Tabs and Sidebar layouts; under the Chronicle
   // layout the `tab` param is dropped so the link simply opens the Chronicle.
@@ -488,7 +488,7 @@ export default function TripDetailPage() {
       activity: "activities",
       transportation: "transportation",
       lodging: "lodging",
-      location: "cities",
+      location: "places",
       photo: "photos",
       journal: "journal",
     };
@@ -806,13 +806,13 @@ export default function TripDetailPage() {
                 </div>
               )}
 
-              {/* Cities Tab: places grouped by city, with the items at each */}
-              {activeTab === "cities" && (
+              {/* Places Tab: places grouped by city, with the items at each */}
+              {activeTab === "places" && (
                 <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-4 sm:p-6 animate-fadeIn">
                   <ErrorBoundary>
                     <Suspense
                       fallback={
-                        <LoadingSpinner.FullPage message="Loading cities…" />
+                        <LoadingSpinner.FullPage message="Loading places…" />
                       }
                     >
                       <TripCitiesView

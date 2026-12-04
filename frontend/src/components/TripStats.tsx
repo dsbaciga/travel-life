@@ -59,7 +59,7 @@ export default function TripStats({
       ),
       color: "text-blue-600 dark:text-blue-400",
       bgColor: "bg-blue-50 dark:bg-blue-900/20",
-      tab: "cities",
+      tab: "places",
     },
     {
       label: "Photos",

@@ -8,7 +8,7 @@ export type TabId =
   | "timeline"
   | "trip-map"
   | "route-planner"
-  | "cities"
+  | "places"
   | "photos"
   | "photo-map"
   | "photo-timeline"
@@ -31,7 +31,7 @@ const VALID_TAB_IDS = new Set<string>([
   "timeline",
   "trip-map",
   "route-planner",
-  "cities",
+  "places",
   "photos",
   "photo-map",
   "photo-timeline",
@@ -56,12 +56,14 @@ export function isTabId(value: string | null | undefined): value is TabId {
 
 /**
  * Tab ids that older links still carry, and the tab each one opens now. The standalone Places
- * list is gone: `?tab=locations` opens the Cities view, where the places live. The Day plan
+ * list is gone: `?tab=locations` and `?tab=cities` (the view's earlier id) open the Places view,
+ * where the places live. The Day plan
  * (`itinerary`) and Day by day (`daily`) tabs are gone too: the Chronicle covers them, so in the
  * Tabs and Sidebar layouts they open Timeline (see RETIRED_TAB_IDS for the Chronicle layout).
  */
 const LEGACY_TAB_ALIASES: Record<string, TabId> = {
-  locations: "cities",
+  locations: "places",
+  cities: "places",
   itinerary: "timeline",
   daily: "timeline",
 };
@@ -113,7 +115,7 @@ interface TripTabCounts {
 /**
  * The six trip sections. Itinerary holds the views of the trip over
  * time; Lists (id "plans", named so it does not clash with the Chronicle's Plan phase) holds the
- * lists of what is in it (cities with their places, activities and
+ * lists of what is in it (places grouped by city, activities and
  * the unscheduled ones, transport, lodging, links, custom items). Group ids ("plans",
  * "essentials" and the "-group" ones) only name a group of sub-tabs; they
  * are never a `TabId` and never appear in `?tab=`. Sections with a single
@@ -208,7 +210,7 @@ export function useTripTabGroups({
         ),
         subTabs: [
           {
-            id: "cities",
+            id: "places",
             label: "Places",
             icon: (
               <Icon name="place" className="w-full h-full" />

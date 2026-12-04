@@ -6,8 +6,9 @@ import type { ChronicleBlock, ChronicleEntityType } from './dayChronicle';
  *
  *   day=YYYY-MM-DD        the selected day
  *   item=<type>-<id>      the open item (activity, transportation, lodging, custom, food, journal, expense)
- *   view=cities           the Cities browse view; absent means Days
- *   place=<location id>   the place highlighted in the Cities view
+ *   view=places           the Places browse view; absent means Days (`view=cities`, its earlier
+ *                         value, is still read as places and rewritten on the next URL update)
+ *   place=<location id>   the place highlighted in the Places view
  *   phase=plan|go|relive  only when the user overrode the automatic phase
  */
 export const CHRONICLE_URL_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
@@ -22,7 +23,7 @@ export interface ChronicleItemRef {
 export interface ChronicleUrlState {
   day: string | null;
   item: ChronicleItemRef | null;
-  view: 'cities' | null;
+  view: 'places' | null;
   place: number | null;
   phase: TripPhase | null;
 }
@@ -36,6 +37,8 @@ const ITEM_TYPES: readonly ChronicleEntityType[] = [
   'journal',
   'expense',
 ];
+/** The `view` value the Places view had before it was renamed; old links still carry it. */
+const LEGACY_VIEW_CITIES = 'cities';
 const PHASES: readonly TripPhase[] = ['plan', 'go', 'relive'];
 
 export function isValidDayKey(value: string | null | undefined): value is string {
@@ -87,7 +90,7 @@ export function parseChronicleUrlState(params: URLSearchParams): ParsedChronicle
   }
   const view = params.get('view');
   if (view !== null) {
-    if (view === 'cities') state.view = 'cities';
+    if (view === 'places' || view === LEGACY_VIEW_CITIES) state.view = 'places';
     else invalid.push('view');
   }
   const place = params.get('place');
@@ -112,6 +115,8 @@ export function applyChronicleUrlState(
   patch: { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] }
 ): URLSearchParams {
   const next = new URLSearchParams(current);
+  // Carry an old `view=cities` forward as `view=places` whenever the URL is rewritten.
+  if (next.get('view') === LEGACY_VIEW_CITIES) next.set('view', 'places');
   const set = (key: ChronicleUrlParam, value: string | null) => {
     if (value === null) next.delete(key);
     else next.set(key, value);
