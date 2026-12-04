@@ -257,6 +257,21 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
     expect(onOpenLegacyTab).toHaveBeenCalledWith('links');
   });
+
+  it.each([
+    ['Timeline', 'timeline'],
+    ['Journal', 'journal'],
+    ['Food log', 'food-log'],
+    ['Custom', 'custom'],
+    ['No day yet', 'unscheduled'],
+    ['Photo timeline', 'photo-timeline'],
+  ])('opens the %s view from the Quick access grid', async (label, tab) => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(await screen.findByRole('button', { name: label }));
+    expect(onOpenLegacyTab).toHaveBeenCalledWith(tab);
+  });
 });
 
 describe('TripChronicleView whole-trip view, overlaps, attention and print', () => {

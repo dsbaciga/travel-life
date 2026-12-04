@@ -21,7 +21,7 @@ import { stripMarkdown } from '../utils/stripMarkdown';
 import TripActionsMenu from './TripActionsMenu';
 import OfflineStatusBadge from './pwa/OfflineStatusBadge';
 import { useTripTint, tintOverlay } from '../hooks/useTripTint';
-import { useTripLinks } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 
 interface TripCardProps {
   trip: Trip;
@@ -47,7 +47,6 @@ function TransportIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchiveToggle, showActions = true, onNavigateAway }: TripCardProps) {
   const counts = trip._count;
-  const tripLinks = useTripLinks();
   const { hero: heroTint, accent: accentTint } = useTripTint(trip.coverColor);
   // The accent only means something next to the cover photo it was taken from.
   const stripe = coverPhotoUrl && accentTint ? accentTint.ring : null;

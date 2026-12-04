@@ -395,7 +395,7 @@ const manager = useManagerCRUD(activityService, tripId, {
 ```
 
 **Zustand** — only for genuinely global client state: `authStore`, `themeStore`,
-`navigationStore`, `scrollStore`. Server data does not go in a store.
+`scrollStore`. Server data does not go in a store.
 
 Whichever you use: after any successful create/update/delete, call `onUpdate?.()` and/or
 invalidate the query keys. Stale-looking UI is almost always a missed one of those.

@@ -20,7 +20,7 @@ import 'leaflet/dist/leaflet.css';
 import '../utils/mapUtils'; // Runs the leaflet icon setup
 import { formatTripDates } from '../utils/dateFormat';
 import { useUnits } from '../hooks/useUnits';
-import { useTripLinks } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 import { formatDistance as formatUnits, otherMeasurementSystem } from '../utils/units';
 import Icon, { type IconName } from '../components/ui/Icon';
 import { getTripStatusBadgeClasses } from '../utils/statusColors';
@@ -52,7 +52,6 @@ function StatCard({ label, value, subtext, icon }: StatCardProps) {
 }
 
 export default function YearInReviewPage() {
-  const tripLinks = useTripLinks();
   const { system, formatDistance } = useUnits();
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState<number | null>(null);

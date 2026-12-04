@@ -1,31 +1,23 @@
 import { isRetiredTabAlias, toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
-import type { NavigationLayout } from '../store/navigationStore';
 
 /**
- * The Chronicle is the default trip layout, but dozens of in-app links point
- * at the legacy tab views with `?tab=` (and `?edit=`). Those links must still
- * land on the tab content, without rewriting the stored layout preference.
+ * The Chronicle is the only trip layout, but dozens of in-app links point at the tab views
+ * with `?tab=` (and `?edit=`). Those links open the tab view as a transient "full editor"
+ * visit.
  *
- * The override is transient and lives entirely in the URL: while `?tab=` is
- * present the legacy views render; clearing it returns to the stored layout.
+ * The override lives entirely in the URL: while a valid `?tab=` is present the tab views
+ * render; clearing it returns to the Chronicle.
  */
 export interface LegacyOverrideState {
-  /** True when a valid `?tab=` forces the legacy tab views for this visit. */
+  /** True when a valid `?tab=` opens the tab views (the full editor) for this visit. */
   isOverride: boolean;
-  /** The layout to render: the stored one, or tabs while an override is active. */
-  effectiveLayout: NavigationLayout;
 }
 
-export function resolveLegacyOverride(
-  storedLayout: NavigationLayout,
-  searchParams: URLSearchParams
-): LegacyOverrideState {
+export function resolveLegacyOverride(searchParams: URLSearchParams): LegacyOverrideState {
   const rawTab = searchParams.get('tab');
   // The Day plan and Day by day tabs are gone because the Chronicle covers them: an old
   // `?tab=itinerary` or `?tab=daily` link opens the Chronicle itself, not the full editor.
-  const hasTab = toTabId(rawTab) !== null && !(storedLayout === 'chronicle' && isRetiredTabAlias(rawTab));
-  const isOverride = storedLayout === 'chronicle' && hasTab;
-  return { isOverride, effectiveLayout: isOverride ? 'tabs' : storedLayout };
+  return { isOverride: toTabId(rawTab) !== null && !isRetiredTabAlias(rawTab) };
 }
 
 /**
@@ -35,9 +27,9 @@ export function resolveLegacyOverride(
  *
  * `day` is one calendar day (YYYY-MM-DD, trip-local) with the same meaning in every view: the
  * Chronicle's selected day, and the day the Timeline tab scrolls to and marks. So
- * `?tab=timeline&day=D` is both the Tabs/Sidebar day link (`buildTripDayUrl`) and a Chronicle
- * visit to Timeline, and `clearLegacyParams` (back to the Chronicle) keeps `D`. The Timeline
- * scrolls once per mount and per change of `D`; other tabs ignore it.
+ * `?tab=timeline&day=D` opens the Timeline at that day, and `clearLegacyParams` (back to the
+ * Chronicle) keeps `D`. The Timeline scrolls once per mount and per change of `D`; other tabs
+ * ignore it.
  */
 export const CHRONICLE_STATE_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
 

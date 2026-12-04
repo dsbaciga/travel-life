@@ -56,20 +56,13 @@ describe('deep links', () => {
     expect(pdfImportReviewPath(12)).toBe('/saved-links?reviewImport=12');
   });
 
-  it('opens the right trip tab and highlights the created entity in the tabs layout', () => {
-    expect(createdEntityPath(39, 'LODGING', 5, 'tabs')).toBe('/trips/39?tab=lodging#lodging-5');
-    expect(createdEntityPath(39, 'TRANSPORTATION', 8, 'sidebar')).toBe(
-      '/trips/39?tab=transportation#transportation-8'
-    );
-  });
-
   it('opens the created item in the Chronicle', () => {
-    expect(createdEntityPath(39, 'LODGING', 5, 'chronicle')).toBe('/trips/39?item=lodging-5');
-    expect(createdEntityPath(39, 'ACTIVITY', 6, 'chronicle')).toBe('/trips/39?item=activity-6');
-    expect(createdEntityPath(39, 'TRANSPORTATION', 8, 'chronicle')).toBe(
+    expect(createdEntityPath(39, 'LODGING', 5)).toBe('/trips/39?item=lodging-5');
+    expect(createdEntityPath(39, 'ACTIVITY', 6)).toBe('/trips/39?item=activity-6');
+    expect(createdEntityPath(39, 'TRANSPORTATION', 8)).toBe(
       '/trips/39?item=transportation-8'
     );
-    expect(createdEntityPath(39, 'LOCATION', 2, 'chronicle')).toBe('/trips/39?view=places&place=2');
+    expect(createdEntityPath(39, 'LOCATION', 2)).toBe('/trips/39?view=places&place=2');
   });
 });
 

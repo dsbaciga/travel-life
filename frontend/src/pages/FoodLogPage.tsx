@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import foodLogService from "../services/foodLog.service";
 import { FOOD_RATINGS } from "../types/foodLog";
 import { ratingStars } from "../utils/foodLog";
-import { useTripLinks } from "../utils/tripLinks";
+import { tripLinks } from "../utils/tripLinks";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import FoodLogPhotoStrip from "../components/FoodLogPhotoStrip";
@@ -15,7 +15,6 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 /** Best meals across all trips: filter by minimum rating, order-again and text. */
 export default function FoodLogPage() {
-  const tripLinks = useTripLinks();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);

@@ -4,11 +4,9 @@ import Icon from "../ui/Icon";
 import type { Trip } from "../../types/trip";
 import type { TripTag } from "../../types/tag";
 import type { Checklist } from "../../types/checklist";
-import type { NavigationLayout } from "../../store/navigationStore";
 import { useTripTint, withAlpha } from "../../hooks/useTripTint";
 import TripSeriesBadge from "../TripSeriesBadge";
 import TripHeaderActions from "../TripHeaderActions";
-import NavigationLayoutToggle from "../NavigationLayoutToggle";
 import MarkdownRenderer from "../MarkdownRenderer";
 import JetLagCalculator from "../JetLagCalculator";
 import OfflineStatusBadge from "../pwa/OfflineStatusBadge";
@@ -37,18 +35,16 @@ interface TripCompactHeaderProps {
   checklists: Checklist[];
   userTimezone: string;
   headerRef: React.RefObject<HTMLDivElement | null>;
-  activeLayout: NavigationLayout;
-  onSelectLayout: (layout: NavigationLayout) => void;
   onManageTags: () => void;
   onShare: () => void;
   onDuplicate: () => void;
 }
 
 /**
- * The trip header for the Chronicle layout: title, status, dates and actions
+ * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. The Tabs and Sidebar layouts keep the full `TripHeroHeader`.
+ * the page. A full-editor visit (`?tab=`) keeps the full `TripHeroHeader`, which shows the cover photo.
  */
 export default function TripCompactHeader({
   trip,
@@ -56,8 +52,6 @@ export default function TripCompactHeader({
   checklists,
   userTimezone,
   headerRef,
-  activeLayout,
-  onSelectLayout,
   onManageTags,
   onShare,
   onDuplicate,
@@ -130,9 +124,6 @@ export default function TripCompactHeader({
         </div>
 
         <div className="flex flex-none items-center gap-2">
-          <div className="hidden md:block">
-            <NavigationLayoutToggle activeLayout={activeLayout} onSelect={onSelectLayout} />
-          </div>
           <TripHeaderActions
             tripId={trip.id}
             tripTitle={trip.title}
@@ -142,7 +133,6 @@ export default function TripCompactHeader({
             onDuplicate={onDuplicate}
             archived={trip.archived}
             variant="compact"
-            layout={{ active: activeLayout, onSelect: onSelectLayout }}
           />
         </div>
       </div>

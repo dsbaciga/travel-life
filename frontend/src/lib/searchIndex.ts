@@ -6,7 +6,6 @@
  */
 
 import type { IconName } from '../components/ui/Icon';
-import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
 import { buildTripItemUrl, buildTripPlaceUrl } from '../utils/tripLinks';
 
 // ============================================
@@ -525,28 +524,26 @@ export const ENTITY_TYPE_ICONS: Record<SearchableEntityType, IconName> = {
  * @param entityType - Type of entity
  * @param entityId - Entity ID
  * @param tripId - Trip ID
- * @param layout - Trip layout to build the link for; defaults to the one stored on this device
  * @returns URL path to navigate to
  */
 export function createResultUrl(
   entityType: SearchableEntityType,
   entityId: string,
-  tripId: string,
-  layout: NavigationLayout = useNavigationStore.getState().layout
+  tripId: string
 ): string {
   switch (entityType) {
     case 'TRIP':
       return `/trips/${entityId}`;
     case 'LOCATION':
-      return buildTripPlaceUrl(tripId, entityId, layout);
+      return buildTripPlaceUrl(tripId, entityId);
     case 'ACTIVITY':
-      return buildTripItemUrl(tripId, { type: 'activity', id: entityId }, layout);
+      return buildTripItemUrl(tripId, { type: 'activity', id: entityId });
     case 'JOURNAL':
-      return buildTripItemUrl(tripId, { type: 'journal', id: entityId }, layout);
+      return buildTripItemUrl(tripId, { type: 'journal', id: entityId });
     case 'TRANSPORTATION':
-      return buildTripItemUrl(tripId, { type: 'transportation', id: entityId }, layout);
+      return buildTripItemUrl(tripId, { type: 'transportation', id: entityId });
     case 'LODGING':
-      return buildTripItemUrl(tripId, { type: 'lodging', id: entityId }, layout);
+      return buildTripItemUrl(tripId, { type: 'lodging', id: entityId });
     default:
       return `/trips/${tripId}`;
   }

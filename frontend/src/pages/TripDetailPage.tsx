@@ -22,13 +22,6 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import { useClearPosition } from "../store/scrollStore";
 import { emergencyCardQueryKey } from "../hooks/useEmergencyCard";
 import TabGroup from "../components/TabGroup";
-import TripSidebar from "../components/TripSidebar";
-import NavigationLayoutToggle from "../components/NavigationLayoutToggle";
-import {
-  useNavigationStore,
-  useIsNarrowViewport,
-  type NavigationLayout,
-} from "../store/navigationStore";
 import {
   buildLegacyParams,
   buildTabParams,
@@ -145,24 +138,18 @@ export default function TripDetailPage() {
   // Enable scroll-to-highlight for entity link navigation
   useScrollToHighlight({ scrollDelay: 300 });
 
-  // Navigation layout preference (tabs vs sidebar vs chronicle)
-  const navigationLayout = useNavigationStore((state) => state.layout);
-
-  // `?tab=` / `?edit=` deep links render the legacy tab views for this visit
-  // only. The stored layout preference is left alone; only the layout toggle
-  // changes it.
-  const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
-    resolveLegacyOverride(navigationLayout, searchParams);
+  // A valid `?tab=` / `?edit=` link opens the tab views (the full editor) for this visit
+  // only; without one the page is the Chronicle.
+  const { isOverride: isLegacyOverride } = resolveLegacyOverride(searchParams);
   // An old `?tab=locations` link opens the Places tab (as does `?tab=cities`): rewrite it to `?tab=places`, keeping
   // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
-  // and `?tab=daily` links open Timeline in the Tabs and Sidebar layouts; under the Chronicle
-  // layout the `tab` param is dropped so the link simply opens the Chronicle.
+  // and `?tab=daily` links drop the `tab` param, so they simply open the Chronicle.
   useEffect(() => {
     const rawTab = searchParams.get("tab");
     if (!isLegacyTabAlias(rawTab)) return;
     const canonical = toTabId(rawTab);
     if (!canonical) return;
-    const dropTab = navigationLayout === "chronicle" && isRetiredTabAlias(rawTab);
+    const dropTab = isRetiredTabAlias(rawTab);
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -172,38 +159,12 @@ export default function TripDetailPage() {
       },
       { replace: true }
     );
-  }, [searchParams, setSearchParams, navigationLayout]);
+  }, [searchParams, setSearchParams]);
 
-  // The sidebar needs the `md` breakpoint; below it a stored Sidebar layout shows Tabs.
-  const isNarrow = useIsNarrowViewport();
-  const effectiveLayout =
-    isNarrow && overrideLayout === "sidebar" ? "tabs" : overrideLayout;
-  const setLayout = useNavigationStore((state) => state.setLayout);
-  // Choosing Chronicle always leaves a full-editor visit; Tabs and Sidebar are saved.
-  const handleSelectLayout = useCallback(
-    (next: NavigationLayout) => {
-      setLayout(next);
-      if (next === "chronicle") {
-        setSearchParams((current) => clearLegacyParams(current), { replace: true });
-      }
-    },
-    [setLayout, setSearchParams]
-  );
   const handleBackToChronicle = useCallback(
     () => setSearchParams((current) => clearLegacyParams(current)),
     [setSearchParams]
   );
-
-  // Picking Chronicle in the layout toggle while a deep link is open means
-  // "take me back to the Chronicle", so drop the override from the URL.
-  const previousLayoutRef = useRef(navigationLayout);
-  useEffect(() => {
-    const previous = previousLayoutRef.current;
-    previousLayoutRef.current = navigationLayout;
-    if (previous !== "chronicle" && navigationLayout === "chronicle") {
-      setSearchParams((current) => clearLegacyParams(current), { replace: true });
-    }
-  }, [navigationLayout, setSearchParams]);
 
   const [showTagsModal, setShowTagsModal] = useState(false);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
@@ -556,9 +517,9 @@ export default function TripDetailPage() {
 
       {/* Main Content */}
       {/* The app shell already renders the page's <main>. */}
-      <div className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
+      <div className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${isLegacyOverride ? "py-8" : "py-3 sm:py-6"}`}>
         <Breadcrumbs
-          className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${effectiveLayout === "chronicle" ? "!mb-1 sm:!mb-3" : ""}`}
+          className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${isLegacyOverride ? "" : "!mb-1 sm:!mb-3"}`}
           items={[
             {
               label: "Trips",
@@ -569,16 +530,14 @@ export default function TripDetailPage() {
           ]}
         />
 
-        {/* Trip Header: compact under the Chronicle, full hero for Tabs and Sidebar */}
-        {effectiveLayout === "chronicle" ? (
+        {/* Trip Header: compact for the Chronicle, full hero (with the cover photo) for a full-editor visit */}
+        {!isLegacyOverride ? (
           <TripCompactHeader
             trip={trip}
             tags={tags}
             checklists={checklists}
             userTimezone={userTimezone}
             headerRef={tripHeaderRef}
-            activeLayout={effectiveLayout}
-            onSelectLayout={handleSelectLayout}
             onManageTags={() => setShowTagsModal(true)}
             onShare={() => setShowShareModal(true)}
             onDuplicate={() => setShowDuplicateDialog(true)}
@@ -605,21 +564,10 @@ export default function TripDetailPage() {
           />
         )}
 
-        {/* Navigation Layout Toggle (Chronicle / Tabs / Sidebar) */}
-        {/* Under the Chronicle the toggle lives in the compact header's actions. */}
-        {effectiveLayout !== "chronicle" && (
-          <div className="flex justify-end mb-3">
-            <NavigationLayoutToggle
-              activeLayout={effectiveLayout}
-              onSelect={handleSelectLayout}
-            />
-          </div>
-        )}
-
         {isLegacyOverride && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 dark:border-dusk-700 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 text-sm">
             <span className="text-charcoal dark:text-warm-gray">
-              You are in the full editor for this visit. Your Chronicle layout is unchanged.
+              You are in the full editor for this visit.
             </span>
             <button
               type="button"
@@ -631,7 +579,7 @@ export default function TripDetailPage() {
           </div>
         )}
 
-        {effectiveLayout === "chronicle" ? (
+        {!isLegacyOverride ? (
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner.FullPage message="Loading chronicle…" />}>
               <TripChronicleView
@@ -655,32 +603,9 @@ export default function TripDetailPage() {
             </Suspense>
           </ErrorBoundary>
         ) : (
-        /* Sidebar Layout Container - Desktop only when sidebar mode enabled */
-        <div
-          className={
-            effectiveLayout === "sidebar" ? "md:flex md:gap-6" : ""
-          }
-        >
-          {/* Sidebar Navigation - Desktop only when sidebar layout selected */}
-          {effectiveLayout === "sidebar" && (
-            <TripSidebar
-              tabs={tabGroups}
-              activeTab={activeTab}
-              onTabChange={(tabId) => {
-                const tab = toTabId(tabId);
-                if (tab) changeTab(tab);
-              }}
-              className="sticky top-32 h-[calc(100vh-8rem)] rounded-lg shadow flex-shrink-0"
-            />
-          )}
-
-          {/* Main Content Column */}
-          <div
-            className={
-              effectiveLayout === "sidebar" ? "flex-1 min-w-0" : ""
-            }
-          >
-            {/* Tab Navigation - Mobile always, Desktop only when tabs layout selected */}
+        /* Full editor: the tab views, one at a time */
+        <>
+            {/* Tab strip */}
             <TabGroup
               id="trip-tabs"
               tabs={tabGroups}
@@ -689,9 +614,7 @@ export default function TripDetailPage() {
                 const target = toTabId(tabId);
                 if (target) changeTab(target);
               }}
-              className={`mb-6 sticky top-[65px] sm:top-32 [@media(max-height:600px)]:static bg-cream dark:bg-navy-900 z-20 ${
-                effectiveLayout === "sidebar" ? "md:hidden" : ""
-              }`}
+              className="mb-6 sticky top-[65px] sm:top-32 [@media(max-height:600px)]:static bg-cream dark:bg-navy-900 z-20"
             />
 
             {/* Tab Content with smooth transitions */}
@@ -1244,10 +1167,7 @@ export default function TripDetailPage() {
                 </div>
               )}
             </div>
-            {/* Close Main Content Column */}
-          </div>
-          {/* Close Sidebar Layout Container */}
-        </div>
+        </>
         )}
       </div>
 
