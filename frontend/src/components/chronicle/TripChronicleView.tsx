@@ -75,6 +75,8 @@ import ChronicleDayList from './ChronicleDayList';
 import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
+import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
+import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
@@ -119,7 +121,7 @@ interface TripChronicleViewProps {
 }
 
 type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
-type MobileSurface = 'stream' | 'cities' | 'phase' | 'map' | 'budget' | 'essentials';
+type MobileSurface = 'stream' | 'places' | 'phase' | 'map' | 'budget' | 'essentials';
 type MapScope = 'day' | 'trip' | 'photos';
 
 const PHASE_OPTIONS: Array<{ value: TripPhase; label: string }> = [
@@ -141,9 +143,9 @@ const MAP_SCOPES: Array<{ value: MapScope; label: string }> = [
   { value: 'photos', label: 'Photos' },
 ];
 
-const BROWSE_OPTIONS: Array<{ value: 'days' | 'cities'; label: string }> = [
+const BROWSE_OPTIONS: Array<{ value: 'days' | 'places'; label: string }> = [
   { value: 'days', label: 'Days' },
-  { value: 'cities', label: 'Cities' },
+  { value: 'places', label: 'Places' },
 ];
 
 /** Where a sticky bar sits: just under the app header (and the trip's floating header). */
@@ -248,10 +250,10 @@ export default function TripChronicleView({
   const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
   const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
-  // Browse by city instead of by day: the Cities switch on desktop, the Cities surface on mobile.
-  const showCities = urlState.view === 'cities';
-  const setShowCities = (show: boolean) => updateUrl(show ? { view: 'cities' } : { view: null, place: null });
-  // An item opened from the city view: select its block once the stream is on its day.
+  // Browse by city instead of by day: the Places switch on desktop, the Places surface on mobile.
+  const showPlaces = urlState.view === 'places';
+  const setShowPlaces = (show: boolean) => updateUrl(show ? { view: 'places' } : { view: null, place: null });
+  // An item opened from the Places view: select its block once the stream is on its day.
   const [pendingJump, setPendingJump] = useState<{ day: string; key: string } | null>(null);
   // The row to bring into view once it is on screen.
   const [scrollTarget, setScrollTarget] = useState<{ day: string; key: string } | null>(null);
@@ -270,6 +272,13 @@ export default function TripChronicleView({
   const [composerType, setComposerType] = useState<ComposerItemType>('activity');
   const [composerTitle, setComposerTitle] = useState('');
   const [composerNotes, setComposerNotes] = useState('');
+  // Unsaved edits in Details or the composer: leaving the page asks first.
+  // Details can be on screen twice (the side panel and, under a row, inline), so each reports for itself.
+  const [sideDirty, setSideDirty] = useState(false);
+  const [inlineDirty, setInlineDirty] = useState(false);
+  const inspectorDirty = sideDirty || inlineDirty;
+  const [composerDirty, setComposerDirty] = useState(false);
+  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm);
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -402,11 +411,15 @@ export default function TripChronicleView({
   // just is not on this trip yet stays: the trip's data may still be arriving.
   useEffect(() => {
     const remove = new Set(parsedUrl.invalid);
-    if (urlState.place !== null && urlState.view !== 'cities') remove.add('place');
-    if (remove.size > 0) {
-      setSearchParams((prev) => removeChronicleParams(prev, Array.from(remove)), { replace: true });
+    if (urlState.place !== null && urlState.view !== 'places') remove.add('place');
+    const hasLegacyView = searchParams.get('view') === 'cities';
+    if (remove.size > 0 || hasLegacyView) {
+      // Also rewrites an old `view=cities` to `view=places`.
+      setSearchParams((prev) => applyChronicleUrlState(removeChronicleParams(prev, Array.from(remove)), {}), {
+        replace: true,
+      });
     }
-  }, [parsedUrl, urlState, setSearchParams]);
+  }, [parsedUrl, urlState, searchParams, setSearchParams]);
 
   // Depend on the day keys' content, not the array identity: a background
   // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
@@ -448,14 +461,14 @@ export default function TripChronicleView({
     return () => cancelAnimationFrame(frame);
   }, [scrollTarget]);
 
-  // Cities: scroll to the place `?place=` names once its card is on the page.
+  // Places: scroll to the place `?place=` names once its card is on the page.
   useEffect(() => {
-    if (!showCities || urlState.place === null) return;
+    if (!showPlaces || urlState.place === null) return;
     const timer = window.setTimeout(() => {
       document.getElementById(`place-${urlState.place}`)?.scrollIntoView?.({ block: 'center' });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [showCities, urlState.place]);
+  }, [showPlaces, urlState.place]);
 
   // Precompute blocks for the active day
   const dayBlocks = useMemo(
@@ -712,7 +725,7 @@ export default function TripChronicleView({
     setMobileSurface('stream');
   };
 
-  // An item clicked in the city view: jump to its day and select its block (which opens the
+  // An item clicked in the Places view: jump to its day and select its block (which opens the
   // Inspector). Items with no day or no block (custom items) open their full form instead.
   const handleOpenCityItem = ({ type, id, dayKey }: CityItemRef & { dayKey: string | null }) => {
     const key = chronicleBlockKey(type, id);
@@ -754,12 +767,74 @@ export default function TripChronicleView({
 
   const handleJumpToDay = (day: string) => {
     setMobileSurface('stream');
-    if (showCities) updateUrl({ view: null, place: null });
+    if (showPlaces) updateUrl({ view: null, place: null });
     setSelectedDay(day);
     if (viewMode === 'trip') {
       document.querySelector<HTMLElement>(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'start' });
     }
   };
+
+  // Closing Details drops what is open. The side panel asks about its own unsaved edits; the inline
+  // one under a row goes away with the selection, so it is asked about here.
+  const closeDetails = async () => {
+    if (inlineDirty && !sideDirty) {
+      const discard = await confirm({
+        title: 'Discard unsaved changes?',
+        message: 'Your edits to this item will be lost.',
+        confirmLabel: 'Discard changes',
+        cancelLabel: 'Keep editing',
+        variant: 'warning',
+      });
+      if (!discard) return;
+    }
+    selectKey(null);
+    setMobileInspectKey(null);
+  };
+
+  // Keys for moving around the trip. They stand down while typing or while a dialog is open (see
+  // `useKeyboardShortcuts`). Esc closes Details; with unsaved edits the inspector asks first.
+  const selectedDayIndex = days.indexOf(selectedDay);
+  const todayInTrip = Boolean(todayKey && days.includes(todayKey));
+  const detailsOpen = selectedKey !== null || mobileInspectKey !== null;
+  useRegisterShortcuts([
+    {
+      key: '[',
+      description: 'Previous day',
+      category: 'Trip',
+      when: () => selectedDayIndex > 0,
+      action: () => handleJumpToDay(days[selectedDayIndex - 1]),
+    },
+    {
+      key: ']',
+      description: 'Next day',
+      category: 'Trip',
+      when: () => selectedDayIndex >= 0 && selectedDayIndex < days.length - 1,
+      action: () => handleJumpToDay(days[selectedDayIndex + 1]),
+    },
+    {
+      key: 't',
+      description: 'Go to today',
+      category: 'Trip',
+      when: () => todayInTrip && todayKey !== selectedDay,
+      action: () => todayKey && handleJumpToDay(todayKey),
+    },
+    {
+      key: 'a',
+      description: 'Add to the day',
+      category: 'Trip',
+      when: () => !composerOpen,
+      action: () => openComposer('activity'),
+    },
+    {
+      key: 'Escape',
+      description: 'Close Details',
+      category: 'Trip',
+      when: () => detailsOpen,
+      action: () => {
+        void closeDetails();
+      },
+    },
+  ]);
 
   const handleChangeViewMode = (mode: ChronicleViewMode) => {
     setViewMode(mode);
@@ -1018,7 +1093,7 @@ export default function TripChronicleView({
     );
   };
 
-  const renderInspector = (block: ChronicleBlock | null) => (
+  const renderInspector = (block: ChronicleBlock | null, slot: 'side' | 'inline' = 'side') => (
     <ChronicleInspector
       tripId={trip.id}
       block={block}
@@ -1027,6 +1102,7 @@ export default function TripChronicleView({
       tripTimezone={tripTimezone}
       onOpenLegacyTab={onOpenLegacyTab}
       focusToken={detailsFocusToken}
+      onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       onDeleted={() => {
         selectKey(null);
         setMobileInspectKey(null);
@@ -1041,6 +1117,8 @@ export default function TripChronicleView({
       }}
     />
   );
+
+  const renderInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline');
 
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
@@ -1228,7 +1306,7 @@ export default function TripChronicleView({
       journalCount={journalEntries.length}
       inspectedKey={selectedKey}
       inlineInspectKey={mobileInspectKey}
-      renderInspector={renderInspector}
+      renderInspector={renderInlineInspector}
       onInspect={handleInspectUnscheduled}
       onSchedule={handleQuickSchedule}
       onUseSavedLink={(link) =>
@@ -1276,7 +1354,7 @@ export default function TripChronicleView({
           value={phase}
           onChange={setPhase}
         />
-        {!showCities && (
+        {!showPlaces && (
           <div className="hidden lg:block">
             <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
           </div>
@@ -1361,20 +1439,20 @@ export default function TripChronicleView({
 
       {/* Phone: Day / Whole trip and the surface switch */}
       <div className="space-y-2.5 lg:hidden">
-        {days.length > 0 && !showCities && <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />}
+        {days.length > 0 && !showPlaces && <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />}
         <SegmentedControl
           ariaLabel="Show on this screen"
           size="sm"
           fullWidth
-          value={showCities ? 'cities' : mobileSurface}
+          value={showPlaces ? 'places' : mobileSurface}
           onChange={(surface) => {
-            setShowCities(surface === 'cities');
-            if (surface !== 'cities') setMobileSurface(surface);
+            setShowPlaces(surface === 'places');
+            if (surface !== 'places') setMobileSurface(surface);
           }}
           options={
             [
               { value: 'stream', label: 'Days' },
-              { value: 'cities', label: 'Cities' },
+              { value: 'places', label: 'Places' },
               { value: 'phase', label: phaseSurfaceLabel },
               { value: 'map', label: 'Map' },
               { value: 'budget', label: 'Budget' },
@@ -1388,7 +1466,7 @@ export default function TripChronicleView({
       <div
         className={`sticky z-20 -mx-1 flex items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP}`}
       >
-        {days.length > 0 && !showCities && viewMode === 'day' && (
+        {days.length > 0 && !showPlaces && viewMode === 'day' && (
           <div className="panel-tight flex min-w-0 flex-1 items-center justify-between gap-1 !p-1.5">
             <button
               type="button"
@@ -1421,7 +1499,7 @@ export default function TripChronicleView({
             </button>
           </div>
         )}
-        {canJumpToToday && !showCities && (
+        {canJumpToToday && !showPlaces && (
           <button type="button" onClick={() => todayKey && handleJumpToDay(todayKey)} className="btn-ghost-sm shrink-0">
             Today
           </button>
@@ -1438,8 +1516,8 @@ export default function TripChronicleView({
               ariaLabel="Browse the trip by"
               size="sm"
               fullWidth
-              value={showCities ? 'cities' : 'days'}
-              onChange={(value) => setShowCities(value === 'cities')}
+              value={showPlaces ? 'places' : 'days'}
+              onChange={(value) => setShowPlaces(value === 'places')}
               options={BROWSE_OPTIONS}
             />
             <div className="flex items-center justify-between">
@@ -1460,7 +1538,7 @@ export default function TripChronicleView({
                 getDayLabel={getDayLabel}
                 scrollable
                 onSelect={(d) => {
-                  if (showCities) {
+                  if (showPlaces) {
                     updateUrl({ day: d, item: null, view: null, place: null });
                     setSelectedKey(null);
                   } else {
@@ -1476,7 +1554,7 @@ export default function TripChronicleView({
         </aside>
 
         {/* Phase surface on a phone: the left aside's essentials, which the desktop aside hides below lg */}
-        {!showCities && mobileSurface === 'phase' && (
+        {!showPlaces && mobileSurface === 'phase' && (
           <section className="space-y-3 lg:hidden" aria-label="Trip essentials">
             <div className="flex justify-end">
               <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
@@ -1487,10 +1565,10 @@ export default function TripChronicleView({
           </section>
         )}
 
-        {/* Cities: the trip browsed by city, in place of the day stream and its side panel */}
-        {showCities && (
+        {/* Places: the trip browsed by city, in place of the day stream and its side panel */}
+        {showPlaces && (
           <section className="panel min-w-0 lg:col-span-9">
-            <Suspense fallback={<LoadingSpinner label="Loading cities…" className="py-12" />}>
+            <Suspense fallback={<LoadingSpinner label="Loading places…" className="py-12" />}>
               <TripCitiesView
                 tripId={trip.id}
                 tripTimezone={tripTimezone}
@@ -1503,7 +1581,7 @@ export default function TripChronicleView({
         )}
 
         {/* CENTER PANE: the stream */}
-        {!showCities && (
+        {!showPlaces && (
           <section
             className={`min-w-0 space-y-3.5 lg:col-span-5 ${mobileSurface !== 'stream' ? 'hidden lg:block' : ''}`}
           >
@@ -1611,7 +1689,7 @@ export default function TripChronicleView({
                 displayCurrency={displayCurrency}
                 tripTimezone={tripTimezone}
                 inlineInspectKey={mobileInspectKey}
-                renderInspector={renderInspector}
+                renderInspector={renderInlineInspector}
                 onSelectBlock={handleTripBlockSelect}
                 onCloseInline={() => setMobileInspectKey(null)}
                 showNotes={phase === 'relive'}
@@ -1652,7 +1730,7 @@ export default function TripChronicleView({
                     selectMode={selectMode}
                     onToggleSelect={toggleBulkKey}
                     onClick={() => handleStreamBlockClick(block.key)}
-                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInspector(block) : undefined}
+                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInlineInspector(block) : undefined}
                     onCloseInline={() => setMobileInspectKey(null)}
                   />
                 )}
@@ -1662,7 +1740,7 @@ export default function TripChronicleView({
         )}
 
         {/* RIGHT PANE: the side panel (desktop) and the phone's map, budget and essentials surfaces */}
-        {!showCities && (
+        {!showPlaces && (
           <aside
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
               mobileSurface === 'stream' || mobileSurface === 'phase' ? 'hidden lg:block' : ''
@@ -1721,6 +1799,7 @@ export default function TripChronicleView({
       <TripItemComposerModal
         isOpen={composerOpen}
         onClose={() => setComposerOpen(false)}
+        onDirtyChange={setComposerDirty}
         tripId={trip.id}
         tripTimezone={tripTimezone}
         dayKey={selectedDay}

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Leaving with unsaved edits asks first.** The Chronicle's Details panel and the Add to Day form ask before you follow a link or use the browser's back button with unsaved changes.
+- **Arrival for transport in Add to Day.** Set an arrival day, time and time zone; Details can set an arrival time zone. Both warn when the arrival is before the departure.
+- **Trip keyboard shortcuts.** `[` and `]` for the previous and next day, `t` for today, `a` for Add to Day and `Esc` to close Details. Press `?` to see them.
+- **The shared trip page groups places by city** in the order the trip reached them, and shows meals, custom items and the carrier and flight or vehicle number on transport. Costs, confirmation numbers, addresses, ratings and private notes are still never shared.
+- **Day links work in the Tabs and Sidebar layouts.** A link to a day opens Timeline scrolled to that day, and going back to the Chronicle keeps you on the same day.
+- **A map on Today even with no places.** The map shows the world (or the trip's places when today has no pins) with a short note, where it used to be a blank box.
 - **The Chronicle remembers where you are.** The day, the open item, the Days or Cities view and the Plan, Go or Relive phase are kept in the address, so Back, refresh and shared links return to the same spot.
 - **Links open the item itself.** Rows on the dashboard, search results, the calendar, On this day, deadlines, the food log and import notices now open the item on its day in the Chronicle (or its tab in the Tabs and Sidebar layouts) instead of the top of the trip.
 - **Trip layout setting.** Settings has a Trip layout choice, and the command palette switches between all three layouts.
@@ -28,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The places view is called Places, not Cities**, since a place need not be a city. Places are still grouped by city inside it. Trip addresses use `?view=places` and `?tab=places`; older links still open it.
+- **Trips, Places visited, Settings, Checklists, Companions, Albums and the trip form share the look of the trip page**: the same colours, headings, buttons and dialogs in both themes. Album, checklist and photo pickers use the standard dialog.
+- **More links open the item itself**: the route planner's saved places, linked bookings in Budget, and Edit in Timeline.
+- **The time zone picker reads "Use the trip's time zone".**
+- **Android uses the same words as the web**: Place, No day yet, Confirmation number, "A to B" for transport and "Untitled entry". The Today screen and day list number days from the trip's start.
 - **A compact trip header in the Chronicle layout**, so the itinerary starts much closer to the top. The description, tags and checklists are under "Trip details", which remembers whether you left it open. Share and Edit trip stay visible; Manage tags, Import PDF, Import CSV, Duplicate and Archive are in one "More trip actions" menu, and the layout switch sits in the header.
 - **The dashboard's Today list shows what the Chronicle shows**: custom items, meals, journal entries and expenses too, in the same words. Timed stops are numbered to match the map; everything else is listed under "Also today".
 - **One look for every switch.** Plan / Go / Relive, Days / Cities, Day / Whole trip, the map and side panel switches, the layout switch, and the Trips and dashboard calendar view switches now look and work the same, with arrow-key support. Solid gold is kept for the main action.
@@ -51,6 +62,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Printing a single day from the Chronicle left the first page nearly blank.** A day now flows across pages and a day heading stays with its first item. Items without a time print under "Also today", and rows no longer repeat the type or place.
+- **The keyboard shortcuts help (`?`) did not open.** It now does, and lists the trip shortcuts and search.
+- **Leaving the dashboard or trip Overview quickly could log a map error.**
+- **An all-day item on the shared trip page showed a 12:00 AM time.**
+- **Android took "today" from the UTC date** when deciding which past trips to keep on the phone.
+- **The trip form's unsaved-changes prompt left the old page on screen** after choosing to leave.
 - **The Sidebar layout on a phone showed an empty trip page.** Narrow screens now fall back to tabs.
 - **The Chronicle did not update after edits made in Timeline or the Unscheduled tab** until a refresh.
 - **The Chronicle's attention count did not refresh after editing items or deadlines elsewhere.**

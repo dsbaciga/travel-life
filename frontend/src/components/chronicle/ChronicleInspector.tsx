@@ -90,6 +90,7 @@ const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
   name: 'name',
   date: 'day',
   endAt: 'end',
+  arrivalAt: 'arrival',
   cost: 'cost',
   notes: 'notes',
 };
@@ -117,7 +118,7 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
     ['budget-summary', tripId],
     ['settle-up', tripId],
   ];
-  // An item's place decides where it sits in the by-city view.
+  // An item's place decides where it sits in the Places view.
   const cities: unknown[][] = [[...tripCitiesQueryKey(tripId)]];
   switch (entityType) {
     case 'activity':
@@ -176,6 +177,8 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  // Leaving the panel leaves nothing unsaved behind, so the page stops guarding it.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (incomingKey === shownKey) {
@@ -377,6 +380,15 @@ function InspectorBody({
         failWith({ endAt: 'The end time has to be after the start.' });
         return false;
       }
+      if (
+        block.entityType === 'transportation' &&
+        form.date &&
+        form.arrivalAt &&
+        convertDateTimeLocalToISO(form.arrivalAt, form.arrivalTimezone || formZone) < toIso()
+      ) {
+        failWith({ arrivalAt: "The arrival can't be before the departure." });
+        return false;
+      }
     }
 
     if (block.entityType === 'activity') {
@@ -415,9 +427,16 @@ function InspectorBody({
       }
       if (tzChanged) payload.startTimezone = form.timezone || null;
       // An arrival with no zone of its own follows the departure zone, so it moves with it.
-      const arrivalZone = block.raw?.endTimezone || formZone;
-      const arrivalFollowsZone = tzChanged && !block.raw?.endTimezone && form.arrivalAt !== '';
-      if (!clearDay && (form.arrivalAt !== seed.arrivalAt || arrivalFollowsZone)) {
+      const arrivalZone = form.arrivalTimezone || formZone;
+      const arrivalZoneChanged = form.arrivalTimezone !== seed.arrivalTimezone;
+      const arrivalFollowsZone = tzChanged && !form.arrivalTimezone && form.arrivalAt !== '';
+      if (arrivalZoneChanged) payload.endTimezone = form.arrivalTimezone || null;
+      if (
+        !clearDay &&
+        (form.arrivalAt !== seed.arrivalAt ||
+          arrivalFollowsZone ||
+          (arrivalZoneChanged && form.arrivalAt !== ''))
+      ) {
         payload.arrivalTime = form.arrivalAt
           ? convertDateTimeLocalToISO(form.arrivalAt, arrivalZone)
           : null;

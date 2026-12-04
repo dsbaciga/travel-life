@@ -24,6 +24,7 @@ import {
   toggleChecklistItem,
 } from '@/domain/mutations';
 import { placeLabelFor } from '@/domain/places';
+import { tripDayLabel, transportCarrierLine, transportRowTitle, UNTITLED_JOURNAL_ENTRY } from '@/domain/rowTitles';
 import { buildTripDays, unscheduledItems, type TimelineItem } from '@/domain/timeline';
 import { getDb } from '@/lib/db';
 import { successFeedback, tapFeedback, warningFeedback } from '@/lib/feedback';
@@ -43,17 +44,17 @@ import { entityTypeLabel } from '@/lib/labels';
 import { formatMoney } from '@/lib/summaries';
 import { showToast } from '@/lib/toast';
 
-type Mode = 'days' | 'cities' | 'types' | 'checklists' | 'review';
+type Mode = 'days' | 'places' | 'types' | 'checklists' | 'review';
 
-const TYPE_TABS: readonly { kind: FormKind; label: string }[] = [
-  { kind: 'ACTIVITY', label: 'Activities' },
-  { kind: 'TRANSPORTATION', label: 'Transport' },
-  { kind: 'LODGING', label: 'Stays' },
-  { kind: 'SAVED_LINK', label: 'Links' },
-  { kind: 'EXPENSE', label: 'Expenses' },
-  { kind: 'FOOD_LOG', label: 'Food log' },
-  { kind: 'JOURNAL_ENTRY', label: 'Journal' },
-  { kind: 'CUSTOM_ITEM', label: 'Custom' },
+const TYPE_TABS: readonly { kind: FormKind; label: string; empty: string }[] = [
+  { kind: 'ACTIVITY', label: 'Activities', empty: 'No activities yet' },
+  { kind: 'TRANSPORTATION', label: 'Transport', empty: 'No transport yet' },
+  { kind: 'LODGING', label: 'Stays', empty: 'No stays yet' },
+  { kind: 'SAVED_LINK', label: 'Links', empty: 'No saved links yet' },
+  { kind: 'EXPENSE', label: 'Expenses', empty: 'No expenses yet' },
+  { kind: 'FOOD_LOG', label: 'Food log', empty: 'Nothing in the food log yet' },
+  { kind: 'JOURNAL_ENTRY', label: 'Journal', empty: 'No journal entries yet' },
+  { kind: 'CUSTOM_ITEM', label: 'Custom', empty: 'No custom items yet' },
 ];
 
 /** Kinds whose rows show the place they are at. */
@@ -70,12 +71,37 @@ type DayRow =
   | { type: 'header'; key: string; dayKey: string; count: number }
   | { type: 'item'; key: string; dayKey: string; item: TimelineItem };
 
-function rowTitle(kind: FormKind, row: Record<string, unknown>): string {
+/** A place's name from its id, else the free text typed for it. */
+function endName(
+  places: readonly { id: EntityId; name: string }[],
+  id: unknown,
+  text: unknown
+): string | null {
+  const place = id === null || id === undefined ? undefined : places.find((p) => String(p.id) === String(id));
+  if (place) return place.name;
+  return typeof text === 'string' && text.trim() ? text : null;
+}
+
+/** "flight" -> "Flight"; a missing kind reads as "Transport". */
+function transportKindLabel(type: unknown): string {
+  return typeof type === 'string' && type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Transport';
+}
+
+function rowTitle(
+  kind: FormKind,
+  row: Record<string, unknown>,
+  places: readonly { id: EntityId; name: string }[]
+): string {
+  if (kind === 'TRANSPORTATION') {
+    const from = endName(places, row.startLocationId, row.startLocationText);
+    const to = endName(places, row.endLocationId, row.endLocationText);
+    return transportRowTitle(from, to, transportKindLabel(row.type));
+  }
   for (const key of [ENTITY_FORMS[kind].titleKey, 'name', 'title', 'url', 'restaurantName']) {
     const value = row[key];
     if (typeof value === 'string' && value.trim()) return value;
   }
-  return ENTITY_FORMS[kind].title;
+  return kind === 'JOURNAL_ENTRY' ? UNTITLED_JOURNAL_ENTRY : ENTITY_FORMS[kind].title;
 }
 
 export default function TripScreen() {
@@ -104,6 +130,8 @@ export default function TripScreen() {
   const items = useMemo(() => timeline?.items ?? [], [timeline]);
   const days = useMemo(() => (trip ? buildTripDays(trip, items) : []), [trip, items]);
   const unscheduled = useMemo(() => unscheduledItems(items), [items]);
+
+  const dayKeyList = useMemo(() => days.map((day) => day.dayKey), [days]);
 
   const dayRows = useMemo<DayRow[]>(() => {
     const rows: DayRow[] = [];
@@ -144,7 +172,7 @@ export default function TripScreen() {
     [days]
   );
 
-  /** "Swap / Add from Saved Links or Unscheduled" for one day. */
+  /** "Swap / Add from Saved Links or No day yet" for one day. */
   const addToDay = useCallback(
     (dayKey: string) => {
       if (!trip) return;
@@ -251,7 +279,7 @@ export default function TripScreen() {
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip label="Day by day" selected={mode === 'days'} onPress={() => setMode('days')} />
-        <Chip label="Cities" selected={mode === 'cities'} onPress={() => setMode('cities')} />
+        <Chip label="Places" selected={mode === 'places'} onPress={() => setMode('places')} />
         <Chip label="By type" selected={mode === 'types'} onPress={() => setMode('types')} />
         <Chip label="Checklists" selected={mode === 'checklists'} onPress={() => setMode('checklists')} />
         <Chip label="Review queue" selected={mode === 'review'} onPress={() => setMode('review')} />
@@ -274,6 +302,7 @@ export default function TripScreen() {
             row.type === 'header' ? (
               <Row style={styles.dayHeader}>
                 <AppText variant="heading" color={row.dayKey === todayKey ? palette.primary : undefined}>
+                  {tripDayLabel(trip, row.dayKey, dayKeyList) ? `${tripDayLabel(trip, row.dayKey, dayKeyList)} · ` : ''}
                   {formatDateOnly(`${row.dayKey}T00:00:00Z`, { weekday: 'short', month: 'short', day: 'numeric' })}
                   {row.dayKey === todayKey ? ' · Today' : ''}
                 </AppText>
@@ -297,7 +326,7 @@ export default function TripScreen() {
     );
   }
 
-  if (mode === 'cities') {
+  if (mode === 'places') {
     return (
       <Screen scroll={false} padded={false}>
         <CitiesList
@@ -361,11 +390,11 @@ export default function TripScreen() {
               </View>
             </View>
           }
-          ListEmptyComponent={<EmptyState title={`No ${ENTITY_FORMS[typeKind].title.toLowerCase()} yet`} />}
+          ListEmptyComponent={<EmptyState title={TYPE_TABS.find((tab) => tab.kind === typeKind)?.empty ?? 'Nothing here yet'} />}
           renderItem={({ item: row }) => (
             <View style={styles.rowWrap}>
               <Card
-                accessibilityLabel={rowTitle(typeKind, row)}
+                accessibilityLabel={rowTitle(typeKind, row, places)}
                 onPress={() =>
                   router.push({
                     pathname: '/entity/[kind]/[id]',
@@ -374,10 +403,15 @@ export default function TripScreen() {
                 }>
                 <Row style={styles.between}>
                   <AppText variant="heading" numberOfLines={1} style={styles.flex}>
-                    {rowTitle(typeKind, row)}
+                    {rowTitle(typeKind, row, places)}
                   </AppText>
                   {dirty?.has(`${typeKind}:${row.id}`) ? <PendingDot /> : null}
                 </Row>
+                {typeKind === 'TRANSPORTATION' && transportCarrierLine(row.company as string | null, row.referenceNumber as string | null) ? (
+                  <AppText variant="place" muted numberOfLines={1}>
+                    {transportCarrierLine(row.company as string | null, row.referenceNumber as string | null)}
+                  </AppText>
+                ) : null}
                 {PLACE_KINDS.has(typeKind) && placeLabelFor(places, row.locationId as EntityId | null | undefined) ? (
                   <AppText variant="place" muted numberOfLines={1}>
                     {placeLabelFor(places, row.locationId as EntityId | null | undefined)}

@@ -207,8 +207,8 @@ export default function ShareScreen() {
               ? `${content.latitude.toFixed(5)}, ${content.longitude.toFixed(5)}`
               : 'This link has no coordinates; the place is saved by name and can be pinned later.'}
           </AppText>
-          <Button label="Add location + activity" loading={busy} onPress={() => void savePlace(true)} />
-          <Button label="Save location only" variant="secondary" disabled={busy} onPress={() => void savePlace(false)} />
+          <Button label="Add place + activity" loading={busy} onPress={() => void savePlace(true)} />
+          <Button label="Save place only" variant="secondary" disabled={busy} onPress={() => void savePlace(false)} />
           <Button
             label="Save as link"
             variant="ghost"

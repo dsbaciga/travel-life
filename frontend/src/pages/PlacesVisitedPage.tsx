@@ -91,7 +91,7 @@ export default function PlacesVisitedPage() {
     return (
       <div className="max-w-[1600px] mx-auto px-4 py-8">
         <LibraryBackLink />
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-6">
+        <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray mb-6">
           Places visited
         </h1>
         <EmptyState
@@ -113,16 +113,16 @@ export default function PlacesVisitedPage() {
     // the bottom nav is hidden.
     <div className="h-[calc(100vh-8.25rem)] h-[calc(100dvh-8.25rem-env(safe-area-inset-bottom))] sm:h-[calc(100vh-9.25rem)] sm:h-[calc(100dvh-9.25rem-env(safe-area-inset-bottom))] md:h-[calc(100vh-5rem)] md:h-[calc(100dvh-5rem)] flex flex-col">
       {/* Header — compact on mobile so the map keeps the screen */}
-      <div className="bg-white dark:bg-dusk-800 border-b border-gray-200 dark:border-dusk-700 px-4 py-2 md:py-4">
+      <div className="bg-white dark:bg-dusk-800 border-b border-warm-gray dark:border-dusk-700 px-4 py-2 md:py-4">
         <div className="max-w-[1600px] mx-auto">
           {/* Small and tight here: this header is kept short so the map keeps the screen. */}
           <LibraryBackLink className="text-sm !mb-0 md:!mb-1" />
           <div className="flex justify-between items-center gap-3">
             <div className="min-w-0">
-              <h1 className="text-xl md:text-3xl font-bold text-gray-900 dark:text-white truncate">
+              <h1 className="font-display text-xl md:text-3xl font-bold text-charcoal dark:text-warm-gray truncate">
                 Places visited
               </h1>
-              <p className="text-sm md:text-base text-gray-600 dark:text-dusk-400 md:mt-1 truncate">
+              <p className="text-sm md:text-base text-slate dark:text-dusk-400 md:mt-1 truncate">
                 {displayedLocations.length}{" "}
                 {displayedLocations.length === 1 ? "place" : "places"}{" "}
                 {showFavoritesOnly
@@ -140,20 +140,16 @@ export default function PlacesVisitedPage() {
                     ? "Show all visited places"
                     : "Show only favorite places"
                 }
-                className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors ${
-                  showFavoritesOnly
-                    ? "bg-amber-500 dark:bg-gold text-white dark:text-navy-900"
-                    : "bg-gray-100 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-amber-100 dark:hover:bg-dusk-600"
-                }`}
+                className={`chip min-h-[44px] sm:min-h-[36px] text-sm ${showFavoritesOnly ? "chip-active" : ""}`}
               >
                 <Icon name={showFavoritesOnly ? "starFilled" : "star"} size={16} />
                 <span className="hidden sm:inline">
                   {favoritesLoading ? "Loading…" : "Favorites"}
                 </span>
               </button>
-              <div className="hidden sm:block text-sm text-gray-600 dark:text-dusk-400">
+              <div className="hidden sm:block text-sm text-slate dark:text-dusk-400">
                 <span className="inline-flex items-center gap-2">
-                  <span className="w-3 h-3 bg-blue-500 rounded-full"></span>
+                  <span className="w-3 h-3 bg-primary-500 dark:bg-gold rounded-full"></span>
                   Click markers to view details
                 </span>
               </div>
@@ -167,7 +163,7 @@ export default function PlacesVisitedPage() {
         {/* Map */}
         <div className="flex-1 relative z-0">
           {showFavoritesOnly && !favoritesLoading && displayedLocations.length === 0 ? (
-            <div className="h-full flex items-center justify-center bg-gray-50 dark:bg-dusk-900 px-4">
+            <div className="h-full flex items-center justify-center bg-parchment dark:bg-dusk-900 px-4">
               <EmptyState
                 icon="star"
                 message="No favorite places yet"
@@ -184,14 +180,14 @@ export default function PlacesVisitedPage() {
 
         {/* Sidebar - Selected Location Details */}
         {selectedLocation && (
-          <div className="w-80 bg-white dark:bg-dusk-800 border-l border-gray-200 dark:border-dusk-700 overflow-y-auto p-6">
+          <div className="w-80 bg-white dark:bg-dusk-800 border-l border-warm-gray dark:border-dusk-700 overflow-y-auto p-6">
             <div className="flex justify-between items-start mb-4">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+              <h2 className="font-display text-xl font-bold text-charcoal dark:text-warm-gray">
                 Place details
               </h2>
               <button
                 onClick={() => setSelectedLocation(null)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-dusk-200"
+                className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200"
                 aria-label="Close place details"
               >
                 <CloseIcon />
@@ -200,11 +196,11 @@ export default function PlacesVisitedPage() {
 
             <div className="space-y-4">
               <div>
-                <h3 className="font-semibold text-lg text-gray-900 dark:text-white mb-1">
+                <h3 className="font-display font-semibold text-xl text-charcoal dark:text-warm-gray mb-1">
                   {selectedLocation.name}
                 </h3>
                 {selectedLocation.category && (
-                  <p className="text-sm text-gray-600 dark:text-dusk-400">
+                  <p className="text-sm text-slate dark:text-dusk-400">
                     {selectedLocation.category.icon}{" "}
                     {selectedLocation.category.name}
                   </p>
@@ -213,10 +209,10 @@ export default function PlacesVisitedPage() {
 
               {selectedLocation.address && (
                 <div>
-                  <h4 className="text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+                  <h4 className="eyebrow text-slate dark:text-dusk-400 mb-1">
                     Address
                   </h4>
-                  <p className="text-sm text-gray-600 dark:text-dusk-400">
+                  <p className="text-sm text-slate dark:text-dusk-400">
                     {selectedLocation.address}
                   </p>
                 </div>
@@ -224,10 +220,10 @@ export default function PlacesVisitedPage() {
 
               {selectedLocation.notes && (
                 <div>
-                  <h4 className="text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+                  <h4 className="eyebrow text-slate dark:text-dusk-400 mb-1">
                     Notes
                   </h4>
-                  <p className="text-sm text-gray-600 dark:text-dusk-400 whitespace-pre-wrap">
+                  <p className="text-sm text-slate dark:text-dusk-400 whitespace-pre-wrap">
                     {selectedLocation.notes}
                   </p>
                 </div>
@@ -235,10 +231,10 @@ export default function PlacesVisitedPage() {
 
               {selectedLocation.latitude && selectedLocation.longitude && (
                 <div>
-                  <h4 className="text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+                  <h4 className="eyebrow text-slate dark:text-dusk-400 mb-1">
                     Coordinates
                   </h4>
-                  <p className="text-sm text-gray-600 dark:text-dusk-400 font-mono">
+                  <p className="text-sm text-slate dark:text-dusk-400 tabular-nums">
                     {Number(selectedLocation.latitude).toFixed(6)},{" "}
                     {Number(selectedLocation.longitude).toFixed(6)}
                   </p>

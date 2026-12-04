@@ -24,6 +24,7 @@ import toast from 'react-hot-toast';
 import { debugLogger } from '../utils/debugLogger';
 import { useDayJournalComposer, DayJournalActions } from './journal/DayJournalComposer';
 import { displayDayKeyToIso } from '../utils/displayDayKey';
+import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
 
 // New timeline components
 import {
@@ -103,6 +104,11 @@ interface TimelineProps {
     itemId?: number
   ) => void;
   onRefresh?: () => void;
+  /**
+   * YYYY-MM-DD from a `?day=` link. Once the days have loaded the Timeline scrolls to that
+   * day, outlines it and moves focus to its heading. Only trip days with a section match.
+   */
+  scrollToDay?: string | null;
 }
 
 const Timeline = ({
@@ -120,12 +126,14 @@ const Timeline = ({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onNavigateToTab: _onNavigateToTab,
   onRefresh,
+  scrollToDay,
 }: TimelineProps) => {
   // Create scoped logger for this component - memoized to prevent unnecessary re-renders
   const logger = useMemo(() => debugLogger.createScopedLogger('Timeline'), []);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
+  const tripLinks = useTripLinks();
 
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [weatherData, setWeatherData] = useState<Record<string, WeatherData>>({});
@@ -213,18 +221,24 @@ const Timeline = ({
     setCollapsedDays(new Set(allDateKeys));
   };
 
-  // Handle edit - navigate to the appropriate tab with edit parameter
+  // Handle edit: open the item through the shared link builder (the Chronicle, or the item's
+  // tab with `edit` under Tabs and Sidebar).
   const handleEdit = (item: TimelineItem) => {
-    const itemId = item.data.id;
-    const tabMap: Record<TimelineItemType, string> = {
-      activity: 'activities',
+    const typeMap: Record<TimelineItemType, ChronicleItemType> = {
+      activity: 'activity',
       transportation: 'transportation',
       lodging: 'lodging',
       journal: 'journal',
       customItem: 'custom',
     };
-    const tab = tabMap[item.type];
-    navigate(`/trips/${tripId}?tab=${tab}&edit=${itemId}`);
+    const dayKey = timelineItemDayKey(item, resolveTz(item.startTimezone, tripTimezone));
+    navigate(
+      tripLinks.itemUrl(tripId, {
+        type: typeMap[item.type],
+        id: item.data.id,
+        day: dayKey ? displayDayKeyToIso(dayKey) : null,
+      })
+    );
   };
 
   // Handle delete
@@ -1351,6 +1365,36 @@ const Timeline = ({
     }, withMaps ? 400 : 50);
   }, []);
 
+  // A `?day=` link: after the days load, open that day, scroll to it below the sticky header
+  // (the section's `scroll-mt`) and focus its heading. Runs once per day value per mount.
+  const linkedDayKey = useMemo(
+    () => (scrollToDay ? dayKeyForDateOnly(scrollToDay) : null),
+    [scrollToDay]
+  );
+  const scrolledToDayRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || !scrollToDay || !linkedDayKey) return;
+    if (scrolledToDayRef.current === scrollToDay) return;
+    if (!dayGroups.some((group) => group.dateKey === linkedDayKey)) return;
+    if (collapsedDays.has(linkedDayKey)) {
+      // Open the day first; this effect runs again once it is expanded.
+      setCollapsedDays((prev) => {
+        const next = new Set(prev);
+        next.delete(linkedDayKey);
+        return next;
+      });
+      return;
+    }
+    const section = document.getElementById(`timeline-day-${scrollToDay}`);
+    if (!section) return;
+    scrolledToDayRef.current = scrollToDay;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    section.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    section.querySelector<HTMLElement>('[data-day-heading]')?.focus({ preventScroll: true });
+  }, [loading, scrollToDay, linkedDayKey, dayGroups, collapsedDays]);
+
   if (loading) {
     return (
       <div className="text-center py-8 text-gray-900 dark:text-white">Loading timeline…</div>
@@ -1420,6 +1464,7 @@ const Timeline = ({
             userTimezone={userTimezone}
             viewMode={viewMode}
             isCollapsed={collapsedDays.has(dayGroup.dateKey)}
+            isLinkedDay={linkedDayKey === dayGroup.dateKey}
             showDualTimezone={!!showDualTimezone}
             mobileActiveTimezone={mobileActiveTimezone}
             linkSummaryMap={summaryMap}

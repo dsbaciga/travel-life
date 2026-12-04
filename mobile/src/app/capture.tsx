@@ -143,7 +143,7 @@ export default function CaptureScreen() {
 
   const options: Option[] = [
     { key: 'stop', icon: 'place', title: 'New activity / spontaneous stop', detail: 'Stamped now, linked to where you are', run: spontaneousStop },
-    { key: 'pin', icon: 'pin', title: 'New location pin — “I’m here”', detail: 'Drops a pin at your current GPS position', run: dropPin },
+    { key: 'pin', icon: 'pin', title: 'New place pin — “I’m here”', detail: 'Drops a pin at your current GPS position', run: dropPin },
     { key: 'camera', icon: 'camera', title: 'Snap a photo', detail: 'Auto-linked to the current activity and place', run: () => capturePhoto('camera') },
     { key: 'library', icon: 'photos', title: 'Add photos from library', detail: 'Uses each photo’s own time and GPS', run: () => capturePhoto('library') },
     { key: 'receipt', icon: 'receipt', title: 'Scan receipt / add expense', detail: 'Reads the total, currency and merchant', run: () => router.replace('/receipt') },

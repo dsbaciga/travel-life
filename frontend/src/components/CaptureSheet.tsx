@@ -73,7 +73,7 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
     label: 'Place',
     hint: 'A place you visited',
     icon: 'place',
-    tab: 'cities',
+    tab: 'places',
     opensForm: true,
   },
   {
@@ -162,12 +162,12 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
       return;
     }
     if (option.tab) {
-      if (option.tab === 'cities') {
-        // Chronicle opens the Cities view; the tabs layouts keep the add form (action=new).
+      if (option.tab === 'places') {
+        // Chronicle opens the Places view; the tabs layouts keep the add form (action=new).
         const url = tripLinks.placeUrl(trip.id);
         navigate(tripLinks.layout === 'chronicle' ? url : `${url}${option.opensForm ? '&action=new' : ''}`);
       } else {
-        navigate(`/trips/${trip.id}?tab=${option.tab}${option.opensForm ? '&action=new' : ''}`);
+        navigate(`${tripLinks.tabUrl(trip.id, option.tab)}${option.opensForm ? '&action=new' : ''}`);
       }
       onClose();
     }

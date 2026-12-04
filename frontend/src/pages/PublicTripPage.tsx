@@ -11,6 +11,9 @@ import type {
   PublicActivity,
   PublicTransportation,
   PublicLodging,
+  PublicLocation,
+  PublicCustomItem,
+  PublicMeal,
   PublicPhoto,
 } from '../services/share.service';
 import MarkdownRenderer from '../components/MarkdownRenderer';
@@ -23,6 +26,8 @@ import {
 import Icon, { type IconName } from '../components/ui/Icon';
 import { stayRowTitle, transportRowTitle, UNTITLED_JOURNAL_ENTRY } from '../utils/dayChronicle';
 import { titleCase } from '../utils/agendaPoints';
+import { OTHER_CITY_LABEL } from '../utils/tripCities';
+import { countryNameFromCode } from '../utils/countryDisplay';
 
 // ---------------------------------------------------------------------------
 // Date helpers.
@@ -66,6 +71,8 @@ type ItineraryEvent = { timezone: string | null } & (
   | { kind: 'lodging-checkin'; time: string | null; lodging: PublicLodging }
   | { kind: 'lodging-checkout'; time: string | null; lodging: PublicLodging }
   | { kind: 'lodging-staying'; time: null; lodging: PublicLodging }
+  | { kind: 'custom'; time: string | null; item: PublicCustomItem }
+  | { kind: 'meal'; time: string | null; meal: PublicMeal }
 );
 
 interface ItineraryDay {
@@ -134,6 +141,32 @@ function buildItinerary(trip: PublicTrip): ItineraryDay[] {
     }
   }
 
+  for (const item of trip.customItems ?? []) {
+    const timezone = resolveTimezone(item.timezone, trip.timezone);
+    push(dayKeyInTimezone(item.startTime, timezone), {
+      kind: 'custom',
+      time: item.startTime,
+      item,
+      timezone,
+    });
+  }
+
+  // A meal sits on its own day, else on the day of the activity it is linked to. The activity's
+  // clock time only applies when the meal is on that activity's day, as in the Chronicle.
+  const activityById = new Map(trip.activities.map((activity) => [activity.id, activity]));
+  for (const meal of trip.meals ?? []) {
+    const linked = meal.activityId != null ? activityById.get(meal.activityId) : undefined;
+    const timezone = resolveTimezone(linked?.timezone, trip.timezone);
+    const linkedDay = linked ? dayKeyInTimezone(linked.startTime, timezone) : null;
+    const day = meal.date ?? linkedDay;
+    push(day, {
+      kind: 'meal',
+      time: linked && linkedDay === day ? linked.startTime : null,
+      meal,
+      timezone,
+    });
+  }
+
   const sortedKeys = [...byDay.keys()].sort((a, b) => {
     if (a === UNSCHEDULED_KEY) return 1;
     if (b === UNSCHEDULED_KEY) return -1;
@@ -165,7 +198,87 @@ const EVENT_ICONS: Record<ItineraryEvent['kind'], IconName> = {
   'lodging-checkin': 'checkIn',
   'lodging-checkout': 'checkOut',
   'lodging-staying': 'lodging',
+  custom: 'custom',
+  meal: 'foodLog',
 };
+
+/** "Carbonara at Da Enzo", or just the restaurant when no dish was logged (as in the Chronicle). */
+const mealTitle = (meal: PublicMeal): string =>
+  meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName;
+
+// ---------------------------------------------------------------------------
+// Places by city
+// ---------------------------------------------------------------------------
+
+interface CityGroup {
+  key: string;
+  /** Null for places with no known city. Always last. */
+  city: string | null;
+  countryCode: string | null;
+  places: PublicLocation[];
+}
+
+/**
+ * The places grouped by city, cities in the order the trip reached them (earliest dated item,
+ * undated last, then by name), as the app's by-city view orders them. Returns null when no place
+ * has a city, so the page shows the flat list instead (an older payload, or nothing geocoded).
+ */
+function groupPlacesByCity(locations: PublicLocation[]): CityGroup[] | null {
+  if (!locations.some((location) => location.city)) return null;
+
+  const groups = new Map<string, CityGroup & { first: number }>();
+  const ms = (value: string | null | undefined) => {
+    const time = value ? Date.parse(value) : NaN;
+    return Number.isNaN(time) ? Infinity : time;
+  };
+
+  for (const location of locations) {
+    const city = location.city?.trim() || null;
+    const countryCode = city ? (location.countryCode ?? null) : null;
+    const key = city ? `${countryCode ?? ''}|${city.toLowerCase()}` : '|';
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, city, countryCode, places: [], first: Infinity };
+      groups.set(key, group);
+    }
+    group.places.push(location);
+    group.first = Math.min(group.first, ms(location.firstDate));
+  }
+
+  const ordered = [...groups.values()];
+  for (const group of ordered) {
+    group.places.sort((a, b) => {
+      const byDate = ms(a.firstDate) - ms(b.firstDate);
+      return byDate !== 0 && !Number.isNaN(byDate) ? byDate : a.name.localeCompare(b.name);
+    });
+  }
+  ordered.sort((a, b) => {
+    if ((a.city === null) !== (b.city === null)) return a.city === null ? 1 : -1;
+    if (a.first !== b.first) {
+      if (a.first === Infinity) return 1;
+      if (b.first === Infinity) return -1;
+      return a.first - b.first;
+    }
+    return (a.city ?? '').localeCompare(b.city ?? '');
+  });
+  return ordered;
+}
+
+function PlaceCard({ location }: { location: PublicLocation }) {
+  return (
+    <li className="p-3 rounded-xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm">
+      <div className="font-medium text-charcoal dark:text-white break-words">{location.name}</div>
+      {location.category && (
+        <div className="text-sm text-slate dark:text-dusk-400">{location.category}</div>
+      )}
+      {location.notes && (
+        <p className="text-sm text-slate dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
+          {location.notes}
+        </p>
+      )}
+    </li>
+  );
+}
 
 function EventCard({ event }: { event: ItineraryEvent }) {
   const time = formatTime(event.time, event.timezone);
@@ -187,7 +300,13 @@ function EventCard({ event }: { event: ItineraryEvent }) {
       const { from, to, type } = event.transport;
       title = transportRowTitle(from, to, type);
       // The kind of transport, unless the title is already just that.
-      subtitle = from && to ? titleCase(type) : null;
+      // then the carrier and number ("TAP Air Portugal TP 123"), never a booking number.
+      const carrierLine = [event.transport.carrier, event.transport.vehicleNumber]
+        .filter(Boolean)
+        .join(' ');
+      subtitle =
+        [from && to ? titleCase(type) : null, carrierLine || null].filter(Boolean).join(' · ') ||
+        null;
       if (from && to) arrow = { from, to };
       break;
     }
@@ -203,7 +322,19 @@ function EventCard({ event }: { event: ItineraryEvent }) {
       title = stayRowTitle('staying', event.lodging.name);
       subtitle = titleCase(event.lodging.type);
       break;
+    case 'custom':
+      title = event.item.name;
+      subtitle = [event.item.type, event.item.locationName].filter(Boolean).join(' · ') || null;
+      break;
+    case 'meal':
+      title = mealTitle(event.meal);
+      subtitle = event.meal.locationName;
+      break;
   }
+
+  const isAllDay =
+    (event.kind === 'activity' && event.activity.allDay) ||
+    (event.kind === 'custom' && event.item.allDay);
 
   return (
     <div className="flex gap-3 p-3 rounded-xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm">
@@ -212,12 +343,12 @@ function EventCard({ event }: { event: ItineraryEvent }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          {time && (
+          {time && !isAllDay && (
             <span className="text-sm font-semibold text-primary-700 dark:text-teal-300 tabular-nums">
               {time}
             </span>
           )}
-          {event.kind === 'activity' && event.activity.allDay && (
+          {isAllDay && (
             <span className="eyebrow text-primary-700 dark:text-teal-300">
               All day
             </span>
@@ -485,6 +616,7 @@ export default function PublicTripPage() {
   }
 
   const itinerary = buildItinerary(trip);
+  const cityGroups = groupPlacesByCity(trip.locations);
   const startDate = formatDateOnly(trip.startDate);
   const endDate = formatDateOnly(trip.endDate);
   const dateRange =
@@ -529,26 +661,35 @@ export default function PublicTripPage() {
         {trip.locations.length > 0 && (
           <section aria-label="Places">
             <SectionHeading>Places</SectionHeading>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {trip.locations.map((location) => (
-                <li
-                  key={location.id}
-                  className="p-3 rounded-xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm"
-                >
-                  <div className="font-medium text-charcoal dark:text-white break-words">
-                    {location.name}
-                  </div>
-                  {location.category && (
-                    <div className="text-sm text-slate dark:text-dusk-400">{location.category}</div>
-                  )}
-                  {location.notes && (
-                    <p className="text-sm text-slate dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
-                      {location.notes}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
+            {cityGroups ? (
+              <div className="space-y-6">
+                {cityGroups.map((group) => {
+                  const country = group.countryCode ? countryNameFromCode(group.countryCode) : '';
+                  const count = `${group.places.length} ${group.places.length === 1 ? 'place' : 'places'}`;
+                  return (
+                    <div key={group.key}>
+                      <h3 className="font-display text-xl font-bold text-charcoal dark:text-white break-words">
+                        {group.city ?? OTHER_CITY_LABEL}
+                      </h3>
+                      <p className="eyebrow text-primary-600 dark:text-gold mb-2">
+                        {[country, count].filter(Boolean).join(' · ')}
+                      </p>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {group.places.map((location) => (
+                          <PlaceCard key={location.id} location={location} />
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {trip.locations.map((location) => (
+                  <PlaceCard key={location.id} location={location} />
+                ))}
+              </ul>
+            )}
           </section>
         )}
 

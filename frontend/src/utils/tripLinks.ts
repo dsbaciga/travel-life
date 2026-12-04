@@ -107,16 +107,28 @@ export function buildTripItemUrl(
   ]);
 }
 
-/** Link to one day. The tabs layouts have no day deep link, so they open the trip. */
+/**
+ * Link to one day.
+ *
+ * Chronicle: `?day=YYYY-MM-DD` selects that day. Tabs and Sidebar: `?tab=timeline&day=YYYY-MM-DD`
+ * opens the Timeline tab, which scrolls to and marks that day. `day` means the same calendar
+ * day in both (see `CHRONICLE_STATE_PARAMS`), so going back to the Chronicle lands on it.
+ * With no valid day the link just opens the trip.
+ */
 export function buildTripDayUrl(
   tripId: number | string,
   day: string | null | undefined,
   layout: NavigationLayout
 ): string {
-  if (layout === 'chronicle' && day && DAY_KEY.test(day)) {
-    return withQuery(tripPath(tripId), [['day', day]]);
+  const validDay = day && DAY_KEY.test(day) ? day : null;
+  if (layout === 'chronicle') {
+    return withQuery(tripPath(tripId), [['day', validDay]]);
   }
-  return tripPath(tripId);
+  if (!validDay) return tripPath(tripId);
+  return withQuery(tripPath(tripId), [
+    ['tab', 'timeline'],
+    ['day', validDay],
+  ]);
 }
 
 /** Link to the trip's places, optionally highlighting one. */
@@ -127,12 +139,12 @@ export function buildTripPlaceUrl(
 ): string {
   if (layout === 'chronicle') {
     return withQuery(tripPath(tripId), [
-      ['view', 'cities'],
+      ['view', 'places'],
       ['place', placeId],
     ]);
   }
   return withQuery(tripPath(tripId), [
-    ['tab', 'cities'],
+    ['tab', 'places'],
     ['highlight', placeId],
   ]);
 }

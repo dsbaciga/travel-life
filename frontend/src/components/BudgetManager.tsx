@@ -35,6 +35,7 @@ import { getFullAssetUrl } from "../lib/config";
 import type { ReceiptScanResult } from "../services/receiptScan.service";
 import { receiptToExpenseForm, type ScannedField } from "../utils/receiptPrefill";
 import Icon from "./ui/Icon";
+import { useTripLinks } from "../utils/tripLinks";
 
 /**
  * BudgetManager handles the trip budget and expense tracking tab.
@@ -77,9 +78,9 @@ const EMPTY_EXPENSE_FORM: ExpenseFormState = {
   notes: "",
 };
 
-/** Trip tab and label of each kind of booking an expense can be the cost of. */
-const LINKED_ENTITY_TABS = {
-  activity: "activities",
+/** Trip item type and label of each kind of booking an expense can be the cost of. */
+const LINKED_ENTITY_ITEM_TYPES = {
+  activity: "activity",
   transportation: "transportation",
   lodging: "lodging",
   customItem: "custom",
@@ -102,6 +103,7 @@ export default function BudgetManager({
   onUpdate,
 }: BudgetManagerProps) {
   const queryClient = useQueryClient();
+  const tripLinks = useTripLinks();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
   // Budget editing state
@@ -998,7 +1000,10 @@ export default function BudgetManager({
                     </span>
                     {expense.linkedEntity && (
                       <Link
-                        to={`/trips/${tripId}?tab=${LINKED_ENTITY_TABS[expense.linkedEntity.type]}&edit=${expense.linkedEntity.id}`}
+                        to={tripLinks.itemUrl(tripId, {
+                          type: LINKED_ENTITY_ITEM_TYPES[expense.linkedEntity.type],
+                          id: expense.linkedEntity.id,
+                        })}
                         className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-primary-200 text-primary-700 hover:bg-primary-50 dark:border-gold/30 dark:text-gold dark:hover:bg-navy-900"
                         title={`This is the cost of ${expense.linkedEntity.name}. Edit the ${LINKED_ENTITY_LABELS[expense.linkedEntity.type]} to change its details.`}
                         data-testid="linked-booking-badge"

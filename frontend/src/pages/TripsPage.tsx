@@ -530,7 +530,7 @@ export default function TripsPage() {
       <main className="max-w-[1600px] mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <h2 className="text-3xl font-bold text-charcoal dark:text-warm-gray font-display">My trips</h2>
+          <h1 className="text-3xl font-bold text-charcoal dark:text-warm-gray font-display">My trips</h1>
           <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-3 sm:w-auto">
             <Link
               to="/trip-series"
@@ -566,7 +566,7 @@ export default function TripsPage() {
         </div>
 
         {/* Filter Bar */}
-        <div className="relative z-30 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-xl border-2 border-primary-500/10 dark:border-sky/10 mb-6 space-y-4">
+        <div className="relative z-30 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 mb-6 space-y-4">
           {/* Search and Sort Row */}
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Search Input */}
@@ -620,14 +620,14 @@ export default function TripsPage() {
               options={statusOptions}
               selected={statusFilter}
               onChange={handleStatusFilterChange}
-              placeholder="All Statuses"
+              placeholder="All statuses"
             />
             {tripTypeOptions.length > 0 && (
               <MultiSelectDropdown
                 options={tripTypeOptions}
                 selected={tripTypeFilter}
                 onChange={handleTripTypeFilterChange}
-                placeholder="All Types"
+                placeholder="All types"
               />
             )}
 

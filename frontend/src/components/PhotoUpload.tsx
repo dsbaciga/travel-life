@@ -62,7 +62,7 @@ export default function PhotoUpload({
   const abortControllerRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef(true);
 
-  // Photos at a place show up under its city, so refresh the by-city view too.
+  // Photos at a place show up under its city, so refresh the Places view too.
   const finishUpload = useCallback(() => {
     invalidatePlaces();
     onPhotoUploaded();

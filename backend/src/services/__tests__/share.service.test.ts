@@ -96,6 +96,8 @@ function buildSensitiveTripRow() {
         longitude: 12.4922,
         notes: 'Book ahead',
         excludeFromMap: false,
+        city: 'Rome',
+        countryCode: 'IT',
         address: '  Piazza del Colosseo 1',
         cost: 18,
         currency: 'EUR',
@@ -142,6 +144,8 @@ function buildSensitiveTripRow() {
         bookingUrl: 'https://airline.example.com/booking',
         seatNumber: '14C',
         company: 'Alitalia',
+        startLocationId: null,
+        endLocationId: 11,
       },
     ],
     lodging: [
@@ -161,10 +165,42 @@ function buildSensitiveTripRow() {
         roomNumber: '512',
       },
     ],
+    customItems: [
+      {
+        id: 71,
+        name: 'Opera night',
+        type: { name: 'Concert' },
+        allDay: false,
+        startTime: new Date('2026-07-03T19:00:00Z'),
+        endTime: null,
+        timezone: 'Europe/Rome',
+        locationId: 11,
+        // --- must never be exposed ---
+        notes: 'Private custom note',
+        url: 'https://tickets.example.com/opera',
+        confirmationNumber: 'CUS-CONF-3',
+        cost: 140,
+      },
+    ],
+    foodLogEntries: [
+      {
+        id: 81,
+        restaurantName: 'Da Enzo',
+        dish: 'Carbonara',
+        date: new Date('2026-07-02T00:00:00Z'),
+        activityId: 21,
+        locationId: 11,
+        // --- must never be exposed ---
+        rating: 5,
+        notes: 'Secret meal note',
+        orderAgain: true,
+      },
+    ],
     journalEntries: [
       {
         id: 51,
         title: 'Day one',
+        locationId: null,
         content: 'Arrived in Rome!',
         date: new Date('2026-07-01T00:00:00Z'),
         entryType: 'daily',
@@ -339,6 +375,8 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       'seatNumber',
       'roomNumber',
       'address',
+      'rating',
+      'orderAgain',
       'budget',
       'userId',
       'immichAssetId',
@@ -370,6 +408,10 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       '12345',
       '780.5',
       '2100',
+      'CUS-CONF-3',
+      'Private custom note',
+      'Secret meal note',
+      'https://tickets.example.com/opera',
     ]) {
       expect(serialised).not.toContain(value);
     }
@@ -381,11 +423,13 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
     expect(Object.keys(payload).sort()).toEqual(
       [
         'activities',
+        'customItems',
         'description',
         'endDate',
         'journalEntries',
         'locations',
         'lodging',
+        'meals',
         'photos',
         'startDate',
         'timezone',
@@ -397,7 +441,24 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
     );
 
     expect(Object.keys(payload.locations[0]).sort()).toEqual(
-      ['category', 'excludeFromMap', 'id', 'latitude', 'longitude', 'name', 'notes'].sort()
+      [
+        'category',
+        'city',
+        'countryCode',
+        'excludeFromMap',
+        'firstDate',
+        'id',
+        'latitude',
+        'longitude',
+        'name',
+        'notes',
+      ].sort()
+    );
+    expect(Object.keys(payload.customItems[0]).sort()).toEqual(
+      ['allDay', 'endTime', 'id', 'locationName', 'name', 'startTime', 'timezone', 'type'].sort()
+    );
+    expect(Object.keys(payload.meals[0]).sort()).toEqual(
+      ['activityId', 'date', 'dish', 'id', 'locationName', 'restaurantName'].sort()
     );
     expect(Object.keys(payload.activities[0]).sort()).toEqual(
       [
@@ -413,7 +474,18 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       ].sort()
     );
     expect(Object.keys(payload.transportation[0]).sort()).toEqual(
-      ['endTimezone', 'from', 'id', 'scheduledEnd', 'scheduledStart', 'startTimezone', 'to', 'type'].sort()
+      [
+        'carrier',
+        'endTimezone',
+        'from',
+        'id',
+        'scheduledEnd',
+        'scheduledStart',
+        'startTimezone',
+        'to',
+        'type',
+        'vehicleNumber',
+      ].sort()
     );
     expect(Object.keys(payload.lodging[0]).sort()).toEqual(
       ['checkInDate', 'checkOutDate', 'id', 'name', 'timezone', 'type'].sort()
@@ -440,11 +512,84 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       longitude: 12.4922,
       notes: 'Book ahead',
       excludeFromMap: false,
+      city: 'Rome',
+      countryCode: 'IT',
+      // The earliest dated item at the place: the flight that arrives there (2026-07-01T20:00Z).
+      firstDate: '2026-07-01T20:00:00.000Z',
     });
     // Activity->location name comes from the activity's own locationId.
     expect(payload.activities[0].locationName).toBe('Colosseum');
     expect(payload.transportation[0].from).toBe('JFK');
     expect(payload.transportation[0].to).toBe('FCO');
+  });
+
+  it('carries the carrier and flight number, but not the confirmation, booking or seat', async () => {
+    const payload = await shareService.getPublicTrip(VALID_TOKEN);
+    expect(payload.transportation[0].carrier).toBe('Alitalia');
+    expect(payload.transportation[0].vehicleNumber).toBe('AZ609');
+  });
+
+  it('shows custom items and meals with only their safe fields', async () => {
+    const payload = await shareService.getPublicTrip(VALID_TOKEN);
+    expect(payload.customItems[0]).toEqual({
+      id: 71,
+      name: 'Opera night',
+      type: 'Concert',
+      allDay: false,
+      startTime: '2026-07-03T19:00:00.000Z',
+      endTime: null,
+      timezone: 'Europe/Rome',
+      locationName: 'Colosseum',
+    });
+    expect(payload.meals[0]).toEqual({
+      id: 81,
+      restaurantName: 'Da Enzo',
+      dish: 'Carbonara',
+      date: '2026-07-02',
+      activityId: 21,
+      locationName: 'Colosseum',
+    });
+  });
+
+  it('hides the city of a place whose city is unknown, and its country code', async () => {
+    const row = buildSensitiveTripRow();
+    row.locations[0].city = null as unknown as string;
+    mockPrismaClient.trip.findFirst.mockResolvedValue(row);
+    const place = (await shareService.getPublicTrip(VALID_TOKEN)).locations[0];
+    expect(place.city).toBeNull();
+    expect(place.countryCode).toBeNull();
+  });
+
+  it('asks the database only for whitelisted columns (explicit select, no expenses)', async () => {
+    await shareService.getPublicTrip(VALID_TOKEN);
+    const args = mockPrismaClient.trip.findFirst.mock.calls[0][0] as {
+      include?: unknown;
+      select?: Record<string, unknown>;
+    };
+    expect(args.include).toBeUndefined();
+    const asked = JSON.stringify(args.select);
+    for (const field of [
+      'cost',
+      'confirmationNumber',
+      'bookingReference',
+      'bookingUrl',
+      'seatNumber',
+      'address',
+      'rating',
+      'expenses',
+      'userId',
+    ]) {
+      expect(asked).not.toContain(`"${field}"`);
+    }
+    expect(asked).not.toContain('"notes":true,"locationId"'); // custom item notes are never selected
+    const select = args.select as { customItems: { select: Record<string, unknown> }; foodLogEntries: { select: Record<string, unknown> } };
+    expect(select.customItems.select).not.toHaveProperty('notes');
+    expect(select.foodLogEntries.select).not.toHaveProperty('notes');
+  });
+
+  it('serves nothing from a share that is switched off, new sections included', async () => {
+    mockPrismaClient.trip.findFirst.mockResolvedValue(null);
+    await expect(shareService.getPublicTrip(VALID_TOKEN)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it('gives a null locationName when the activity has no locationId or an unknown one', async () => {
@@ -499,9 +644,9 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
     await shareService.getPublicTrip(VALID_TOKEN);
 
     const args = mockPrismaClient.trip.findFirst.mock.calls[0][0] as {
-      include: { photos: { where: Record<string, unknown> } };
+      select: { photos: { where: Record<string, unknown> } };
     };
-    expect(args.include.photos.where).toEqual({ source: 'local', mediaType: 'image' });
+    expect(args.select.photos.where).toEqual({ source: 'local', mediaType: 'image' });
   });
 });
 

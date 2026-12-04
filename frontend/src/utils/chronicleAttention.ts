@@ -44,7 +44,7 @@ export function attentionTarget(issue: ValidationIssue, days: string[]): Attenti
     case 'booking_deadline':
       return { kind: 'tab', tab: 'deadlines', label: 'Open deadlines' };
     case 'location_closed':
-      return { kind: 'tab', tab: 'cities', label: 'Open cities' };
+      return { kind: 'tab', tab: 'places', label: 'Open places' };
     default:
       break;
   }

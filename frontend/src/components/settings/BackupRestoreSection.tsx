@@ -122,20 +122,20 @@ export default function BackupRestoreSection({
   return (
     <div className="space-y-6">
       {/* Create Backup */}
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+      <div className="card">
+        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
           Create backup
         </h2>
-        <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
+        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
           Download a complete backup of all your travel data including trips,
           photos, places, activities, journal entries, and more. The backup
           is saved as a JSON file that you can store safely.
         </p>
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
-          <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
+        <div className="bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg p-4 mb-4">
+          <h3 className="text-sm font-semibold text-primary-900 dark:text-accent-100 mb-2">
             What's included in the backup:
           </h3>
-          <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-disc list-inside">
+          <ul className="text-sm text-primary-800 dark:text-accent-200 space-y-1 list-disc list-inside">
             <li>All trips with full details</li>
             <li>Places, activities, transport, and stays</li>
             <li>Photo metadata (not actual photo files)</li>
@@ -153,7 +153,7 @@ export default function BackupRestoreSection({
           {backupInProgress ? (
             <>
               <Icon name="spinner" size={16} className="animate-spin -ml-1 mr-2 text-white align-text-bottom" />
-              Creating Backup…
+              Creating backup…
             </>
           ) : (
             "Download backup"
@@ -161,12 +161,12 @@ export default function BackupRestoreSection({
         </button>
       </div>
 
-      {/* Restore from Backup */}
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-          Restore from Backup
+      {/* Restore from backup */}
+      <div className="card">
+        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
+          Restore from backup
         </h2>
-        <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
+        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
           Upload a backup file to restore your data. You can choose to replace
           all existing data or merge the backup with your current data.
         </p>
@@ -174,7 +174,7 @@ export default function BackupRestoreSection({
         {/* Warning */}
         <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-4">
           <h3 className="text-sm font-semibold text-yellow-900 dark:text-yellow-100 mb-2">
-            <Icon name="alert" size={16} className="align-text-bottom" /> Important Warning
+            <Icon name="alert" size={16} className="align-text-bottom" /> Important warning
           </h3>
           <p className="text-sm text-yellow-800 dark:text-yellow-200">
             If you choose "Clear existing data", ALL your current data will be
@@ -187,7 +187,7 @@ export default function BackupRestoreSection({
         <div className="mb-4">
           <label
             htmlFor="backup-file-input"
-            className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2"
+            className="label"
           >
             Select backup file
           </label>
@@ -196,17 +196,17 @@ export default function BackupRestoreSection({
             type="file"
             accept=".json"
             onChange={handleBackupFileSelect}
-            className="block w-full text-sm text-gray-900 dark:text-dusk-100
+            className="block w-full text-sm text-charcoal dark:text-dusk-100
               file:mr-4 file:py-2 file:px-4
               file:rounded-lg file:border-0
               file:text-sm file:font-semibold
-              file:bg-blue-50 file:text-blue-700
-              hover:file:bg-blue-100
-              dark:file:bg-blue-900 dark:file:text-blue-100
-              dark:hover:file:bg-blue-800"
+              file:bg-primary-50 file:text-primary-800
+              hover:file:bg-primary-100
+              dark:file:bg-gold/15 dark:file:text-gold
+              dark:hover:file:bg-gold/25"
           />
           {selectedBackupFile && (
-            <p className="mt-2 text-sm text-gray-600 dark:text-dusk-400">
+            <p className="mt-2 text-sm text-slate dark:text-dusk-400">
               Selected: {selectedBackupFile.name}
             </p>
           )}
@@ -224,10 +224,10 @@ export default function BackupRestoreSection({
                   clearExistingData: e.target.checked,
                 })
               }
-              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500
-                dark:border-dusk-600 dark:bg-dusk-700 dark:focus:ring-blue-400"
+              className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
+                dark:border-dusk-600 dark:bg-dusk-700 "
             />
-            <span className="ml-2 text-sm text-gray-700 dark:text-dusk-300">
+            <span className="ml-2 text-sm text-charcoal dark:text-dusk-300">
               Clear existing data (recommended)
             </span>
           </label>
@@ -241,10 +241,10 @@ export default function BackupRestoreSection({
                   importPhotos: e.target.checked,
                 })
               }
-              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500
-                dark:border-dusk-600 dark:bg-dusk-700 dark:focus:ring-blue-400"
+              className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
+                dark:border-dusk-600 dark:bg-dusk-700 "
             />
-            <span className="ml-2 text-sm text-gray-700 dark:text-dusk-300">
+            <span className="ml-2 text-sm text-charcoal dark:text-dusk-300">
               Import photo metadata
             </span>
           </label>
@@ -263,22 +263,22 @@ export default function BackupRestoreSection({
               Restoring…
             </>
           ) : (
-            "Restore from Backup"
+            "Restore from backup"
           )}
         </button>
       </div>
 
       {/* Backup Tips */}
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
+      <div className="card">
+        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
           Backup best practices
         </h2>
-        <ul className="text-sm text-gray-600 dark:text-dusk-400 space-y-2 list-disc list-inside">
+        <ul className="text-sm text-slate dark:text-dusk-400 space-y-2 list-disc list-inside">
           <li>
             Create regular backups, especially before making major changes
           </li>
           <li>
-            Store backup files in a safe location (cloud storage, external
+            Store backup files somewhere safe (cloud storage, external
             drive)
           </li>
           <li>

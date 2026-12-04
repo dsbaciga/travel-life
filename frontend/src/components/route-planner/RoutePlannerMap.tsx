@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import AppTileLayer from '../AppTileLayer';
 import MapTouchGuard from '../map/MapTouchGuard';
+import MapUnmountGuard from '../map/MapUnmountGuard';
 import type { TripStop } from '../../types/tripStop';
 
 interface RoutePlannerMapProps {
@@ -43,9 +44,9 @@ function FitToPoints({ points }: { points: [number, number][] }) {
   useEffect(() => {
     if (points.length === 0) return;
     if (points.length === 1) {
-      map.setView(points[0], 8);
+      map.setView(points[0], 8, { animate: false });
     } else {
-      map.fitBounds(L.latLngBounds(points), { padding: [40, 40] });
+      map.fitBounds(L.latLngBounds(points), { padding: [40, 40], animate: false });
     }
     // `points` is represented by `signature`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,6 +110,7 @@ export default function RoutePlannerMap({
         <FitToPoints points={points} />
         <InvalidateOnResize />
         <MapTouchGuard />
+        <MapUnmountGuard />
 
         {points.length > 1 && (
           <Polyline

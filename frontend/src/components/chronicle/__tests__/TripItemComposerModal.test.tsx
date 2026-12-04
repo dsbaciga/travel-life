@@ -477,4 +477,91 @@ describe('TripItemComposerModal', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
+  describe('transport arrival', () => {
+    it('offers arrival only for transport', () => {
+      renderComposer({ initialType: 'transportation' });
+      expect(screen.getByLabelText('Arrival day')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Arrival time/)).toBeInTheDocument();
+    });
+
+    it('does not offer arrival for an activity', () => {
+      renderComposer({ initialType: 'activity' });
+      expect(screen.queryByLabelText('Arrival day')).toBeNull();
+    });
+
+    it('sends no arrival when none is entered', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'transportation' });
+      await user.type(screen.getByLabelText(/From \(origin/), 'Roma Termini');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+      const input = mocks.createTransportation.mock.calls[0][0];
+      expect(input.arrivalTime).toBeUndefined();
+      expect(input.endTimezone).toBeUndefined();
+    });
+
+    it('sends the arrival in the trip zone on the departure day by default', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'transportation' });
+      await user.type(screen.getByLabelText(/From \(origin/), 'Roma Termini');
+      fireEvent.change(screen.getByLabelText('Departure time'), { target: { value: '09:00' } });
+      fireEvent.change(screen.getByLabelText(/Arrival time/), { target: { value: '11:30' } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+      // Rome is UTC+1 in December.
+      expect(mocks.createTransportation.mock.calls[0][0]).toMatchObject({
+        departureTime: '2026-12-20T08:00:00.000Z',
+        arrivalTime: '2026-12-20T10:30:00.000Z',
+        startTimezone: 'Europe/Rome',
+        endTimezone: 'Europe/Rome',
+      });
+    });
+
+    it('reads the arrival in its own time zone and on its own day', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'transportation' });
+      await user.type(screen.getByLabelText(/From \(origin/), 'Roma Fiumicino');
+      fireEvent.change(screen.getByLabelText('Departure time'), { target: { value: '22:00' } });
+      fireEvent.change(screen.getByLabelText('Arrival day'), { target: { value: '2026-12-21' } });
+      fireEvent.change(screen.getByLabelText(/Arrival time/), { target: { value: '18:00' } });
+      await user.click(screen.getByRole('button', { name: /More details/ }));
+      await user.selectOptions(screen.getByLabelText('Arrival time zone'), 'Asia/Tokyo');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+      expect(mocks.createTransportation.mock.calls[0][0]).toMatchObject({
+        departureTime: '2026-12-20T21:00:00.000Z',
+        // 18:00 on the 21st in Tokyo (UTC+9).
+        arrivalTime: '2026-12-21T09:00:00.000Z',
+        startTimezone: 'Europe/Rome',
+        endTimezone: 'Asia/Tokyo',
+      });
+    });
+
+    it('refuses an arrival before the departure and says so next to the field', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'transportation' });
+      await user.type(screen.getByLabelText(/From \(origin/), 'Roma Termini');
+      fireEvent.change(screen.getByLabelText('Departure time'), { target: { value: '15:00' } });
+      fireEvent.change(screen.getByLabelText(/Arrival time/), { target: { value: '14:00' } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      const message = await screen.findByText("The arrival can't be before the departure.");
+      expect(screen.getByLabelText(/Arrival time/)).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText(/Arrival time/)).toHaveAttribute('aria-describedby', message.id);
+      expect(mocks.createTransportation).not.toHaveBeenCalled();
+
+      // Fixing it clears the message and saves.
+      fireEvent.change(screen.getByLabelText(/Arrival time/), { target: { value: '16:00' } });
+      expect(screen.queryByText("The arrival can't be before the departure.")).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+    });
+
+    it('counts an arrival edit as unsaved work', async () => {
+      const onDirtyChange = vi.fn();
+      renderComposer({ initialType: 'transportation', onDirtyChange });
+      await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+      fireEvent.change(screen.getByLabelText(/Arrival time/), { target: { value: '11:00' } });
+      await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    });
+  });
 });

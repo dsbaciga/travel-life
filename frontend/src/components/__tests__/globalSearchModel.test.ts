@@ -105,10 +105,10 @@ describe('resolveResultUrl', () => {
     expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 }, 'chronicle')).toBe('/trips/3?item=food-7');
     expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 }, 'tabs')).toBe('/trips/3?tab=food-log&edit=7');
     expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 }, 'chronicle')).toBe(
-      '/trips/3?view=cities&place=7'
+      '/trips/3?view=places&place=7'
     );
     expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 }, 'sidebar')).toBe(
-      '/trips/3?tab=cities&highlight=7'
+      '/trips/3?tab=places&highlight=7'
     );
     expect(resolveResultUrl({ ...base, type: 'photo', tripId: 3 }, 'chronicle')).toBe(
       '/trips/3?tab=photos&photo=7'

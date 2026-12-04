@@ -15,12 +15,12 @@ const params = (query: string) => new URLSearchParams(query);
 describe('parseChronicleUrlState', () => {
   it('reads every Chronicle param', () => {
     const { state, invalid } = parseChronicleUrlState(
-      params('day=2026-12-05&item=lodging-12&view=cities&place=7&phase=go')
+      params('day=2026-12-05&item=lodging-12&view=places&place=7&phase=go')
     );
     expect(state).toEqual({
       day: '2026-12-05',
       item: { type: 'lodging', id: 12 },
-      view: 'cities',
+      view: 'places',
       place: 7,
       phase: 'go',
     });
@@ -64,12 +64,23 @@ describe('applyChronicleUrlState', () => {
   });
 
   it('leaves a param alone when the patch does not name it', () => {
+    const next = applyChronicleUrlState(params('day=2026-12-05&view=places'), { place: 3 });
+    expect(next.toString()).toBe('day=2026-12-05&view=places&place=3');
+  });
+
+  it('reads the earlier view=cities as places', () => {
+    const { state, invalid } = parseChronicleUrlState(params('view=cities&place=4'));
+    expect(state.view).toBe('places');
+    expect(invalid).toEqual([]);
+  });
+
+  it('rewrites view=cities to view=places on the next URL update', () => {
     const next = applyChronicleUrlState(params('day=2026-12-05&view=cities'), { place: 3 });
-    expect(next.toString()).toBe('day=2026-12-05&view=cities&place=3');
+    expect(next.toString()).toBe('day=2026-12-05&view=places&place=3');
   });
 
   it('round-trips through parse', () => {
-    const state = { day: '2026-12-05', item: { type: 'food' as const, id: 2 }, view: 'cities' as const, place: 9, phase: 'plan' as const };
+    const state = { day: '2026-12-05', item: { type: 'food' as const, id: 2 }, view: 'places' as const, place: 9, phase: 'plan' as const };
     expect(parseChronicleUrlState(applyChronicleUrlState(params(''), state)).state).toEqual(state);
   });
 

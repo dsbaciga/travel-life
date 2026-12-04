@@ -14,7 +14,7 @@ export default function KeyboardShortcutsHelp() {
 
   if (!showHelp) return null;
 
-  // Built-in shortcuts that are always available
+  // Always listed, even when the component that registers them is not on screen.
   const builtInShortcuts: KeyboardShortcut[] = [
     {
       key: '?',
@@ -24,19 +24,37 @@ export default function KeyboardShortcutsHelp() {
     },
     {
       key: 'Escape',
-      description: 'Close modals and forms',
+      description: 'Close dialogs and forms',
+      action: () => {},
+      category: 'Navigation',
+    },
+    {
+      key: 'k',
+      ctrl: true,
+      description: 'Search and commands',
       action: () => {},
       category: 'Navigation',
     },
   ];
 
-  // Combine and categorize all shortcuts
-  const allShortcuts = [...builtInShortcuts, ...shortcuts];
-  const categories = Array.from(new Set(allShortcuts.map((s) => s.category || 'General')));
+  // A registered shortcut replaces the built-in entry for the same keys.
+  const sameKeys = (a: KeyboardShortcut, b: KeyboardShortcut) =>
+    a.key.toLowerCase() === b.key.toLowerCase() && Boolean(a.ctrl) === Boolean(b.ctrl);
+  const allShortcuts = [
+    ...builtInShortcuts.filter((builtIn) => !shortcuts.some((s) => sameKeys(s, builtIn))),
+    ...shortcuts,
+  ];
+  const categoryOrder = ['General', 'Navigation', 'Trip', 'Actions', 'Editing'];
+  const categories = Array.from(new Set(allShortcuts.map((s) => s.category || 'General'))).sort(
+    (a, b) => categoryOrder.indexOf(a) - categoryOrder.indexOf(b)
+  );
 
   return (
     <div
       className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
       onClick={() => setShowHelp(false)}
     >
       <div
@@ -96,15 +114,6 @@ export default function KeyboardShortcutsHelp() {
               </div>
             );
           })}
-
-          {/* No shortcuts message */}
-          {shortcuts.length === 0 && (
-            <div className="text-center py-8">
-              <p className="text-gray-500 dark:text-dusk-400">
-                No page-specific shortcuts available. Navigate to different pages to see more shortcuts.
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Footer */}

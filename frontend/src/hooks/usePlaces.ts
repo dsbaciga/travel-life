@@ -3,7 +3,7 @@ import { useCallback, useContext } from 'react';
 import locationService from '../services/location.service';
 import type { Location } from '../types/location';
 
-/** Query key of a trip's places. Shared by the trip page, the place picker and the city view. */
+/** Query key of a trip's places. Shared by the trip page, the place picker and the Places view. */
 export const placesQueryKey = (tripId: number) => ['locations', tripId] as const;
 
 /** Query key of a trip's by-city grouping. */

@@ -137,7 +137,7 @@ export default function DayHeader({
         {/* Left side: Date and stats */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h3 tabIndex={-1} data-day-heading className="text-lg font-semibold text-gray-900 dark:text-white rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
               {dayNumber && dayNumber > 0 ? `Day ${dayNumber} - ` : ''}
               {new Date(date).toLocaleDateString('en-US', {
                 weekday: 'long',

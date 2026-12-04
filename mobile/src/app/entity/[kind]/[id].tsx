@@ -247,7 +247,7 @@ export default function EntityScreen() {
               'LOCATION',
               tripId,
               completeEntity('LOCATION', {
-                name: String(checked.data.name ?? 'Pinned location'),
+                name: String(checked.data.name ?? 'Pinned place'),
                 latitude: presetLatitude,
                 longitude: presetLongitude,
               }) as Omit<SyncEntityMap['LOCATION'], 'id' | 'tripId'>
@@ -400,7 +400,7 @@ export default function EntityScreen() {
         {!isNew && kind === 'SAVED_LINK' ? (
           <Row>
             <Button label="Promote to activity" variant="secondary" compact onPress={() => void promote('ACTIVITY')} />
-            <Button label="Promote to location" variant="secondary" compact onPress={() => void promote('LOCATION')} />
+            <Button label="Promote to place" variant="secondary" compact onPress={() => void promote('LOCATION')} />
           </Row>
         ) : null}
 

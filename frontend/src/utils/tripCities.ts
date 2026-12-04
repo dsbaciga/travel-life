@@ -11,10 +11,10 @@ import type {
 import { formatDateOnly } from './timezone';
 import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
-/** The kinds of item a place can hold in the by-city view. */
+/** The kinds of item a place can hold in the Places view. */
 export type CityItemType = 'activity' | 'lodging' | 'custom' | 'food' | 'journal' | 'transportation';
 
-/** Which item a click in the city view points at. */
+/** Which item a click in the Places view points at. */
 export interface CityItemRef {
   type: CityItemType;
   id: number;

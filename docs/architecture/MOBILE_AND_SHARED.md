@@ -119,7 +119,7 @@ photos, `startLocationId` / `endLocationId` on transport. Cities are a property 
   at the place's `local_<uuid>` until it syncs; `LOCATION` is rank 0 in `createRank` and `locationId` is a
   reference field for every kind that has one, so the id is remapped before the item is sent. The optional
   "Search online" button uses `GET /api/places/search` and needs a connection; everything else does not.
-- **Cities view.** Trip tab, "Cities" chip (`components/CitiesList.tsx`, `useTripCities` in `lib/hooks.ts`,
+- **Places view.** Trip tab, "Places" chip (`components/CitiesList.tsx`, `useTripCities` in `lib/hooks.ts`,
   rows from `domain/cities.ts`). It replaces the old "By type > Locations" list.
 
 ### Backend surface used by the app

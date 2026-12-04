@@ -1,6 +1,7 @@
 import Icon from '../ui/Icon';
 import { useMemo, useEffect } from 'react';
 import AppTileLayer from '../AppTileLayer';
+import MapUnmountGuard from '../map/MapUnmountGuard';
 import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import { LatLngBounds } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -65,13 +66,13 @@ function MapBounds({ locations }: { locations: { latitude: number; longitude: nu
     if (locations.length === 1) {
       // If only one location, center on it with a reasonable zoom
       const loc = locations[0];
-      map.setView([loc.latitude, loc.longitude], 13);
+      map.setView([loc.latitude, loc.longitude], 13, { animate: false });
     } else {
       // If multiple locations, fit bounds to show all
       const bounds = new LatLngBounds(
         locations.map((loc) => [loc.latitude, loc.longitude])
       );
-      map.fitBounds(bounds, { padding: [20, 20] });
+      map.fitBounds(bounds, { padding: [20, 20], animate: false });
     }
   }, [locations, map]);
 
@@ -267,6 +268,7 @@ export default function MapPreviewWidget({
               className="z-0"
             >
               <AppTileLayer />
+              <MapUnmountGuard />
               <MapBounds locations={boundsPoints} />
               {legs.map((leg) => (
                 <Polyline

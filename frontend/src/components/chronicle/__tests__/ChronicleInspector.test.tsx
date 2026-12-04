@@ -420,6 +420,29 @@ describe('ChronicleInspector core fields', () => {
     });
   });
 
+  it('refuses an arrival before the departure, next to the field', async () => {
+    const user = await edit(transportBlock);
+    // Departure is 14:00 in Tokyo on the 14th.
+    fireEvent.change(screen.getByLabelText('Arrival time'), { target: { value: '2026-10-14T13:00' } });
+    await save(user);
+    const message = await screen.findByText("The arrival can't be before the departure.");
+    expect(screen.getByLabelText('Arrival time')).toHaveAttribute('aria-describedby', message.id);
+    expect(updateTransportation).not.toHaveBeenCalled();
+  });
+
+  it('saves an arrival time zone of its own and rereads the arrival in it', async () => {
+    const user = await edit(transportBlock);
+    expect(screen.getByLabelText('Arrival time zone')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Arrival time zone'), { target: { value: 'Europe/London' } });
+    await save(user);
+    await waitFor(() => expect(updateTransportation).toHaveBeenCalledTimes(1));
+    // 16:15 on the 14th, now read in London (UTC+1 in October).
+    expect(updateTransportation).toHaveBeenCalledWith(4, {
+      endTimezone: 'Europe/London',
+      arrivalTime: '2026-10-14T15:15:00.000Z',
+    });
+  });
+
   it('edits a stay type, confirmation number and booking link', async () => {
     const user = await edit({
       ...checkOutBlock,

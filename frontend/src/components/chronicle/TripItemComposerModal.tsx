@@ -61,6 +61,8 @@ interface TripItemComposerModalProps {
   initialNotes?: string;
   /** Currency for costs. Falls back to the signed-in user's base currency. */
   defaultCurrency?: string;
+  /** Reports whether the open form holds edits that are not saved, so the page can guard leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const FORM_ID = 'chronicle-composer-form';
@@ -117,6 +119,7 @@ interface ComposerErrors {
   date?: string;
   endTime?: string;
   checkOut?: string;
+  arrival?: string;
 }
 
 /** The id of the input each error belongs to, so focus can move to the first problem. */
@@ -125,6 +128,7 @@ const ERROR_FIELD_IDS: Record<keyof ComposerErrors, string> = {
   date: 'composer-date',
   endTime: 'composer-end-time',
   checkOut: 'composer-checkout-date',
+  arrival: 'composer-arrival-time',
 };
 
 /** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
@@ -151,6 +155,7 @@ export default function TripItemComposerModal({
   initialTitle = '',
   initialNotes = '',
   defaultCurrency,
+  onDirtyChange,
 }: TripItemComposerModalProps) {
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
@@ -202,6 +207,11 @@ export default function TripItemComposerModal({
   const [timezone, setTimezone] = useState('');
   const [category, setCategory] = useState('');
   const [reference, setReference] = useState('');
+  // Transport only. An empty arrival day means the departure day; an empty arrival time means no
+  // arrival is saved. An empty arrival zone follows the departure's.
+  const [arrivalDate, setArrivalDate] = useState('');
+  const [arrivalTime, setArrivalTime] = useState('');
+  const [arrivalTimezone, setArrivalTimezone] = useState('');
   const [errors, setErrors] = useState<ComposerErrors>({});
   // Bumped whenever the form is reset, so the "clean" baseline is taken from the reset values.
   const [baselineTick, setBaselineTick] = useState(0);
@@ -240,6 +250,9 @@ export default function TripItemComposerModal({
     setTimezone('');
     setCategory('');
     setReference('');
+    setArrivalDate('');
+    setArrivalTime('');
+    setArrivalTimezone('');
     setErrors({});
     setBaselineTick((tick) => tick + 1);
   }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
@@ -270,9 +283,18 @@ export default function TripItemComposerModal({
     timezone,
     category,
     reference,
+    arrivalDate,
+    arrivalTime,
+    arrivalTimezone,
   };
   const unsaved = useUnsavedChangesWarning(values, isOpen);
   const { captureInitialValues } = unsaved;
+  const dirty = unsaved.isDirty;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  // Closing the form leaves nothing unsaved behind.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const valuesRef = useRef(values);
   valuesRef.current = values;
   useEffect(() => {
@@ -315,6 +337,9 @@ export default function TripItemComposerModal({
     setAllDay(false);
     setCategory('');
     setReference('');
+    setArrivalDate('');
+    setArrivalTime('');
+    setArrivalTimezone('');
     setErrors({});
   };
 
@@ -339,6 +364,8 @@ export default function TripItemComposerModal({
     setEndTime('');
     setCategory('');
     setReference('');
+    setArrivalDate('');
+    setArrivalTime('');
     setErrors({});
     setBaselineTick((tick) => tick + 1);
   };
@@ -388,6 +415,15 @@ export default function TripItemComposerModal({
     if (hasDay && itemType === 'lodging' && (!checkOutDate || isoCheckOut <= isoStart)) {
       found.checkOut = 'Check-out has to be after check-in.';
     }
+    // Transport: the arrival is read in its own zone (the departure's when none is picked).
+    const arrivalZone = arrivalTimezone ? resolveTz(arrivalTimezone, tripTimezone) : zone;
+    const isoArrival =
+      hasDay && itemType === 'transportation' && arrivalTime
+        ? convertDateTimeLocalToISO(`${arrivalDate || date}T${arrivalTime}`, arrivalZone)
+        : undefined;
+    if (isoArrival && isoArrival < isoStart) {
+      found.arrival = "The arrival can't be before the departure.";
+    }
     if (Object.keys(found).length > 0) {
       failWith(found);
       return;
@@ -428,6 +464,7 @@ export default function TripItemComposerModal({
             fromLocationId: placeId,
             toLocationId: endPlaceId,
             ...(skipDay ? {} : { departureTime: isoStart, startTimezone: zone }),
+            ...(isoArrival ? { arrivalTime: isoArrival, endTimezone: arrivalZone } : {}),
             confirmationNumber: reference.trim() || undefined,
             cost: numericCost,
             currency: costCurrency,
@@ -562,6 +599,7 @@ export default function TripItemComposerModal({
   const dateError = fieldErrorProps('composer-date-error', errors.date);
   const endTimeError = fieldErrorProps('composer-end-time-error', errors.endTime);
   const checkOutError = fieldErrorProps('composer-checkout-error', errors.checkOut);
+  const arrivalError = fieldErrorProps('composer-arrival-error', errors.arrival);
 
   const isTimed =
     itemType === 'activity' ||
@@ -734,7 +772,7 @@ export default function TripItemComposerModal({
             {!skipDay && (
               <div>
                 <label htmlFor="composer-date" className={labelClass}>
-                  {itemType === 'lodging' ? 'Check-in day' : 'Day'}
+                  {itemType === 'lodging' ? 'Check-in day' : itemType === 'transportation' ? 'Departure day' : 'Day'}
                 </label>
                 <input
                   id="composer-date"
@@ -753,7 +791,7 @@ export default function TripItemComposerModal({
               skipDay ? null : (
                 <div>
                   <label htmlFor="composer-time" className={labelClass}>
-                    {itemType === 'lodging' ? 'Check-in time' : 'Time'}
+                    {itemType === 'lodging' ? 'Check-in time' : itemType === 'transportation' ? 'Departure time' : 'Time'}
                   </label>
                   <input
                     id="composer-time"
@@ -800,6 +838,50 @@ export default function TripItemComposerModal({
             <p id="composer-zone-hint" className="text-sm text-slate dark:text-dusk-400 -mt-2">
               Times are in {friendlyZoneLabel(zone)}.
             </p>
+          )}
+
+          {/* Transport arrival: optional, read in the arrival zone */}
+          {itemType === 'transportation' && !skipDay && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="composer-arrival-date" className={labelClass}>
+                  Arrival day
+                </label>
+                <input
+                  id="composer-arrival-date"
+                  type="date"
+                  min={date || undefined}
+                  value={arrivalDate || date}
+                  onChange={(e) => {
+                    setArrivalDate(e.target.value);
+                    clearError('arrival');
+                  }}
+                  className={`input w-full ${arrivalError.errorClass}`}
+                  aria-invalid={arrivalError['aria-invalid']}
+                  aria-describedby={arrivalError['aria-describedby']}
+                />
+              </div>
+              <div>
+                <label htmlFor="composer-arrival-time" className={labelClass}>
+                  Arrival time (optional)
+                </label>
+                <input
+                  id="composer-arrival-time"
+                  type="time"
+                  value={arrivalTime}
+                  onChange={(e) => {
+                    setArrivalTime(e.target.value);
+                    clearError('arrival');
+                  }}
+                  className={`input w-full tabular-nums ${arrivalError.errorClass}`}
+                  aria-invalid={arrivalError['aria-invalid']}
+                  aria-describedby={arrivalError['aria-describedby']}
+                />
+              </div>
+              <div className="sm:col-span-2 -mt-2">
+                <FieldError id="composer-arrival-error" message={errors.arrival} />
+              </div>
+            </div>
           )}
 
           {/* Custom item: all-day flag and end time */}
@@ -998,7 +1080,18 @@ export default function TripItemComposerModal({
                     id="composer-timezone"
                     value={timezone}
                     onChange={setTimezone}
-                    label="Time zone"
+                    label={itemType === 'transportation' ? 'Departure time zone' : 'Time zone'}
+                    helpText=""
+                    compact
+                  />
+                )}
+                {hasZone && itemType === 'transportation' && (
+                  <TimezoneSelect
+                    id="composer-arrival-timezone"
+                    value={arrivalTimezone}
+                    onChange={setArrivalTimezone}
+                    label="Arrival time zone"
+                    emptyLabel="Same as the departure"
                     helpText=""
                     compact
                   />
