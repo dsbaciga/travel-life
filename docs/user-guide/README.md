@@ -475,7 +475,7 @@ In the Tabs and Sidebar layouts, and when a link opens a tab, a trip's tabs are 
 | Group | Tabs |
 |-------|------|
 | Overview | Overview |
-| Itinerary | Day plan, Timeline, Day by day, Trip map |
+| Itinerary | Timeline, Trip map, Route planner |
 | Photos | Photos, Photo map, Photo timeline |
 | Lists | Cities, Activities, No day yet, Transport, Stays, Links, Custom |
 | Journal | Journal, Food log |
@@ -485,9 +485,9 @@ In the Tabs and Sidebar layouts, and when a link opens a tab, a trip's tabs are 
 with no start time, meals and expenses with no date, and journal entries not tied to a day. Each has
 a way to put it on a day. The Chronicle's Plan panel lists the same items.
 
-**Day plan** pairs a day list with a map: on a large screen the list sits beside a sticky
-map, and on a phone you switch between **List** and **Map**. Use **Day by day** for a
-full page per day and **Timeline** for the chronological view described above.
+The Day plan and Day by day tabs are gone: the Trip Chronicle shows one day beside a map, or the
+whole trip day by day. Old links to them open the Chronicle, or **Timeline** in the Tabs and
+Sidebar layouts. **Timeline** is the chronological view described above.
 
 ---
 

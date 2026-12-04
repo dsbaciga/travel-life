@@ -21,7 +21,7 @@ const TRIP_ITEM_QUERY_KEYS = [
 
 /**
  * Refresh everything that shows a trip's items after one was added, edited,
- * moved or deleted. Views that load their own data (Timeline, Day by day) call
+ * moved or deleted. Views that load their own data (the Timeline) call
  * this so the Chronicle, which reads cached per-type queries, never shows
  * stale items.
  */

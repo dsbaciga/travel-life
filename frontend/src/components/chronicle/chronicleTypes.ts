@@ -6,9 +6,9 @@ export type ChronicleEntityKind = ChronicleBlock['entityType'];
 interface ChronicleTypeStyle {
   /** The name of the kind, as users read it. */
   label: string;
-  /** The same icon the Timeline, Daily view and Cities use for this kind (`ENTITY_TYPE_CONFIG`). */
+  /** The same icon the Timeline and Cities use for this kind (`ENTITY_TYPE_CONFIG`). */
   icon: IconName;
-  /** Tinted badge: background and icon colour, both themes (matches `daily-view/utils` `getTypeColors`). */
+  /** Tinted badge: background and icon colour, both themes. */
   badge: string;
 }
 

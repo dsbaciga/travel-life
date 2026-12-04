@@ -5,8 +5,8 @@ import { getWeatherIcon, formatPrecipitation } from './weatherIcons';
 
 /**
  * Per-day weather keyed by `dayKeyForDateOnly` ("Mon, Mar 1, 2027"). Weather dates are date-only
- * values, so the key never comes from slicing an ISO string. Shared by the Daily view and the
- * Chronicle so both land a forecast on the same day.
+ * values, so the key never comes from slicing an ISO string. The Chronicle uses it to land
+ * a forecast on the right day.
  */
 export function buildWeatherByDay(
   weather: readonly WeatherData[] | null | undefined

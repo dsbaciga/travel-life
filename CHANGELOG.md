@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - An unused edit dialog and trip map component left over from before the Chronicle.
+- **The Day plan and Day by day tabs.** The Trip Chronicle covers both. Old links to them open the Chronicle, or Timeline in the Tabs and Sidebar layouts.
 
 ## [9.0.0] - 2026-12-02
 

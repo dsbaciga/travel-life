@@ -44,6 +44,7 @@ import TripPhotosTab from "../components/trip-detail/TripPhotosTab";
 import {
   type TabId,
   isLegacyTabAlias,
+  isRetiredTabAlias,
   toTabId,
   useTripTabGroups,
 } from "../components/trip-detail/tripDetailTabs";
@@ -54,10 +55,8 @@ import { invalidateTripItems } from "../lib/invalidateTripItems";
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const PhotosMapView = lazy(() => import("../components/PhotosMapView"));
 const Timeline = lazy(() => import("../components/Timeline"));
-const DailyView = lazy(() => import("../components/daily-view/DailyView"));
 const TripMap = lazy(() => import("../components/TripMap"));
 const RoutePlanner = lazy(() => import("../components/route-planner/RoutePlanner"));
-const ItineraryDayView = lazy(() => import("../components/agenda/ItineraryDayView"));
 const PhotoTimeline = lazy(() => import("../components/PhotoTimeline"));
 const ActivityManager = lazy(() => import("../components/ActivityManager"));
 const UnscheduledItems = lazy(() => import("../components/UnscheduledItems"));
@@ -95,7 +94,7 @@ export default function TripDetailPage() {
   // Initialize activeTab from URL parameter or default to 'dashboard'
   const tabParam = searchParams.get("tab");
   const initialTab: TabId = toTabId(tabParam) ?? "dashboard";
-  // `?edit=<id>` deep link, written by the timeline/daily-view Edit buttons.
+  // `?edit=<id>` deep link, written by the Timeline Edit buttons.
   const editParam = searchParams.get("edit");
   const editItemId =
     editParam != null && /^\d+$/.test(editParam) ? Number(editParam) : null;
@@ -114,8 +113,6 @@ export default function TripDetailPage() {
     );
   }, [setSearchParams]);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
-  // Day the Day Plan view should open on, set when arriving from the Overview.
-  const [itineraryDay, setItineraryDay] = useState<string | null>(null);
 
   // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
   useEffect(() => {
@@ -124,23 +121,6 @@ export default function TripDetailPage() {
       setActiveTab(urlTab);
     }
   }, [searchParams, activeTab]);
-
-  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
-  // `highlight` and `edit` so the link still lands on that place.
-  useEffect(() => {
-    const rawTab = searchParams.get("tab");
-    if (!isLegacyTabAlias(rawTab)) return;
-    const canonical = toTabId(rawTab);
-    if (!canonical) return;
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set("tab", canonical);
-        return next;
-      },
-      { replace: true }
-    );
-  }, [searchParams, setSearchParams]);
 
   // The `#locations` hash an old global-search link carries also opens Cities.
   const hash = typeof window !== "undefined" ? window.location.hash : "";
@@ -169,6 +149,27 @@ export default function TripDetailPage() {
   // changes it.
   const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
     resolveLegacyOverride(navigationLayout, searchParams);
+  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
+  // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
+  // and `?tab=daily` links open Timeline in the Tabs and Sidebar layouts; under the Chronicle
+  // layout the `tab` param is dropped so the link simply opens the Chronicle.
+  useEffect(() => {
+    const rawTab = searchParams.get("tab");
+    if (!isLegacyTabAlias(rawTab)) return;
+    const canonical = toTabId(rawTab);
+    if (!canonical) return;
+    const dropTab = navigationLayout === "chronicle" && isRetiredTabAlias(rawTab);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (dropTab) next.delete("tab");
+        else next.set("tab", canonical);
+        return next;
+      },
+      { replace: true }
+    );
+  }, [searchParams, setSearchParams, navigationLayout]);
+
   // The sidebar needs the `md` breakpoint; below it a stored Sidebar layout shows Tabs.
   const isNarrow = useIsNarrowViewport();
   const effectiveLayout =
@@ -699,9 +700,6 @@ export default function TripDetailPage() {
                           }
                           const target = toTabId(tab);
                           if (target) changeTab(target);
-                          if (tab === "itinerary") {
-                            setItineraryDay(options?.scrollToDate ?? null);
-                          }
                           if (options?.action === "add") {
                             // Handle specific actions if needed
                           }
@@ -709,37 +707,6 @@ export default function TripDetailPage() {
                         onToggleChecklistItem={handleToggleChecklistItem}
                         onNavigateToEntity={handleNavigateToEntity}
                         budgetData={budgetData}
-                      />
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-              )}
-
-              {/* Day Plan Tab: one day as a numbered list beside a map */}
-              {activeTab === "itinerary" && (
-                <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-navy-700 p-4 sm:p-6 animate-fadeIn">
-                  <ErrorBoundary>
-                    <Suspense
-                      fallback={
-                        <LoadingSpinner.FullPage message="Loading day plan…" />
-                      }
-                    >
-                      <ItineraryDayView
-                        tripId={tripId}
-                        tripStartDate={trip.startDate}
-                        tripEndDate={trip.endDate}
-                        tripTimezone={trip.timezone}
-                        activities={activitiesData || []}
-                        transportation={transportationData || []}
-                        lodging={lodgingData || []}
-                        locations={locations}
-                        initialDay={itineraryDay}
-                        onOpenTab={changeTab}
-                        onEditItem={(tab, itemId) => {
-                          // Same deep link the Timeline and Day By Day edit buttons write.
-                          setActiveTab(tab);
-                          setSearchParams({ tab, edit: String(itemId) });
-                        }}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -773,33 +740,6 @@ export default function TripDetailPage() {
                             const target = toTabId(tab);
                             if (target) changeTab(target);
                           }}
-                          onRefresh={() =>
-                            invalidateTripItems(queryClient, tripId)
-                          }
-                        />
-                      </Suspense>
-                    </ErrorBoundary>
-                  </div>
-                </div>
-              )}
-
-              {/* Day By Day Tab */}
-              {activeTab === "daily" && (
-                <div className="space-y-6 animate-fadeIn">
-                  <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-6">
-                    <ErrorBoundary>
-                      <Suspense
-                        fallback={
-                          <LoadingSpinner.FullPage message="Loading daily view…" />
-                        }
-                      >
-                        <DailyView
-                          tripId={tripId}
-                          tripTitle={trip.title}
-                          tripTimezone={trip.timezone || undefined}
-                          userTimezone={userTimezone || undefined}
-                          tripStartDate={trip.startDate || undefined}
-                          tripEndDate={trip.endDate || undefined}
                           onRefresh={() =>
                             invalidateTripItems(queryClient, tripId)
                           }

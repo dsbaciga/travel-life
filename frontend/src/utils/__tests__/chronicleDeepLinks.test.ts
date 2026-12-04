@@ -22,6 +22,21 @@ describe('resolveLegacyOverride', () => {
     expect(resolveLegacyOverride('chronicle', new URLSearchParams('tab=nope')).isOverride).toBe(false);
   });
 
+  it.each(['itinerary', 'daily'])(
+    'opens the Chronicle itself, with no full-editor override, for an old ?tab=%s link',
+    (tab) => {
+      expect(resolveLegacyOverride('chronicle', new URLSearchParams(`tab=${tab}`))).toEqual({
+        isOverride: false,
+        effectiveLayout: 'chronicle',
+      });
+    }
+  );
+
+  it.each(['itinerary', 'daily'])('keeps ?tab=%s on the tab views for tabs and sidebar users', (tab) => {
+    expect(resolveLegacyOverride('tabs', new URLSearchParams(`tab=${tab}`)).effectiveLayout).toBe('tabs');
+    expect(resolveLegacyOverride('sidebar', new URLSearchParams(`tab=${tab}`)).effectiveLayout).toBe('sidebar');
+  });
+
   it('leaves tabs and sidebar users alone', () => {
     expect(resolveLegacyOverride('sidebar', new URLSearchParams('tab=photos'))).toEqual({
       isOverride: false,

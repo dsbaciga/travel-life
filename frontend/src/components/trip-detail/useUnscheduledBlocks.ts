@@ -12,8 +12,8 @@ import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { buildUnscheduledChronicle, type ChronicleBlock } from '../../utils/dayChronicle';
 
 /**
- * The items with no day yet, as the Chronicle's Triage tray lists them. The No day yet tab, its
- * count and the Day plan tab's list all read this, so they cannot disagree with the tray.
+ * The items with no day yet, as the Chronicle's Triage tray lists them. The No day yet tab and its
+ * count read this, so they cannot disagree with the tray.
  *
  * The queries use the same keys as the trip page and the Chronicle, so nothing is fetched twice.
  */

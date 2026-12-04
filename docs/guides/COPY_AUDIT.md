@@ -72,7 +72,6 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 | P1 | `fe:components/ActivityManager.tsx:282` | Failed to add activity | Couldn't add activity. Try again. |  |
 | P1 | `fe:components/ActivityManager.tsx:381` | Failed to delete some activities | Couldn't delete some activities. Try again. |  |
 | P1 | `fe:components/ActivityManager.tsx:402` | Failed to update some activities | Couldn't update some activities. Try again. |  |
-| P1 | `fe:components/daily-view/DailyView.tsx:629` | Failed to load trip data. Please try refreshing the page. | Couldn't load this trip's days. Refresh the page to try again. |  |
 | P1 | `fe:components/ErrorBoundary.tsx:50` | Something went wrong | This section didn't load | yes (errors.test.ts) |
 | P1 | `fe:components/ErrorBoundary.tsx:53` | An error occurred while loading this content. | We couldn't show this section. Try again, or reload the page if it keeps happening. |  |
 | P1 | `fe:components/ErrorBoundary.tsx:75` | Try Again | Try again |  |
@@ -395,7 +394,6 @@ Rule: "No X found" becomes "No X match" for a search, or "No X yet" for an empty
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/daily-view/DailyView.tsx:745` | No trip dates defined. Please set trip start and end dates. | This trip has no dates yet. Add a start and end date to plan day by day. |  |
 | P1 | `fe:components/Timeline.tsx:1360` | No timeline items yet. Add activities, transportation, lodging, or journal entries to see them here. | Nothing on the timeline yet. Add an activity, a leg, a stay or a journal entry and it shows up here. |  |
 | P1 | `fe:pages/DashboardPage.tsx:204` | Nothing is scheduled for today. | Nothing planned today. Enjoy the free time. |  |
 | P1 | `fe:pages/DashboardPage.tsx:221` | No dates set yet | No dates yet |  |

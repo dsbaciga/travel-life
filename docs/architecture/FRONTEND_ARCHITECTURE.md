@@ -91,8 +91,8 @@ frontend/src/
     PhotoGallery.tsx
     Timeline.tsx
     ...
-    agenda/            # Day agenda: AgendaList, AgendaMap, ItineraryDayView
-    daily-view/        # "Day By Day" view and its per-entity cards
+    agenda/            # Day agenda: AgendaList, AgendaMap (dashboard Today, Chronicle map)
+    daily-view/        # utils.ts only: getLodgingIcon (the Day plan and Day by day tabs are gone)
     emergency/         # PrintableEmergencyCard
     forms/             # Shared form pieces (ActivityForm, AlsoCreatePlaceOption)
     icons/             # Icon exports
@@ -737,15 +737,17 @@ sub-tabs.
 | Section | Views (`TabId`) |
 | ------- | --------------- |
 | Overview | `dashboard` |
-| Itinerary | `itinerary` (Day plan), `timeline`, `daily`, `trip-map` |
+| Itinerary | `timeline`, `trip-map`, `route-planner` |
 | Photos | `photos`, `photo-map`, `photo-timeline` |
 | Lists (group id `plans`) | `cities` (Cities), `activities`, `unscheduled` (No day yet), `transportation`, `lodging`, `links`, `custom` |
 | Journal | `journal`, `food-log` |
 | Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
 
-Day plan (`components/agenda/ItineraryDayView.tsx`) reuses `buildDayAgenda`,
-`AgendaList` and `AgendaMap` with a day picker. The Overview is
-`components/trip-dashboard/TripDashboard.tsx`.
+The Day plan (`itinerary`) and Day by day (`daily`) tabs were retired because the Chronicle covers
+them. Their ids are in `LEGACY_TAB_ALIASES` (`tripDetailTabs.tsx`) and open `timeline`; under the
+Chronicle layout `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
+the `tab` param). The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
+opens the day in the Chronicle, or Timeline in the Tabs and Sidebar layouts.
 
 ### The trip page: layouts, URL and one day model
 
@@ -788,7 +790,7 @@ link. Do not write `/trips/${id}?tab=...` by hand.
 
 **One day model.** `utils/dayChronicle.ts` (`buildDayChronicle`, `buildUnscheduledChronicle`) turns the
 trip's lists into a day's blocks: titles, times, per-item zones, places, pin numbers. Everything that
-shows a day reads it: the Chronicle, the dashboard Today list and Day plan and Day by day (through
+shows a day reads it: the Chronicle, the dashboard Today list and the Overview's day-by-day card (through
 `buildDayAgenda`, which converts the blocks to agenda rows), the No day yet tab and the Chronicle's
 Triage tray (through `components/trip-detail/useUnscheduledBlocks.ts`), and the printable itinerary
 (`ChroniclePrintable`). A change to how an item reads on a day belongs in `dayChronicle.ts`, not in a

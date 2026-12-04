@@ -171,7 +171,7 @@ function dateOnlyKey(value: string | null | undefined): string | null {
 type Draft = Omit<ChronicleBlock, 'number'>;
 
 /**
- * The wording of a row, in one place. The Chronicle, the dashboard's Today, the Day plan tab and the
+ * The wording of a row, in one place. The Chronicle, the dashboard's Today and the
  * shared trip page all take their titles from here.
  */
 

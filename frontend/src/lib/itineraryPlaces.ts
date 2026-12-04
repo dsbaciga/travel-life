@@ -19,7 +19,7 @@ export interface LocationLike {
   longitude?: number | null;
 }
 
-export function placeFromLocation(location: LocationLike): MapsPlace {
+function placeFromLocation(location: LocationLike): MapsPlace {
   return {
     name: location.name,
     address: location.address ?? null,
@@ -29,7 +29,7 @@ export function placeFromLocation(location: LocationLike): MapsPlace {
 }
 
 /** The first linked location that can actually produce a deep link. */
-export function firstNavigableLocation(
+function firstNavigableLocation(
   locations: ReadonlyArray<LocationLike>
 ): MapsPlace | null {
   for (const location of locations) {

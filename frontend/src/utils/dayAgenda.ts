@@ -21,8 +21,8 @@ export {
 export type AgendaItemType = ChronicleEntityType;
 
 /**
- * One row of a day's agenda, taken from the Chronicle's block for that item so the dashboard, the
- * Day plan tab and the Chronicle always list the same things in the same words.
+ * One row of a day's agenda, taken from the Chronicle's block for that item so the dashboard and the
+ * Chronicle always list the same things in the same words.
  */
 export interface AgendaItem {
   /** Stable across renders, unique within a day. */

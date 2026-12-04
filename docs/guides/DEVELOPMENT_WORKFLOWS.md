@@ -228,7 +228,7 @@ backend and the item's own service and form exist:
    `tsc`. Type labels shared with the full form belong in `lib/entityConfig.ts`.
 2. **Day model.** Add a block factory in `frontend/src/utils/dayChronicle.ts` and call it from
    `buildDayChronicle` (and `buildUnscheduledChronicle` if the item can have no day). Titles and
-   times come from here, so the Chronicle, the dashboard Today list, Day plan, the No day yet tab and
+   times come from here, so the Chronicle, the dashboard Today list, the No day yet tab and
    print all pick it up. Pass the new lists in from `useTripDetailQueries` and the dashboard hooks.
 3. **Details panel and composer.** Add the fields to `inspectorForm.ts` and
    `InspectorExtraFields.tsx`, and a case in `utils/chronicleSchedule.ts` (`planScheduleOnDay`) so

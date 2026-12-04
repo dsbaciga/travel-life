@@ -1,4 +1,4 @@
-import { toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
+import { isRetiredTabAlias, toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
 import type { NavigationLayout } from '../store/navigationStore';
 
 /**
@@ -20,7 +20,10 @@ export function resolveLegacyOverride(
   storedLayout: NavigationLayout,
   searchParams: URLSearchParams
 ): LegacyOverrideState {
-  const hasTab = toTabId(searchParams.get('tab')) !== null;
+  const rawTab = searchParams.get('tab');
+  // The Day plan and Day by day tabs are gone because the Chronicle covers them: an old
+  // `?tab=itinerary` or `?tab=daily` link opens the Chronicle itself, not the full editor.
+  const hasTab = toTabId(rawTab) !== null && !(storedLayout === 'chronicle' && isRetiredTabAlias(rawTab));
   const isOverride = storedLayout === 'chronicle' && hasTab;
   return { isOverride, effectiveLayout: isOverride ? 'tabs' : storedLayout };
 }

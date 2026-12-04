@@ -41,15 +41,13 @@ steps 1 to 6 and 8 are done, step 7 is partly done.
 | 3 design system | Done: workspace density written into the [Style Guide](../architecture/STYLE_GUIDE.md#workspace-density-chronicle), `SegmentedControl` (used by the Chronicle, layout toggle, Trips view switch and dashboard calendar), `.eyebrow`, `.panel`, `EmptyState`, `ui/Icon`, `btn-link-danger-sm` for Delete. The "block" wording is gone from user-facing text |
 | 4 names | Done: Place, No day yet, Details, Days, Meal / Food log, Companions, Confirmation number, one builder for stay and transport rows, tab group renamed Lists. Recorded in the [word list](../guides/VOICE_AND_TONE.md#word-list). "Triage" stays as the Plan panel's name |
 | 5 links into a trip | Mostly done: `utils/tripLinks.ts`, URL params, and the dashboard, search, calendar, On This Day, deadlines, Food Log, PDF import and link panel use it. Creating a trip opens it |
-| 6 older views | Mostly done: dashboard Today, Day plan and Day by day (through `buildDayAgenda`), the No day yet tab and print read the Chronicle's day model; Timeline buckets by the same day rule; the shared trip page uses its row-title builders only (`stayRowTitle`, `transportRowTitle`); icon row actions; `TimelineEditModal.tsx` and `TripLocationsMap.tsx` deleted. Not rebuilt on the day model: the Timeline's own list and the shared page's data |
+| 6 older views | Mostly done: dashboard Today and the Overview's day-by-day card (through `buildDayAgenda`), the No day yet tab and print read the Chronicle's day model; Timeline buckets by the same day rule; the shared trip page uses its row-title builders only (`stayRowTitle`, `transportRowTitle`); icon row actions; `TimelineEditModal.tsx` and `TripLocationsMap.tsx` deleted. Not rebuilt on the day model: the Timeline's own list and the shared page's data |
 | 7 outside the trip page | Done: Settings > Account > Trip layout; the command palette offers all three layouts |
+| Retire Day plan and Day by day | Done. Both tabs are gone and their code deleted (`ItineraryDayView`, `DailyView` and the `daily-view/` cards). `?tab=itinerary` and `?tab=daily` open the Chronicle, or Timeline in the Tabs and Sidebar layouts. The Overview's day-by-day card stays and opens the day in the Chronicle (Timeline in the Tabs and Sidebar layouts). Timeline stays as a tab |
 | 8 documentation | Done: user guide, README, Feature Map, Frontend Architecture, Style Guide, Development Workflows and the voice word list were updated |
 
 ### Remaining
 
-- **Retire Day plan and Day by day.** They are still tabs. They now show the same items as the
-  Chronicle (they read its day model), so nothing is wrong with them, but they duplicate it. Removing
-  them needs a product decision.
 - **No guard for leaving the page with unsaved Details edits.** Selecting another item asks first;
   following a link, using the browser's back button or changing route does not.
 - **The composer has no arrival time for transport.** It sets a start time only.

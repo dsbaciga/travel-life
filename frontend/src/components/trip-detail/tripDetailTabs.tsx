@@ -5,9 +5,7 @@ import { TripStatus, type TripStatusType } from "../../types/trip";
 
 export type TabId =
   | "dashboard"
-  | "itinerary"
   | "timeline"
-  | "daily"
   | "trip-map"
   | "route-planner"
   | "cities"
@@ -30,9 +28,7 @@ export type TabId =
 
 const VALID_TAB_IDS = new Set<string>([
   "dashboard",
-  "itinerary",
   "timeline",
-  "daily",
   "trip-map",
   "route-planner",
   "cities",
@@ -60,11 +56,26 @@ export function isTabId(value: string | null | undefined): value is TabId {
 
 /**
  * Tab ids that older links still carry, and the tab each one opens now. The standalone Places
- * list is gone: `?tab=locations` opens the Cities view, where the places live.
+ * list is gone: `?tab=locations` opens the Cities view, where the places live. The Day plan
+ * (`itinerary`) and Day by day (`daily`) tabs are gone too: the Chronicle covers them, so in the
+ * Tabs and Sidebar layouts they open Timeline (see RETIRED_TAB_IDS for the Chronicle layout).
  */
 const LEGACY_TAB_ALIASES: Record<string, TabId> = {
   locations: "cities",
+  itinerary: "timeline",
+  daily: "timeline",
 };
+
+/**
+ * The aliases whose view the Chronicle replaced. Under the Chronicle layout these links open the
+ * Chronicle itself, with no full-editor visit; under Tabs and Sidebar they open Timeline.
+ */
+const RETIRED_TAB_IDS = new Set<string>(["itinerary", "daily"]);
+
+/** True when `value` is the id of a tab the Chronicle replaced (`itinerary`, `daily`). */
+export function isRetiredTabAlias(value: string | null | undefined): boolean {
+  return value != null && RETIRED_TAB_IDS.has(value);
+}
 
 /** True when `value` is a tab id that was renamed or merged (see LEGACY_TAB_ALIASES). */
 export function isLegacyTabAlias(value: string | null | undefined): boolean {
@@ -136,24 +147,10 @@ export function useTripTabGroups({
         ),
         subTabs: [
           {
-            id: "itinerary",
-            label: "Day plan",
-            icon: (
-              <Icon name="list" className="w-full h-full" />
-            ),
-          },
-          {
             id: "timeline",
             label: "Timeline",
             icon: (
               <Icon name="history" className="w-full h-full" />
-            ),
-          },
-          {
-            id: "daily",
-            label: "Day by day",
-            icon: (
-              <Icon name="calendar" className="w-full h-full" />
             ),
           },
           {
