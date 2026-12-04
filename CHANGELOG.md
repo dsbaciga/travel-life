@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Photo gallery matches the rest of the app.** Grid or list, sort order, the Favorites filter and Select now sit in one row. Photo tiles and rows are flatter, the batch toolbar for selected photos stays clear of the phone's bottom bar, the album picker opens in the standard dialog, the active page in page controls is easier to read in dark mode, and the photo edit panel uses the same fields and wording as the rest of the app.
+- **Trip header buttons match and follow one order.** Import PDF now looks like the buttons beside it, every button has an icon, and the order is Edit trip, Manage tags, Import PDF, Import CSV, Share, Offline copy. The phone menu uses the same order.
+
+### Fixed
+
+- **The floating trip bar no longer covers the trip header.** After switching between the Chronicle, Tabs and Sidebar layouts, the bar that should only appear once the header scrolls away could stay on top of it.
 
 ## [9.0.2] - 2026-12-04
 
