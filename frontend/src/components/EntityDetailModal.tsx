@@ -3,7 +3,7 @@ import useTimezoneResolver from '../hooks/useTimezoneResolver';
 import Icon, { type IconName } from './ui/Icon';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
+import { tripLinks, type ChronicleItemType } from '../utils/tripLinks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntityType } from '../types/entityLink';
 import { ENTITY_TYPE_CONFIG, ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
@@ -558,7 +558,6 @@ export default function EntityDetailModal({
   entityId,
 }: EntityDetailModalProps) {
   const navigate = useNavigate();
-  const tripLinks = useTripLinks();
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -646,9 +645,9 @@ export default function EntityDetailModal({
       const itemType = CHRONICLE_ITEM_FOR_ENTITY[entityType];
       const tab = ENTITY_TYPE_TO_TAB[entityType];
       if (itemType) {
-        // Chronicle: opens the item. Tabs and sidebar: the tab with `edit`.
+        // The Chronicle opens the item.
         navigate(tripLinks.itemUrl(tripId, { type: itemType, id: entityId }));
-      } else if (entityType === 'LOCATION' && tripLinks.layout === 'chronicle') {
+      } else if (entityType === 'LOCATION') {
         navigate(tripLinks.placeUrl(tripId, entityId));
       } else if (tab) {
         navigate(`${tripLinks.tabUrl(tripId, tab)}&edit=${entityId}`);

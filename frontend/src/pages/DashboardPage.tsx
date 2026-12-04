@@ -22,7 +22,7 @@ import { useTripAgendaData } from '../hooks/useTripAgendaData';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { buildDayAgenda, type AgendaItem } from '../utils/dayAgenda';
 import { dayKeyInTimezone } from '../utils/timezone';
-import { useTripLinks } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 import tripService from '../services/trip.service';
 import pdfImportService from '../services/pdfImport.service';
 import savedLinkService from '../services/savedLink.service';
@@ -58,7 +58,6 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
-  const tripLinks = useTripLinks();
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [mapExpanded, setMapExpanded] = useState(false);

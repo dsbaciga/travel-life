@@ -7,7 +7,6 @@
 import type { SearchResult, SearchResultType } from '../services/search.service';
 import type { IconName } from './ui/iconRegistry';
 import type { TripCommand } from '../store/tripCommandStore';
-import type { NavigationLayout } from '../store/navigationStore';
 import { buildTripItemUrl, buildTripPlaceUrl, isChronicleItemType } from '../utils/tripLinks';
 
 interface ResultGroupDef {
@@ -54,18 +53,18 @@ export function resultSubtitle(result: SearchResult): string {
 }
 
 /**
- * Where a result opens. Items and places are linked from their type and id so the link fits the
- * trip layout; the server's URL is kept for everything else (trips, trip series). The result's
+ * Where a result opens. Items and places are linked from their type and id so the link opens in the
+ * Chronicle; the server's URL is kept for everything else (trips, trip series). The result's
  * date is not used to pick a day: the Chronicle finds the item's day itself.
  */
-export function resolveResultUrl(result: SearchResult, layout: NavigationLayout): string {
+export function resolveResultUrl(result: SearchResult): string {
   if (result.tripId == null) return result.url;
-  if (result.type === 'location') return buildTripPlaceUrl(result.tripId, result.id, layout);
+  if (result.type === 'location') return buildTripPlaceUrl(result.tripId, result.id);
   if (result.type === 'photo') {
-    return buildTripItemUrl(result.tripId, { type: 'photo', id: result.id }, layout);
+    return buildTripItemUrl(result.tripId, { type: 'photo', id: result.id });
   }
   if (isChronicleItemType(result.type)) {
-    return buildTripItemUrl(result.tripId, { type: result.type, id: result.id }, layout);
+    return buildTripItemUrl(result.tripId, { type: result.type, id: result.id });
   }
   return result.url;
 }

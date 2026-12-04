@@ -234,7 +234,7 @@ backend and the item's own service and form exist:
    `InspectorExtraFields.tsx`, and a case in `utils/chronicleSchedule.ts` (`planScheduleOnDay`) so
    "Put it on a day" works.
 4. **Links.** Add the type to `ChronicleItemType` (or `TabOnlyItemType`) and its tab in
-   `utils/tripLinks.ts`. Build every link with `useTripLinks()`. If the Chronicle opens it, also add
+   `utils/tripLinks.ts`. Build every link with the builders or `tripLinks`. If the Chronicle opens it, also add
    it to the item types in `utils/chronicleUrlState.ts`.
 5. **Invalidation.** Add the type's query key to `lib/invalidateTripItems.ts` and call
    `invalidateTripItems(queryClient, tripId)` after every create, update, move and delete.

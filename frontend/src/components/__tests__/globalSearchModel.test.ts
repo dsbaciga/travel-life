@@ -101,22 +101,18 @@ describe('tripActionSpecs', () => {
 describe('resolveResultUrl', () => {
   const base = { id: 7, title: 'x', url: '/server/url' } as const;
 
-  it('rebuilds item, place and photo links for the layout', () => {
-    expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 }, 'chronicle')).toBe('/trips/3?item=food-7');
-    expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 }, 'tabs')).toBe('/trips/3?tab=food-log&edit=7');
-    expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 }, 'chronicle')).toBe(
+  it('rebuilds item, place and photo links', () => {
+    expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 })).toBe('/trips/3?item=food-7');
+    expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 })).toBe(
       '/trips/3?view=places&place=7'
     );
-    expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 }, 'sidebar')).toBe(
-      '/trips/3?tab=places&highlight=7'
-    );
-    expect(resolveResultUrl({ ...base, type: 'photo', tripId: 3 }, 'chronicle')).toBe(
+    expect(resolveResultUrl({ ...base, type: 'photo', tripId: 3 })).toBe(
       '/trips/3?tab=photos&photo=7'
     );
   });
 
   it('keeps the server url for trips and trip series', () => {
-    expect(resolveResultUrl({ ...base, type: 'trip' }, 'chronicle')).toBe('/server/url');
-    expect(resolveResultUrl({ ...base, type: 'trip-series' }, 'chronicle')).toBe('/server/url');
+    expect(resolveResultUrl({ ...base, type: 'trip' })).toBe('/server/url');
+    expect(resolveResultUrl({ ...base, type: 'trip-series' })).toBe('/server/url');
   });
 });

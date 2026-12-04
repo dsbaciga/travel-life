@@ -7,42 +7,37 @@ import {
 } from '../chronicleDeepLinks';
 
 describe('resolveLegacyOverride', () => {
-  it('shows the legacy tabs for ?tab= while the stored layout is chronicle', () => {
-    const result = resolveLegacyOverride('chronicle', new URLSearchParams('tab=photos'));
-    expect(result).toEqual({ isOverride: true, effectiveLayout: 'tabs' });
+  it('opens the tab views for ?tab=', () => {
+    expect(resolveLegacyOverride(new URLSearchParams('tab=photos'))).toEqual({ isOverride: true });
   });
 
   it('also covers ?tab= with ?edit=', () => {
-    const result = resolveLegacyOverride('chronicle', new URLSearchParams('tab=activities&edit=12'));
-    expect(result.isOverride).toBe(true);
+    expect(resolveLegacyOverride(new URLSearchParams('tab=activities&edit=12')).isOverride).toBe(true);
   });
 
   it('stays on the chronicle without a tab, or with an unknown one', () => {
-    expect(resolveLegacyOverride('chronicle', new URLSearchParams('')).effectiveLayout).toBe('chronicle');
-    expect(resolveLegacyOverride('chronicle', new URLSearchParams('tab=nope')).isOverride).toBe(false);
+    expect(resolveLegacyOverride(new URLSearchParams('')).isOverride).toBe(false);
+    expect(resolveLegacyOverride(new URLSearchParams('tab=nope')).isOverride).toBe(false);
   });
 
   it.each(['itinerary', 'daily'])(
     'opens the Chronicle itself, with no full-editor override, for an old ?tab=%s link',
     (tab) => {
-      expect(resolveLegacyOverride('chronicle', new URLSearchParams(`tab=${tab}`))).toEqual({
-        isOverride: false,
-        effectiveLayout: 'chronicle',
-      });
+      expect(resolveLegacyOverride(new URLSearchParams(`tab=${tab}`))).toEqual({ isOverride: false });
     }
   );
 
-  it.each(['itinerary', 'daily'])('keeps ?tab=%s on the tab views for tabs and sidebar users', (tab) => {
-    expect(resolveLegacyOverride('tabs', new URLSearchParams(`tab=${tab}`)).effectiveLayout).toBe('tabs');
-    expect(resolveLegacyOverride('sidebar', new URLSearchParams(`tab=${tab}`)).effectiveLayout).toBe('sidebar');
-  });
-
-  it('leaves tabs and sidebar users alone', () => {
-    expect(resolveLegacyOverride('sidebar', new URLSearchParams('tab=photos'))).toEqual({
-      isOverride: false,
-      effectiveLayout: 'sidebar',
-    });
-    expect(resolveLegacyOverride('tabs', new URLSearchParams('tab=photos')).effectiveLayout).toBe('tabs');
+  it('ignores a navigation-storage payload left behind by the old layout choice', () => {
+    localStorage.setItem(
+      'navigation-storage',
+      JSON.stringify({ state: { layout: 'tabs', sidebarCollapsed: true }, version: 2 })
+    );
+    try {
+      expect(resolveLegacyOverride(new URLSearchParams('')).isOverride).toBe(false);
+      expect(resolveLegacyOverride(new URLSearchParams('tab=photos')).isOverride).toBe(true);
+    } finally {
+      localStorage.removeItem('navigation-storage');
+    }
   });
 });
 
@@ -106,10 +101,9 @@ describe('the day param across Chronicle, Timeline and back', () => {
     expect(back.get('item')).toBe('activity-4');
   });
 
-  it('a Tabs/Sidebar day link keeps its day when the visitor returns to the Chronicle', () => {
+  it('a Timeline day link keeps its day when the visitor returns to the Chronicle', () => {
     const link = new URLSearchParams('tab=timeline&day=2027-03-16');
-    expect(resolveLegacyOverride('chronicle', link).isOverride).toBe(true);
-    expect(resolveLegacyOverride('tabs', link).effectiveLayout).toBe('tabs');
+    expect(resolveLegacyOverride(link).isOverride).toBe(true);
     expect(clearLegacyParams(link).toString()).toBe('day=2027-03-16');
   });
 

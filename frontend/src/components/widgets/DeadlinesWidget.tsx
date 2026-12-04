@@ -11,12 +11,11 @@ import bookingDeadlineService from '../../services/bookingDeadline.service';
 import { DEADLINE_KIND_LABELS, type UpcomingBookingDeadline } from '../../types/bookingDeadline';
 import { formatDateTimeInTimezone } from '../../utils/timezone';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
-import { useTripLinks, type TripItemType } from '../../utils/tripLinks';
+import { tripLinks, type TripItemType } from '../../utils/tripLinks';
 
 export default function DeadlinesWidget() {
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
-  const tripLinks = useTripLinks();
 
   const { data: deadlines } = useQuery<UpcomingBookingDeadline[]>({
     queryKey: ['deadlines', 'upcoming'],

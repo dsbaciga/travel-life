@@ -27,8 +27,6 @@ import { useOfflineSearch, type UnifiedSearchResult } from '../hooks/useOfflineS
 import searchService, { type SearchResult } from '../services/search.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
-import { useNavigationStore } from '../store/navigationStore';
-import { LAYOUT_OPTIONS } from '../utils/tripLayoutOptions';
 import { useTripCommandStore } from '../store/tripCommandStore';
 import { toTabId } from './trip-detail/tripDetailTabs';
 import {
@@ -102,8 +100,6 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   queryRef.current = query;
   const requestGenerationRef = useRef(0);
   const navigate = useNavigate();
-  const layout = useNavigationStore((state) => state.layout);
-  const setLayout = useNavigationStore((state) => state.setLayout);
   const postTripCommand = useTripCommandStore((state) => state.post);
 
   const { isOnline } = useNetworkStatus();
@@ -117,14 +113,13 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     clearResults: clearOfflineResults,
   } = useOfflineSearch(OFFLINE_SEARCH_HOOK_OPTIONS);
 
-  // On a trip page in the Chronicle layout the palette can act on that trip:
+  // On a trip page the palette can act on that trip:
   // add to a day, jump to a day. Not on `?tab=` views, which have no day stream.
   const tripMatch = useMatch('/trips/:id');
   const { search: locationSearch } = useLocation();
   const openTripId = /^\d+$/.test(tripMatch?.params.id ?? '') ? Number(tripMatch?.params.id) : null;
   const onChronicleTrip =
     openTripId !== null &&
-    layout === 'chronicle' &&
     toTabId(new URLSearchParams(locationSearch).get('tab')) === null;
 
   useEffect(() => {
@@ -231,13 +226,6 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         icon: 'add',
         run: () => navigate('/trips/new'),
       },
-      ...LAYOUT_OPTIONS.filter((option) => option.value !== layout).map<QuickAction>((option) => ({
-        id: `layout-${option.value}`,
-        label: `Switch trip layout to ${option.label}`,
-        hint: 'Layout',
-        icon: 'route',
-        run: () => setLayout(option.value),
-      })),
       {
         id: 'open-inbox',
         label: 'Open inbox (saved links and PDFs)',
@@ -274,7 +262,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     }));
     // Actions for the open trip come first: they are what you want from the page you are on.
     return [...tripActions, ...filtered];
-  }, [layout, setLayout, navigate, query, onChronicleTrip, openTripId, postTripCommand]);
+  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand]);
 
   const showOfflineView = isUsingOfflineSearch && query.trim().length >= 2;
 
@@ -328,11 +316,11 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   // Handle result selection - uses ref for query to keep stable identity
   const handleSelectResult = useCallback((result: SearchResult) => {
     saveRecentSearch(queryRef.current);
-    navigate(resolveResultUrl(result, layout));
+    navigate(resolveResultUrl(result));
     setShowResults(false);
     setQuery('');
     onClose?.();
-  }, [navigate, saveRecentSearch, onClose, layout]);
+  }, [navigate, saveRecentSearch, onClose]);
 
   const handleSelectOfflineResult = useCallback(
     (result: UnifiedSearchResult) => {
@@ -389,7 +377,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     const cleanup = registerShortcut({
       key: 'k',
       ctrl: true,
-      description: 'Search and commands: add to today, add to day N, go to day N, switch layout',
+      description: 'Search and commands: add to today, add to day N, go to day N',
       action: () => {
         inputRef.current?.focus();
         setShowResults(true);

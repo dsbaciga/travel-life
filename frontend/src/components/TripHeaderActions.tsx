@@ -10,13 +10,6 @@ import PdfUploadModal from './PdfUploadModal';
 import BulkImportModal from './BulkImportModal';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
-import type { NavigationLayout } from '../store/navigationStore';
-
-const LAYOUT_CHOICES: Array<{ id: NavigationLayout; label: string; desktopOnly?: boolean }> = [
-  { id: 'chronicle', label: 'Chronicle' },
-  { id: 'tabs', label: 'Tabs' },
-  { id: 'sidebar', label: 'Sidebar', desktopOnly: true },
-];
 
 interface TripHeaderActionsProps {
   tripId: number;
@@ -33,8 +26,6 @@ interface TripHeaderActionsProps {
    * everything else lives in one overflow menu at every width.
    */
   variant?: 'overlay' | 'plain' | 'compact';
-  /** Compact only: adds a "Trip layout" section to the menu (shown below `md`). */
-  layout?: { active: NavigationLayout; onSelect: (layout: NavigationLayout) => void };
 }
 
 /**
@@ -54,7 +45,6 @@ export default function TripHeaderActions({
   onDuplicate,
   archived,
   variant = 'plain',
-  layout,
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -204,24 +194,6 @@ export default function TripHeaderActions({
                     {archived ? 'Unarchive trip' : 'Archive trip'}
                   </button>
                 )}
-                {layout && (
-                  <div role="group" aria-label="Trip layout" className="md:hidden border-t border-primary-100 dark:border-gold/20">
-                    <p className="px-4 pt-3 pb-1 eyebrow text-slate dark:text-dusk-400">Trip layout</p>
-                    {LAYOUT_CHOICES.filter((choice) => !choice.desktopOnly).map((choice) => (
-                      <button
-                        key={choice.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={layout.active === choice.id}
-                        className={`${menuItemClasses} ${layout.active === choice.id ? 'font-semibold text-primary-700 dark:text-gold' : ''}`}
-                        onClick={() => { setIsMenuOpen(false); layout.onSelect(choice.id); }}
-                      >
-                        {choice.label}
-                        {layout.active === choice.id && <Icon name="check" size={16} className="ml-auto" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -230,6 +202,9 @@ export default function TripHeaderActions({
       </>
     );
   }
+
+  const inlineButton =
+    'btn btn-secondary flex items-center justify-center gap-2 text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap';
 
   return (
     <>
@@ -251,23 +226,23 @@ export default function TripHeaderActions({
             role="menu"
             className={`absolute ${menuAlign === 'left' ? 'left-0' : 'right-0'} top-12 z-40 w-56 overflow-hidden rounded-xl border border-primary-100 bg-white shadow-xl dark:border-gold/20 dark:bg-navy-800`}
           >
-            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
-              Manage tags ({tagsCount})
-            </button>
-            {onShare && (
-              <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onShare(); }}>
-                Share
-              </button>
-            )}
             <Link role="menuitem" to={`/trips/${tripId}/edit`} className={menuItemClasses} onClick={() => setIsMenuOpen(false)}>
               Edit trip
             </Link>
+            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
+              Manage tags ({tagsCount})
+            </button>
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
               Import PDF
             </button>
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
               Import CSV
             </button>
+            {onShare && (
+              <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onShare(); }}>
+                Share
+              </button>
+            )}
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsOfflineDownloadOpen(true); }}>
               Offline copy
             </button>
@@ -284,42 +259,32 @@ export default function TripHeaderActions({
       </div>
 
       {/* Tablet and up: inline buttons */}
+      {/* Order: change the trip (edit, tags), bring things in (imports), send
+          it out (share, offline copy; the page's export button follows this group). */}
       <div className="hidden sm:flex flex-row gap-2 flex-shrink-0">
-        <button
-          onClick={onManageTags}
-          className="btn btn-secondary flex items-center justify-center gap-2 text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap"
-        >
+        <Link to={`/trips/${tripId}/edit`} className={inlineButton}>
+          <Icon name="edit" className="w-4 h-4 flex-shrink-0" />
+          Edit trip
+        </Link>
+
+        <button type="button" onClick={onManageTags} className={inlineButton}>
           <Icon name="tag" className="w-4 h-4 flex-shrink-0" />
-          Manage Tags ({tagsCount})
+          Manage tags ({tagsCount})
+        </button>
+
+        <PdfImportButton tripId={tripId} />
+
+        <button type="button" onClick={() => setIsCsvImportOpen(true)} className={inlineButton}>
+          <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
+          Import CSV
         </button>
 
         {onShare && (
-          <button
-            onClick={onShare}
-            className="btn btn-secondary flex items-center justify-center gap-2 text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap"
-            aria-label="Share trip"
-          >
+          <button type="button" onClick={onShare} className={inlineButton} aria-label="Share trip">
             <Icon name="share" className="w-4 h-4 flex-shrink-0" />
             Share
           </button>
         )}
-
-        <Link
-          to={`/trips/${tripId}/edit`}
-          className="btn btn-secondary text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap"
-        >
-          Edit trip
-        </Link>
-
-        <PdfImportButton tripId={tripId} />
-
-        <button
-          type="button"
-          onClick={() => setIsCsvImportOpen(true)}
-          className="btn btn-secondary flex items-center justify-center gap-2 text-sm sm:text-base px-3 sm:px-4 py-2 whitespace-nowrap"
-        >
-          Import CSV
-        </button>
 
         <OfflineDownloadButton tripId={tripId} tripTitle={tripTitle} compact />
       </div>
