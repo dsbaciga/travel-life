@@ -23,9 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Links open the item itself.** Rows on the dashboard, search results, the calendar, On this day, deadlines, the food log and import notices now open the item on its day in the Chronicle (or its tab in the Tabs and Sidebar layouts) instead of the top of the trip.
 - **Trip layout setting.** Settings has a Trip layout choice, and the command palette switches between all three layouts.
 - **Star ratings, money and Markdown fields in the Chronicle details panel**, matching the full forms.
+- **Put an item on a day from the No day yet tab.** Each row has a day picker.
+- **A Today button and a day picker in the Chronicle on a phone.** The day stepper and Add button stay in view as you scroll.
 
 ### Changed
 
+- **A compact trip header in the Chronicle layout**, so the itinerary starts much closer to the top. The description, tags and checklists are under "Trip details", which remembers whether you left it open. Share and Edit trip stay visible; Manage tags, Import PDF, Import CSV, Duplicate and Archive are in one "More trip actions" menu, and the layout switch sits in the header.
+- **The dashboard's Today list and the Day plan tab show what the Chronicle shows**: custom items, meals, journal entries and expenses too, in the same words. Timed stops are numbered to match the map; everything else is listed under "Also today".
+- **One look for every switch.** Plan / Go / Relive, Days / Cities, Day / Whole trip, the map and side panel switches, the layout switch, and the Trips and dashboard calendar view switches now look and work the same, with arrow-key support. Solid gold is kept for the main action.
+- **Chronicle rows are easier to scan.** Each shows its type icon, the time on one line (with a time zone only when it differs from the trip's), and a pin number only when it is on the day's map.
+- **The same names everywhere.** Details (was Inspector), Days, Meal, Companions, Confirmation number, and "No day yet" for items without a day. Rows read "Check in: …", "Check out: …", "Staying at …" and "A to B", including on the shared trip page.
+- **The Unscheduled tab is now "No day yet"** and lists exactly what the Chronicle's Triage tray lists, so the two counts always match. The "Plans" tab group is now "Lists".
+- **The shared trip page matches the app's look** and lists a stay on each day in between check-in and check-out.
+- **Opening an item moves keyboard focus to Details**, and the selected item is announced to screen readers.
 - **Day numbers count from the trip's start everywhere**, so the Chronicle and the dashboard agree. Days outside the trip dates read "Before the trip" or "After the trip".
 - **One click opens an item's details** in the Chronicle, on desktop and on a phone.
 - **The details panel keeps your edits.** Choosing another item with unsaved changes asks before discarding them, and Add to Day asks before closing a form you have started.
@@ -47,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The full stay form was missing some stay types** that the Chronicle offered, and the two used different names for the same type.
 - **Chronicle side panels slid under the floating trip bar.**
 - **A failed load in the Chronicle looked like an empty trip.** It now says so and offers "Try again".
+- **Dismissing an issue in the trip health check did not update the Chronicle's attention card**, or the other way round. Health check issues now link to the item or day they are about.
+- **The dashboard's "Day N of M" and trip countdown used UTC** instead of the trip's time zone.
 - **Several empty states pointed at buttons that were not there.**
 
 ### Removed
