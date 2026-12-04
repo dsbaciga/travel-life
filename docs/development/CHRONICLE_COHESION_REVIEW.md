@@ -87,13 +87,11 @@ The items the first pass left open were done in a second pass:
 - Every `MapContainer` renders `MapUnmountGuard`; a test fails if a new map omits it.
 - `LinkPanel`, `EntityDetailModal` and the PDF import notices use `utils/tripLinks.ts`.
 - `PageHeader` uses the display face; the Trips page uses `PageHeader`.
+- The trip page no longer nests a second `<main>`, the floating trip bar's title is not a heading,
+  and the Library back link uses an icon.
 
 ### Remaining
 
-- **Nested `<main>` on the trip page**: the app shell and `TripDetailPage` each render one.
-- **In Whole trip view a second heading with the trip title** (the floating header) comes before
-  the page's `h1` in the outline.
-- **`LibraryBackLink.tsx` still prints a "←" glyph** instead of an icon.
 - **Stay addresses are not on the shared page**, because no address is public in that payload.
   Showing them would be a product decision.
 - **Not verified:** print on real paper (it was checked as PDF), a real screen reader, and the

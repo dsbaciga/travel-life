@@ -91,9 +91,9 @@ export default function FloatingTripHeader({ trip, observeRef, onBackToChronicle
         <div className="flex items-center justify-between gap-4">
           {/* Left: Trip info */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <h2 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white truncate">
+            <p className="text-sm sm:text-base font-semibold text-charcoal dark:text-white truncate">
               {trip.title}
-            </h2>
+            </p>
             {trip.tripType && (
               <span className="hidden sm:inline text-xs px-2 py-0.5 rounded bg-primary-100/80 dark:bg-primary-900/30 text-primary-800 dark:text-primary-300 whitespace-nowrap">
                 {trip.tripTypeEmoji && <span className="mr-1">{trip.tripTypeEmoji}</span>}
