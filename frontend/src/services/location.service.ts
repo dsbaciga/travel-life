@@ -1,5 +1,18 @@
 import axios from '../lib/axios';
+import { fetchAllPages } from '../lib/fetchAllPages';
 import type { Location, LocationCategory, CreateLocationInput, UpdateLocationInput } from '../types/location';
+
+function fetchAllVisitedPages(scope?: 'all'): Promise<Location[]> {
+  return fetchAllPages<Location>(async (page) => {
+    const response = await axios.get('/locations/visited', {
+      params: { page, limit: 500, ...(scope ? { scope } : {}) },
+    });
+    // Backend returns { locations, total, page, limit, totalPages }; tolerate a bare array.
+    const data = response.data;
+    if (Array.isArray(data)) return { items: data, totalPages: 1 };
+    return { items: data.locations, totalPages: data.totalPages };
+  });
+}
 
 class LocationService {
   async createLocation(data: CreateLocationInput): Promise<Location> {
@@ -12,18 +25,14 @@ class LocationService {
     return response.data;
   }
 
+  /** Mappable places from completed trips, across all pages. */
   async getAllVisitedLocations(): Promise<Location[]> {
-    const response = await axios.get('/locations/visited');
-    // Backend returns paginated response { locations, total, page, limit, totalPages }
-    const data = response.data;
-    return Array.isArray(data) ? data : data.locations;
+    return fetchAllVisitedPages();
   }
 
-  /** Mappable places from every trip except cancelled ones, planned or not. */
+  /** Mappable places from every trip except cancelled ones, planned or not, across all pages. */
   async getAllTripLocations(): Promise<Location[]> {
-    const response = await axios.get('/locations/visited', { params: { scope: 'all' } });
-    const data = response.data;
-    return Array.isArray(data) ? data : data.locations;
+    return fetchAllVisitedPages('all');
   }
 
   async getFavoriteLocations(): Promise<Location[]> {

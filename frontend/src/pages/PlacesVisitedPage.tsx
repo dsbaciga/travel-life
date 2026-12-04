@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router";
+import { useState, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router";
 import LibraryBackLink from "../components/LibraryBackLink";
 import locationService from "../services/location.service";
 import transportationService from "../services/transportation.service";
@@ -20,13 +20,19 @@ import Icon from "../components/ui/Icon";
 
 export default function PlacesVisitedPage() {
   const [visitedLocations, setVisitedLocations] = useState<Location[]>([]);
-  const [allLocations, setAllLocations] = useState<Location[]>([]);
+  const [searchParams] = useSearchParams();
+  // Places from every non-cancelled trip; loaded only when it is first needed.
+  const [allLocations, setAllLocations] = useState<Location[] | null>(null);
+  const [allLoading, setAllLoading] = useState(false);
+  const [allLoadFailed, setAllLoadFailed] = useState(false);
   const [transportation, setTransportation] = useState<Transportation[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLocation, setSelectedLocation] = useState<Location | null>(
     null
   );
-  const [includePlanned, setIncludePlanned] = useState(false);
+  const [showAllTrips, setShowAllTrips] = useState(
+    () => searchParams.get("scope") === "all"
+  );
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<Location[] | null>(null);
   const [favoritesLoading, setFavoritesLoading] = useState(false);
@@ -59,7 +65,49 @@ export default function PlacesVisitedPage() {
     };
   }, [showFavoritesOnly, favorites]);
 
-  const baseLocations = includePlanned ? allLocations : visitedLocations;
+  // Completed-trips list came back empty: the all-trips list is the useful one.
+  const needsAllTrips =
+    showAllTrips || (!loading && visitedLocations.length === 0);
+
+  // Lazily load the all-trips list the first time it is needed
+  useEffect(() => {
+    if (!needsAllTrips || allLocations !== null || allLoadFailed) return;
+    let cancelled = false;
+    setAllLoading(true);
+    locationService
+      .getAllTripLocations()
+      .then((data) => {
+        if (cancelled) return;
+        setAllLocations(data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          toast.error("Couldn't load places from all trips. Try again.");
+          setAllLoadFailed(true);
+          setShowAllTrips(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAllLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsAllTrips, allLocations, allLoadFailed]);
+
+  // No completed-trip places yet but places on other trips: default to showing
+  // all trips once, so the map is immediately useful.
+  const defaultedToAllRef = useRef(false);
+  useEffect(() => {
+    if (defaultedToAllRef.current || loading || allLocations === null) return;
+    defaultedToAllRef.current = true;
+    if (visitedLocations.length === 0 && allLocations.length > 0) {
+      setShowAllTrips(true);
+    }
+  }, [loading, allLocations, visitedLocations.length]);
+
+  const allTripsActive = showAllTrips && !showFavoritesOnly;
+  const baseLocations = showAllTrips ? (allLocations ?? []) : visitedLocations;
 
   // When filtering to favorites, only locations with coordinates can be mapped
   const displayedLocations = showFavoritesOnly
@@ -71,19 +119,12 @@ export default function PlacesVisitedPage() {
   const loadVisitedLocations = async () => {
     try {
       setLoading(true);
-      const [visitedData, allData, transportationData] = await Promise.all([
+      const [visitedData, transportationData] = await Promise.all([
         locationService.getAllVisitedLocations(),
-        locationService.getAllTripLocations(),
         transportationService.getAllTransportation(),
       ]);
       setVisitedLocations(visitedData);
-      setAllLocations(allData);
       setTransportation(transportationData);
-      // If the user has no completed-trip places yet but has places on planned trips,
-      // default to showing all trips so the map is immediately useful.
-      if (visitedData.length === 0 && allData.length > 0) {
-        setIncludePlanned(true);
-      }
     } catch {
       toast.error("Couldn't load visited places. Try again.");
     } finally {
@@ -121,7 +162,7 @@ export default function PlacesVisitedPage() {
                 {displayedLocations.length === 1 ? "place" : "places"}{" "}
                 {showFavoritesOnly
                   ? "marked as favorites"
-                  : includePlanned
+                  : showAllTrips
                     ? "across all trips"
                     : "from completed trips"}
               </p>
@@ -130,19 +171,28 @@ export default function PlacesVisitedPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setShowFavoritesOnly(false);
-                  setIncludePlanned((prev) => !prev);
+                  setAllLoadFailed(false);
+                  if (showFavoritesOnly) {
+                    // Favorites hide the chip's state, so it reads as off: turn it on.
+                    setShowFavoritesOnly(false);
+                    setShowAllTrips(true);
+                  } else {
+                    setShowAllTrips((prev) => !prev);
+                  }
                 }}
-                aria-pressed={includePlanned}
+                aria-pressed={allTripsActive}
+                aria-label="All trips"
                 title={
-                  includePlanned
+                  allTripsActive
                     ? "Show only places from completed trips"
-                    : "Include places from planned and planning trips"
+                    : "Show places from every trip"
                 }
-                className={`chip min-h-[44px] sm:min-h-[36px] text-sm ${includePlanned && !showFavoritesOnly ? "chip-active" : ""}`}
+                className={`chip min-h-[44px] sm:min-h-[36px] text-sm ${allTripsActive ? "chip-active" : ""}`}
               >
                 <Icon name="trip" size={16} />
-                <span className="hidden sm:inline">Include planned</span>
+                <span className="hidden sm:inline">
+                  {allLoading && showAllTrips ? "Loading…" : "All trips"}
+                </span>
               </button>
               <button
                 type="button"
@@ -191,7 +241,7 @@ export default function PlacesVisitedPage() {
                   showFavoritesOnly || displayedLocations.length === 0 ? [] : transportation
                 }
               />
-              {displayedLocations.length === 0 && (
+              {displayedLocations.length === 0 && !allLoading && (
                 <div className="pointer-events-auto absolute inset-x-4 bottom-6 z-[400] mx-auto w-fit max-w-sm rounded-xl bg-white/95 dark:bg-navy-800/95 border border-primary-500/15 dark:border-navy-700 px-4 py-3 text-center shadow-sm">
                   <p className="text-sm text-charcoal dark:text-white font-medium">
                     No places mapped yet

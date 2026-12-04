@@ -53,8 +53,9 @@ export default function HomeStatsStrip({ trips }: HomeStatsStripProps) {
     const dreamCount = activeTrips.filter((t) => t.status === TripStatus.DREAM).length;
 
     const totalPhotos = activeTrips.reduce((sum, t) => sum + (t._count?.photos ?? 0), 0);
-    const locationsFromTrips = activeTrips.reduce((sum, t) => sum + (t._count?.locations ?? 0), 0);
+    const totalPlaces = activeTrips.reduce((sum, t) => sum + (t._count?.locations ?? 0), 0);
 
+    // /locations/visited only returns mappable places, so it feeds the countries count only.
     const locations = allPlaces?.locations ?? [];
     const uniqueCountries = new Set<string>();
     for (const loc of locations) {
@@ -76,8 +77,6 @@ export default function HomeStatsStrip({ trips }: HomeStatsStripProps) {
         }
       }
     }
-
-    const totalPlaces = locations.length > 0 ? locations.length : locationsFromTrips;
 
     return {
       totalTrips: activeTrips.length,
@@ -120,13 +119,13 @@ export default function HomeStatsStrip({ trips }: HomeStatsStripProps) {
       label: 'Countries',
       value: stats.countries.toLocaleString(),
       icon: 'globe',
-      to: '/places-visited',
+      to: '/places-visited?scope=all',
     },
     {
       label: 'Places',
       value: stats.totalPlaces.toLocaleString(),
       icon: 'place',
-      to: '/places-visited',
+      to: '/places-visited?scope=all',
     },
     {
       label: 'Distance',

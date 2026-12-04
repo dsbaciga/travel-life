@@ -1,4 +1,5 @@
 import api from '../lib/axios';
+import { fetchAllPages } from '../lib/fetchAllPages';
 import type {
   Transportation,
   CreateTransportationInput,
@@ -13,9 +14,12 @@ class TransportationService {
     return response.data;
   }
 
+  /** Every leg across all pages (the backend caps a page at 100). */
   async getAllTransportation(): Promise<Transportation[]> {
-    const response = await api.get('/transportation');
-    return response.data.items;
+    return fetchAllPages<Transportation>(async (page) => {
+      const response = await api.get('/transportation', { params: { page, limit: 100 } });
+      return { items: response.data.items, totalPages: response.data.totalPages };
+    });
   }
 
   async getTransportationByTrip(tripId: number): Promise<Transportation[]> {

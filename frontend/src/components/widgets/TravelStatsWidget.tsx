@@ -55,8 +55,9 @@ export default function TravelStatsWidget() {
   const stats = useMemo(() => {
     const activeTrips = trips.filter((t) => t.status !== TripStatus.CANCELLED);
     const totalPhotos = activeTrips.reduce((sum, t) => sum + (t._count?.photos ?? 0), 0);
-    const locationsFromTrips = activeTrips.reduce((sum, t) => sum + (t._count?.locations ?? 0), 0);
+    const totalLocations = activeTrips.reduce((sum, t) => sum + (t._count?.locations ?? 0), 0);
 
+    // /locations/visited only returns mappable places, so it feeds the countries count only.
     const locations = allPlaces?.locations ?? [];
     const uniqueCountries = new Set<string>();
     for (const loc of locations) {
@@ -88,7 +89,7 @@ export default function TravelStatsWidget() {
       ).length,
       dreamTrips: activeTrips.filter((t) => t.status === TripStatus.DREAM).length,
       totalPhotos,
-      totalLocations: locations.length > 0 ? locations.length : locationsFromTrips,
+      totalLocations,
       countriesVisited: uniqueCountries.size,
       totalDistanceKm,
     };
@@ -135,13 +136,13 @@ export default function TravelStatsWidget() {
       label: 'Countries',
       valueDisplay: stats.countriesVisited.toLocaleString(),
       icon: 'globe',
-      to: '/places-visited',
+      to: '/places-visited?scope=all',
     },
     {
       label: 'Places',
       valueDisplay: stats.totalLocations.toLocaleString(),
       icon: 'place',
-      to: '/places-visited',
+      to: '/places-visited?scope=all',
     },
     {
       label: 'Distance',
@@ -151,7 +152,7 @@ export default function TravelStatsWidget() {
           ? compactDistance(stats.totalDistanceKm, otherMeasurementSystem(system))
           : undefined,
       icon: 'route',
-      to: '/trip-calendar',
+      to: '/places-visited?scope=all',
     },
     {
       label: 'Photos',

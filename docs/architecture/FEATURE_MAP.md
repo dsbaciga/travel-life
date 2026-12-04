@@ -203,3 +203,4 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |
 | Pagination | `usePagination`, `usePagedPagination`, `Pagination` | `hooks/`, `components/` |
+| Fetch every page of a paginated list (service methods that need the whole set) | `fetchAllPages` | `frontend/src/lib/fetchAllPages.ts` |

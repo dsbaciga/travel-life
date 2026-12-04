@@ -31,7 +31,6 @@ interface StatCardProps {
   label: string;
   value: string;
   subtext?: string;
-  gradient?: string;
   icon: IconName;
 }
 
@@ -202,39 +201,33 @@ export default function YearInReviewPage() {
               <StatCard
                 label={review.tripCount === 1 ? 'Trip' : 'Trips'}
                 value={review.tripCount.toLocaleString()}
-                gradient="from-blue-500 to-blue-600"
                 icon="globe"
               />
               <StatCard
                 label="Days traveled"
                 value={review.daysTraveled.toLocaleString()}
-                gradient="from-amber-500 to-orange-600"
                 icon="calendar"
               />
               <StatCard
                 label={review.countries.length === 1 ? 'Country' : 'Countries'}
                 value={review.countries.length.toLocaleString()}
-                gradient="from-green-500 to-emerald-600"
                 icon="flag"
               />
               <StatCard
                 label={review.cities.length === 1 ? 'City' : 'Cities'}
                 value={review.cities.length.toLocaleString()}
-                gradient="from-teal-500 to-cyan-600"
                 icon="place"
               />
               <StatCard
                 label="Traveled"
                 value={formatDistance(review.totalDistanceKm)}
                 subtext={`${formatUnits(review.totalDistanceKm, otherMeasurementSystem(system))} · ${review.flightCount} flight${review.flightCount !== 1 ? 's' : ''}`}
-                gradient="from-cyan-500 to-blue-600"
                 icon="route"
               />
               <StatCard
                 label="Photos"
                 value={review.photoCount.toLocaleString()}
                 subtext={`${review.journalEntryCount} journal entr${review.journalEntryCount !== 1 ? 'ies' : 'y'}`}
-                gradient="from-pink-500 to-rose-600"
                 icon="photo"
               />
             </div>
@@ -262,8 +255,8 @@ export default function YearInReviewPage() {
 
             {/* Month-by-month travel bar */}
             <div className="card">
-              <h2 className="text-xl font-display font-bold text-gray-900 dark:text-white mb-4">
-                Travel by Month
+              <h2 className="text-xl font-display font-bold text-charcoal dark:text-white mb-4">
+                Travel by month
               </h2>
               <div className="grid grid-cols-12 gap-1.5 sm:gap-2 items-end h-32">
                 {review.monthlyTripDays.map((days, index) => (
