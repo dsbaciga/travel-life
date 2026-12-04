@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import locationService from '../../services/location.service';
 import transportationService from '../../services/transportation.service';
@@ -42,22 +43,49 @@ function MapFallback() {
 }
 
 /** A map with nothing pinned on it yet: still a map, with a short note saying why it is empty. */
-function EmptyMap({ message, locations = [] }: { message: string; locations?: Location[] }) {
+function EmptyMap({
+  message,
+  locations = [],
+  actionLabel,
+  actionTo,
+}: {
+  message: string;
+  locations?: Location[];
+  actionLabel?: string;
+  actionTo?: string;
+}) {
   return (
     <div className="relative h-full rounded-xl overflow-hidden border border-primary-500/10 dark:border-navy-700">
       <PlacesVisitedMapContainer locations={locations} transportation={[]} />
-      <p className="pointer-events-none absolute inset-x-3 bottom-3 z-[400] mx-auto w-fit max-w-xs rounded-lg bg-white/95 dark:bg-navy-800/95 px-3 py-2 text-center text-sm text-slate dark:text-dusk-400 shadow-sm">
-        {message}
-      </p>
+      <div
+        className={`${
+          actionLabel && actionTo ? 'pointer-events-auto' : 'pointer-events-none'
+        } absolute inset-x-3 bottom-3 z-[400] mx-auto w-fit max-w-xs rounded-lg bg-white/95 dark:bg-navy-800/95 px-3 py-2 text-center text-sm text-slate dark:text-dusk-400 shadow-sm flex flex-col items-center gap-1.5`}
+      >
+        <p>{message}</p>
+        {actionLabel && actionTo && (
+          <Link
+            to={actionTo}
+            className="text-sm font-medium text-primary-600 dark:text-gold hover:underline"
+          >
+            {actionLabel}
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
 
+function hasCoords(locations: Location[]): boolean {
+  return locations.some((location) => location.latitude != null && location.longitude != null);
+}
+
 /**
- * The map half of the Today screen, with a scope switch. It opens on the
- * narrowest scope that has something to show: today's pins during a trip,
- * otherwise the trip, otherwise the places of every trip. Photos
- * shows where the trip's photos were taken.
+ * The map half of the Home screen, with a scope switch. It opens on the
+ * narrowest scope that actually has coordinates to plot: today's pins during
+ * a trip, otherwise the active/planning trip when it has mapped places,
+ * otherwise the places of every trip. Photos shows where the trip's photos
+ * were taken.
  */
 export default function TodayMap({
   agenda,
@@ -69,17 +97,24 @@ export default function TodayMap({
   hasTrip,
   tripId,
 }: TodayMapProps) {
+  const tripHasCoords = hasCoords(tripLocations);
   const scopes: MapScope[] = [
     ...(hasToday ? (['today'] as const) : []),
-    ...(hasTrip ? (['trip'] as const) : []),
+    ...(hasTrip && tripHasCoords ? (['trip'] as const) : []),
     ...(tripId != null ? (['photos'] as const) : []),
     'all',
   ];
   const todayHasPins = agenda.some((item) => item.point !== null);
-  const defaultScope: MapScope = hasToday && todayHasPins ? 'today' : hasTrip ? 'trip' : 'all';
+  const defaultScope: MapScope =
+    hasToday && todayHasPins ? 'today' : hasTrip && tripHasCoords ? 'trip' : 'all';
 
-  // Null until the user picks one, so the default can still change as data arrives.
-  const [chosen, setChosen] = useState<MapScope | null>(null);
+  // Null until the user picks one for the current trip, so switching trips or loading data
+  // always snaps to the new trip's best scope (Today -> This trip -> All trips).
+  const [chosenState, setChosenState] = useState<{
+    tripId: number | null;
+    scope: MapScope;
+  } | null>(null);
+  const chosen = chosenState && chosenState.tripId === tripId ? chosenState.scope : null;
   const scope = chosen && scopes.includes(chosen) ? chosen : defaultScope;
 
   const { data: allPlaces } = useQuery({
@@ -95,9 +130,6 @@ export default function TodayMap({
     staleTime: 5 * 60 * 1000,
   });
 
-  const hasCoords = (locations: Location[]) =>
-    locations.some((location) => location.latitude != null && location.longitude != null);
-
   return (
     <div className="h-full flex flex-col gap-2">
       {scopes.length > 1 && (
@@ -111,7 +143,7 @@ export default function TodayMap({
               key={option}
               type="button"
               aria-pressed={scope === option}
-              onClick={() => setChosen(option)}
+              onClick={() => setChosenState({ tripId, scope: option })}
               className={`min-h-[36px] px-3 text-sm font-medium rounded-md transition-colors ${
                 scope === option
                   ? 'bg-primary-50 dark:bg-navy-700 text-primary-700 dark:text-white'
@@ -141,7 +173,7 @@ export default function TodayMap({
             ))}
 
           {scope === 'trip' &&
-            (hasCoords(tripLocations) ? (
+            (tripHasCoords ? (
               <div className="h-full rounded-xl overflow-hidden border border-primary-500/10 dark:border-navy-700">
                 <PlacesVisitedMapContainer locations={tripLocations} transportation={tripTransportation} />
               </div>
@@ -168,7 +200,11 @@ export default function TodayMap({
                 />
               </div>
             ) : (
-              <EmptyMap message="Places you add to trips will appear here." />
+              <EmptyMap
+                message="Places you add to trips will appear here."
+                actionLabel={tripId != null ? 'Open trip' : 'Plan a trip'}
+                actionTo={tripId != null ? `/trips/${tripId}` : '/trips/new'}
+              />
             ))}
         </Suspense>
       </div>

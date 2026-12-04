@@ -88,8 +88,9 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 
 ## Dashboards and stats
 
-`DashboardPage`, `TravelStatsPage`, `YearInReviewPage`, `PlacesVisitedPage`, `components/widgets/`,
-`TripStats`, `TransportationStats`, `PlacesVisitedMap`, `JetLagCalculator`, `utils/jetlag`.
+`DashboardPage`, `TravelStatsPage`, `YearInReviewPage`, `PlacesVisitedPage`, `components/home/`,
+`components/today/`, `components/widgets/`, `TripStats`, `TransportationStats`, `PlacesVisitedMap`,
+`JetLagCalculator`, `utils/jetlag`.
 
 ## Offline / PWA (web)
 
