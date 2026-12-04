@@ -5,10 +5,13 @@ import userService from '../../services/user.service';
 import activityService from '../../services/activity.service';
 import LoyaltyProgramField from '../LoyaltyProgramField';
 import DietaryTagSelector from '../DietaryTagSelector';
-import { TRANSPORTATION_TYPES } from '../../types/transportation';
-import { LODGING_TYPES } from '../../types/lodging';
-import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from '../../types/expense';
-import { titleCase } from '../../utils/dayAgenda';
+import FieldError from './FieldError';
+import { fieldErrorProps } from './fieldErrorProps';
+import {
+  EXPENSE_CATEGORY_OPTIONS,
+  STAY_TYPE_OPTIONS,
+  TRANSPORT_TYPE_OPTIONS,
+} from './chronicleOptions';
 import type { InspectorFormState, getFieldSupport } from './inspectorForm';
 
 type Fields = ReturnType<typeof getFieldSupport>;
@@ -18,6 +21,8 @@ interface SectionProps {
   fields: Fields;
   form: InspectorFormState;
   setField: <K extends keyof InspectorFormState>(key: K, value: InspectorFormState[K]) => void;
+  /** Validation messages by field, shown under the field. */
+  errors?: Partial<Record<keyof InspectorFormState, string>>;
 }
 
 interface DetailSectionProps extends SectionProps {
@@ -26,7 +31,7 @@ interface DetailSectionProps extends SectionProps {
   entityId: number;
 }
 
-const labelClass = 'block font-semibold text-slate dark:text-dusk-400 mb-1';
+const labelClass = 'label text-xs mb-1';
 const inputClass = 'input w-full text-xs';
 
 /** Mode, stay type and the names a transport runs between. Sits right under the title. */
@@ -38,7 +43,7 @@ export function InspectorKindFields({ uid, fields, form, setField }: SectionProp
         <>
           <div>
             <label htmlFor={`${uid}-mode`} className={labelClass}>
-              Mode
+              Type
             </label>
             <select
               id={`${uid}-mode`}
@@ -46,9 +51,9 @@ export function InspectorKindFields({ uid, fields, form, setField }: SectionProp
               onChange={(e) => setField('transportType', e.target.value)}
               className={inputClass}
             >
-              {TRANSPORTATION_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {titleCase(type)}
+              {TRANSPORT_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>
@@ -92,9 +97,9 @@ export function InspectorKindFields({ uid, fields, form, setField }: SectionProp
             onChange={(e) => setField('stayType', e.target.value)}
             className={inputClass}
           >
-            {LODGING_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {titleCase(type)}
+            {STAY_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -137,7 +142,7 @@ function CustomTypeSelect({
 }
 
 /** End or arrival time, and the time zone the times are read in. */
-export function InspectorTimingFields({ uid, fields, form, setField }: SectionProps) {
+export function InspectorTimingFields({ uid, fields, form, setField, errors }: SectionProps) {
   if (!fields.endAt && !fields.transport && !fields.timezone) return null;
   return (
     <>
@@ -151,8 +156,10 @@ export function InspectorTimingFields({ uid, fields, form, setField }: SectionPr
             type="datetime-local"
             value={form.endAt}
             onChange={(e) => setField('endAt', e.target.value)}
-            className={inputClass}
+            className={`${inputClass} ${fieldErrorProps(`${uid}-end-error`, errors?.endAt).errorClass}`}
+            {...fieldErrorProps(`${uid}-end-error`, errors?.endAt)}
           />
+          <FieldError id={`${uid}-end-error`} message={errors?.endAt} />
         </div>
       )}
       {fields.transport && (
@@ -223,9 +230,9 @@ export function InspectorDetailFields({
             onChange={(e) => setField('category', e.target.value)}
             className={inputClass}
           >
-            {EXPENSE_CATEGORIES.map((category: ExpenseCategory) => (
-              <option key={category} value={category}>
-                {EXPENSE_CATEGORY_LABELS[category]}
+            {EXPENSE_CATEGORY_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -347,26 +354,47 @@ function ActivityCategorySelect({
   form,
   setField,
 }: Pick<SectionProps, 'uid' | 'form' | 'setField'>) {
+  return (
+    <ActivityCategoryField
+      id={`${uid}-category`}
+      value={form.category}
+      onChange={(value) => setField('category', value)}
+    />
+  );
+}
+
+/** The activity category picker, from the user's own categories. Shared with the composer. */
+export function ActivityCategoryField({
+  id,
+  value,
+  onChange,
+  compact = true,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  compact?: boolean;
+}) {
   const { data: user } = useQuery({
     queryKey: ['user', 'me'],
     queryFn: () => userService.getMe(),
   });
   const categories = user?.activityCategories ?? [];
-  const known = categories.some((category) => category.name === form.category);
+  const known = categories.some((category) => category.name === value);
   return (
     <div>
-      <label htmlFor={`${uid}-category`} className={labelClass}>
+      <label htmlFor={id} className={compact ? labelClass : 'label'}>
         Category
       </label>
       <select
-        id={`${uid}-category`}
-        value={form.category}
-        onChange={(e) => setField('category', e.target.value)}
-        className={inputClass}
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={compact ? inputClass : 'input w-full'}
       >
         <option value="">No category</option>
         {/* A category the user has since removed still shows, so saving does not silently drop it. */}
-        {form.category && !known && <option value={form.category}>{form.category}</option>}
+        {value && !known && <option value={value}>{value}</option>}
         {categories.map((category) => (
           <option key={category.name} value={category.name}>
             {category.emoji} {category.name}

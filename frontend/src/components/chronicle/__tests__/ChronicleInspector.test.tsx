@@ -400,9 +400,9 @@ describe('ChronicleInspector core fields', () => {
 
   it('edits transport type, names, carrier, number, confirmation and arrival, changed fields only', async () => {
     const user = await edit(transportBlock);
-    expect(screen.getByLabelText('Mode')).toHaveValue('train');
+    expect(screen.getByLabelText('Type')).toHaveValue('train');
     expect(screen.getByLabelText('Arrival time')).toHaveValue('2026-10-14T16:15');
-    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'bus' } });
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'bus' } });
     fireEvent.change(screen.getByLabelText('From'), { target: { value: 'Shinagawa' } });
     fireEvent.change(screen.getByLabelText('Carrier'), { target: { value: 'JR East' } });
     fireEvent.change(screen.getByLabelText('Flight or vehicle number'), { target: { value: '' } });
@@ -541,7 +541,8 @@ describe('ChronicleInspector core fields', () => {
   it('deletes a custom item through its own service', async () => {
     const user = await edit(customBlock);
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete custom' }));
+    expect(await screen.findByText('Delete custom item?')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Delete custom item' }));
     await waitFor(() => expect(deleteCustomItem).toHaveBeenCalledWith(8));
   });
 
@@ -716,5 +717,157 @@ describe('ChronicleInspector core fields', () => {
       const select = await screen.findByLabelText('Parent activity');
       await waitFor(() => expect(select).toBeDisabled());
     });
+  });
+});
+
+describe('ChronicleInspector unsaved edits and details', () => {
+  const activity = (key: string, name: string): ChronicleBlock => ({
+    key,
+    number: 1,
+    entityType: 'activity',
+    entityId: Number(key.split('-')[1]),
+    lens: 'activity',
+    title: name,
+    subtitle: null,
+    notes: null,
+    time: '2026-10-14T05:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+    allDay: false,
+    cost: null,
+    currency: null,
+    rating: null,
+    photoCount: 0,
+    confirmationNumber: null,
+    point: null,
+    endPoint: null,
+    legacyTab: 'activities',
+    raw: { name, notes: null, cost: null, currency: null, start: '2026-10-14T05:00:00.000Z' },
+  });
+  const first = activity('activity-1', 'Tea ceremony');
+  const second = activity('activity-2', 'Kyoto walk');
+
+  const mount = (
+    block: ChronicleBlock | null,
+    extra: Partial<React.ComponentProps<typeof ChronicleInspector>> = {}
+  ) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = (current: ChronicleBlock | null) => (
+      <QueryClientProvider client={client}>
+        <ChronicleInspector
+          tripId={10}
+          block={current}
+          dayKey="2026-10-14"
+          defaultCurrency="USD"
+          onOpenLegacyTab={vi.fn()}
+          {...extra}
+        />
+      </QueryClientProvider>
+    );
+    const view = render(tree(block));
+    return { ...view, show: (next: ChronicleBlock | null) => view.rerender(tree(next)) };
+  };
+
+  const startEditing = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const title = screen.getByLabelText(/Title/);
+    await user.clear(title);
+    await user.type(title, 'Tea ceremony at dawn');
+    return user;
+  };
+
+  it('switches straight away when nothing was edited', async () => {
+    const { show } = mount(first);
+    show(second);
+    expect(await screen.findByText('Kyoto walk')).toBeInTheDocument();
+    expect(screen.queryByText('Discard unsaved changes?')).toBeNull();
+  });
+
+  it('keeps the edited item and asks before switching to another block', async () => {
+    const onDirtyChange = vi.fn();
+    const { show } = mount(first, { onDirtyChange });
+    await startEditing();
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+
+    show(second);
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Title/)).toHaveValue('Tea ceremony at dawn');
+  });
+
+  it('stays on the edited item when the user chooses Keep editing', async () => {
+    const onRevertSelection = vi.fn();
+    const { show } = mount(first, { onRevertSelection });
+    const user = await startEditing();
+    show(second);
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(onRevertSelection).toHaveBeenCalledWith('activity-1'));
+    expect(screen.getByLabelText(/Title/)).toHaveValue('Tea ceremony at dawn');
+    expect(screen.queryByText('Discard unsaved changes?')).toBeNull();
+  });
+
+  it('shows the new block with a clean form after Discard changes', async () => {
+    const onDirtyChange = vi.fn();
+    const { show } = mount(first, { onDirtyChange });
+    const user = await startEditing();
+    show(second);
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Kyoto walk')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Title/)).toBeNull();
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('also asks when the selection is cleared', async () => {
+    const { show } = mount(first);
+    await startEditing();
+    show(null);
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Title/)).toHaveValue('Tea ceremony at dawn');
+  });
+
+  it('saves with Enter and shows a missing title next to the field', async () => {
+    const user = userEvent.setup();
+    mount(first);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const title = screen.getByLabelText(/Title/);
+    await user.clear(title);
+    await user.type(title, '{Enter}');
+    const message = await screen.findByText('Add a title before saving.');
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+    expect(title).toHaveAttribute('aria-describedby', message.id);
+    expect(updateActivity).not.toHaveBeenCalled();
+  });
+
+  it('names the thing in the delete dialog', async () => {
+    const user = userEvent.setup();
+    mount({ ...first, entityType: 'journal', legacyTab: 'journal' });
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Delete journal entry?')).toBeInTheDocument();
+    expect(screen.getByText(/"Tea ceremony" is removed from this trip/)).toBeInTheDocument();
+  });
+
+  it('formats the cost as money and renders notes as Markdown', () => {
+    mount({
+      ...first,
+      notes: 'Bring **cash**',
+      raw: { ...first.raw!, cost: 1234.5, currency: 'USD' },
+    });
+    expect(screen.getByText('$1,234.5')).toBeInTheDocument();
+    expect(screen.getByText('cash').tagName).toBe('STRONG');
+  });
+
+  it('rates a meal with stars', async () => {
+    const user = userEvent.setup();
+    mount({
+      ...first,
+      key: 'food-5',
+      entityType: 'food',
+      legacyTab: 'food',
+      rating: 4,
+      raw: { name: 'Ramen shop', notes: null, cost: null, currency: null, dish: 'Tonkotsu' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('radio', { name: '4 stars' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '2 stars' }));
+    expect(screen.getByRole('radio', { name: '2 stars' })).toBeChecked();
   });
 });

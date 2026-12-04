@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import Modal from '../Modal';
+import FormModal from '../FormModal';
+import FormModalFooter from '../shared/FormModalFooter';
+import { CollapsibleSection } from '../FormSection';
 import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
+import TimezoneSelect from '../TimezoneSelect';
 import Icon, { type IconName } from '../ui/Icon';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
@@ -13,15 +16,27 @@ import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
 import customItemService from '../../services/customItem.service';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
 import { useInvalidatePlaces, usePlaces } from '../../hooks/usePlaces';
 import { useSaveAndAddAnother } from '../../hooks/useSaveAndAddAnother';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
-import type { TransportationType } from '../../types/transportation';
-import type { LodgingType } from '../../types/lodging';
-import type { ExpenseCategory } from '../../types/expense';
+import { isTransportationType, type TransportationType } from '../../types/transportation';
+import { isLodgingType, type LodgingType } from '../../types/lodging';
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../../types/expense';
+import { ActivityCategoryField } from './InspectorExtraFields';
+import FieldError from './FieldError';
+import { fieldErrorProps } from './fieldErrorProps';
+import StarRating from './StarRating';
+import {
+  EXPENSE_CATEGORY_OPTIONS,
+  STAY_TYPE_OPTIONS,
+  TRANSPORT_TYPE_OPTIONS,
+  friendlyZoneLabel,
+} from './chronicleOptions';
 
 export type ComposerItemType =
   | 'activity'
@@ -94,6 +109,22 @@ const NOTES_PLACEHOLDERS: Record<ComposerItemType, string> = {
   custom: 'Details, reminders, or what to bring',
 };
 
+/** Validation messages, shown under the field they belong to. */
+interface ComposerErrors {
+  title?: string;
+  date?: string;
+  endTime?: string;
+  checkOut?: string;
+}
+
+/** The id of the input each error belongs to, so focus can move to the first problem. */
+const ERROR_FIELD_IDS: Record<keyof ComposerErrors, string> = {
+  title: 'composer-title',
+  date: 'composer-date',
+  endTime: 'composer-end-time',
+  checkOut: 'composer-checkout-date',
+};
+
 /** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
 function addDays(dayKey: string, days: number): string {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -128,6 +159,7 @@ export default function TripItemComposerModal({
 
   const { isSubmitting, run } = useSubmitLock();
   const addAnother = useSaveAndAddAnother();
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { data: places = [] } = usePlaces(tripId);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -162,6 +194,17 @@ export default function TripItemComposerModal({
   // The item's place (a transport's start) and, for transport, where it ends.
   const [placeId, setPlaceId] = useState<number | null>(null);
   const [endPlaceId, setEndPlaceId] = useState<number | null>(null);
+  // "More details": the item's own time zone (empty follows the trip), category and booking reference.
+  const [showMore, setShowMore] = useState(false);
+  const [timezone, setTimezone] = useState('');
+  const [category, setCategory] = useState('');
+  const [reference, setReference] = useState('');
+  const [errors, setErrors] = useState<ComposerErrors>({});
+  // Bumped whenever the form is reset, so the "clean" baseline is taken from the reset values.
+  const [baselineTick, setBaselineTick] = useState(0);
+
+  // The zone the typed times are read in: the one picked under "More details", else the trip's.
+  const zone = resolveTz(timezone || null, tripTimezone);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -190,7 +233,64 @@ export default function TripItemComposerModal({
     setConfirmation('');
     setEndTime('');
     setAllDay(false);
+    setShowMore(false);
+    setTimezone('');
+    setCategory('');
+    setReference('');
+    setErrors({});
+    setBaselineTick((tick) => tick + 1);
   }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
+
+  // Everything the user can type or pick. The item type is left out: switching it alone is not work to lose.
+  const values = {
+    date,
+    time,
+    checkOutDate,
+    checkOutTime,
+    title,
+    secondary,
+    cost,
+    currency,
+    transportType,
+    lodgingType,
+    expenseCategory,
+    rating,
+    notes,
+    noDay,
+    customTypeId,
+    url,
+    confirmation,
+    endTime,
+    allDay,
+    placeId,
+    endPlaceId,
+    timezone,
+    category,
+    reference,
+  };
+  const unsaved = useUnsavedChangesWarning(values, isOpen);
+  const { captureInitialValues } = unsaved;
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  useEffect(() => {
+    if (isOpen) captureInitialValues(valuesRef.current);
+  }, [isOpen, baselineTick, captureInitialValues]);
+
+  /** Close, asking first when the form holds something that has not been saved. */
+  const requestClose = async () => {
+    if (isSubmitting) return;
+    if (unsaved.isDirty) {
+      const discard = await confirm({
+        title: 'Discard unsaved changes?',
+        message: 'Your edits to this form will be lost.',
+        confirmLabel: 'Discard changes',
+        cancelLabel: 'Keep editing',
+        variant: 'warning',
+      });
+      if (!discard) return;
+    }
+    onClose();
+  };
 
   // "No day yet" only applies to the types that can wait unscheduled.
   const skipDay = noDay && CAN_SKIP_DAY.includes(itemType);
@@ -210,10 +310,17 @@ export default function TripItemComposerModal({
     setConfirmation('');
     setEndTime('');
     setAllDay(false);
+    setCategory('');
+    setReference('');
+    setErrors({});
   };
+
+  const clearError = (key: keyof ComposerErrors) =>
+    setErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
 
   const handleDateChange = (next: string) => {
     setDate(next);
+    clearError('date');
     if (next && checkOutDate <= next) setCheckOutDate(addDays(next, 1));
   };
 
@@ -227,6 +334,10 @@ export default function TripItemComposerModal({
     setUrl('');
     setConfirmation('');
     setEndTime('');
+    setCategory('');
+    setReference('');
+    setErrors({});
+    setBaselineTick((tick) => tick + 1);
   };
 
   // A place picked for a stop, meal or stay names it when the title is still blank.
@@ -236,21 +347,52 @@ export default function TripItemComposerModal({
     if (place && !title.trim() && itemType !== 'journal') setTitle(place.name);
   };
 
+  /** Shows the problems next to their fields and moves focus to the first one. */
+  const failWith = (found: ComposerErrors) => {
+    setErrors(found);
+    const first = (Object.keys(found) as Array<keyof ComposerErrors>).find((key) => found[key]);
+    if (!first) return;
+    if (first === 'endTime') setShowMore(true);
+    window.setTimeout(() => document.getElementById(ERROR_FIELD_IDS[first])?.focus(), 0);
+  };
+
   const handleSubmit = (e?: FormEvent) => {
     e?.preventDefault();
     addAnother.beginSubmit();
-    if (!title.trim()) {
-      toast.error('Add a title to save this.');
+
+    const found: ComposerErrors = {};
+    if (!title.trim()) found.title = 'Add a title to save this.';
+    if (!skipDay && !date) found.date = 'Pick a day to save this.';
+
+    // Times are read in the item's zone; they can only be compared once there is a day.
+    const hasDay = !skipDay && Boolean(date);
+    const isoStart = hasDay ? convertDateTimeLocalToISO(`${date}T${time || '09:00'}`, zone) : '';
+    const customAllDay = allDay || !time;
+    const supportsEnd = itemType === 'activity' || itemType === 'custom';
+    const startIso =
+      hasDay && supportsEnd && !customAllDay
+        ? convertDateTimeLocalToISO(`${date}T${time}`, zone)
+        : undefined;
+    const endIso =
+      startIso && endTime ? convertDateTimeLocalToISO(`${date}T${endTime}`, zone) : undefined;
+    if (startIso && endIso && endIso <= startIso) {
+      found.endTime = 'The end time has to be after the start.';
+    }
+    const isoCheckOut =
+      hasDay && itemType === 'lodging'
+        ? convertDateTimeLocalToISO(`${checkOutDate}T${checkOutTime || '11:00'}`, zone)
+        : '';
+    if (hasDay && itemType === 'lodging' && (!checkOutDate || isoCheckOut <= isoStart)) {
+      found.checkOut = 'Check-out has to be after check-in.';
+    }
+    if (Object.keys(found).length > 0) {
+      failWith(found);
       return;
     }
-    if (!skipDay && !date) {
-      toast.error('Pick a day to save this.');
-      return;
-    }
+    setErrors({});
 
     return run(async () => {
       try {
-        const isoStart = convertDateTimeLocalToISO(`${date}T${time || '09:00'}`, effectiveTz);
         const numericCost = cost.trim() ? Number(cost) : undefined;
         const costCurrency = numericCost != null ? currency : undefined;
 
@@ -258,8 +400,17 @@ export default function TripItemComposerModal({
           await activityService.createActivity({
             tripId,
             name: title.trim(),
-            ...(skipDay ? {} : { startTime: isoStart, timezone: effectiveTz, allDay: !time }),
+            ...(skipDay
+              ? {}
+              : {
+                  startTime: isoStart,
+                  endTime: endIso,
+                  timezone: zone,
+                  allDay: !time,
+                }),
             locationId: placeId,
+            category: category || undefined,
+            bookingReference: reference.trim() || undefined,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
@@ -273,21 +424,14 @@ export default function TripItemComposerModal({
             toLocationName: secondary.trim() || undefined,
             fromLocationId: placeId,
             toLocationId: endPlaceId,
-            ...(skipDay ? {} : { departureTime: isoStart, startTimezone: effectiveTz }),
+            ...(skipDay ? {} : { departureTime: isoStart, startTimezone: zone }),
+            confirmationNumber: reference.trim() || undefined,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
           });
           await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
         } else if (itemType === 'lodging') {
-          const isoCheckOut = convertDateTimeLocalToISO(
-            `${checkOutDate}T${checkOutTime || '11:00'}`,
-            effectiveTz
-          );
-          if (!checkOutDate || isoCheckOut <= isoStart) {
-            toast.error('Check-out has to be after check-in.');
-            return;
-          }
           await lodgingService.createLodging({
             tripId,
             type: lodgingType,
@@ -296,30 +440,24 @@ export default function TripItemComposerModal({
             locationId: placeId,
             checkInDate: isoStart,
             checkOutDate: isoCheckOut,
-            timezone: effectiveTz,
+            timezone: zone,
+            confirmationNumber: reference.trim() || undefined,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
           });
           await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
         } else if (itemType === 'custom') {
-          const customAllDay = allDay || !time;
-          const startIso = skipDay
+          const customStart = skipDay
             ? undefined
-            : convertDateTimeLocalToISO(`${date}T${customAllDay ? '00:00' : time}`, effectiveTz);
-          const endIso =
-            !skipDay && !customAllDay && endTime
-              ? convertDateTimeLocalToISO(`${date}T${endTime}`, effectiveTz)
-              : undefined;
-          if (startIso && endIso && endIso <= startIso) {
-            toast.error('The end time has to be after the start.');
-            return;
-          }
+            : convertDateTimeLocalToISO(`${date}T${customAllDay ? '00:00' : time}`, zone);
           await customItemService.createCustomItem({
             tripId,
             typeId: customTypeId,
             name: title.trim(),
-            ...(skipDay ? {} : { startTime: startIso, endTime: endIso, allDay: customAllDay, timezone: effectiveTz }),
+            ...(skipDay
+              ? {}
+              : { startTime: customStart, endTime: endIso, allDay: customAllDay, timezone: zone }),
             locationId: placeId,
             cost: numericCost,
             currency: costCurrency,
@@ -380,6 +518,7 @@ export default function TripItemComposerModal({
           resetFields();
           titleRef.current?.focus();
         } else {
+          unsaved.markSaved();
           onClose();
         }
       } catch (err) {
@@ -415,435 +554,496 @@ export default function TripItemComposerModal({
         ? `Add to ${formatDateOnly(dayKey)}`
         : 'Add to trip';
 
-  const labelClass = 'block text-xs font-semibold text-slate dark:text-dusk-300 mb-1';
+  const labelClass = 'label mb-1';
+  const titleError = fieldErrorProps('composer-title-error', errors.title);
+  const dateError = fieldErrorProps('composer-date-error', errors.date);
+  const endTimeError = fieldErrorProps('composer-end-time-error', errors.endTime);
+  const checkOutError = fieldErrorProps('composer-checkout-error', errors.checkOut);
+
+  const isTimed =
+    itemType === 'activity' ||
+    itemType === 'transportation' ||
+    itemType === 'lodging' ||
+    itemType === 'custom';
+  // What "More details" holds for each type; the section is left out when there is nothing in it.
+  const hasZone = isTimed && !skipDay;
+  const hasActivityEnd = itemType === 'activity' && !skipDay && Boolean(time);
+  const hasActivityExtras = itemType === 'activity';
+  const hasReference = itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging';
+  const showMoreDetails = hasZone || hasActivityEnd || hasActivityExtras || hasReference;
+
+  const endTimeField = (
+    <div>
+      <label htmlFor="composer-end-time" className={labelClass}>
+        End time
+      </label>
+      <input
+        id="composer-end-time"
+        type="time"
+        value={endTime}
+        disabled={itemType === 'custom' && allDay}
+        onChange={(e) => {
+          setEndTime(e.target.value);
+          clearError('endTime');
+        }}
+        className={`input w-full tabular-nums ${endTimeError.errorClass}`}
+        aria-invalid={endTimeError['aria-invalid']}
+        aria-describedby={endTimeError['aria-describedby']}
+      />
+      <FieldError id="composer-end-time-error" message={errors.endTime} />
+    </div>
+  );
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={modalTitle}
-      icon="add"
-      maxWidth="lg"
-      focusFirstInput
-      footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn btn-secondary"
-            disabled={isSubmitting}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => addAnother.submit(document.getElementById(FORM_ID))}
-            className="btn btn-secondary"
-            disabled={isSubmitting}
-          >
-            Save &amp; add another
-          </button>
-          <button
-            type="submit"
-            form={FORM_ID}
-            className="btn btn-primary"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      }
-    >
-      <form id={FORM_ID} onSubmit={handleSubmit} className="space-y-4">
-        {/* Type switcher grid (clean on both mobile and desktop) */}
-        <div
-          role="group"
-          aria-label="Item type"
-          className="grid grid-cols-4 sm:grid-cols-7 gap-1.5"
-        >
-          {ITEM_TYPES.map((t) => {
-            const active = t.id === itemType;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => changeType(t.id)}
-                aria-pressed={active}
-                className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
-                  active
-                    ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                    : 'bg-cream dark:bg-navy-900 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700 hover:border-primary-400 dark:hover:border-gold/50'
-                }`}
-              >
-                <Icon name={t.icon} size={16} />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Title */}
-        <div>
-          <label htmlFor="composer-title" className={labelClass}>
-            {titleLabel} *
-          </label>
-          <input
-            id="composer-title"
-            ref={titleRef}
-            type="text"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={TITLE_PLACEHOLDERS[itemType]}
-            className="input w-full"
+    <>
+      <FormModal
+        isOpen={isOpen}
+        onClose={requestClose}
+        title={modalTitle}
+        icon="add"
+        maxWidth="lg"
+        formId={FORM_ID}
+        footer={
+          <FormModalFooter
+            onCancel={requestClose}
+            formId={FORM_ID}
+            isSubmitting={isSubmitting}
+            submitLabel="Save"
+            onSaveAndAddAnother={() => addAnother.submit(document.getElementById(FORM_ID))}
           />
-        </div>
+        }
+      >
+        <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-4">
+          {/* Type switcher grid (clean on both mobile and desktop) */}
+          <div
+            role="group"
+            aria-label="Item type"
+            className="grid grid-cols-4 sm:grid-cols-7 gap-1.5"
+          >
+            {ITEM_TYPES.map((t) => {
+              const active = t.id === itemType;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => changeType(t.id)}
+                  aria-pressed={active}
+                  className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                    active
+                      ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
+                      : 'bg-cream dark:bg-navy-900 text-slate dark:text-dusk-300 border-gray-200 dark:border-dusk-700 hover:border-primary-400 dark:hover:border-gold/50'
+                  }`}
+                >
+                  <Icon name={t.icon} size={16} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Optional secondary field */}
-        {secondaryLabel && (
+          {/* Title */}
           <div>
-            <label htmlFor="composer-secondary" className={labelClass}>
-              {secondaryLabel}
+            <label htmlFor="composer-title" className={`${labelClass} label-required`}>
+              {titleLabel}
             </label>
             <input
-              id="composer-secondary"
+              id="composer-title"
+              ref={titleRef}
               type="text"
-              value={secondary}
-              onChange={(e) => setSecondary(e.target.value)}
-              className="input w-full"
+              aria-required="true"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                clearError('title');
+              }}
+              placeholder={TITLE_PLACEHOLDERS[itemType]}
+              className={`input w-full ${titleError.errorClass}`}
+              aria-invalid={titleError['aria-invalid']}
+              aria-describedby={titleError['aria-describedby']}
             />
+            <FieldError id="composer-title-error" message={errors.title} />
           </div>
-        )}
 
-        {/* Place: the one place this item is at (not for an expense) */}
-        {itemType === 'transportation' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Optional secondary field */}
+          {secondaryLabel && (
+            <div>
+              <label htmlFor="composer-secondary" className={labelClass}>
+                {secondaryLabel}
+              </label>
+              <input
+                id="composer-secondary"
+                type="text"
+                value={secondary}
+                onChange={(e) => setSecondary(e.target.value)}
+                className="input w-full"
+              />
+            </div>
+          )}
+
+          {/* Place: the one place this item is at (not for an expense) */}
+          {itemType === 'transportation' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="composer-place" className={labelClass}>
+                  From place (optional)
+                </label>
+                <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+              </div>
+              <div>
+                <label htmlFor="composer-end-place" className={labelClass}>
+                  To place (optional)
+                </label>
+                <PlacePicker
+                  id="composer-end-place"
+                  tripId={tripId}
+                  value={endPlaceId}
+                  onChange={(next) => setEndPlaceId(next)}
+                />
+              </div>
+            </div>
+          ) : itemType !== 'expense' ? (
             <div>
               <label htmlFor="composer-place" className={labelClass}>
-                From place (optional)
+                Place (optional)
               </label>
               <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
             </div>
-            <div>
-              <label htmlFor="composer-end-place" className={labelClass}>
-                To place (optional)
-              </label>
-              <PlacePicker
-                id="composer-end-place"
-                tripId={tripId}
-                value={endPlaceId}
-                onChange={(next) => setEndPlaceId(next)}
-              />
-            </div>
-          </div>
-        ) : itemType !== 'expense' ? (
-          <div>
-            <label htmlFor="composer-place" className={labelClass}>
-              Place (optional)
-            </label>
-            <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
-          </div>
-        ) : null}
-
-        {CAN_SKIP_DAY.includes(itemType) && (
-          <label className="flex items-center gap-2 cursor-pointer text-xs">
-            <input
-              type="checkbox"
-              checked={noDay}
-              onChange={(e) => setNoDay(e.target.checked)}
-              className="rounded accent-primary-600 dark:accent-gold"
-            />
-            <span className="font-semibold text-slate dark:text-dusk-300">
-              {itemType === 'journal'
-                ? 'Whole trip, no specific day (find it in the Triage tray)'
-                : 'No day yet (schedule it later from the Triage tray)'}
-            </span>
-          </label>
-        )}
-
-        {/* Date + time / rating / category row. */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {!skipDay && (
-            <div>
-              <label htmlFor="composer-date" className={labelClass}>
-                {itemType === 'lodging' ? 'Check-in day' : 'Day'}
-              </label>
-              <input
-                id="composer-date"
-                type="date"
-                value={date}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-          )}
-
-
-          {itemType === 'activity' ||
-          itemType === 'transportation' ||
-          itemType === 'lodging' ||
-          itemType === 'custom' ? (
-            skipDay ? null : (
-            <div>
-              <label htmlFor="composer-time" className={labelClass}>
-                {itemType === 'lodging' ? 'Check-in time' : 'Time'} ({effectiveTz})
-              </label>
-              <input
-                id="composer-time"
-                type="time"
-                value={time}
-                disabled={itemType === 'custom' && allDay}
-                onChange={(e) => setTime(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-            )
-          ) : itemType === 'food' ? (
-            <div>
-              <span className={labelClass}>Rating</span>
-              <div className="flex gap-1.5">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => setRating(star)}
-                    aria-pressed={rating === star}
-                    className={`flex-1 min-h-[40px] rounded-lg border text-xs font-bold ${
-                      rating >= star
-                        ? 'bg-primary-600 dark:bg-gold text-white dark:text-navy-900 border-primary-600 dark:border-gold'
-                        : 'bg-cream dark:bg-navy-900 text-slate dark:text-dusk-400 border-gray-200 dark:border-dusk-700'
-                    }`}
-                  >
-                    {star}★
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : itemType === 'expense' ? (
-            <div>
-              <label htmlFor="composer-category" className={labelClass}>
-                Category
-              </label>
-              <select
-                id="composer-category"
-                value={expenseCategory}
-                onChange={(e) => setExpenseCategory(e.target.value as ExpenseCategory)}
-                className="input w-full"
-              >
-                <option value="food">Food &amp; drink</option>
-                <option value="transportation">Transport</option>
-                <option value="lodging">Stays</option>
-                <option value="activities">Activities</option>
-                <option value="shopping">Shopping</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
           ) : null}
-        </div>
 
-        {/* Custom item: all-day flag and end time */}
-        {itemType === 'custom' && !skipDay && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-            <label className="flex items-center gap-2 cursor-pointer text-xs min-h-[44px]">
+          {CAN_SKIP_DAY.includes(itemType) && (
+            <label className="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                checked={allDay}
-                onChange={(e) => setAllDay(e.target.checked)}
+                checked={noDay}
+                onChange={(e) => setNoDay(e.target.checked)}
                 className="rounded accent-primary-600 dark:accent-gold"
               />
-              <span className="font-semibold text-slate dark:text-dusk-300">All day</span>
+              <span className="font-semibold text-slate dark:text-dusk-300">
+                {itemType === 'journal'
+                  ? 'Whole trip, no specific day (find it in the Triage tray)'
+                  : 'No day yet (schedule it later from the Triage tray)'}
+              </span>
             </label>
-            <div>
-              <label htmlFor="composer-end-time" className={labelClass}>
-                End time ({effectiveTz})
-              </label>
-              <input
-                id="composer-end-time"
-                type="time"
-                value={endTime}
-                disabled={allDay}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Stay check-out */}
-        {itemType === 'lodging' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="composer-checkout-date" className={labelClass}>
-                Check-out day
-              </label>
-              <input
-                id="composer-checkout-date"
-                type="date"
-                min={date ? addDays(date, 1) : undefined}
-                value={checkOutDate}
-                onChange={(e) => setCheckOutDate(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor="composer-checkout-time" className={labelClass}>
-                Check-out time ({effectiveTz})
-              </label>
-              <input
-                id="composer-checkout-time"
-                type="time"
-                value={checkOutTime}
-                onChange={(e) => setCheckOutTime(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Custom item: its type, link and confirmation */}
-        {itemType === 'custom' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="composer-custom-type" className={labelClass}>
-                Custom item type
-              </label>
-              <select
-                id="composer-custom-type"
-                value={customTypeId ?? ''}
-                onChange={(e) => setCustomTypeId(e.target.value ? Number(e.target.value) : null)}
-                className="input w-full"
-              >
-                <option value="">No type</option>
-                {customTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="composer-confirmation" className={labelClass}>
-                Confirmation number
-              </label>
-              <input
-                id="composer-confirmation"
-                type="text"
-                value={confirmation}
-                onChange={(e) => setConfirmation(e.target.value)}
-                className="input w-full"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="composer-url" className={labelClass}>
-                Link
-              </label>
-              <input
-                id="composer-url"
-                type="url"
-                inputMode="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://"
-                className="input w-full"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Transport / lodging subtype + cost */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {itemType === 'transportation' && (
-            <div>
-              <label htmlFor="composer-transport-type" className={labelClass}>
-                Mode
-              </label>
-              <select
-                id="composer-transport-type"
-                value={transportType}
-                onChange={(e) => setTransportType(e.target.value as TransportationType)}
-                className="input w-full"
-              >
-                <option value="flight">Flight</option>
-                <option value="train">Train</option>
-                <option value="bus">Bus</option>
-                <option value="car">Car</option>
-                <option value="ferry">Ferry</option>
-                <option value="walk">Walk</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
           )}
 
-          {itemType === 'lodging' && (
-            <div>
-              <label htmlFor="composer-lodging-type" className={labelClass}>
-                Stay type
-              </label>
-              <select
-                id="composer-lodging-type"
-                value={lodgingType}
-                onChange={(e) => setLodgingType(e.target.value as LodgingType)}
-                className="input w-full"
-              >
-                <option value="hotel">Hotel</option>
-                <option value="airbnb">Airbnb</option>
-                <option value="hostel">Hostel</option>
-                <option value="resort">Resort</option>
-                <option value="apartment">Apartment</option>
-                <option value="camping">Camping</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-          )}
-
-          {itemType !== 'journal' && itemType !== 'food' && (
-            <>
+          {/* Date + time / rating / category row. */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {!skipDay && (
               <div>
-                <label htmlFor="composer-cost" className={labelClass}>
-                  Cost
+                <label htmlFor="composer-date" className={labelClass}>
+                  {itemType === 'lodging' ? 'Check-in day' : 'Day'}
                 </label>
                 <input
-                  id="composer-cost"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={cost}
-                  onChange={(e) => setCost(e.target.value)}
-                  placeholder="0.00"
-                  className="input w-full"
+                  id="composer-date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                  className={`input w-full ${dateError.errorClass}`}
+                  aria-invalid={dateError['aria-invalid']}
+                  aria-describedby={dateError['aria-describedby']}
                 />
+                <FieldError id="composer-date-error" message={errors.date} />
+              </div>
+            )}
+
+            {isTimed ? (
+              skipDay ? null : (
+                <div>
+                  <label htmlFor="composer-time" className={labelClass}>
+                    {itemType === 'lodging' ? 'Check-in time' : 'Time'}
+                  </label>
+                  <input
+                    id="composer-time"
+                    type="time"
+                    value={time}
+                    disabled={itemType === 'custom' && allDay}
+                    onChange={(e) => setTime(e.target.value)}
+                    aria-describedby="composer-zone-hint"
+                    className="input w-full tabular-nums"
+                  />
+                </div>
+              )
+            ) : itemType === 'food' ? (
+              <div>
+                <span className={labelClass}>Rating</span>
+                <StarRating value={rating} onChange={setRating} label="Rating" />
+              </div>
+            ) : itemType === 'expense' ? (
+              <div>
+                <label htmlFor="composer-category" className={labelClass}>
+                  Category
+                </label>
+                <select
+                  id="composer-category"
+                  value={expenseCategory}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    const match = EXPENSE_CATEGORIES.find((c) => c === next);
+                    if (match) setExpenseCategory(match);
+                  }}
+                  className="input w-full"
+                >
+                  {EXPENSE_CATEGORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+
+          {isTimed && !skipDay && (
+            <p id="composer-zone-hint" className="text-xs text-slate dark:text-dusk-400 -mt-2">
+              Times are in {friendlyZoneLabel(zone)}.
+            </p>
+          )}
+
+          {/* Custom item: all-day flag and end time */}
+          {itemType === 'custom' && !skipDay && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <label className="flex items-center gap-2 cursor-pointer text-xs min-h-[44px]">
+                <input
+                  type="checkbox"
+                  checked={allDay}
+                  onChange={(e) => setAllDay(e.target.checked)}
+                  className="rounded accent-primary-600 dark:accent-gold"
+                />
+                <span className="font-semibold text-slate dark:text-dusk-300">All day</span>
+              </label>
+              {endTimeField}
+            </div>
+          )}
+
+          {/* Stay check-out */}
+          {itemType === 'lodging' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="composer-checkout-date" className={labelClass}>
+                  Check-out day
+                </label>
+                <input
+                  id="composer-checkout-date"
+                  type="date"
+                  min={date ? addDays(date, 1) : undefined}
+                  value={checkOutDate}
+                  onChange={(e) => {
+                    setCheckOutDate(e.target.value);
+                    clearError('checkOut');
+                  }}
+                  className={`input w-full ${checkOutError.errorClass}`}
+                  aria-invalid={checkOutError['aria-invalid']}
+                  aria-describedby={checkOutError['aria-describedby']}
+                />
+                <FieldError id="composer-checkout-error" message={errors.checkOut} />
               </div>
               <div>
-                <label htmlFor="composer-currency" className={labelClass}>
-                  Currency
+                <label htmlFor="composer-checkout-time" className={labelClass}>
+                  Check-out time
                 </label>
-                <CurrencySelect
-                  id="composer-currency"
-                  value={currency}
-                  onChange={setCurrency}
-                  allowEmpty={false}
+                <input
+                  id="composer-checkout-time"
+                  type="time"
+                  value={checkOutTime}
+                  onChange={(e) => setCheckOutTime(e.target.value)}
+                  className="input w-full tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Custom item: its type, link and confirmation */}
+          {itemType === 'custom' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="composer-custom-type" className={labelClass}>
+                  Custom item type
+                </label>
+                <select
+                  id="composer-custom-type"
+                  value={customTypeId ?? ''}
+                  onChange={(e) => setCustomTypeId(e.target.value ? Number(e.target.value) : null)}
+                  className="input w-full"
+                >
+                  <option value="">No type</option>
+                  {customTypes.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="composer-confirmation" className={labelClass}>
+                  Confirmation number
+                </label>
+                <input
+                  id="composer-confirmation"
+                  type="text"
+                  value={confirmation}
+                  onChange={(e) => setConfirmation(e.target.value)}
                   className="input w-full"
                 />
               </div>
-            </>
+              <div className="sm:col-span-2">
+                <label htmlFor="composer-url" className={labelClass}>
+                  Link
+                </label>
+                <input
+                  id="composer-url"
+                  type="url"
+                  inputMode="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://"
+                  className="input w-full"
+                />
+              </div>
+            </div>
           )}
-        </div>
 
-        {/* Notes / journal content */}
-        <div>
-          <label htmlFor="composer-notes" className={labelClass}>
-            {itemType === 'journal' ? 'Entry' : 'Notes (optional)'}
-          </label>
-          <textarea
-            id="composer-notes"
-            rows={itemType === 'journal' ? 4 : 2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder={NOTES_PLACEHOLDERS[itemType]}
-            className="input w-full"
-          />
-        </div>
-      </form>
-    </Modal>
+          {/* Transport / lodging subtype + cost */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {itemType === 'transportation' && (
+              <div>
+                <label htmlFor="composer-transport-type" className={labelClass}>
+                  Type
+                </label>
+                <select
+                  id="composer-transport-type"
+                  value={transportType}
+                  onChange={(e) => {
+                    if (isTransportationType(e.target.value)) setTransportType(e.target.value);
+                  }}
+                  className="input w-full"
+                >
+                  {TRANSPORT_TYPE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {itemType === 'lodging' && (
+              <div>
+                <label htmlFor="composer-lodging-type" className={labelClass}>
+                  Stay type
+                </label>
+                <select
+                  id="composer-lodging-type"
+                  value={lodgingType}
+                  onChange={(e) => {
+                    if (isLodgingType(e.target.value)) setLodgingType(e.target.value);
+                  }}
+                  className="input w-full"
+                >
+                  {STAY_TYPE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {itemType !== 'journal' && itemType !== 'food' && (
+              <>
+                <div>
+                  <label htmlFor="composer-cost" className={labelClass}>
+                    Cost
+                  </label>
+                  <input
+                    id="composer-cost"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={cost}
+                    onChange={(e) => setCost(e.target.value)}
+                    placeholder="0.00"
+                    className="input w-full tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="composer-currency" className={labelClass}>
+                    Currency
+                  </label>
+                  <CurrencySelect
+                    id="composer-currency"
+                    value={currency}
+                    onChange={setCurrency}
+                    allowEmpty={false}
+                    className="input w-full"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* The less common fields, the same ones the Inspector offers */}
+          {showMoreDetails && (
+            <CollapsibleSection
+              title="More details"
+              isExpanded={showMore}
+              onToggle={() => setShowMore((open) => !open)}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {hasActivityEnd && endTimeField}
+                {hasZone && (
+                  <TimezoneSelect
+                    id="composer-timezone"
+                    value={timezone}
+                    onChange={setTimezone}
+                    label="Time zone"
+                    helpText=""
+                    compact
+                  />
+                )}
+                {hasActivityExtras && (
+                  <ActivityCategoryField
+                    id="composer-activity-category"
+                    value={category}
+                    onChange={setCategory}
+                    compact={false}
+                  />
+                )}
+                {hasReference && (
+                  <div>
+                    {/* An activity's booking reference is its own field; stays and transport use the confirmation number. */}
+                    <label htmlFor="composer-reference" className={labelClass}>
+                      {itemType === 'activity' ? 'Booking reference' : 'Confirmation number'}
+                    </label>
+                    <input
+                      id="composer-reference"
+                      type="text"
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      className="input w-full"
+                    />
+                  </div>
+                )}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Notes / journal content */}
+          <div>
+            <label htmlFor="composer-notes" className={labelClass}>
+              {itemType === 'journal' ? 'Entry' : 'Notes (optional)'}
+            </label>
+            <textarea
+              id="composer-notes"
+              rows={itemType === 'journal' ? 4 : 2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={NOTES_PLACEHOLDERS[itemType]}
+              className="input w-full"
+            />
+          </div>
+        </form>
+      </FormModal>
+      <ConfirmDialogComponent />
+    </>
   );
 }
