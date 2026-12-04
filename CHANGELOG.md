@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Photos tab is now a workspace.** One switcher at the top moves between Gallery, By day, Map and Highlights, and clicking a photo on the map opens it full size. Adding photos is a single **Add photos** button that opens a window, and dropping files anywhere on the tab opens that window with them ready to upload. The albums list is compact and easier to scan, with edit and delete on hover, and on phones it opens from an **Albums** button. Smart album suggestions and the upload window follow the same look.
+- **Trip header buttons match and follow one order.** Import PDF now looks like the buttons beside it, every button has an icon, and the order is Edit trip, Manage tags, Import PDF, Import CSV, Share, Offline copy. The phone menu uses the same order.
+
+### Fixed
+
+- **The floating trip bar no longer covers the trip header.** After switching between the Chronicle, Tabs and Sidebar layouts, the bar that should only appear once the header scrolls away could stay on top of it.
 
 ## [9.0.2] - 2026-12-04
 
