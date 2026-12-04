@@ -144,6 +144,7 @@ function CustomTypeSelect({
 /** End or arrival time, and the time zone the times are read in. */
 export function InspectorTimingFields({ uid, fields, form, setField, errors }: SectionProps) {
   if (!fields.endAt && !fields.transport && !fields.timezone) return null;
+  const endError = fieldErrorProps(`${uid}-end-error`, errors?.endAt);
   return (
     <>
       {fields.endAt && (
@@ -156,8 +157,9 @@ export function InspectorTimingFields({ uid, fields, form, setField, errors }: S
             type="datetime-local"
             value={form.endAt}
             onChange={(e) => setField('endAt', e.target.value)}
-            className={`${inputClass} ${fieldErrorProps(`${uid}-end-error`, errors?.endAt).errorClass}`}
-            {...fieldErrorProps(`${uid}-end-error`, errors?.endAt)}
+            className={`${inputClass} ${endError.errorClass}`}
+            aria-invalid={endError['aria-invalid']}
+            aria-describedby={endError['aria-describedby']}
           />
           <FieldError id={`${uid}-end-error`} message={errors?.endAt} />
         </div>

@@ -47,6 +47,8 @@ export interface TripCitiesViewProps {
    * its form. On for a tab or sidebar page, off where the view sits inside the Chronicle.
    */
   useUrlParams?: boolean;
+  /** A place to scroll to and ring, for hosts that own the URL themselves (the Chronicle's `?place=`). */
+  highlightPlaceId?: number | null;
   className?: string;
 }
 
@@ -205,6 +207,7 @@ export default function TripCitiesView({
   onOpenItem,
   onOpenPhotos,
   useUrlParams = false,
+  highlightPlaceId: highlightPlaceIdProp,
   className = '',
 }: TripCitiesViewProps) {
   const queryClient = useQueryClient();
@@ -215,7 +218,8 @@ export default function TripCitiesView({
   const [form, setForm] = useState<{ open: boolean; place: Location | null }>({ open: false, place: null });
 
   const highlightParam = useUrlParams ? searchParams.get('highlight') : null;
-  const highlightPlaceId = highlightParam && /^\d+$/.test(highlightParam) ? Number(highlightParam) : null;
+  const highlightPlaceId =
+    highlightParam && /^\d+$/.test(highlightParam) ? Number(highlightParam) : (highlightPlaceIdProp ?? null);
 
   const openEdit = useCallback(
     (placeId: number) => {

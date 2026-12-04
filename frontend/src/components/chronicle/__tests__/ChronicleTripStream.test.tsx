@@ -33,7 +33,7 @@ describe('ChronicleTripStream', () => {
     expect(screen.getByRole('button', { name: /Day 1 · /i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Day 2 · /i })).toBeInTheDocument();
     const empty = screen.getByTestId('trip-day-2027-03-03');
-    expect(within(empty).getByText('Nothing on this day.')).toBeInTheDocument();
+    expect(within(empty).getByText('Nothing planned.')).toBeInTheDocument();
     expect(screen.getByText('Museum')).toBeInTheDocument();
     expect(screen.getByText('Temple')).toBeInTheDocument();
     expect(screen.getByText('Today')).toBeInTheDocument();

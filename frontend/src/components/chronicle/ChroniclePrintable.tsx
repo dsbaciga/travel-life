@@ -18,8 +18,10 @@ const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
 export interface ChroniclePrintDay {
   /** YYYY-MM-DD. */
   day: string;
-  /** 1-based position in the trip. */
-  dayNumber: number;
+  /** 1-based day of the trip, or null for a day before or after it. */
+  dayNumber: number | null;
+  /** Shown in place of "Day N", e.g. "Before the trip". */
+  dayLabel?: string;
   blocks: ChronicleBlock[];
 }
 
@@ -50,9 +52,10 @@ function printTimeLabel(block: ChronicleBlock): string {
  * Timeline and Daily itineraries use. Each time is shown in its own item's zone.
  */
 export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled = [], defaultCurrency }: ChroniclePrintableProps) {
+  const labelFor = (d: ChroniclePrintDay) => d.dayLabel ?? (d.dayNumber != null ? `Day ${d.dayNumber}` : '');
   const single = days.length === 1 ? days[0] : null;
   const subtitle = single
-    ? `Day ${single.dayNumber} · ${formatDateOnly(single.day)}`
+    ? [labelFor(single), formatDateOnly(single.day)].filter(Boolean).join(' · ')
     : days.length > 0
       ? `${formatDateOnly(days[0].day)} to ${formatDateOnly(days[days.length - 1].day)}`
       : '';
@@ -65,10 +68,12 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
         <p className="print-timezone">Times are in each item's own time zone. Trip zone: {tripTimezone}</p>
       </div>
 
-      {days.map(({ day, dayNumber, blocks }) => (
+      {days.map((printDay) => {
+        const { day, blocks } = printDay;
+        return (
         <div key={day} className="print-day">
           <div className="print-day-header">
-            <span className="print-day-number">Day {dayNumber}</span>
+            <span className="print-day-number">{labelFor(printDay)}</span>
             <span className="print-day-date">{formatDateOnly(day)}</span>
           </div>
           {blocks.length === 0 ? (
@@ -109,7 +114,8 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
             </div>
           )}
         </div>
-      ))}
+        );
+      })}
 
       {unscheduled.length > 0 && (
         <div className="print-unscheduled">
@@ -127,15 +133,30 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
   );
 }
 
+/**
+ * The paper version under `.print-itinerary-wrapper` on document.body, the only thing the print
+ * stylesheet leaves visible (it hides `#root`). Kept mounted for the view on screen, like the
+ * Timeline's own wrapper, so a browser print (Ctrl+P, "Save as PDF") produces the itinerary instead
+ * of a blank page. It stays hidden on screen.
+ */
+export function ChroniclePrintMount(printable: ChroniclePrintableProps) {
+  return createPortal(
+    <div className="print-itinerary-wrapper">
+      <ChroniclePrintable {...printable} />
+    </div>,
+    document.body
+  );
+}
+
 export interface ChroniclePrintHostProps extends ChroniclePrintableProps {
   /** Called once the print dialog has closed, so the host can unmount. */
   onDone: () => void;
 }
 
 /**
- * Mounts the paper version under `.print-itinerary-wrapper` on document.body (the only thing the
- * print stylesheet leaves visible) and opens the print dialog once it is in the DOM. Mount it only
- * while printing so it never doubles up with the Timeline's own always-mounted itinerary.
+ * Mounts the paper version for a Print menu choice and opens the print dialog once it is in the DOM.
+ * Render it instead of the always-mounted {@link ChroniclePrintMount}, never beside it, so two
+ * itineraries never print.
  */
 export default function ChroniclePrintHost({ onDone, ...printable }: ChroniclePrintHostProps) {
   useEffect(() => {
@@ -151,10 +172,5 @@ export default function ChroniclePrintHost({ onDone, ...printable }: ChroniclePr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return createPortal(
-    <div className="print-itinerary-wrapper">
-      <ChroniclePrintable {...printable} />
-    </div>,
-    document.body
-  );
+  return <ChroniclePrintMount {...printable} />;
 }

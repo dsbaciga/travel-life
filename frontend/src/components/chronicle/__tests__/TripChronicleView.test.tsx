@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router';
 import TripChronicleView from '../TripChronicleView';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
@@ -25,6 +26,7 @@ vi.mock('../../../services/trip.service', () => ({
 vi.mock('../../../services/weather.service', () => ({
   default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
 }));
+vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Cities list</div> }));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 vi.mock('../TripItemComposerModal', () => ({ default: () => null }));
@@ -104,11 +106,20 @@ const custom = (overrides: Partial<CustomItem>): CustomItem =>
     ...overrides,
   }) as CustomItem;
 
-function renderChronicle(props: { activities?: Activity[]; lodging?: Lodging[]; onOpenLegacyTab?: () => void } = {}) {
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.search}</output>;
+}
+
+function renderChronicle(
+  props: { activities?: Activity[]; lodging?: Lodging[]; onOpenLegacyTab?: () => void; url?: string } = {}
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenLegacyTab = props.onOpenLegacyTab ?? vi.fn();
-  render(
+  const { container } = render(
+    <MemoryRouter initialEntries={[props.url ?? '/trips/10']}>
     <QueryClientProvider client={client}>
+      <LocationProbe />
       <TripChronicleView
         trip={trip}
         activities={props.activities ?? []}
@@ -125,8 +136,10 @@ function renderChronicle(props: { activities?: Activity[]; lodging?: Lodging[]; 
         onShare={vi.fn()}
       />
     </QueryClientProvider>
+    </MemoryRouter>
   );
-  return { onOpenLegacyTab };
+  // `screen` also sees the print copy portalled to document.body; `view` is the page itself.
+  return { onOpenLegacyTab, view: within(container) };
 }
 
 describe('TripChronicleView parity with the tabbed layout', () => {
@@ -262,10 +275,10 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
 
   it('shows every day in one stream and selects a block on another day', async () => {
     const user = userEvent.setup();
-    renderChronicle({ activities });
+    const { view } = renderChronicle({ activities });
     await screen.findAllByText('Museum');
     // Day view shows day 1 only.
-    expect(screen.queryByText('Temple')).not.toBeInTheDocument();
+    expect(view.queryByText('Temple')).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
     const stream = screen.getByTestId('chronicle-trip-stream');
@@ -277,18 +290,18 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     // The Inspector opens on it and the day moves to day 2.
     expect(await screen.findAllByRole('heading', { name: 'Temple' })).not.toHaveLength(0);
     await user.click(screen.getAllByRole('button', { name: 'Day' })[0]);
-    expect((await screen.findAllByText('Temple')).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Museum')).not.toBeInTheDocument();
+    expect((await view.findAllByText('Temple')).length).toBeGreaterThan(0);
+    expect(view.queryByText('Museum')).not.toBeInTheDocument();
   });
 
   it('keeps the active lens in the whole-trip view', async () => {
     const user = userEvent.setup();
-    renderChronicle({ activities });
+    const { view } = renderChronicle({ activities });
     await screen.findAllByText('Museum');
     await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
-    expect(screen.getByText('Temple')).toBeInTheDocument();
+    expect(view.getByText('Temple')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Logistics/ }));
-    expect(screen.queryByText('Temple')).not.toBeInTheDocument();
+    expect(view.queryByText('Temple')).not.toBeInTheDocument();
   });
 
   it('prints this day and the whole trip', async () => {
@@ -303,10 +316,13 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     let paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
     expect(within(paper).getByText('Museum')).toBeInTheDocument();
     expect(within(paper).queryByText('Temple')).not.toBeInTheDocument();
+    // Never two itineraries at once.
+    expect(document.body.querySelectorAll('.print-itinerary-wrapper')).toHaveLength(1);
     act(() => {
       window.dispatchEvent(new Event('afterprint'));
     });
-    expect(document.body.querySelector('.print-itinerary-wrapper')).toBeNull();
+    // Back to the always-mounted copy of the view on screen (here, day 1).
+    expect(document.body.querySelectorAll('.print-itinerary-wrapper')).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Print' }));
     await user.click(screen.getByRole('menuitem', { name: 'Whole trip' }));
@@ -318,6 +334,21 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
       window.dispatchEvent(new Event('afterprint'));
     });
     print.mockRestore();
+  });
+
+  it('keeps a printable copy of the view on screen mounted, so Ctrl+P is not blank', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    await screen.findAllByText('Museum');
+    const wrappers = () => document.body.querySelectorAll<HTMLElement>('.print-itinerary-wrapper');
+    expect(wrappers()).toHaveLength(1);
+    expect(within(wrappers()[0]).getByText('Museum')).toBeInTheDocument();
+    expect(within(wrappers()[0]).queryByText('Temple')).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Whole trip' })[0]);
+    expect(wrappers()).toHaveLength(1);
+    expect(within(wrappers()[0]).getByText('Temple')).toBeInTheDocument();
+    expect(within(wrappers()[0]).getByText('Museum')).toBeInTheDocument();
   });
 
   it('lists what needs attention in the Plan phase and jumps to the block', async () => {
@@ -345,10 +376,120 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
       activeIssues: 1,
       dismissedIssues: 0,
     });
-    renderChronicle({ activities });
+    const { view } = renderChronicle({ activities });
     await user.click((await screen.findAllByRole('button', { name: '1 thing needs attention' }))[0]);
     await user.click(screen.getAllByRole('button', { name: 'Show in plan' })[0]);
-    expect((await screen.findAllByText('Temple')).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Museum')).not.toBeInTheDocument();
+    expect((await view.findAllByText('Temple')).length).toBeGreaterThan(0);
+    expect(view.queryByText('Museum')).not.toBeInTheDocument();
+  });
+});
+
+describe('TripChronicleView day numbers, URL state and data states', () => {
+  const act = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  // Tokyo is UTC+9. Temple is on 2 March; Flight prep is on 28 February, before the trip starts.
+  const activities = [
+    act(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    act(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+    act(5, 'Flight prep', '2027-02-28T01:00:00.000Z'),
+  ];
+  const search = () => screen.getByTestId('location').textContent;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  it('numbers days from the trip start and labels a day before it', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    // With nothing chosen the first listed day opens: the day before the trip.
+    expect(await screen.findByRole('button', { name: 'Add to Feb 28' })).toBeInTheDocument();
+    const outline = screen.getByText('Trip days').closest('div')!.parentElement!;
+    expect(within(outline).getByText(/^Before the trip · /)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 1 · Mar 1/)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 3 · Mar 3/)).toBeInTheDocument();
+
+    await user.click(within(outline).getByText(/^Day 2 · /));
+    expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
+    expect(search()).toBe('?day=2027-03-02');
+  });
+
+  it('opens the day and item named in the URL, in the Inspector', async () => {
+    renderChronicle({ activities, url: '/trips/10?tab=chronicle&day=2027-03-02&item=activity-3' });
+    expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
+    expect(search()).toContain('tab=chronicle');
+    expect(search()).toContain('item=activity-3');
+  });
+
+  it('finds the day of an item when the URL has only an item', async () => {
+    renderChronicle({ activities, url: '/trips/10?item=activity-3' });
+    expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(search()).toContain('day=2027-03-02'));
+    expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
+  });
+
+  it('drops values it cannot use and keeps other params', async () => {
+    renderChronicle({ activities, url: '/trips/10?tab=chronicle&day=soon&item=hotel-3&view=map&place=7&phase=later' });
+    await screen.findByRole('button', { name: 'Add to Feb 28' });
+    await waitFor(() => expect(search()).toBe('?tab=chronicle'));
+  });
+
+  it('writes the phase only when it differs from the automatic one', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    await screen.findByRole('button', { name: 'Add to Feb 28' });
+    await user.click(screen.getByRole('button', { name: '3. Relive' }));
+    expect(search()).toBe('?phase=relive');
+    await user.click(screen.getByRole('button', { name: '1. Plan' }));
+    expect(search()).toBe('');
+  });
+
+  it('keeps the Days and Cities switch in the URL', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities });
+    await screen.findByRole('button', { name: 'Add to Feb 28' });
+    await user.click(screen.getAllByRole('button', { name: 'Cities' }).at(-1)!);
+    expect(await screen.findByText('Cities list')).toBeInTheDocument();
+    expect(search()).toBe('?view=cities');
+    await user.click(screen.getByRole('button', { name: 'Days' }));
+    expect(search()).toBe('');
+  });
+
+  it('opens the Inspector on the first click, even with the Map tab showing', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await view.findByText('Temple');
+    // The Map tab is showing: no Inspector heading yet.
+    expect(screen.queryByRole('heading', { name: 'Temple' })).not.toBeInTheDocument();
+    await user.click(view.getByText('Temple'));
+    expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
+    expect(search()).toContain('item=activity-3');
+  });
+
+  it('opens the item from "Inspect" under the map, and shows it inline for a phone', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await user.click(await screen.findByRole('button', { name: 'Inspect →' }));
+    expect((await screen.findAllByRole('heading', { name: 'Temple' })).length).toBeGreaterThan(0);
+    // The phone's inline Inspector sits under the row, with its close button.
+    expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
+  });
+
+  it('says so when something fails to load, instead of showing an empty day', async () => {
+    const user = userEvent.setup();
+    mocks.getExpenses.mockRejectedValueOnce(new Error('boom'));
+    const { view } = renderChronicle({ activities: [], url: '/trips/10?day=2027-03-02' });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Couldn't load/);
+    expect(view.queryByText(/Nothing planned/)).not.toBeInTheDocument();
+    mocks.getExpenses.mockResolvedValue([]);
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await view.findByText(/Nothing planned for/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -37,8 +37,10 @@ export interface ChroniclePhasePanelProps {
   todayWeather?: WeatherDisplay;
   /** Go: the next flight still to come (or in the air), if any. */
   nextFlight?: Transportation | null;
-  /** 0-based index of the day on screen, for the "+ Day N" buttons. */
-  activeDayIndex: number;
+  /** 0-based index of the day on screen, for the "+ Day N" buttons. Ignored when `dayLabel` is set. */
+  activeDayIndex?: number;
+  /** What the "+ Day N" buttons say, e.g. "Day 3" or "Dec 3" for a day outside the trip. */
+  dayLabel?: string;
   unscheduled: ChronicleBlock[];
   savedLinks: SavedLink[];
   deadlines: BookingDeadline[];
@@ -110,7 +112,8 @@ function TriageTray(props: ChroniclePhasePanelProps) {
   const {
     unscheduled,
     savedLinks,
-    activeDayIndex,
+    activeDayIndex = 0,
+    dayLabel: dayLabelProp,
     inspectedKey,
     inlineInspectKey,
     renderInspector,
@@ -119,7 +122,7 @@ function TriageTray(props: ChroniclePhasePanelProps) {
     onUseSavedLink,
     onImportPdf,
   } = props;
-  const dayLabel = `Day ${activeDayIndex + 1}`;
+  const dayLabel = dayLabelProp ?? `Day ${activeDayIndex + 1}`;
   return (
     <div className={`${cardClass} space-y-2.5`}>
       <div className="flex items-center justify-between gap-2">
