@@ -205,14 +205,14 @@ export default function TripSeriesPage() {
   if (!series) {
     return (
       <div className="min-h-screen bg-cream dark:bg-navy-900">
-        <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
           <div className="text-center py-12">
             <p className="text-lg text-gray-600 dark:text-dusk-400">Series not found</p>
             <Link to="/trip-series" className="btn btn-primary mt-4 inline-block">
               Back to Series
             </Link>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -220,7 +220,7 @@ export default function TripSeriesPage() {
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
       <ConfirmDialogComponent />
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
         <Breadcrumbs
           items={[
             { label: 'Trip series', href: '/trip-series' },
@@ -475,7 +475,7 @@ export default function TripSeriesPage() {
             </button>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

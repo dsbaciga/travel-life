@@ -19,6 +19,7 @@ import PlacePicker from "./PlacePicker";
 import Icon from "./ui/Icon";
 import { formatCurrency } from "../utils/formatCurrency";
 import { getApiErrorMessage } from '../lib/errors';
+import { safeHref } from '../utils/safeUrl';
 
 /**
  * CustomItemsManager handles the trip "Custom" tab.
@@ -614,7 +615,7 @@ export default function CustomItemsManager({
 
                 {item.url && (
                   <a
-                    href={item.url}
+                    href={safeHref(item.url)}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
                     className="block text-sm text-primary-600 dark:text-gold hover:underline mt-1 truncate"

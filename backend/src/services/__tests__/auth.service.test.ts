@@ -68,9 +68,15 @@ jest.mock('../../auth/password', () => ({
   comparePassword: jest.fn(async (password: string, hash: string) => hash === `hashed_${password}`),
 }));
 
+// Mock auth middleware cache invalidation
+jest.mock('../../middleware/auth', () => ({
+  invalidatePasswordVersionCache: jest.fn(),
+}));
+
 // Import after mocks are set up
 import { AuthService } from '../auth.service';
 import { AppError } from '../../middleware/errorHandler';
+import { invalidatePasswordVersionCache } from '../../middleware/auth';
 import { _clearBlacklist, isBlacklisted } from '../tokenBlacklist.service';
 
 // Registration reports one generic message for BOTH email and username
@@ -527,8 +533,10 @@ describe('AuthService', () => {
       // Second use of the same token must fail...
       await expect(authService.refreshToken(validToken)).rejects.toThrow(AppError);
 
-      // ...and bump passwordVersion, which invalidates every live session for
-      // that user rather than just rejecting this one request.
+      // ...and bump passwordVersion while evicting any cached entry, which
+      // invalidates every live session for that user rather than just rejecting
+      // this one request.
+      expect(invalidatePasswordVersionCache).toHaveBeenCalledWith(1);
       expect(mockPrisma.user.update).toHaveBeenCalledWith({
         where: { id: 1 },
         data: { passwordVersion: { increment: 1 } },
@@ -557,6 +565,7 @@ describe('AuthService', () => {
 
       // Crucially, no family-wide invalidation.
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      expect(invalidatePasswordVersionCache).not.toHaveBeenCalled();
     });
 
     // AUTH-014: Each successful refresh mints a fresh, distinct token pair and

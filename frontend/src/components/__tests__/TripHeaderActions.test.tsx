@@ -1,11 +1,12 @@
 /**
  * TripHeaderActions: the phone overflow menu.
  *
- * Every item closes the menu, and the menu's contents are unmounted when it
- * closes. An item that opens a dialog must therefore keep that dialog outside
- * the menu, or the dialog is unmounted in the same click that opened it.
+ * - THA-001: PDF import dialog stays open after the overflow menu closes
+ * - THA-002: CSV import dialog stays open after the overflow menu closes
+ * - THA-003: Offline copy dialog stays open after the overflow menu closes
+ * - THA-004: Closing dialogs, running callbacks, archiving, and edge-aware alignment
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -17,9 +18,34 @@ vi.mock('../../services/trip.service', () => ({
   default: { updateTrip: vi.fn().mockResolvedValue({}) },
 }));
 
+vi.mock('../../services/offlineDownload.service', () => ({
+  offlineDownloadService: {
+    getOfflineStatus: vi.fn().mockResolvedValue('not-downloaded'),
+    estimateDownloadSize: vi.fn().mockResolvedValue({
+      metadataSize: 1024,
+      thumbnailSize: 2048,
+      fullPhotoSize: 4096,
+      mapTilesSize: 512,
+      totalSize: 7680,
+      photoCount: 2,
+      locationCount: 0,
+      locations: [],
+    }),
+    getStorageUsage: vi.fn().mockResolvedValue({
+      used: 1024,
+      quota: 1024 * 1024,
+      percentUsed: 0.1,
+    }),
+    downloadTripForOffline: vi.fn().mockResolvedValue(undefined),
+    cancelDownload: vi.fn(),
+    removeOfflineTrip: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
 const renderActions = (overrides: Partial<React.ComponentProps<typeof TripHeaderActions>> = {}) => {
   const props = {
     tripId: 7,
+    tripTitle: 'Kyoto in autumn',
     tagsCount: 2,
     onManageTags: vi.fn(),
     onShare: vi.fn(),
@@ -37,7 +63,11 @@ const renderActions = (overrides: Partial<React.ComponentProps<typeof TripHeader
 };
 
 describe('TripHeaderActions phone menu', () => {
-  it('opens the PDF import dialog and keeps it open after the menu closes', async () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('THA-001: opens the PDF import dialog and keeps it open after the menu closes', async () => {
     const user = userEvent.setup();
     renderActions();
 
@@ -52,7 +82,7 @@ describe('TripHeaderActions phone menu', () => {
     expect(screen.getByRole('button', { name: 'Upload & Parse' })).toBeInTheDocument();
   });
 
-  it('opens the CSV import dialog and keeps it open after the menu closes', async () => {
+  it('THA-002: opens the CSV import dialog and keeps it open after the menu closes', async () => {
     const user = userEvent.setup();
     renderActions();
 
@@ -63,7 +93,19 @@ describe('TripHeaderActions phone menu', () => {
     expect(await screen.findByText('What are you importing?')).toBeInTheDocument();
   });
 
-  it('closes the PDF import dialog on Cancel', async () => {
+  it('THA-003: opens the Offline copy dialog and keeps it open after the menu closes', async () => {
+    const user = userEvent.setup();
+    renderActions();
+
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    await user.click(within(screen.getByRole('menu'), 'Offline copy'));
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(await screen.findByText('Download for offline use')).toBeInTheDocument();
+    expect(screen.getByText(/Prepare "Kyoto in autumn" for offline access/)).toBeInTheDocument();
+  });
+
+  it('THA-004: closes the PDF import dialog on Cancel', async () => {
     const user = userEvent.setup();
     renderActions();
 

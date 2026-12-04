@@ -119,10 +119,10 @@ frontend/src/
     syncManager.ts           # Offline change queue + conflict handling
     offline*.service.ts      # Offline auth, downloads, search, storage
     ...
-  hooks/               # Custom React hooks (~47 hooks)
+  hooks/               # Custom React hooks
     useManagerCRUD.ts
     useFormFields.ts
-    usePagination.ts
+    usePagedPagination.ts
     useTimezoneResolver.ts
     useTripAgendaData.ts
     ...
@@ -147,7 +147,6 @@ frontend/src/
   utils/               # Helper functions
     timezone.ts              # Timezone utilities
     dayAgenda.ts             # buildDayAgenda()
-    formDataBuilder.ts       # Create/update payload builders
     ...
   constants/           # Shared constant values (countryFacts, currencies, dietaryTags)
   assets/              # Static assets (images, etc.)
@@ -520,7 +519,6 @@ export default function ActivityManager({
 **Examples**:
 - `PlacePicker` - Combobox that chooses an item's one place from the trip's places, or adds one from the geocoder
 - `LocationSearchMap` - Map-based location picker
-- `AssociatedAlbums` - Display albums linked to entities
 - `JournalEntriesButton` - Quick access to journals
 
 ---
@@ -1192,7 +1190,6 @@ const manager = useManagerCRUD<T>(service, tripId, options);
 - ✅ `LodgingManager.tsx`
 - ✅ `TransportationManager.tsx`
 - ✅ `JournalManager.tsx`
-- ✅ `TagManager.tsx`
 - ✅ `CompanionManager.tsx`
 
 **Old Pattern** (deprecated, for reference only):
@@ -1280,84 +1277,19 @@ reset();
 - Easy reset functionality
 - Reduces useState calls from ~10+ to 1
 
-#### usePagination (`src/hooks/usePagination.ts`)
+#### usePagedPagination (`src/hooks/usePagedPagination.ts`)
 
-**Purpose**: Manage "load more" pagination patterns with progressive loading
+**Purpose**: Manage page-number pagination without accumulating previous pages in memory
 
 **Parameters**:
 
 - `loadFunction`: Async function `(skip, take) => Promise<{ items, total, hasMore }>`
 - `options`: Configuration object
   - `pageSize`: Number of items per page (default: 40)
-  - `enabled`: Auto-load on mount (default: true)
   - `onError`: Custom error handler
+  - `scrollToTop`: Whether to scroll to top when changing pages (default: true)
 
-**Returns**: Object with state and pagination controls
-
-```typescript
-{
-  // State
-  items: T[];              // Current items
-  total: number;           // Total count
-  hasMore: boolean;        // Has more to load
-  loading: boolean;        // Initial loading
-  loadingMore: boolean;    // Loading more
-  error: Error | null;     // Error state
-
-  // Actions
-  loadInitial: () => Promise<void>;
-  loadMore: () => Promise<void>;
-  reset: () => void;
-  clear: () => void;
-  setItems: (items: T[]) => void;
-
-  // Computed
-  isEmpty: boolean;           // No items and not loading
-  isLoadingInitial: boolean;  // First page loading
-}
-```
-
-**Usage**:
-
-```typescript
-const photosPagination = usePagination(
-  async (skip, take) => {
-    const result = await photoService.getPhotosByTrip(tripId, { skip, take });
-    return {
-      items: result.photos,
-      total: result.total,
-      hasMore: result.hasMore,
-    };
-  },
-  { pageSize: 40 }
-);
-
-// Trigger initial load
-useEffect(() => {
-  if (tripId) {
-    photosPagination.loadInitial();
-  }
-}, [tripId]);
-
-// In JSX:
-{photosPagination.items.map(photo => <Photo key={photo.id} photo={photo} />)}
-
-{photosPagination.hasMore && (
-  <button
-    onClick={photosPagination.loadMore}
-    disabled={photosPagination.loadingMore}
-  >
-    {photosPagination.loadingMore ? "Loading..." : "Load More"}
-  </button>
-)}
-```
-
-**Variants**:
-
-- `usePagedPagination` (`src/hooks/usePagedPagination.ts`): page-number paging instead of "load more"
-- `useAutoPagination`: Same as usePagination but with `enabled: true` by default
-- `useInfiniteScroll`: Adds `onScroll` handler for scroll-based loading
-- `useInfiniteScrollSentinel`: Uses Intersection Observer for performance
+**Returns**: Object with state and pagination controls (`items`, `total`, `currentPage`, `totalPages`, `loading`, `error`, `hasNextPage`, `hasPreviousPage`, `loadInitial`, `loadPage`, `nextPage`, `previousPage`, `goToPage`, `reset`, `clear`, `pageNumbers`, `isEmpty`, `isLoadingInitial`, `rangeStart`, `rangeEnd`)
 
 **Pages Using This Pattern**:
 
@@ -1365,106 +1297,9 @@ useEffect(() => {
 - ✅ `AlbumDetailPage.tsx` (album photos)
 - ✅ `AlbumsPage.tsx`, `GlobalAlbumsPage.tsx`, `components/trip-detail/TripPhotosTab.tsx`
 
-**Benefits**:
-
-- Eliminates 15-20 lines of boilerplate per pagination instance
-- Consistent loading state management
-- Built-in error handling
-- Prevents duplicate loads
-- Type-safe
-
 ---
 
-### 3. Form Data Builder Utilities (`src/utils/formDataBuilder.ts`)
-
-**Purpose**: Simplify building data objects for create vs update operations
-
-The API has different semantics for create and update:
-
-- **CREATE**: Use `undefined` to omit optional fields (server uses defaults)
-- **UPDATE**: Use `null` to explicitly clear fields
-
-**Available Functions**:
-
-#### buildCreateData(values)
-
-Builds data for create operations - omits empty values:
-
-```typescript
-const createData = buildCreateData({
-  name: "Trip to Paris",
-  description: "",  // Omitted
-  notes: null,      // Omitted
-  cost: 100,        // Included
-});
-// Result: { name: "Trip to Paris", cost: 100 }
-```
-
-#### buildUpdateData(values)
-
-Builds data for update operations - converts empty strings to null:
-
-```typescript
-const updateData = buildUpdateData({
-  name: "Trip to Paris",
-  description: "",    // Becomes null (clears field)
-  notes: "Updated",   // Included as-is
-  cost: undefined,    // Omitted (not being updated)
-});
-// Result: { name: "Trip to Paris", description: null, notes: "Updated" }
-```
-
-#### buildFormData(values, mode)
-
-Generic builder that chooses create or update semantics:
-
-```typescript
-const data = buildFormData(formValues, editingId ? 'update' : 'create');
-```
-
-#### Helper Functions
-
-- `parseNumericField(value)` - Parses string to number, handles empty gracefully
-- `formatDateForAPI(dateStr, timeStr?)` - Converts date/time to ISO format
-- `pickFields(values, fields, mode)` - Builds data with only specified fields
-
-**Usage in Manager Components**:
-
-```typescript
-const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-
-  // Build base data using form values
-  const baseData = buildFormData(values, manager.editingId ? 'update' : 'create');
-
-  // Add required/computed fields
-  const data = {
-    ...baseData,
-    tripId,
-    cost: parseNumericField(values.cost),
-    startTime: formatDateForAPI(values.startDate, values.startTime),
-  };
-
-  // Submit
-  if (manager.editingId) {
-    await manager.handleUpdate(manager.editingId, data);
-  } else {
-    await manager.handleCreate(data);
-  }
-};
-```
-
-**Benefits**:
-
-- Eliminates 30-50 lines of manual field mapping per component
-- Consistent null/undefined handling
-- Reduces errors from forgotten field conversions
-- Type-safe with generics
-- Reusable across all Manager components
-
----
-
-### 4. Service Adapter Pattern
+### 3. Service Adapter Pattern
 
 **When to Use**: When service method names don't match the standard CRUD pattern expected by hooks
 
@@ -1484,7 +1319,7 @@ const manager = useManagerCRUD(activityServiceAdapter, tripId, options);
 
 ---
 
-### 5. Loading States Pattern
+### 4. Loading States Pattern
 
 **Legacy Pattern** (don't use):
 

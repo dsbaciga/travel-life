@@ -71,26 +71,48 @@ const SUPPORTED_BACKUP_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', 
  * Second layer of defence for file paths coming out of an uploaded backup.
  *
  * BackupDataSchema already rejects anything that is not a server-generated
- * `/uploads/<subdir>/<filename>` value, so this should never fire in practice.
- * It exists because these values are eventually joined onto the uploads root and
- * passed to fs.unlink() — if the schema is ever loosened, or restoreFromBackup is
- * called with data that did not go through it, a traversal path must still not be
- * persisted. Non-conforming values are nulled out and logged rather than throwing,
- * so one bad row cannot abort an otherwise valid restore at this stage.
+ * `/uploads/<subdir>/<filename>` value, so malformed paths should never arrive
+ * here. This function still re-checks shape (in case the schema is loosened or
+ * bypassed), enforces that the subdirectory belongs to the target field (so a
+ * photo cannot claim a cover or avatar path), and drops any path owned by
+ * another user in the database. Non-conforming values are nulled out and logged
+ * rather than throwing, so one bad row cannot abort an otherwise valid restore.
  */
 function sanitizeStoredPath(
   value: string | null | undefined,
   userId: number,
-  field: string
+  field: string,
+  allowedSubdirs: readonly string[],
+  foreignPaths: ReadonlySet<string>
 ): string | null {
   if (value == null) return null;
-  if (isStoredUploadPath(value)) return value;
+  if (!isStoredUploadPath(value)) {
+    logger.warn('Restore: dropped file path that is not a server-generated upload path', {
+      userId,
+      field,
+    });
+    return null;
+  }
 
-  logger.warn('Restore: dropped file path that is not a server-generated upload path', {
-    userId,
-    field,
-  });
-  return null;
+  const subdir = value.slice('/uploads/'.length).split('/')[0];
+  if (!allowedSubdirs.includes(subdir)) {
+    logger.warn('Restore: dropped file path with disallowed upload subdirectory', {
+      userId,
+      field,
+      subdir,
+    });
+    return null;
+  }
+
+  if (foreignPaths.has(value)) {
+    logger.warn('Restore: dropped file path owned by another user', {
+      userId,
+      field,
+    });
+    return null;
+  }
+
+  return value;
 }
 
 /**
@@ -148,6 +170,91 @@ export async function restoreFromBackup(
         // Step 1: Clear existing data if requested
         if (options.clearExistingData) {
           await clearUserData(userId, tx);
+        }
+
+        // Collect candidate upload paths from the backup and check whether any
+        // are already owned by another user in the database, so a tampered or
+        // cross-account backup cannot claim or unlink another user's files.
+        const foreignPaths = new Set<string>();
+        const photoPathCandidates = new Set<string>();
+        const coverPathCandidates = new Set<string>();
+        const avatarPathCandidates = new Set<string>();
+
+        for (const companion of backupData.companions) {
+          if (isStoredUploadPath(companion.avatarUrl)) {
+            avatarPathCandidates.add(companion.avatarUrl);
+          }
+        }
+        for (const tripData of backupData.trips) {
+          if (isStoredUploadPath(tripData.coverImagePath)) {
+            coverPathCandidates.add(tripData.coverImagePath);
+          }
+          if (isStoredUploadPath(tripData.coverImageThumbnailPath)) {
+            coverPathCandidates.add(tripData.coverImageThumbnailPath);
+          }
+          if (options.importPhotos) {
+            for (const photoData of tripData.photos || []) {
+              if (isStoredUploadPath(photoData.localPath)) {
+                photoPathCandidates.add(photoData.localPath);
+              }
+              if (isStoredUploadPath(photoData.thumbnailPath)) {
+                photoPathCandidates.add(photoData.thumbnailPath);
+              }
+            }
+          }
+        }
+
+        const candidatePhotoPaths = Array.from(photoPathCandidates);
+        if (candidatePhotoPaths.length > 0) {
+          const foreignPhotos =
+            (await tx.photo.findMany({
+              where: {
+                trip: { userId: { not: userId } },
+                OR: [
+                  { localPath: { in: candidatePhotoPaths } },
+                  { thumbnailPath: { in: candidatePhotoPaths } },
+                ],
+              },
+              select: { localPath: true, thumbnailPath: true },
+            })) ?? [];
+          for (const row of foreignPhotos) {
+            if (row.localPath) foreignPaths.add(row.localPath);
+            if (row.thumbnailPath) foreignPaths.add(row.thumbnailPath);
+          }
+        }
+
+        const candidateCoverPaths = Array.from(coverPathCandidates);
+        if (candidateCoverPaths.length > 0) {
+          const foreignTrips =
+            (await tx.trip.findMany({
+              where: {
+                userId: { not: userId },
+                OR: [
+                  { coverImagePath: { in: candidateCoverPaths } },
+                  { coverImageThumbnailPath: { in: candidateCoverPaths } },
+                ],
+              },
+              select: { coverImagePath: true, coverImageThumbnailPath: true },
+            })) ?? [];
+          for (const row of foreignTrips) {
+            if (row.coverImagePath) foreignPaths.add(row.coverImagePath);
+            if (row.coverImageThumbnailPath) foreignPaths.add(row.coverImageThumbnailPath);
+          }
+        }
+
+        const candidateAvatarPaths = Array.from(avatarPathCandidates);
+        if (candidateAvatarPaths.length > 0) {
+          const foreignCompanions =
+            (await tx.travelCompanion.findMany({
+              where: {
+                userId: { not: userId },
+                avatarUrl: { in: candidateAvatarPaths },
+              },
+              select: { avatarUrl: true },
+            })) ?? [];
+          for (const row of foreignCompanions) {
+            if (row.avatarUrl) foreignPaths.add(row.avatarUrl);
+          }
         }
 
         // Step 2: Update user settings
@@ -305,7 +412,13 @@ export async function restoreFromBackup(
               relationship: companion.relationship,
               isMyself,
               linkedUserId: isMyself ? userId : null,
-              avatarUrl: sanitizeStoredPath(companion.avatarUrl, userId, 'companion.avatarUrl'),
+              avatarUrl: sanitizeStoredPath(
+                companion.avatarUrl,
+                userId,
+                'companion.avatarUrl',
+                ['avatars'],
+                foreignPaths
+              ),
               dietaryPreferences: companion.dietaryPreferences || [],
               medicalNotes: companion.medicalNotes ?? null,
               allergies: companion.allergies || [],
@@ -523,11 +636,19 @@ export async function restoreFromBackup(
               tripTypeEmoji: tripData.tripTypeEmoji || null,
               privacyLevel: tripData.privacyLevel,
               archived: tripData.archived ?? false,
-              coverImagePath: sanitizeStoredPath(tripData.coverImagePath, userId, 'trip.coverImagePath'),
+              coverImagePath: sanitizeStoredPath(
+                tripData.coverImagePath,
+                userId,
+                'trip.coverImagePath',
+                ['covers'],
+                foreignPaths
+              ),
               coverImageThumbnailPath: sanitizeStoredPath(
                 tripData.coverImageThumbnailPath,
                 userId,
-                'trip.coverImageThumbnailPath'
+                'trip.coverImageThumbnailPath',
+                ['covers'],
+                foreignPaths
               ),
               addToPlacesVisited: tripData.addToPlacesVisited,
               excludeFromAutoShare: tripData.excludeFromAutoShare ?? false,
@@ -596,8 +717,20 @@ export async function restoreFromBackup(
                   tripId: trip.id,
                   source: photoData.source,
                   immichAssetId: photoData.immichAssetId,
-                  localPath: sanitizeStoredPath(photoData.localPath, userId, 'photo.localPath'),
-                  thumbnailPath: sanitizeStoredPath(photoData.thumbnailPath, userId, 'photo.thumbnailPath'),
+                  localPath: sanitizeStoredPath(
+                    photoData.localPath,
+                    userId,
+                    'photo.localPath',
+                    ['photos', 'videos'],
+                    foreignPaths
+                  ),
+                  thumbnailPath: sanitizeStoredPath(
+                    photoData.thumbnailPath,
+                    userId,
+                    'photo.thumbnailPath',
+                    ['thumbnails', 'photos'],
+                    foreignPaths
+                  ),
                   caption: photoData.caption,
                   latitude: photoData.latitude,
                   longitude: photoData.longitude,

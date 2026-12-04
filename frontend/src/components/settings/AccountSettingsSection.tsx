@@ -10,26 +10,9 @@ import TripLayoutSetting from "./TripLayoutSetting";
 import LoadingSpinner from "../LoadingSpinner";
 import ErrorBoundary from "../ErrorBoundary";
 import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
+import { getApiErrorMessage } from "../../lib/errors";
 
 const TravelPartnerSettings = lazy(() => import("../TravelPartnerSettings"));
-
-interface ApiError {
-  response?: { data?: { message?: string } };
-  message?: string;
-}
-
-function isApiError(err: unknown): err is ApiError {
-  return (
-    err !== null &&
-    typeof err === "object" &&
-    ("response" in err || "message" in err)
-  );
-}
-
-function getApiErrorMessage(err: unknown): string | undefined {
-  if (!isApiError(err)) return undefined;
-  return err.response?.data?.message ?? err.message;
-}
 
 interface AccountSettingsSectionProps {
   username: string;
@@ -87,7 +70,7 @@ export default function AccountSettingsSection({
       updateUser({ username: result.username });
       toast.success(result.message);
     } catch (err: unknown) {
-      toast.error(getApiErrorMessage(err) || "Couldn't update username. Try again.");
+      toast.error(getApiErrorMessage(err, "Couldn't update username. Try again."));
     }
   };
 
@@ -104,8 +87,8 @@ export default function AccountSettingsSection({
       return;
     }
 
-    if (newPassword.length < 6) {
-      toast.error("New password must be at least 6 characters");
+    if (newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters");
       return;
     }
 
@@ -119,7 +102,7 @@ export default function AccountSettingsSection({
       setNewPassword("");
       setConfirmPassword("");
     } catch (err: unknown) {
-      toast.error(getApiErrorMessage(err) || "Couldn't update password. Try again.");
+      toast.error(getApiErrorMessage(err, "Couldn't update password. Try again."));
     }
   };
 

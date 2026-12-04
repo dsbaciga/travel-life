@@ -109,6 +109,10 @@ export default function SyncStatus({
 
   // Compact badge mode
   if (compact) {
+    if (state === 'idle') {
+      return null;
+    }
+
     return (
       <div
         className={`inline-flex items-center gap-1.5 ${className}`}
@@ -213,7 +217,7 @@ export default function SyncStatus({
 
             {/* Last synced time */}
             {lastSynced && state !== 'error' && (
-              <span className="text-xs text-slate dark:text-warm-gray/70 mt-0.5">
+              <span className="text-xs text-slate dark:text-dusk-400 mt-0.5">
                 Last synced {formatTimeAgo(lastSynced)}
               </span>
             )}
@@ -237,9 +241,9 @@ export default function SyncStatus({
               className="
                 inline-flex items-center gap-1.5 px-3 py-1.5
                 text-sm font-medium rounded-lg
-                bg-primary-500 dark:bg-gold
+                bg-primary-600 dark:bg-gold
                 text-white dark:text-navy-900
-                hover:bg-primary-600 dark:hover:bg-amber-400
+                hover:bg-primary-700 dark:hover:bg-amber-400
                 disabled:opacity-50 disabled:cursor-not-allowed
                 transition-colors duration-200
                 focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50
@@ -279,7 +283,7 @@ export default function SyncStatus({
               onClick={clearError}
               className="
                 p-1.5 rounded-lg
-                text-slate dark:text-warm-gray/70
+                text-slate dark:text-dusk-400
                 hover:bg-parchment dark:hover:bg-navy-700
                 transition-colors duration-200
                 focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50

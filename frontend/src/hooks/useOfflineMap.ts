@@ -232,8 +232,9 @@ export interface UseOfflineTripMapReturn extends UseOfflineMapReturn {
       minZoom?: number;
       maxZoom?: number;
       onProgress?: (progress: CacheProgress) => void;
+      signal?: AbortSignal;
     }
-  ) => Promise<{ success: boolean; cached: number; failed: number }>;
+  ) => Promise<{ success: boolean; cached: number; failed: number; totalSize: number }>;
 
   /** Clear cached tiles for this trip */
   clearTripCache: () => Promise<void>;
@@ -348,8 +349,9 @@ export function useOfflineTripMap(options: UseOfflineTripMapOptions): UseOffline
         minZoom?: number;
         maxZoom?: number;
         onProgress?: (progress: CacheProgress) => void;
+        signal?: AbortSignal;
       }
-    ): Promise<{ success: boolean; cached: number; failed: number }> => {
+    ): Promise<{ success: boolean; cached: number; failed: number; totalSize: number }> => {
       setTripCacheError(null);
 
       try {
@@ -360,6 +362,7 @@ export function useOfflineTripMap(options: UseOfflineTripMapOptions): UseOffline
           {
             minZoom: cacheOptions?.minZoom,
             maxZoom: cacheOptions?.maxZoom,
+            signal: cacheOptions?.signal,
           }
         );
 

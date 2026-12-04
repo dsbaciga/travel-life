@@ -25,6 +25,7 @@ import journalEntryService from '../../services/journalEntry.service';
 import customItemService from '../../services/customItem.service';
 import { convertDateTimeLocalToISO, formatTimeInTimezone } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
+import { safeHref } from '../../utils/safeUrl';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
@@ -989,17 +990,17 @@ function InspectorBody({
                 </dd>
               </div>
             )}
-            {block.raw?.bookingUrl && /^https?:\/\//i.test(block.raw.bookingUrl) && (
+            {safeHref(block.raw?.bookingUrl) && (
               <div className="col-span-2">
                 <dt className="text-slate dark:text-dusk-400">Link</dt>
                 <dd className="mt-0.5 truncate">
                   <a
-                    href={block.raw.bookingUrl}
+                    href={safeHref(block.raw?.bookingUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
                   >
-                    {block.raw.bookingUrl}
+                    {block.raw?.bookingUrl}
                   </a>
                 </dd>
               </div>

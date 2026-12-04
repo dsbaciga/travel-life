@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import BrandLogo from '../components/BrandLogo';
 import { useNavigate, useSearchParams, Link } from 'react-router';
-import { useAuthStore } from '../store/authStore';
+import {
+  useAuthStore,
+  useLogin,
+  useIsAuthLoading,
+  useAuthError,
+  useClearAuthError,
+} from '../store/authStore';
 import authService from '../services/auth.service';
 import type { OidcConfig } from '../types/auth';
 import toast from 'react-hot-toast';
@@ -23,7 +29,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [oidcConfig, setOidcConfig] = useState<OidcConfig | null>(null);
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const login = useLogin();
+  const isLoading = useIsAuthLoading();
+  const error = useAuthError();
+  const clearError = useClearAuthError();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -63,7 +72,7 @@ export default function LoginPage() {
       const redirectUrl = safeRedirectPath(searchParams.get('redirect'));
       navigate(redirectUrl);
     } catch {
-      toast.error(error || "Couldn't sign in. Check your email and password.");
+      toast.error(useAuthStore.getState().error || "Couldn't sign in. Check your email and password.");
     }
   };
 
@@ -119,6 +128,7 @@ export default function LoginPage() {
                 <input
                   type="email"
                   id="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="input"
@@ -134,6 +144,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   id="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="input"

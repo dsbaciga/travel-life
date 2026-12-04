@@ -97,7 +97,7 @@ export default function TripComparisonPage() {
 
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
         <PageHeader
           title="Compare trips"
           subtitle={`Choose ${MIN_COMPARE_TRIPS} to ${MAX_COMPARE_TRIPS} trips to see them side by side.`}
@@ -210,7 +210,7 @@ export default function TripComparisonPage() {
             </section>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

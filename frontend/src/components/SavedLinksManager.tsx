@@ -17,6 +17,7 @@ import EmptyState from "./EmptyState";
 import LinkButton from "./LinkButton";
 import { ListItemSkeleton } from "./SkeletonLoader";
 import { getApiErrorMessage } from '../lib/errors';
+import { safeHref } from '../utils/safeUrl';
 
 /**
  * SavedLinksManager handles the trip "Links" tab.
@@ -372,7 +373,7 @@ export default function SavedLinksManager({
 
               <div className="min-w-0 flex-1">
                 <a
-                  href={link.url}
+                  href={safeHref(link.url)}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   className="font-medium text-charcoal dark:text-dusk-100 hover:text-primary-600 dark:hover:text-gold line-clamp-2"

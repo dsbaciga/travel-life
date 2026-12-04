@@ -183,7 +183,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   return (
     <>
     {isOpen && (
-    <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Add to trip">
+    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Add to trip">
       <button
         type="button"
         className="absolute inset-0 h-full w-full cursor-default bg-black/50 backdrop-blur-sm animate-fade-in"
