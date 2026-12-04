@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import memoriesService from '../services/memories.service';
 import { AppError } from '../errors/errors';
 import { asyncHandler } from '../http/asyncHandler';
+import { parseId } from '../http/parseId';
 import { requireUserId } from '../auth/controllerHelpers';
 
 /**
@@ -36,10 +37,7 @@ export const memoriesController = {
 
   getYearInReview: asyncHandler(async (req: Request, res: Response) => {
     const userId = requireUserId(req);
-    const year = Number(req.params.year);
-    if (!Number.isInteger(year)) {
-      throw new AppError('Year must be a whole number.', 400);
-    }
+    const year = parseId(req.params.year, 'year');
     const review = await memoriesService.getYearInReview(
       userId,
       year,

@@ -6,14 +6,33 @@
  * - GS-003: on a Chronicle trip page the palette offers "Add to today" and posts a compose command
  * - GS-004: typing a day number offers "Add to day N" / "Go to day N"
  * - GS-005: no trip actions off a trip page, on a `?tab=` view, or in the tabs layout
+ * - GS-007: falls back to IndexedDB offline search when network/offline error occurs
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { SearchResult } from '../../services/search.service';
 
-const { globalSearch } = vi.hoisted(() => ({ globalSearch: vi.fn() }));
+const { globalSearch, searchGrouped, getLastRebuild } = vi.hoisted(() => ({
+  globalSearch: vi.fn(),
+  searchGrouped: vi.fn(),
+  getLastRebuild: vi.fn(),
+}));
 vi.mock('../../services/search.service', () => ({ default: { globalSearch } }));
+vi.mock('../../services/offlineSearch.service', () => ({
+  offlineSearchService: {
+    searchGrouped,
+    getLastRebuild,
+    needsRebuild: vi.fn().mockResolvedValue(false),
+    rebuildAllIndexes: vi.fn().mockResolvedValue(0),
+  },
+  default: {
+    searchGrouped,
+    getLastRebuild,
+    needsRebuild: vi.fn().mockResolvedValue(false),
+    rebuildAllIndexes: vi.fn().mockResolvedValue(0),
+  },
+}));
 
 import GlobalSearch from '../GlobalSearch';
 import { useNavigationStore } from '../../store/navigationStore';
@@ -49,6 +68,8 @@ describe('GlobalSearch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     globalSearch.mockResolvedValue({ results: RESULTS, total: RESULTS.length });
+    searchGrouped.mockResolvedValue({ groups: [], total: 0, query: '', timestamp: Date.now() });
+    getLastRebuild.mockResolvedValue(null);
     useNavigationStore.setState({ layout: 'chronicle' });
     useTripCommandStore.setState({ pending: null });
   });
@@ -131,5 +152,40 @@ describe('GlobalSearch', () => {
     useNavigationStore.setState({ layout: 'tabs' });
     renderPalette('/trips/5');
     expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
+  });
+
+  it('GS-007: falls back to IndexedDB offline search when online search fails with a network error', async () => {
+    globalSearch.mockRejectedValue(new TypeError('Failed to fetch'));
+    searchGrouped.mockResolvedValue({
+      groups: [
+        {
+          entityType: 'LOCATION',
+          label: 'Locations',
+          results: [
+            {
+              entityType: 'LOCATION',
+              entityId: '12',
+              tripId: '5',
+              title: 'Fushimi Inari',
+              subtitle: 'Kyoto Shrine',
+              matchedField: 'title',
+              snippet: 'Kyoto Shrine',
+              score: 95,
+              url: '/trips/5?item=location-12',
+            },
+          ],
+        },
+      ],
+      total: 1,
+      query: 'fushimi',
+      timestamp: Date.now(),
+    });
+
+    renderPalette();
+    await search('fushimi');
+
+    expect(await screen.findByText(/Fushimi/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Fushimi/).closest('button')!);
+    expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?item=location-12');
   });
 });

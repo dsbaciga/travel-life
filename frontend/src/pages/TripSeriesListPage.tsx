@@ -76,7 +76,7 @@ export default function TripSeriesListPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
         <PageHeader
           title="Trip series"
           subtitle="Group related trips together into a series"
@@ -136,7 +136,7 @@ export default function TripSeriesListPage() {
             ))}
           </div>
         )}
-      </main>
+      </div>
 
       {/* Create Series Modal */}
       <Modal

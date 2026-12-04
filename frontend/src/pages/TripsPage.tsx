@@ -14,7 +14,16 @@ import toast from 'react-hot-toast';
 import { resolveTripCoverUrl } from '../lib/tripCover';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useScrollStore } from '../store/scrollStore';
+import {
+  useSavePosition,
+  useGetPosition,
+  useSavePageNumber,
+  useGetPageNumber,
+  useSavePageState,
+  useGetPageState,
+  useSkipNextScrollToTop,
+  useSetSkipNextScrollToTop,
+} from '../store/scrollStore';
 
 // Import reusable components
 import EmptyState, { EmptyIllustrations } from '../components/EmptyState';
@@ -65,12 +74,19 @@ const DEFAULT_STATE: TripsPageState = {
 export default function TripsPage() {
   const queryClient = useQueryClient();
   const navigationType = useNavigationType();
-  const scrollStore = useScrollStore();
+  const skipNextScrollToTop = useSkipNextScrollToTop();
+  const getPageState = useGetPageState();
+  const getPageNumber = useGetPageNumber();
+  const savePosition = useSavePosition();
+  const getPosition = useGetPosition();
+  const savePageNumber = useSavePageNumber();
+  const savePageState = useSavePageState();
+  const setSkipNextScrollToTop = useSetSkipNextScrollToTop();
 
   // Determine if we should restore state: back/forward nav, or returning from trip detail/edit
-  const shouldRestore = navigationType === 'POP' || scrollStore.skipNextScrollToTop;
-  const savedState = shouldRestore ? scrollStore.getPageState('trips-page') as Partial<TripsPageState> | undefined : undefined;
-  const savedPage = shouldRestore ? scrollStore.getPageNumber('trips-page') : 1;
+  const shouldRestore = navigationType === 'POP' || skipNextScrollToTop;
+  const savedState = shouldRestore ? getPageState('trips-page') as Partial<TripsPageState> | undefined : undefined;
+  const savedPage = shouldRestore ? getPageNumber('trips-page') : 1;
 
   const [allTags, setAllTags] = useState<TripTag[]>([]);
   const [allTripTypes, setAllTripTypes] = useState<TripTypeCategory[]>([]);
@@ -131,7 +147,6 @@ export default function TripsPage() {
   const { trips = [], totalPages = 1, total: totalTrips = 0 } = tripsData || {};
 
   // Scroll and pagination position management
-  const { savePosition, getPosition, savePageNumber, savePageState, setSkipNextScrollToTop } = useScrollStore();
   const SCROLL_KEY = 'trips-page';
 
   // Track if we've restored scroll position (to avoid restoring on every data load)
@@ -528,7 +543,7 @@ export default function TripsPage() {
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
       <ConfirmDialogComponent />
       {/* Main Content */}
-      <main className="max-w-[1600px] mx-auto px-4 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 py-8">
         {/* Header */}
         <PageHeader
           title="My trips"
@@ -800,7 +815,7 @@ export default function TripsPage() {
 
         {/* Bottom Pagination Controls */}
         {renderPaginationControls('bottom')}
-      </main>
+      </div>
     </div>
   );
 }

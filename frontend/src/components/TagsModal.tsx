@@ -1,5 +1,5 @@
 import Icon from './ui/Icon';
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import toast from "react-hot-toast";
 import tagService from "../services/tag.service";
 import type { TripTag } from "../types/tag";
@@ -27,6 +27,17 @@ export default function TagsModal({
   const [newTagColor, setNewTagColor] = useState(getRandomTagColor);
   const [newTagTextColor, setNewTagTextColor] = useState(DEFAULT_TEXT_COLOR);
   const [loading, setLoading] = useState(true);
+  const headingId = useId();
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   const loadTags = useCallback(async () => {
     try {
@@ -102,11 +113,16 @@ export default function TagsModal({
   );
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[80] p-4">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[80] p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={headingId}
+    >
       <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-dusk-700">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+          <h2 id={headingId} className="text-2xl font-bold text-gray-900 dark:text-white">
             Manage tags
           </h2>
           <button

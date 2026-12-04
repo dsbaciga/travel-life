@@ -10,15 +10,20 @@
  * - LM-006: stripTrackingParams returns unparseable input unchanged
  * - LM-007: fetch rejects URLs that fail SSRF validation
  * - LM-008: fetch RE-VALIDATES each redirect hop (SSRF bypass guard)
+ * - LM-008c: fetch passes publicRequestOptions (guarded agents + proxy: false)
  * - LM-009: fetch stops after too many redirects
  * - LM-010: fetch extracts Open Graph metadata
  * - LM-011: fetch falls back to <title> when og:title is absent
  * - LM-012: fetch resolves relative og:image against the final URL
  * - LM-013: fetch returns null for non-HTML content
  * - LM-014: fetch returns null (not throw) on transport failure
+ * - LM-016: fetch rejects non-http(s) og:image protocols (javascript:, data:, file:)
  */
 
+import http from 'http';
+import https from 'https';
 import { AppError } from '../../errors/errors';
+import { publicRequestOptions } from '../../security/integrationRequestGuard';
 
 const mockAxiosGet = jest.fn();
 jest.mock('axios', () => ({
@@ -158,6 +163,26 @@ describe('LinkMetadataService.fetch', () => {
     );
   });
 
+  it('LM-008c: passes publicRequestOptions (httpAgent, httpsAgent, proxy: false) to axios.get', async () => {
+    mockAxiosGet.mockResolvedValue(htmlResponse('<title>Hi</title>'));
+
+    await linkMetadataService.fetch('https://example.com/');
+
+    const expectedOptions = publicRequestOptions();
+    expect(expectedOptions.httpAgent).toBeInstanceOf(http.Agent);
+    expect(expectedOptions.httpsAgent).toBeInstanceOf(https.Agent);
+    expect(expectedOptions.proxy).toBe(false);
+
+    expect(mockAxiosGet).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({
+        httpAgent: expectedOptions.httpAgent,
+        httpsAgent: expectedOptions.httpsAgent,
+        proxy: false,
+      })
+    );
+  });
+
   it('LM-009: gives up after too many redirects', async () => {
     mockAxiosGet.mockResolvedValue(redirectResponse('https://example.com/next'));
 
@@ -268,5 +293,30 @@ describe('LinkMetadataService.fetch', () => {
     const result = await linkMetadataService.fetch('https://example.com/slow');
 
     expect(result).toBeNull();
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    'data:image/svg+xml,<svg onload=alert(1)>',
+    'file:///etc/passwd',
+  ])('LM-016: rejects non-http(s) og:image protocol (%s)', async (maliciousImage) => {
+    mockAxiosGet.mockResolvedValue(
+      htmlResponse(`<meta property="og:image" content="${maliciousImage}">`)
+    );
+
+    const result = await linkMetadataService.fetch('https://example.com/page');
+
+    expect(result?.imageUrl).toBeNull();
+  });
+
+  it('LM-016b: accepts http:// og:image URLs', async () => {
+    mockAxiosGet.mockResolvedValue(
+      htmlResponse('<meta property="og:image" content="http://cdn.example.com/img.jpg">')
+    );
+
+    const result = await linkMetadataService.fetch('https://example.com/page');
+
+    expect(result?.imageUrl).toBe('http://cdn.example.com/img.jpg');
   });
 });

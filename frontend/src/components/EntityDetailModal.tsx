@@ -30,6 +30,7 @@ import MarkdownRenderer from './MarkdownRenderer';
 import { formatDate } from '../utils/dateFormat';
 import { formatCurrency } from '../utils/formatCurrency';
 import { useUnits } from '../hooks/useUnits';
+import { safeHref } from '../utils/safeUrl';
 
 /** Entity types the Chronicle opens with `?item=`. */
 const CHRONICLE_ITEM_FOR_ENTITY: Partial<Record<EntityType, ChronicleItemType>> = {
@@ -131,7 +132,7 @@ function SavedLinkDetails({ entity }: { entity: SavedLink }) {
         label="URL"
         value={
           <a
-            href={entity.url}
+            href={safeHref(entity.url)}
             target="_blank"
             rel="noopener noreferrer nofollow"
             className="text-blue-600 hover:underline dark:text-blue-400 break-all"
@@ -229,7 +230,7 @@ function CustomItemDetails({ entity }: { entity: CustomItem }) {
           label="URL"
           value={
             <a
-              href={entity.url}
+              href={safeHref(entity.url)}
               target="_blank"
               rel="noopener noreferrer nofollow"
               className="text-blue-600 hover:underline dark:text-blue-400 break-all"
@@ -271,7 +272,7 @@ function ActivityDetails({ entity }: { entity: Activity }) {
           label="Booking URL"
           value={
             <a
-              href={entity.bookingUrl}
+              href={safeHref(entity.bookingUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-blue-600 dark:text-blue-400 hover:underline break-all"
@@ -312,7 +313,7 @@ function LodgingDetails({ entity }: { entity: Lodging }) {
           label="Booking URL"
           value={
             <a
-              href={entity.bookingUrl}
+              href={safeHref(entity.bookingUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-blue-600 dark:text-blue-400 hover:underline break-all"

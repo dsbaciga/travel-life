@@ -19,7 +19,7 @@ import { usePagedPagination } from "../hooks/usePagedPagination";
 import { useScrollToHighlight } from "../hooks/useScrollToHighlight";
 import { useRecordTripView } from "../hooks/useRecordTripView";
 import Breadcrumbs from "../components/Breadcrumbs";
-import { useScrollStore } from "../store/scrollStore";
+import { useClearPosition } from "../store/scrollStore";
 import { emergencyCardQueryKey } from "../hooks/useEmergencyCard";
 import TabGroup from "../components/TabGroup";
 import TripSidebar from "../components/TripSidebar";
@@ -83,7 +83,7 @@ export default function TripDetailPage() {
   const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { clearPosition: clearTripsPageState } = useScrollStore();
+  const clearTripsPageState = useClearPosition();
 
   const [userTimezone, setUserTimezone] = useState<string>("");
 
@@ -516,6 +516,17 @@ export default function TripDetailPage() {
   };
 
   useRecordTripView(tripId, trip?.title, !!trip);
+
+  useEffect(() => {
+    if (trip) {
+      document.title = `${trip.title} — Travel Life`;
+    } else {
+      document.title = 'Travel Life';
+    }
+    return () => {
+      document.title = 'Travel Life';
+    };
+  }, [trip]);
 
   if (isTripLoading) {
     return (

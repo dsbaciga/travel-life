@@ -36,7 +36,7 @@ clientsClaim();
 // client-side routing correctly (same denylist as before).
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//, /^\/offline\.html$/],
+    denylist: [/^\/api\//, /^\/uploads\//, /^\/offline\.html$/],
   })
 );
 
@@ -44,7 +44,7 @@ registerRoute(
 
 // API responses - Network first, fallback to cache
 registerRoute(
-  /^.*\/api\/(trips|locations|activities|transportation|lodging|journals|photos|albums)/,
+  /^.*\/api\/(trips|locations|activities|transportation|lodging|journal|photos|albums)/,
   new NetworkFirst({
     cacheName: 'api-cache',
     networkTimeoutSeconds: 10,

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { URL } from 'url';
 import logger from '../config/logger';
 import { AppError } from '../errors/errors';
+import { publicRequestOptions } from '../security/integrationRequestGuard';
 import { validateUrlNotInternal } from '../security/urlValidation';
 import { LinkMetadata } from '../types/savedLink.types';
 
@@ -9,18 +10,18 @@ import { LinkMetadata } from '../types/savedLink.types';
  * Fetches Open Graph / HTML head metadata for a user-supplied URL.
  *
  * SECURITY: this makes server-side requests to arbitrary user-controlled URLs,
- * which is a textbook SSRF sink. Three defences, all load-bearing:
+ * which is a textbook SSRF sink. Four defences, all load-bearing:
  *
  *  1. `validateUrlNotInternal` runs before EVERY request (scheme, blocked
- *     hostnames, .local/.internal, private IP literals, DNS rebinding).
- *  2. Redirects are followed MANUALLY with `maxRedirects: 0`, re-validating
+ *     hostnames, .local/.internal, private IP literals, DNS pre-check).
+ *  2. `publicRequestOptions()` pins socket connections through guarded agents
+ *     with proxies disabled (`guardedLookup` rejects any private/internal DNS
+ *     answer at connect time), closing the DNS-rebinding TOCTOU gap between
+ *     `validateUrlNotInternal` and TCP connect.
+ *  3. Redirects are followed MANUALLY with `maxRedirects: 0`, re-validating
  *     each hop. Axios' built-in redirect following does not re-validate, so a
- *     302 to 169.254.169.254 would otherwise bypass check 1 entirely.
- *  3. The response body is capped — only <head> is ever needed.
- *
- * A residual TOCTOU gap remains between DNS validation and connection (the
- * hostname could re-resolve). Accepted for a self-hosted personal app; closing
- * it would require pinning the validated IP into the socket connect.
+ *     302 to 169.254.169.254 would otherwise bypass checks 1–2 entirely.
+ *  4. The response body is capped — only <head> is ever needed.
  */
 
 /** Only the document head is needed; stop reading well before a full page. */
@@ -208,6 +209,7 @@ async function fetchHtml(startUrl: string): Promise<FetchedPage | null> {
     const response = await axios.get(currentUrl, {
       timeout: REQUEST_TIMEOUT_MS,
       maxRedirects: 0,
+      ...publicRequestOptions(),
       responseType: 'text',
       maxContentLength: MAX_BYTES,
       decompress: true,
@@ -293,8 +295,12 @@ class LinkMetadataService {
     let imageUrl: string | null = null;
     if (rawImage) {
       try {
-        // og:image is frequently a relative path.
-        imageUrl = new URL(decodeEntities(rawImage.trim()), finalUrl).toString();
+        // og:image is frequently a relative path; restrict to web schemes so
+        // javascript:, data:, file:, etc. from untrusted HTML are never stored.
+        const parsedImage = new URL(decodeEntities(rawImage.trim()), finalUrl);
+        if (parsedImage.protocol === 'http:' || parsedImage.protocol === 'https:') {
+          imageUrl = parsedImage.toString();
+        }
       } catch {
         imageUrl = null;
       }

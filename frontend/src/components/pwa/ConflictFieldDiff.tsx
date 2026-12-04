@@ -118,7 +118,7 @@ export default function ConflictFieldDiff({
                         rounded-lg p-3 ${isLongValue && !expanded ? 'line-clamp-2' : ''}`}
           >
             {localDisplay === '(empty)' ? (
-              <span className="text-slate dark:text-warm-gray/60 italic">(empty)</span>
+              <span className="text-slate dark:text-dusk-400 italic">(empty)</span>
             ) : (
               <span className="whitespace-pre-wrap break-words">{localDisplay}</span>
             )}
@@ -160,7 +160,7 @@ export default function ConflictFieldDiff({
                         rounded-lg p-3 ${isLongValue && !expanded ? 'line-clamp-2' : ''}`}
           >
             {serverDisplay === '(empty)' ? (
-              <span className="text-slate dark:text-warm-gray/60 italic">(empty)</span>
+              <span className="text-slate dark:text-dusk-400 italic">(empty)</span>
             ) : (
               <span className="whitespace-pre-wrap break-words">{serverDisplay}</span>
             )}
@@ -210,7 +210,7 @@ ConflictFieldDiff.Compact = function CompactConflictFieldDiff({
           {localDisplay.length > 20 ? localDisplay.substring(0, 20) + '...' : localDisplay}
         </span>
 
-        <Icon name="forward" size={16} className="text-slate dark:text-warm-gray/50" />
+        <Icon name="forward" size={16} className="text-slate dark:text-dusk-400" />
 
         {/* Server value */}
         <span

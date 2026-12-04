@@ -13,8 +13,8 @@ import type { TripCoverSource } from '../lib/tripCover';
 import type { TravelPartnerSettings, TripTypeCategory } from '../types/user';
 import toast from 'react-hot-toast';
 import { useConfetti } from '../hooks/useConfetti';
-import { useScrollStore } from '../store/scrollStore';
-import { useAuthStore } from '../store/authStore';
+import { useSetSkipNextScrollToTop } from '../store/scrollStore';
+import { useUser } from '../store/authStore';
 import MarkdownEditor from '../components/MarkdownEditor';
 import TripCoverImageField from '../components/TripCoverImageField';
 import { useNavigationBlock } from '../hooks/useNavigationBlock';
@@ -32,8 +32,8 @@ export default function TripFormPage() {
   const queryClient = useQueryClient();
   const isEdit = !!id;
   const { triggerConfetti } = useConfetti();
-  const { setSkipNextScrollToTop } = useScrollStore();
-  const currentUser = useAuthStore((state) => state.user);
+  const setSkipNextScrollToTop = useSetSkipNextScrollToTop();
+  const currentUser = useUser();
   const originalStatusRef = useRef<TripStatusType | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -389,7 +389,7 @@ export default function TripFormPage() {
         variant="warning"
       />
 
-      <main className="max-w-3xl mx-auto px-4 py-8">
+      <div className="max-w-3xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate(-1)}
@@ -731,7 +731,7 @@ export default function TripFormPage() {
             </div>
           </form>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

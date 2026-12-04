@@ -117,7 +117,7 @@ export default function OfflineIndicator({
 
               {/* Pending changes badge */}
               {showPendingChanges && totalPendingChanges > 0 && (
-                <span className="text-xs text-warm-gray/80">
+                <span className="text-xs text-warm-gray">
                   <span className="hidden sm:inline"> - </span>
                   {totalPendingChanges} pending {totalPendingChanges === 1 ? 'change' : 'changes'}
                 </span>
@@ -125,7 +125,7 @@ export default function OfflineIndicator({
             </div>
 
             {/* Subtext */}
-            <span className="hidden sm:inline text-xs text-warm-gray/60">
+            <span className="hidden sm:inline text-xs text-dusk-300">
               {!isOnline
                 ? "Changes are saved on this device and sync when you're back online."
                 : 'Some features need a connection.'}
