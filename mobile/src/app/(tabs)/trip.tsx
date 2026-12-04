@@ -279,7 +279,7 @@ export default function TripScreen() {
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip label="Day by day" selected={mode === 'days'} onPress={() => setMode('days')} />
-        <Chip label="Cities" selected={mode === 'cities'} onPress={() => setMode('cities')} />
+        <Chip label="Places" selected={mode === 'cities'} onPress={() => setMode('cities')} />
         <Chip label="By type" selected={mode === 'types'} onPress={() => setMode('types')} />
         <Chip label="Checklists" selected={mode === 'checklists'} onPress={() => setMode('checklists')} />
         <Chip label="Review queue" selected={mode === 'review'} onPress={() => setMode('review')} />

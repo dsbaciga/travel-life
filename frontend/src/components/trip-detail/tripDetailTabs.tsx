@@ -209,7 +209,7 @@ export function useTripTabGroups({
         subTabs: [
           {
             id: "cities",
-            label: "Cities",
+            label: "Places",
             icon: (
               <Icon name="place" className="w-full h-full" />
             ),

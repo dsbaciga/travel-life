@@ -132,7 +132,8 @@ One sentence, what the field is for or the format needed, shown before the user 
 | Place | Location (in anything a person reads; code, routes and API fields keep `location`) |
 | No day yet | unscheduled (the tab, and wherever a person is told an item has no day) |
 | Details | Inspector (the Chronicle's side panel; the name is the same on a phone, where it opens under the row) |
-| Days (the Chronicle's "Days / Cities" view switch; "Day 4" for one day) | Stream, Daily |
+| Places (the view and tab that list a trip's places, grouped by city; "city" only for an actual city) | Cities (as the name of the view), Locations |
+| Days (the Chronicle's "Days / Places" view switch; "Day 4" for one day) | Stream, Daily |
 | Meal in a day's list, Food log for the tab and the log itself | food entry, dining record |
 | Companions | travellers, participants, people (for the tab and the list) |
 | Confirmation number | confirmation code, booking ref, reservation ID |
