@@ -4,7 +4,7 @@ import Icon, { type IconName } from './ui/Icon';
 import { useActiveTrip, getDayOfTrip } from '../hooks/useActiveTrip';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { dayKeyInTimezone } from '../utils/timezone';
-import { useTripLinks } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 import TripItemComposerModal, { type ComposerItemType } from './chronicle/TripItemComposerModal';
 
 interface CaptureSheetProps {
@@ -95,7 +95,6 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
 export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const navigate = useNavigate();
   const resolveTz = useTimezoneResolver();
-  const tripLinks = useTripLinks();
   const [inlineComposerType, setInlineComposerType] = useState<ComposerItemType | null>(null);
   // Keep active trip query enabled while either the sheet or inline composer is open.
   const { trip, isLoading } = useActiveTrip({ enabled: isOpen || inlineComposerType !== null });
@@ -163,9 +162,8 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     }
     if (option.tab) {
       if (option.tab === 'places') {
-        // Chronicle opens the Places view; the tabs layouts keep the add form (action=new).
-        const url = tripLinks.placeUrl(trip.id);
-        navigate(tripLinks.layout === 'chronicle' ? url : `${url}${option.opensForm ? '&action=new' : ''}`);
+        // The Chronicle opens the Places view.
+        navigate(tripLinks.placeUrl(trip.id));
       } else {
         navigate(`${tripLinks.tabUrl(trip.id, option.tab)}${option.opensForm ? '&action=new' : ''}`);
       }

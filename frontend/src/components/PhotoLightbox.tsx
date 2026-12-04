@@ -638,36 +638,38 @@ export default function PhotoLightbox({
         <div className="max-w-[1600px] mx-auto">
           {editMode ? (
             /* Edit mode panel */
-            <div className="pointer-events-auto bg-white dark:bg-dusk-800 rounded-lg p-4 max-w-lg mx-auto">
+            <div className="panel pointer-events-auto max-w-lg mx-auto">
               {/* Caption field */}
-              <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2">
+              <label htmlFor="photo-edit-caption" className="label">
                 Caption
               </label>
               <textarea
+                id="photo-edit-caption"
                 value={editCaption}
                 onChange={(e) => onEditCaptionChange?.(e.target.value)}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                className="input"
                 placeholder="Add a caption…"
                 autoFocus
               />
 
               {/* Date/Time field */}
-              <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2 mt-4">
-                Date & Time Taken
+              <label htmlFor="photo-edit-taken-at" className="label mt-4">
+                Date and time taken
               </label>
               <div className="flex gap-2 items-center">
                 <input
+                  id="photo-edit-taken-at"
                   type="datetime-local"
                   value={editTakenAt || ""}
                   onChange={(e) => onEditTakenAtChange?.(e.target.value || null)}
-                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  className="input flex-1 tabular-nums"
                 />
                 {editTakenAt && (
                   <button
                     type="button"
                     onClick={() => onEditTakenAtChange?.(null)}
-                    className="p-2 text-gray-500 hover:text-red-500 dark:text-dusk-400 dark:hover:text-red-400 transition-colors"
+                    className="focus-ring rounded-lg p-2 text-gray-500 hover:text-red-700 dark:text-dusk-400 dark:hover:text-red-300 transition-colors"
                     title="Clear date"
                     aria-label="Clear date"
                   >
@@ -675,17 +677,14 @@ export default function PhotoLightbox({
                   </button>
                 )}
               </div>
-              <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
-                Set when this photo was taken for timeline organization
+              <p className="text-xs text-slate dark:text-dusk-400 mt-1">
+                Set when this photo was taken so it lands on the right day.
               </p>
 
               {/* Place field */}
               {tripId && onEditLocationChange && (
                 <>
-                  <label
-                    htmlFor="photo-place"
-                    className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2 mt-4"
-                  >
+                  <label htmlFor="photo-place" className="label mt-4">
                     Place
                   </label>
                   <PlacePicker
@@ -701,14 +700,14 @@ export default function PhotoLightbox({
                 <button
                   type="button"
                   onClick={onSaveEdit}
-                  className="btn btn-primary text-sm"
+                  className="btn btn-primary btn-sm"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={onCancelEdit}
-                  className="btn btn-secondary text-sm"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>

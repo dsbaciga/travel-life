@@ -7,7 +7,7 @@ import type { ValidationIssue, ValidationIssueCategory } from '../types/trip';
 import toast from 'react-hot-toast';
 import { attentionTarget, splitIssueId, type AttentionTarget } from '../utils/chronicleAttention';
 import { tripDayKeys } from '../utils/dayAgenda';
-import { useTripLinks } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 
 interface TripHealthCheckProps {
   tripId: number;
@@ -64,7 +64,6 @@ const CATEGORY_CONFIG: Record<ValidationIssueCategory, {
 
 export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthCheckProps) {
   const queryClient = useQueryClient();
-  const tripLinks = useTripLinks();
   const [showDismissed, setShowDismissed] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<ValidationIssueCategory>>(
     new Set(['SCHEDULE', 'ACCOMMODATIONS', 'TRANSPORTATION', 'DOCUMENTS'])
