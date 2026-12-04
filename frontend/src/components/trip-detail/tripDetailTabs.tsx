@@ -101,7 +101,8 @@ interface TripTabCounts {
 
 /**
  * The six trip sections. Itinerary holds the views of the trip over
- * time; Plans holds the lists of what is in it (cities with their places, activities and
+ * time; Lists (id "plans", named so it does not clash with the Chronicle's Plan phase) holds the
+ * lists of what is in it (cities with their places, activities and
  * the unscheduled ones, transport, lodging, links, custom items). Group ids ("plans",
  * "essentials" and the "-group" ones) only name a group of sub-tabs; they
  * are never a `TabId` and never appear in `?tab=`. Sections with a single
@@ -204,7 +205,7 @@ export function useTripTabGroups({
       },
       {
         id: "plans",
-        label: "Plans",
+        label: "Lists",
         icon: (
           <Icon name="list" className="w-full h-full" />
         ),
@@ -226,7 +227,7 @@ export function useTripTabGroups({
           },
           {
             id: "unscheduled",
-            label: "Unscheduled",
+            label: "No day yet",
             count: unscheduledCount,
             excludeFromGroupCount: true,
             icon: (

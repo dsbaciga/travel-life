@@ -64,6 +64,23 @@ describe('AgendaList', () => {
     expect(onOpen).toHaveBeenCalledWith(items[2]);
   });
 
+  it('lists untimed items under a heading, without a number', () => {
+    render(
+      <AgendaList
+        alsoLabel="Also today"
+        items={[
+          item({}),
+          item({ key: 'food-9', number: 0, type: 'food', entityId: 9, title: 'Ramen Ya', point: null, time: null, allDay: true }),
+        ]}
+      />
+    );
+    expect(screen.getByRole('heading', { name: 'Also today' })).toBeInTheDocument();
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent('Ramen Ya');
+    expect(rows[1]).not.toHaveTextContent('no place set');
+  });
+
   it('shows the empty message for a day with nothing on it', () => {
     render(<AgendaList items={[]} emptyMessage="Nothing today." />);
     expect(screen.getByText('Nothing today.')).toBeInTheDocument();

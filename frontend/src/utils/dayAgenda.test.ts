@@ -54,7 +54,7 @@ describe('buildDayAgenda', () => {
     expect(items).toHaveLength(0);
   });
 
-  it('orders timed items by time, then all-day items, and numbers them in that order', () => {
+  it('orders timed items by time, then all-day items; only timed stops are numbered', () => {
     const items = buildDayAgenda(
       input({
         activities: [
@@ -67,7 +67,7 @@ describe('buildDayAgenda', () => {
     expect(items.map((item) => [item.number, item.key])).toEqual([
       [1, 'transportation-3'],
       [2, 'activity-2'],
-      [3, 'activity-1'],
+      [0, 'activity-1'],
     ]);
     expect(items[2].time).toBeNull();
   });

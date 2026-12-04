@@ -2,23 +2,39 @@ import type { Activity } from '../types/activity';
 import type { Transportation } from '../types/transportation';
 import type { Lodging } from '../types/lodging';
 import type { Location } from '../types/location';
-import { dayKeyInTimezone } from './timezone';
+import type { JournalEntry } from '../types/journalEntry';
+import type { FoodLogEntry } from '../types/foodLog';
+import type { TripExpense } from '../types/expense';
+import type { CustomItem } from '../types/customItem';
+import type { TabId } from '../components/trip-detail/tripDetailTabs';
+import { buildDayChronicle, type ChronicleBlock, type ChronicleEntityType } from './dayChronicle';
+import type { AgendaPoint, LocationLink } from './agendaPoints';
 
-export interface AgendaPoint {
-  latitude: number;
-  longitude: number;
-}
+export {
+  createLinkedPointResolver,
+  titleCase,
+  toPoint,
+  type AgendaPoint,
+  type LocationLink,
+} from './agendaPoints';
 
-export type AgendaItemType = 'activity' | 'transportation' | 'lodging';
+export type AgendaItemType = ChronicleEntityType;
 
-/** One row of a day's agenda. `number` matches the pin on the map. */
+/**
+ * One row of a day's agenda, taken from the Chronicle's block for that item so the dashboard, the
+ * Day plan tab and the Chronicle always list the same things in the same words.
+ */
 export interface AgendaItem {
   /** Stable across renders, unique within a day. */
   key: string;
-  /** 1-based position in the day, shown in the list and on the pin. */
+  /**
+   * 1-based position among the day's timed stops, shown in the list and on the pin. 0 for an
+   * untimed item (all-day, ongoing stay, meal, journal entry, expense): it is listed under "Also
+   * today", has no number and no pin.
+   */
   number: number;
   type: AgendaItemType;
-  /** Id of the underlying activity, transportation or lodging. */
+  /** Id of the underlying entity. */
   entityId: number;
   title: string;
   subtitle: string | null;
@@ -26,30 +42,32 @@ export interface AgendaItem {
   time: string | null;
   /** The zone `time` should be shown in. Already resolved; never UTC by default. */
   timezone: string;
-  /** No time of day to show (all-day activity, ongoing stay). */
+  /** No time of day to show (all-day activity, ongoing stay, meal, journal entry, expense). */
   allDay: boolean;
   /** Where the pin goes. Null when nothing gives this item coordinates. */
   point: AgendaPoint | null;
   /** Transportation only: where it ends, for drawing the leg. */
   endPoint: AgendaPoint | null;
   /** The trip tab that edits this item. */
-  tab: 'activities' | 'transportation' | 'lodging';
-}
-
-export interface LocationLink {
-  sourceType: string;
-  sourceId: number;
-  targetId: number;
+  tab: TabId;
+  /** Transport only: the two endpoint names, so a row can draw an arrow between them. */
+  fromName?: string | null;
+  toName?: string | null;
 }
 
 export interface DayAgendaInput {
   activities: Activity[];
   transportation: Transportation[];
   lodging: Lodging[];
-  /** The trip's locations, used to give linked activities and stays a pin. */
+  /** The trip's locations, used to give linked items a pin. */
   locations: Location[];
   /** Entity links whose target is a location. */
   locationLinks: LocationLink[];
+  /** Custom items, meals, journal entries and expenses join the day when given. */
+  customItems?: CustomItem[];
+  foodLogs?: FoodLogEntry[];
+  journalEntries?: JournalEntry[];
+  expenses?: TripExpense[];
   /** YYYY-MM-DD, the day to build. */
   dayKey: string;
   /**
@@ -59,162 +77,43 @@ export interface DayAgendaInput {
   resolveTimezone: (entityTimezone: string | null | undefined) => string;
 }
 
-export function toPoint(
-  place: { latitude?: number | null; longitude?: number | null } | null | undefined
-): AgendaPoint | null {
-  if (!place) return null;
-  const latitude = Number(place.latitude);
-  const longitude = Number(place.longitude);
-  if (place.latitude == null || place.longitude == null) return null;
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
-  return { latitude, longitude };
-}
-
-export function titleCase(value: string): string {
-  return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-/**
- * Builds the lookup that gives an activity, transport leg or stay a pin.
- * The entity's own place (locationId FK) wins; loose location links are only a fallback.
- */
-export function createLinkedPointResolver(
-  locations: Location[],
-  locationLinks: LocationLink[]
-): (
-  sourceType: string,
-  sourceId: number,
-  ownLocationId: number | null | undefined
-) => AgendaPoint | null {
-  const locationById = new Map(locations.map((location) => [location.id, location]));
-  return (sourceType, sourceId, ownLocationId) => {
-    const own = ownLocationId != null ? toPoint(locationById.get(ownLocationId)) : null;
-    if (own) return own;
-    for (const link of locationLinks) {
-      if (link.sourceType !== sourceType || link.sourceId !== sourceId) continue;
-      const point = toPoint(locationById.get(link.targetId));
-      if (point) return point;
-    }
-    return null;
+/** The agenda row for a Chronicle block. The block keeps its own title, subtitle and zone. */
+export function chronicleBlockToAgendaItem(block: ChronicleBlock, number: number): AgendaItem {
+  return {
+    // A stay's ongoing block keeps the `-stay` key the dashboard's day list filters on.
+    key: block.key.replace(/-staying$/, '-stay'),
+    number,
+    type: block.entityType,
+    entityId: block.entityId,
+    title: block.title,
+    subtitle: block.subtitle,
+    time: block.time,
+    timezone: block.timezone,
+    allDay: block.allDay,
+    point: number > 0 ? block.point : null,
+    endPoint: number > 0 ? block.endPoint : null,
+    tab: block.legacyTab,
+    fromName: block.fromName ?? null,
+    toName: block.toName ?? null,
   };
 }
 
 /**
- * Build the numbered agenda for one calendar day of a trip.
+ * Build the agenda for one calendar day of a trip from the Chronicle's day stream, so it holds
+ * the same items, order, labels and per-item time zones.
  *
- * Each timestamp is bucketed onto a day in its own resolved timezone, so a
- * 9pm dinner in Tokyo lands on the Tokyo date. Items with a time come first
- * in time order, then all-day items. Numbers are assigned after sorting and
- * are given to every item, including those with no coordinates: those keep
- * their number in the list and simply have no pin.
+ * Timed items come first in time order and are numbered 1..n (the number on the map pin); untimed
+ * items follow with number 0. Timed stops keep the Chronicle's own numbers.
  */
 export function buildDayAgenda({
-  activities,
-  transportation,
-  lodging,
-  locations,
-  locationLinks,
-  dayKey,
-  resolveTimezone,
+  customItems,
+  foodLogs = [],
+  journalEntries = [],
+  expenses = [],
+  ...rest
 }: DayAgendaInput): AgendaItem[] {
-  const linkedPoint = createLinkedPointResolver(locations, locationLinks);
-
-  type Draft = Omit<AgendaItem, 'number'>;
-  const drafts: Draft[] = [];
-
-  for (const activity of activities) {
-    if (!activity.startTime) continue;
-    const timezone = resolveTimezone(activity.timezone);
-    if (dayKeyInTimezone(activity.startTime, timezone) !== dayKey) continue;
-    drafts.push({
-      key: `activity-${activity.id}`,
-      type: 'activity',
-      entityId: activity.id,
-      title: activity.name,
-      subtitle: activity.category || null,
-      time: activity.allDay ? null : activity.startTime,
-      timezone,
-      allDay: activity.allDay,
-      point: linkedPoint('ACTIVITY', activity.id, activity.locationId),
-      endPoint: null,
-      tab: 'activities',
-    });
-  }
-
-  for (const leg of transportation) {
-    if (!leg.departureTime) continue;
-    const timezone = resolveTimezone(leg.startTimezone);
-    if (dayKeyInTimezone(leg.departureTime, timezone) !== dayKey) continue;
-    const from = leg.fromLocation?.name || leg.fromLocationName;
-    const to = leg.toLocation?.name || leg.toLocationName;
-    const carrier = [leg.carrier, leg.vehicleNumber].filter(Boolean).join(' ');
-    drafts.push({
-      key: `transportation-${leg.id}`,
-      type: 'transportation',
-      entityId: leg.id,
-      title: from && to ? `${from} to ${to}` : titleCase(leg.type),
-      subtitle: [titleCase(leg.type), carrier].filter(Boolean).join(' · ') || null,
-      time: leg.departureTime,
-      timezone,
-      allDay: false,
-      point: toPoint(leg.route?.from) ?? toPoint(leg.fromLocation),
-      endPoint: toPoint(leg.route?.to) ?? toPoint(leg.toLocation),
-      tab: 'transportation',
-    });
-  }
-
-  for (const stay of lodging) {
-    const timezone = resolveTimezone(stay.timezone);
-    const checkIn = dayKeyInTimezone(stay.checkInDate, timezone);
-    const checkOut = dayKeyInTimezone(stay.checkOutDate, timezone);
-    const base = {
-      type: 'lodging' as const,
-      entityId: stay.id,
-      subtitle: titleCase(stay.type),
-      timezone,
-      point: linkedPoint('LODGING', stay.id, stay.locationId),
-      endPoint: null,
-      tab: 'lodging' as const,
-    };
-
-    if (checkOut === dayKey) {
-      drafts.push({
-        ...base,
-        key: `lodging-${stay.id}-out`,
-        title: `Check out: ${stay.name}`,
-        time: stay.checkOutDate,
-        allDay: false,
-      });
-    }
-    if (checkIn === dayKey) {
-      drafts.push({
-        ...base,
-        key: `lodging-${stay.id}-in`,
-        title: `Check in: ${stay.name}`,
-        time: stay.checkInDate,
-        allDay: false,
-      });
-    }
-    if (checkIn && checkOut && checkIn < dayKey && dayKey < checkOut) {
-      drafts.push({
-        ...base,
-        key: `lodging-${stay.id}-stay`,
-        title: `Staying at ${stay.name}`,
-        time: null,
-        allDay: true,
-      });
-    }
-  }
-
-  drafts.sort((a, b) => {
-    if (a.time && b.time) return Date.parse(a.time) - Date.parse(b.time);
-    if (a.time) return -1;
-    if (b.time) return 1;
-    return a.title.localeCompare(b.title);
-  });
-
-  return drafts.map((draft, index) => ({ ...draft, number: index + 1 }));
+  const blocks = buildDayChronicle({ ...rest, customItems, foodLogs, journalEntries, expenses });
+  return blocks.map((block) => chronicleBlockToAgendaItem(block, block.time ? block.number : 0));
 }
 
 /**

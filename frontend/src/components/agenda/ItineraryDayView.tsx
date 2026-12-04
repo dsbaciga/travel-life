@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import entityLinkService from '../../services/entityLink.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import { useTripAgendaData } from '../../hooks/useTripAgendaData';
 import { buildDayAgenda, tripDayKeys, type AgendaItem } from '../../utils/dayAgenda';
+import { buildUnscheduledChronicle, unscheduledTitle } from '../../utils/dayChronicle';
+import { createTripDayResolver, tripDayLabel } from '../../utils/tripDayNumber';
 import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
+import type { TabId } from '../trip-detail/tripDetailTabs';
 import type { Activity } from '../../types/activity';
 import type { Transportation } from '../../types/transportation';
 import type { Lodging } from '../../types/lodging';
@@ -23,18 +25,20 @@ interface ItineraryDayViewProps {
   /** Day to open on (YYYY-MM-DD), e.g. when arriving from the Overview. */
   initialDay?: string | null;
   /** Open one of the trip's editing tabs. */
-  onOpenTab: (tab: 'activities' | 'transportation' | 'lodging' | 'unscheduled') => void;
+  onOpenTab: (tab: TabId) => void;
   /** Open one item for editing, which is where it is given a date and time. */
-  onEditItem: (tab: 'activities' | 'transportation' | 'lodging', id: number) => void;
+  onEditItem: (tab: TabId, id: number) => void;
 }
 
-interface UnscheduledRow {
-  key: string;
-  id: number;
-  tab: 'activities' | 'transportation' | 'lodging';
-  title: string;
-  kind: string;
-}
+const KIND_LABEL = {
+  activity: 'Activity',
+  transportation: 'Transport',
+  lodging: 'Stay',
+  custom: 'Custom',
+  food: 'Meal',
+  journal: 'Journal',
+  expense: 'Expense',
+} as const;
 
 /**
  * One day of a trip as a numbered list beside a map. Pick a day, and the
@@ -59,10 +63,8 @@ export default function ItineraryDayView({
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'list' | 'map'>('list');
 
-  const { data: locationLinks = [] } = useQuery({
-    queryKey: ['locationLinks', tripId],
-    queryFn: () => entityLinkService.getLinksByTargetType(tripId, 'LOCATION'),
-  });
+  // The rest of what the Chronicle puts on a day: custom items, meals, journal entries, expenses.
+  const { locationLinks, customItems, foodLogs, journalEntries, expenses } = useTripAgendaData(tripId);
 
   const resolveEntityTz = useMemo(
     () => (entityTimezone: string | null | undefined) => resolveTz(entityTimezone, tripTimezone),
@@ -83,8 +85,28 @@ export default function ItineraryDayView({
       add(item.checkInDate, item.timezone);
       add(item.checkOutDate, item.timezone);
     });
+    customItems.forEach((item) => add(item.startTime, item.timezone));
+    // Meals, journal entries and expenses hold a calendar date, not an instant.
+    const addDate = (value: string | null | undefined) => {
+      const key = value?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+      if (key) keys.add(key);
+    };
+    foodLogs.forEach((item) => addDate(item.date));
+    journalEntries.forEach((item) => addDate(item.date));
+    expenses.forEach((item) => addDate(item.date));
     return [...keys].sort();
-  }, [tripStartDate, tripEndDate, activities, transportation, lodging, resolveEntityTz]);
+  }, [
+    tripStartDate,
+    tripEndDate,
+    activities,
+    transportation,
+    lodging,
+    customItems,
+    foodLogs,
+    journalEntries,
+    expenses,
+    resolveEntityTz,
+  ]);
 
   const todayKey = dayKeyInTimezone(new Date().toISOString(), resolveTz(tripTimezone));
   const [chosenDay, setChosenDay] = useState<string | null>(initialDay ?? null);
@@ -108,35 +130,54 @@ export default function ItineraryDayView({
             lodging,
             locations,
             locationLinks,
+            customItems,
+            foodLogs,
+            journalEntries,
+            expenses,
             dayKey: day,
             resolveTimezone: resolveEntityTz,
           })
         : [],
-    [day, activities, transportation, lodging, locations, locationLinks, resolveEntityTz]
+    [
+      day,
+      activities,
+      transportation,
+      lodging,
+      locations,
+      locationLinks,
+      customItems,
+      foodLogs,
+      journalEntries,
+      expenses,
+      resolveEntityTz,
+    ]
   );
 
-  const unscheduled = useMemo<UnscheduledRow[]>(
-    () => [
-      ...activities
-        .filter((item) => !item.startTime && !item.allDay)
-        .map((item) => ({ key: `a-${item.id}`, id: item.id, tab: 'activities' as const, title: item.name, kind: 'Activity' })),
-      ...transportation
-        .filter((item) => !item.departureTime)
-        .map((item) => ({
-          key: `t-${item.id}`,
-          id: item.id,
-          tab: 'transportation' as const,
-          title:
-            [item.fromLocation?.name || item.fromLocationName, item.toLocation?.name || item.toLocationName]
-              .filter(Boolean)
-              .join(' to ') || 'Transport',
-          kind: 'Transport',
-        })),
-      ...lodging
-        .filter((item) => !item.checkInDate)
-        .map((item) => ({ key: `l-${item.id}`, id: item.id, tab: 'lodging' as const, title: item.name, kind: 'Stay' })),
-    ],
-    [activities, transportation, lodging]
+  // The same list as the No day yet tab and the Chronicle's Triage tray.
+  const unscheduled = useMemo(
+    () =>
+      buildUnscheduledChronicle({
+        activities,
+        transportation,
+        customItems,
+        foodLogs,
+        journalEntries,
+        expenses,
+        locations,
+        locationLinks,
+        resolveTimezone: resolveEntityTz,
+      }),
+    [
+      activities,
+      transportation,
+      customItems,
+      foodLogs,
+      journalEntries,
+      expenses,
+      locations,
+      locationLinks,
+      resolveEntityTz,
+    ]
   );
 
   // Keep the chosen day's chip in view when it changes from outside.
@@ -156,9 +197,7 @@ export default function ItineraryDayView({
     );
   }
 
-  const firstDay = tripDayKeys(tripStartDate, tripEndDate)[0] ?? days[0];
-  const dayNumber = (key: string) =>
-    Math.round((Date.parse(`${key}T00:00:00Z`) - Date.parse(`${firstDay}T00:00:00Z`)) / 86_400_000) + 1;
+  const dayInfo = createTripDayResolver(tripStartDate, tripEndDate, days);
 
   return (
     <div>
@@ -170,7 +209,6 @@ export default function ItineraryDayView({
       >
         {days.map((key) => {
           const selected = key === day;
-          const number = dayNumber(key);
           return (
             <button
               key={key}
@@ -191,7 +229,7 @@ export default function ItineraryDayView({
                   selected ? 'text-primary-700 dark:text-gold' : 'text-slate dark:text-dusk-400'
                 }`}
               >
-                {number >= 1 ? `Day ${number}` : 'Before'}
+                {tripDayLabel(dayInfo(key))}
                 {key === todayKey && ' · today'}
               </span>
               <span className="block text-sm font-medium text-charcoal dark:text-white whitespace-nowrap">
@@ -231,6 +269,7 @@ export default function ItineraryDayView({
             activeKey={activeKey}
             onActiveChange={setActiveKey}
             onOpen={(item) => onOpenTab(item.tab)}
+            alsoLabel={day === todayKey ? 'Also today' : 'Also on this day'}
           />
 
           {unscheduled.length > 0 && (
@@ -240,7 +279,7 @@ export default function ItineraryDayView({
                   id="itinerary-unscheduled-heading"
                   className="text-sm font-semibold text-charcoal dark:text-warm-gray"
                 >
-                  Not scheduled yet ({unscheduled.length})
+                  No day yet ({unscheduled.length})
                 </h3>
                 <button
                   type="button"
@@ -253,14 +292,16 @@ export default function ItineraryDayView({
               <ul className="text-sm divide-y divide-primary-500/10 dark:divide-navy-700">
                 {unscheduled.slice(0, 6).map((row) => (
                   <li key={row.key} className="flex items-center gap-2 min-w-0">
-                    <span className="flex-none w-16 text-slate dark:text-dusk-400">{row.kind}</span>
+                    <span className="flex-none w-16 text-slate dark:text-dusk-400">
+                      {KIND_LABEL[row.entityType]}
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-charcoal dark:text-warm-gray">
-                      {row.title}
+                      {unscheduledTitle(row)}
                     </span>
                     <button
                       type="button"
-                      onClick={() => onEditItem(row.tab, row.id)}
-                      aria-label={`Schedule ${row.title}`}
+                      onClick={() => onEditItem(row.legacyTab, row.entityId)}
+                      aria-label={`Schedule ${unscheduledTitle(row)}`}
                       className="flex-none min-h-[44px] px-2 font-medium text-primary-600 dark:text-teal-300 hover:underline"
                     >
                       Schedule

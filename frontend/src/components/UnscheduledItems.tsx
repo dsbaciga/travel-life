@@ -1,15 +1,12 @@
 import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import type { Activity } from "../types/activity";
 import type { Transportation } from "../types/transportation";
 import { isTransportationType } from "../types/transportation";
-import type { Lodging } from "../types/lodging";
-import { isLodgingType } from "../types/lodging";
 import type { ActivityCategory } from "../types/user";
 import activityService from "../services/activity.service";
 import transportationService from "../services/transportation.service";
-import lodgingService from "../services/lodging.service";
 import { useInvalidateEntityLinks } from "../hooks/useInvalidateEntityLinks";
 import userService from "../services/user.service";
 import toast from "react-hot-toast";
@@ -26,8 +23,12 @@ import FormSection from "./FormSection";
 import ActivityForm, { type ActivityFormData } from "./forms/ActivityForm";
 import PlacePicker from "./PlacePicker";
 import { formatCurrency } from '../utils/formatCurrency';
-import { LODGING_TYPE_LABELS } from "../lib/entityConfig";
+import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import ScheduleOnDay from "./ScheduleOnDay";
+import { useUnscheduledBlocks } from "./trip-detail/useUnscheduledBlocks";
+import { useTripLinks } from "../utils/tripLinks";
+import { unscheduledTitle, type ChronicleBlock } from "../utils/dayChronicle";
 import { invalidateTripItems } from "../lib/invalidateTripItems";
 
 interface UnscheduledItemsProps {
@@ -37,7 +38,10 @@ interface UnscheduledItemsProps {
   onUpdate?: () => void;
 }
 
-type EntityType = "activity" | "transportation" | "lodging";
+type EntityType = "activity" | "transportation";
+
+/** The list on show: the two kinds edited here, and everything else with no day yet. */
+type Section = EntityType | "other";
 
 interface TransportationFormFields {
   type: string;
@@ -56,21 +60,6 @@ interface TransportationFormFields {
   confirmationNumber: string;
   cost: string;
   currency: string;
-  notes: string;
-}
-
-interface LodgingFormFields {
-  type: string;
-  name: string;
-  locationId: number | undefined;
-  address: string;
-  checkInDate: string;
-  checkOutDate: string;
-  timezone: string;
-  confirmationNumber: string;
-  cost: string;
-  currency: string;
-  bookingUrl: string;
   notes: string;
 }
 
@@ -94,19 +83,14 @@ const initialTransportationFormState: TransportationFormFields = {
   notes: "",
 };
 
-const initialLodgingFormState: LodgingFormFields = {
-  type: "hotel",
-  name: "",
-  locationId: undefined,
-  address: "",
-  checkInDate: "",
-  checkOutDate: "",
-  timezone: "",
-  confirmationNumber: "",
-  cost: "",
-  currency: "USD",
-  bookingUrl: "",
-  notes: "",
+const OTHER_KIND_LABELS: Record<ChronicleBlock["entityType"], string> = {
+  activity: "Activity",
+  transportation: "Transport",
+  lodging: "Stay",
+  custom: "Custom item",
+  food: "Meal",
+  journal: "Journal entry",
+  expense: "Expense",
 };
 
 export default function UnscheduledItems({
@@ -115,12 +99,10 @@ export default function UnscheduledItems({
   tripStartDate,
   onUpdate,
 }: UnscheduledItemsProps) {
-  const [activities, setActivities] = useState<Activity[]>([]);
   const [allActivities, setAllActivities] = useState<Activity[]>([]); // For parent selection
-  const [transportation, setTransportation] = useState<Transportation[]>([]);
-  const [lodging, setLodging] = useState<Lodging[]>([]);
+  const [allTransportation, setAllTransportation] = useState<Transportation[]>([]);
   const [activityCategories, setActivityCategories] = useState<ActivityCategory[]>([]);
-  const [activeSection, setActiveSection] = useState<EntityType>("activity");
+  const [activeSection, setActiveSection] = useState<Section>("activity");
   const invalidateEntityLinks = useInvalidateEntityLinks();
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -129,9 +111,6 @@ export default function UnscheduledItems({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // True when the stay being edited already has an address saved on it.
-  const [hadLodgingAddress, setHadLodgingAddress] = useState(false);
-
   // Activity-specific state for shared form
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
   const [editingActivityLocationId, setEditingActivityLocationId] = useState<number | null>(null);
@@ -140,10 +119,6 @@ export default function UnscheduledItems({
   const transportationForm = useFormFields<TransportationFormFields>(
     initialTransportationFormState
   );
-  const lodgingForm = useFormFields<LodgingFormFields>(
-    initialLodgingFormState
-  );
-
   // Suggests the missing half of the departure/arrival pair (one hour apart) without
   // overwriting anything the user typed. Activities get this from ActivityForm.
   const {
@@ -163,31 +138,15 @@ export default function UnscheduledItems({
 
   const loadAllData = useCallback(async () => {
     try {
-      const [activitiesData, transportationData, lodgingData] =
-        await Promise.all([
-          activityService.getActivitiesByTrip(tripId),
-          transportationService.getTransportationByTrip(tripId),
-          lodgingService.getLodgingByTrip(tripId),
-        ]);
+      const [activitiesData, transportationData] = await Promise.all([
+        activityService.getActivitiesByTrip(tripId),
+        transportationService.getTransportationByTrip(tripId),
+      ]);
 
       // Store all activities for parent selection
       setAllActivities(activitiesData);
 
-      // Filter for unscheduled activities (no start time and not all day)
-      const unscheduled = activitiesData.filter(
-        (a) => !a.startTime && !a.allDay
-      );
-      setActivities(unscheduled);
-
-      // Filter for unscheduled transportation (no departure time)
-      const unscheduledTransport = transportationData.filter(
-        (t) => !t.departureTime
-      );
-      setTransportation(unscheduledTransport);
-
-      // Filter for unscheduled lodging (no check-in date)
-      const unscheduledLodging = lodgingData.filter((l) => !l.checkInDate);
-      setLodging(unscheduledLodging);
+      setAllTransportation(transportationData);
     } catch {
       toast.error("Couldn't load data. Try again.");
     }
@@ -200,7 +159,6 @@ export default function UnscheduledItems({
 
   const resetForm = () => {
     transportationForm.reset();
-    lodgingForm.reset();
     // A blank form has nothing suggested yet, so neither side is ours to overwrite.
     setTransportationAutoFilled({ start: false, end: false });
     setEditingId(null);
@@ -415,43 +373,6 @@ export default function UnscheduledItems({
     setShowFormModal(true);
   };
 
-  const handleEditLodging = (lodgingItem: Lodging) => {
-    setEditingId(lodgingItem.id);
-    setEditingType("lodging");
-    setActiveSection("lodging");
-    lodgingForm.handleChange("type", lodgingItem.type);
-    lodgingForm.handleChange("name", lodgingItem.name);
-
-    lodgingForm.handleChange("locationId", lodgingItem.locationId ?? undefined);
-
-    lodgingForm.handleChange("address", lodgingItem.address || "");
-    setHadLodgingAddress(!!lodgingItem.address);
-    lodgingForm.handleChange("timezone", lodgingItem.timezone || "");
-    lodgingForm.handleChange(
-      "confirmationNumber",
-      lodgingItem.confirmationNumber || ""
-    );
-    lodgingForm.handleChange("cost", lodgingItem.cost?.toString() || "");
-    lodgingForm.handleChange("currency", lodgingItem.currency || "USD");
-    lodgingForm.handleChange("bookingUrl", lodgingItem.bookingUrl || "");
-    lodgingForm.handleChange("notes", lodgingItem.notes || "");
-
-    if (lodgingItem.checkInDate) {
-      lodgingForm.handleChange(
-        "checkInDate",
-        new Date(lodgingItem.checkInDate).toISOString().slice(0, 10)
-      );
-    }
-    if (lodgingItem.checkOutDate) {
-      lodgingForm.handleChange(
-        "checkOutDate",
-        new Date(lodgingItem.checkOutDate).toISOString().slice(0, 10)
-      );
-    }
-
-    setShowFormModal(true);
-  };
-
   const handleSubmitTransportation = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -525,85 +446,34 @@ export default function UnscheduledItems({
     }
   };
 
-  const handleSubmitLodging = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!lodgingForm.values.name.trim()) {
-      toast.error("Name is required");
-      return;
-    }
-    if (!isCreating && !editingId) return;
-
-    const lodgingType = lodgingForm.values.type;
-    if (!isLodgingType(lodgingType)) {
-      toast.error("Select a valid stay type");
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      // Lodging data (the place is sent as locationId below)
-      // `|| null` on the text fields is deliberate — see the note in
-      // handleSubmitTransportation: "" from an empty input must become null.
-      const updateData = {
-        type: lodgingType,
-        name: lodgingForm.values.name,
-        address: lodgingForm.values.address || null,
-        checkInDate: lodgingForm.values.checkInDate || null,
-        checkOutDate: lodgingForm.values.checkOutDate || null,
-        timezone: lodgingForm.values.timezone || null,
-        confirmationNumber: lodgingForm.values.confirmationNumber || null,
-        cost: lodgingForm.values.cost
-          ? parseFloat(lodgingForm.values.cost)
-          : null,
-        currency: lodgingForm.values.currency || null,
-        bookingUrl: lodgingForm.values.bookingUrl || null,
-        notes: lodgingForm.values.notes || null,
-      };
-
-      const newLocationId = lodgingForm.values.locationId ?? null;
-
-      if (isCreating) {
-        // createLodgingSchema declares its optional fields `.optional()` without
-        // `.nullable()`, so an explicit null is rejected — omit empty fields
-        // instead. Update keeps the nulls, where they mean "clear this field".
-        await lodgingService.createLodging({
-          tripId,
-          locationId: newLocationId,
-          type: updateData.type,
-          name: updateData.name,
-          address: updateData.address ?? undefined,
-          checkInDate: updateData.checkInDate ?? undefined,
-          checkOutDate: updateData.checkOutDate ?? undefined,
-          timezone: updateData.timezone ?? undefined,
-          confirmationNumber: updateData.confirmationNumber ?? undefined,
-          cost: updateData.cost ?? undefined,
-          currency: updateData.currency ?? undefined,
-          bookingUrl: updateData.bookingUrl ?? undefined,
-          notes: updateData.notes ?? undefined,
-        });
-        toast.success("Stay created");
-
-      } else if (editingId !== null) {
-        // Update existing lodging
-        await lodgingService.updateLodging(editingId, { ...updateData, locationId: newLocationId });
-        toast.success("Stay updated");
-
-      }
-
-      resetForm();
-      invalidateEntityLinks(tripId);
-      loadAllData();
-      invalidateTripItems(queryClient, tripId);
-      onUpdate?.();
-    } catch {
-      toast.error("Couldn't save stay. Try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
+  // The same list as the Triage tray and the tab's count: what has no day yet, by the Chronicle's rules.
+  const { blocks: unscheduledBlocks, isLoading: blocksLoading } = useUnscheduledBlocks(tripId, tripTimezone);
+  const tripLinks = useTripLinks();
+  const totalCount = unscheduledBlocks.length;
+  const activityIds = useMemo(
+    () => new Set(unscheduledBlocks.filter((b) => b.entityType === "activity").map((b) => b.entityId)),
+    [unscheduledBlocks]
+  );
+  const transportIds = useMemo(
+    () => new Set(unscheduledBlocks.filter((b) => b.entityType === "transportation").map((b) => b.entityId)),
+    [unscheduledBlocks]
+  );
+  const activities = useMemo(() => allActivities.filter((a) => activityIds.has(a.id)), [allActivities, activityIds]);
+  const transportation = useMemo(
+    () => allTransportation.filter((t) => transportIds.has(t.id)),
+    [allTransportation, transportIds]
+  );
+  const otherBlocks = useMemo(
+    () => unscheduledBlocks.filter((b) => b.entityType !== "activity" && b.entityType !== "transportation"),
+    [unscheduledBlocks]
+  );
+  const blockFor = (type: "activity" | "transportation", id: number): ChronicleBlock | undefined =>
+    unscheduledBlocks.find((b) => b.entityType === type && b.entityId === id);
+  // A new day changes the lists this component loads itself, too.
+  const handleScheduled = () => {
+    loadAllData();
+    onUpdate?.();
   };
-
-  const totalCount = activities.length + transportation.length + lodging.length;
 
   const transportationTypeLabels: Record<string, string> = {
     flight: "Flight",
@@ -616,14 +486,12 @@ export default function UnscheduledItems({
     other: "Other",
   };
 
-  const lodgingTypeLabels: Record<string, string> = LODGING_TYPE_LABELS;
-
   return (
     <div className="space-y-6">
       <ConfirmDialogComponent />
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Unscheduled items
+          No day yet
         </h2>
 
         {/* Add Button */}
@@ -687,19 +555,6 @@ export default function UnscheduledItems({
                   </div>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleStartCreate("lodging")}
-                  className="w-full p-4 text-left rounded-lg border border-gray-200 dark:border-dusk-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon name="lodging" size={32} />
-                    <div>
-                      <div className="font-medium text-gray-900 dark:text-white">Stay</div>
-                      <div className="text-sm text-gray-500 dark:text-dusk-400">Hotels, Airbnb, camping</div>
-                    </div>
-                  </div>
-                </button>
               </div>
             </div>
 
@@ -717,7 +572,7 @@ export default function UnscheduledItems({
       )}
 
       <p className="text-sm text-gray-600 dark:text-dusk-400">
-        These items have no day yet. Give one a date and it moves to its own tab.
+        These have no day yet: activities, transport, custom items, meals, journal entries and expenses. Put one on a day and it joins that day.
       </p>
 
       {/* Section Tabs */}
@@ -743,14 +598,14 @@ export default function UnscheduledItems({
           Transport ({transportation.length})
         </button>
         <button
-          onClick={() => setActiveSection("lodging")}
+          onClick={() => setActiveSection("other")}
           className={`px-4 py-2 font-medium transition-colors border-b-2 ${
-            activeSection === "lodging"
+            activeSection === "other"
               ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
               : "border-transparent text-gray-600 dark:text-dusk-400 hover:text-gray-900 dark:hover:text-dusk-200"
           }`}
         >
-          Stays ({lodging.length})
+          Other ({otherBlocks.length})
         </button>
       </div>
 
@@ -1072,216 +927,11 @@ export default function UnscheduledItems({
         </form>
       </FormModal>
 
-      {/* Lodging Form Modal */}
-      <FormModal
-        isOpen={showFormModal && editingType === "lodging"}
-        onClose={resetForm}
-        title={isCreating ? "Add stay" : "Edit stay"}
-        icon="lodging"
-        formId="lodging-form"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={resetForm}
-              disabled={isSubmitting}
-              className="btn btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="lodging-form"
-              disabled={isSubmitting}
-              className="btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? "Saving…" : isCreating ? "Add stay" : "Update stay"}
-            </button>
-          </>
-        }
-      >
-        <form id="lodging-form" onSubmit={handleSubmitLodging} className="space-y-6">
-          <FormSection title="Basic information">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="unscheduled-lodging-name"
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-                >
-                  Name *
-                </label>
-                <input
-                  type="text"
-                  id="unscheduled-lodging-name"
-                  value={lodgingForm.values.name}
-                  onChange={(e) =>
-                    lodgingForm.handleChange("name", e.target.value)
-                  }
-                  className="input"
-                  required
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="unscheduled-lodging-type"
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-                >
-                  Type
-                </label>
-                <select
-                  id="unscheduled-lodging-type"
-                  value={lodgingForm.values.type}
-                  onChange={(e) =>
-                    lodgingForm.handleChange("type", e.target.value)
-                  }
-                  className="input"
-                >
-                  {Object.entries(lodgingTypeLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="unscheduled-lodging-location"
-                className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-              >
-                Place
-              </label>
-              <PlacePicker
-                id="unscheduled-lodging-location"
-                tripId={tripId}
-                value={lodgingForm.values.locationId}
-                onChange={(placeId) =>
-                  lodgingForm.handleChange("locationId", placeId ?? undefined)
-                }
-              />
-            </div>
-
-            {/* Address is no longer collected here; the linked Place carries
-                it. An address saved on an older stay is still shown. */}
-            {hadLodgingAddress && (
-              <div>
-                <label
-                  htmlFor="unscheduled-lodging-address"
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-                >
-                  Address
-                </label>
-                <input
-                  type="text"
-                  id="unscheduled-lodging-address"
-                  value={lodgingForm.values.address}
-                  onChange={(e) =>
-                    lodgingForm.handleChange("address", e.target.value)
-                  }
-                  className="input"
-                />
-                <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
-                  Kept from before. New stays take their address from the linked Place.
-                </p>
-              </div>
-            )}
-          </FormSection>
-
-          <FormSection title="Schedule">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="unscheduled-lodging-checkin"
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-                >
-                  Check-in Date
-                </label>
-                <input
-                  type="date"
-                  id="unscheduled-lodging-checkin"
-                  value={lodgingForm.values.checkInDate}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    lodgingForm.handleChange("checkInDate", value);
-                    if (value && !lodgingForm.values.checkOutDate) {
-                      lodgingForm.handleChange("checkOutDate", value);
-                    }
-                  }}
-                  className="input"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="unscheduled-lodging-checkout"
-                  className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
-                >
-                  Check-out Date
-                </label>
-                <input
-                  type="date"
-                  id="unscheduled-lodging-checkout"
-                  value={lodgingForm.values.checkOutDate}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    lodgingForm.handleChange("checkOutDate", value);
-                    if (value && !lodgingForm.values.checkInDate) {
-                      lodgingForm.handleChange("checkInDate", value);
-                    }
-                  }}
-                  className="input"
-                />
-              </div>
-            </div>
-
-            <TimezoneSelect
-              value={lodgingForm.values.timezone}
-              onChange={(value) => lodgingForm.handleChange("timezone", value)}
-              label="Timezone"
-            />
-          </FormSection>
-
-          <FormSection title="Booking & Cost">
-            <BookingFields
-              confirmationNumber={lodgingForm.values.confirmationNumber}
-              bookingUrl={lodgingForm.values.bookingUrl}
-              onConfirmationNumberChange={(value) =>
-                lodgingForm.handleChange("confirmationNumber", value)
-              }
-              onBookingUrlChange={(value) =>
-                lodgingForm.handleChange("bookingUrl", value)
-              }
-              confirmationLabel="Confirmation Number"
-            />
-
-            <CostCurrencyFields
-              cost={lodgingForm.values.cost}
-              currency={lodgingForm.values.currency}
-              onCostChange={(value) => lodgingForm.handleChange("cost", value)}
-              onCurrencyChange={(value) =>
-                lodgingForm.handleChange("currency", value)
-              }
-            />
-          </FormSection>
-
-          <FormSection title="Notes">
-            <textarea
-              id="unscheduled-lodging-notes"
-              value={lodgingForm.values.notes}
-              onChange={(e) =>
-                lodgingForm.handleChange("notes", e.target.value)
-              }
-              className="input"
-              rows={3}
-              placeholder="Additional notes…"
-            />
-          </FormSection>
-        </form>
-      </FormModal>
-
       {/* Items List */}
       <div className="space-y-4">
-        {totalCount === 0 ? (
+        {blocksLoading ? (
+          <p className="text-sm text-gray-600 dark:text-dusk-400">Loading unscheduled items…</p>
+        ) : totalCount === 0 ? (
           <EmptyState
             icon="note"
             message="Every item has a day"
@@ -1377,6 +1027,13 @@ export default function UnscheduledItems({
                           entityId={activity.id}
                           compact
                         />
+                        {blockFor("activity", activity.id) && (
+                          <ScheduleOnDay
+                            tripId={tripId}
+                            block={blockFor("activity", activity.id)!}
+                            onScheduled={handleScheduled}
+                          />
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1 flex-shrink-0">
@@ -1497,6 +1154,13 @@ export default function UnscheduledItems({
                           entityId={transport.id}
                           compact
                         />
+                        {blockFor("transportation", transport.id) && (
+                          <ScheduleOnDay
+                            tripId={tripId}
+                            block={blockFor("transportation", transport.id)!}
+                            onScheduled={handleScheduled}
+                          />
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1 flex-shrink-0">
@@ -1514,103 +1178,46 @@ export default function UnscheduledItems({
                 ))
               ))}
 
-            {/* Lodging Section */}
-            {activeSection === "lodging" &&
-              (lodging.length === 0 ? (
+            {/* Everything else with no day yet: custom items, meals, journal entries, expenses */}
+            {activeSection === "other" &&
+              (otherBlocks.length === 0 ? (
                 <EmptyState
-                  icon="lodging"
-                  message="No stays without a day"
-                  subMessage="Stays with no check-in date show up here."
+                  icon="note"
+                  message="Nothing else without a day"
+                  subMessage="Custom items, meals, journal entries and expenses with no day show up here."
                 />
               ) : (
-                lodging.map((lodgingItem) => (
-                  <div
-                    key={lodgingItem.id}
-                    className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {lodgingItem.name}
+                otherBlocks.map((block) => {
+                  const title = unscheduledTitle(block);
+                  return (
+                    <div
+                      key={block.key}
+                      className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6"
+                    >
+                      <div className="flex justify-between items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="eyebrow">{OTHER_KIND_LABELS[block.entityType]}</span>
+                          </div>
+                          <h3 className="text-lg font-semibold text-gray-900 dark:text-white break-words">
+                            {title}
                           </h3>
-                          <span className="text-sm px-2 py-1 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded">
-                            {lodgingTypeLabels[lodgingItem.type] ||
-                              lodgingItem.type}
-                          </span>
+                          {block.subtitle && (
+                            <p className="text-sm text-gray-600 dark:text-dusk-400">{block.subtitle}</p>
+                          )}
+                          <ScheduleOnDay tripId={tripId} block={block} onScheduled={handleScheduled} />
                         </div>
-
-                        {/* Note: Location is now shown via EntityLink system */}
-                        <div className="space-y-2 text-sm text-gray-700 dark:text-dusk-300">
-                          {lodgingItem.address && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Address:</span>
-                              <span>{lodgingItem.address}</span>
-                            </div>
-                          )}
-
-                          {lodgingItem.confirmationNumber && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Confirmation:</span>
-                              <span>{lodgingItem.confirmationNumber}</span>
-                            </div>
-                          )}
-
-                          {lodgingItem.bookingUrl && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Booking:</span>
-                              <a
-                                href={lodgingItem.bookingUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-blue-600 hover:underline dark:text-blue-400"
-                              >
-                                View booking
-                              </a>
-                            </div>
-                          )}
-
-                          {lodgingItem.cost && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Cost:</span>
-                              <span className="tabular-nums">
-                                {formatCurrency(Number(lodgingItem.cost), lodgingItem.currency)}
-                              </span>
-                            </div>
-                          )}
-
-                          {lodgingItem.notes && (
-                            <div className="mt-2">
-                              <span className="font-medium">Notes:</span>
-                              <p className="text-gray-600 dark:text-dusk-400 mt-1">
-                                {lodgingItem.notes}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Linked entities display */}
-                        <LinkedEntitiesDisplay
-                          tripId={tripId}
-                          entityType="LODGING"
-                          entityId={lodgingItem.id}
-                          compact
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleEditLodging(lodgingItem)}
-                          className="p-2 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400 transition-colors"
-                          title="Edit stay"
+                        <Link
+                          to={tripLinks.itemUrl(tripId, { type: block.entityType, id: block.entityId })}
+                          aria-label={`Open ${title}`}
+                          className="flex-shrink-0 inline-flex items-center min-h-[44px] px-2 text-sm font-medium text-primary-600 dark:text-teal-300 hover:underline"
                         >
-                          <Icon name="edit" className="w-5 h-5" />
-                        </button>
+                          Open
+                        </Link>
                       </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ))}
           </>
         )}

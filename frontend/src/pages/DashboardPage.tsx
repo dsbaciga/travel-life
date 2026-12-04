@@ -20,12 +20,15 @@ import { useTripLinks } from '../utils/tripLinks';
 import pdfImportService from '../services/pdfImport.service';
 import savedLinkService from '../services/savedLink.service';
 
-/** Whole days from today until a date-only trip start. Compared in UTC on purpose. */
-function daysUntil(startDate: string | null | undefined, now: Date = new Date()): number | null {
-  if (!startDate) return null;
+/**
+ * Whole days from today until a date-only trip start. Today is the calendar day in the trip's
+ * zone; both days are read as calendar dates, so the difference is whole days.
+ */
+function daysUntil(startDate: string | null | undefined, todayKey: string): number | null {
+  if (!startDate || !todayKey) return null;
   const start = Date.parse(`${startDate.split('T')[0]}T00:00:00Z`);
-  if (Number.isNaN(start)) return null;
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = Date.parse(`${todayKey}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(today)) return null;
   return Math.round((start - today) / 86_400_000);
 }
 
@@ -48,14 +51,13 @@ export default function DashboardPage() {
   const [mapExpanded, setMapExpanded] = useState(false);
 
   const { trip: activeTrip } = useActiveTrip();
-  const dayOfTrip = getDayOfTrip(activeTrip);
-  const tripLength = getTripLength(activeTrip);
-  // Under way: started, and not past its last day (when it has one).
-  const inProgress =
-    activeTrip != null && dayOfTrip != null && (tripLength == null || dayOfTrip <= tripLength);
-
+  // Today is the calendar day in the trip's zone (then the user's), the same zone the agenda uses.
   const tripTimezone = resolveTz(activeTrip?.timezone);
   const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? '';
+  const dayOfTrip = getDayOfTrip(activeTrip, new Date(), tripTimezone);
+  const tripLength = getTripLength(activeTrip);
+  // Under way: started, and not past its last day (when it has one).
+  const inProgress = activeTrip != null && dayOfTrip != null;
 
   const tripData = useTripAgendaData(activeTrip?.id);
 
@@ -67,6 +69,10 @@ export default function DashboardPage() {
       lodging: tripData.lodging,
       locations: tripData.locations,
       locationLinks: tripData.locationLinks,
+      customItems: tripData.customItems,
+      foodLogs: tripData.foodLogs,
+      journalEntries: tripData.journalEntries,
+      expenses: tripData.expenses,
       dayKey: todayKey,
       resolveTimezone: (entityTimezone) => resolveTz(entityTimezone, activeTrip?.timezone),
     });
@@ -78,6 +84,10 @@ export default function DashboardPage() {
     tripData.lodging,
     tripData.locations,
     tripData.locationLinks,
+    tripData.customItems,
+    tripData.foodLogs,
+    tripData.journalEntries,
+    tripData.expenses,
     resolveTz,
     activeTrip?.timezone,
   ]);
@@ -118,7 +128,7 @@ export default function DashboardPage() {
     timeZone: tripTimezone,
   });
 
-  const countdown = daysUntil(activeTrip?.startDate);
+  const countdown = daysUntil(activeTrip?.startDate, todayKey);
   const openItem = (item: AgendaItem) => {
     if (!activeTrip) return;
     // The agenda is built for today, so the row's day is today in the trip's zone.
@@ -206,6 +216,7 @@ export default function DashboardPage() {
                     onActiveChange={setActiveKey}
                     onOpen={openItem}
                     emptyMessage="Nothing planned today. Enjoy the free time."
+                    alsoLabel="Also today"
                   />
                 )}
               </section>

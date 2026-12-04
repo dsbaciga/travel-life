@@ -1,8 +1,13 @@
 import Icon from './ui/Icon';
-import { useState, useEffect, useCallback, type ReactElement } from 'react';
+import { useState, useMemo, type ReactElement } from 'react';
+import { Link } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
-import type { ValidationResult, ValidationIssue, ValidationIssueCategory } from '../types/trip';
+import type { ValidationIssue, ValidationIssueCategory } from '../types/trip';
 import toast from 'react-hot-toast';
+import { attentionTarget, splitIssueId, type AttentionTarget } from '../utils/chronicleAttention';
+import { tripDayKeys } from '../utils/dayAgenda';
+import { useTripLinks } from '../utils/tripLinks';
 
 interface TripHealthCheckProps {
   tripId: number;
@@ -58,54 +63,71 @@ const CATEGORY_CONFIG: Record<ValidationIssueCategory, {
 };
 
 export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthCheckProps) {
-  const [validation, setValidation] = useState<ValidationResult | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const tripLinks = useTripLinks();
   const [showDismissed, setShowDismissed] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<ValidationIssueCategory>>(
     new Set(['SCHEDULE', 'ACCOMMODATIONS', 'TRANSPORTATION', 'DOCUMENTS'])
   );
 
-  const fetchValidation = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await tripService.validateTrip(tripId);
-      setValidation(result);
-    } catch (error) {
-      console.error('Health check failed:', error);
-      toast.error("Couldn't check trip health. Try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, [tripId]);
+  // The same query as the Chronicle's attention card, so a dismiss in one shows in the other.
+  const queryKey = ['tripValidation', tripId];
+  const {
+    data: validation,
+    isLoading: loading,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey,
+    queryFn: () => tripService.validateTrip(tripId),
+  });
 
-  useEffect(() => {
-    fetchValidation();
-  }, [fetchValidation]);
+  // The trip's days, so an issue about a day can link to it.
+  const { data: trip } = useQuery({
+    queryKey: ['trip', tripId],
+    queryFn: () => tripService.getTripById(tripId),
+  });
+  const days = useMemo(() => tripDayKeys(trip?.startDate, trip?.endDate), [trip?.startDate, trip?.endDate]);
 
-  const handleDismiss = async (issue: ValidationIssue) => {
-    try {
-      const [issueType, ...keyParts] = issue.id.split(':');
-      const issueKey = keyParts.join(':');
-      await tripService.dismissValidationIssue(tripId, issueType, issueKey, issue.category);
+  const dismiss = useMutation({
+    mutationFn: (issue: ValidationIssue) => {
+      const { issueType, issueKey } = splitIssueId(issue.id);
+      return tripService.dismissValidationIssue(tripId, issueType, issueKey, issue.category);
+    },
+    onSuccess: () => {
       toast.success('Issue dismissed');
-      fetchValidation();
-    } catch (error) {
-      console.error('Failed to dismiss issue:', error);
-      toast.error("Couldn't dismiss issue. Try again.");
-    }
-  };
+      return queryClient.invalidateQueries({ queryKey });
+    },
+    onError: () => toast.error("Couldn't dismiss issue. Try again."),
+  });
 
-  const handleRestore = async (issue: ValidationIssue) => {
-    try {
-      const [issueType, ...keyParts] = issue.id.split(':');
-      const issueKey = keyParts.join(':');
-      await tripService.restoreValidationIssue(tripId, issueType, issueKey);
+  const restore = useMutation({
+    mutationFn: (issue: ValidationIssue) => {
+      const { issueType, issueKey } = splitIssueId(issue.id);
+      return tripService.restoreValidationIssue(tripId, issueType, issueKey);
+    },
+    onSuccess: () => {
       toast.success('Issue restored');
-      fetchValidation();
-    } catch (error) {
-      console.error('Failed to restore issue:', error);
-      toast.error("Couldn't restore issue. Try again.");
+      return queryClient.invalidateQueries({ queryKey });
+    },
+    onError: () => toast.error("Couldn't restore issue. Try again."),
+  });
+
+  const handleDismiss = (issue: ValidationIssue) => dismiss.mutate(issue);
+  const handleRestore = (issue: ValidationIssue) => restore.mutate(issue);
+
+  /** Where the issue's first affected item lives, in the layout this device uses. */
+  const issueLink = (issue: ValidationIssue): { to: string; label: string } => {
+    const target: AttentionTarget = attentionTarget(issue, days);
+    if (target.kind === 'block') {
+      const [type, id] = target.key.split('-');
+      if (type === 'activity' || type === 'custom') {
+        return { to: tripLinks.itemUrl(tripId, { type, id: Number(id) }), label: 'Show in plan' };
+      }
+      return { to: tripLinks.tabUrl(tripId, 'activities'), label: 'Open activities' };
     }
+    if (target.kind === 'day') return { to: tripLinks.dayUrl(tripId, target.day), label: 'Go to day' };
+    return { to: tripLinks.tabUrl(tripId, target.tab), label: target.label };
   };
 
   const toggleCategory = (category: ValidationIssueCategory) => {
@@ -141,7 +163,7 @@ export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthChe
       <div className="card">
         <p className="text-gray-600 dark:text-dusk-400">Couldn't check this trip. Try again.</p>
         <button
-          onClick={fetchValidation}
+          onClick={() => refetch()}
           className="mt-3 text-sm text-primary-600 dark:text-gold hover:underline"
         >
           Try again
@@ -182,7 +204,8 @@ export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthChe
               </button>
             )}
             <button
-              onClick={fetchValidation}
+              onClick={() => refetch()}
+              disabled={isFetching}
               className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-dusk-300 hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors"
               title="Refresh"
             >
@@ -254,6 +277,14 @@ export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthChe
                               )}
                             </div>
                             <div className="flex items-center gap-2 flex-shrink-0">
+                              {!issue.isDismissed && (
+                                <Link
+                                  to={issueLink(issue).to}
+                                  className="text-xs text-primary-600 dark:text-teal-300 hover:underline"
+                                >
+                                  {issueLink(issue).label}
+                                </Link>
+                              )}
                               {issue.quickAction && !issue.isDismissed && onQuickAction && (
                                 <button
                                   onClick={() => onQuickAction(issue.quickAction)}

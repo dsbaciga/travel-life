@@ -4,9 +4,13 @@ import transportationService from '../services/transportation.service';
 import lodgingService from '../services/lodging.service';
 import locationService from '../services/location.service';
 import entityLinkService from '../services/entityLink.service';
+import customItemService from '../services/customItem.service';
+import journalService from '../services/journalEntry.service';
+import foodLogService from '../services/foodLog.service';
+import expenseService from '../services/expense.service';
 
 /**
- * The lists a day agenda is built from, for one trip.
+ * The lists a day agenda is built from, for one trip: everything the Chronicle puts on a day.
  *
  * Activities, transportation, lodging and locations use the same query keys
  * as the trip detail page (`useTripDetailQueries`), so opening the trip from
@@ -42,6 +46,28 @@ export function useTripAgendaData(tripId: number | null | undefined) {
     enabled,
   });
 
+  // The rest of what a day holds in the Chronicle. Same keys as the Chronicle and the trip page.
+  const customItems = useQuery({
+    queryKey: ['customItems', id],
+    queryFn: () => customItemService.getCustomItemsByTrip(id),
+    enabled,
+  });
+  const journalEntries = useQuery({
+    queryKey: ['journal', id],
+    queryFn: () => journalService.getJournalEntriesByTrip(id),
+    enabled,
+  });
+  const foodLogs = useQuery({
+    queryKey: ['food-log', 'trip', id],
+    queryFn: () => foodLogService.getEntriesByTrip(id),
+    enabled,
+  });
+  const expenses = useQuery({
+    queryKey: ['expenses', id],
+    queryFn: () => expenseService.getExpensesByTrip(id),
+    enabled,
+  });
+
   return {
     activities: activities.data ?? [],
     transportation: transportation.data ?? [],
@@ -49,6 +75,11 @@ export function useTripAgendaData(tripId: number | null | undefined) {
     locations: locations.data ?? [],
     // Links only add pins; without them the agenda still lists every item.
     locationLinks: locationLinks.data ?? [],
+    // Like the links, these only add rows; a failed one leaves the day without them.
+    customItems: customItems.data ?? [],
+    journalEntries: journalEntries.data ?? [],
+    foodLogs: foodLogs.data ?? [],
+    expenses: expenses.data ?? [],
     isLoading:
       enabled &&
       (activities.isLoading || transportation.isLoading || lodging.isLoading),
