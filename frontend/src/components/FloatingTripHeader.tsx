@@ -25,6 +25,7 @@ export default function FloatingTripHeader({ trip, observeRef, onBackToChronicle
   const [isVisible, setIsVisible] = useState(false);
   const barRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  const observedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // Create intersection observer
@@ -42,17 +43,24 @@ export default function FloatingTripHeader({ trip, observeRef, onBackToChronicle
       }
     );
 
-    // Start observing
-    if (observeRef.current) {
-      observerRef.current.observe(observeRef.current);
-    }
-
     return () => {
-      if (observerRef.current) {
-        observerRef.current.disconnect();
-      }
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+      observedRef.current = null;
     };
-  }, [observeRef]);
+  }, []);
+
+  // Follow the header element. Each trip layout renders its own header, so the element behind
+  // the ref changes when the layout does; an observer left on the removed element reports
+  // "not intersecting" forever and the bar would sit on top of the new header.
+  useEffect(() => {
+    const observer = observerRef.current;
+    const element = observeRef.current;
+    if (!observer || element === observedRef.current) return;
+    observer.disconnect();
+    observedRef.current = element;
+    if (element) observer.observe(element);
+  });
 
   // Publish the rendered height (0 when display:none on phones / short screens).
   useEffect(() => {

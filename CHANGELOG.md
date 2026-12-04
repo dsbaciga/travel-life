@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The floating trip bar no longer covers the trip header.** After switching between the Chronicle, Tabs and Sidebar layouts, the bar that should only appear once the header scrolls away could stay on top of it.
+
 ## [9.0.1] - 2026-12-04
 
 ### Added

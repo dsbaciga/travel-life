@@ -44,6 +44,41 @@ describe('FloatingTripHeader', () => {
     expect(document.documentElement.style.getPropertyValue(FLOATING_HEADER_HEIGHT_VAR)).toBe('');
   });
 
+  it('follows the header element when a layout switch replaces it', () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: typeof notify) {
+          notify = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {
+          observed.length = 0;
+        }
+      }
+    );
+    const trip = { id: 1, title: 'Japan', startDate: '2027-03-01', endDate: '2027-03-05' } as unknown as Trip;
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    const ref = { current: first };
+    const ui = () => (
+      <MemoryRouter>
+        <FloatingTripHeader trip={trip} observeRef={ref} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(ui());
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toBe(first);
+
+    ref.current = second;
+    rerender(ui());
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toBe(second);
+  });
+
   it('shows Back to Chronicle only when a handler is passed, and calls it', () => {
     const trip = { id: 1, title: 'Japan', startDate: '2027-03-01', endDate: '2027-03-05' } as unknown as Trip;
     const ref = { current: document.createElement('div') };
