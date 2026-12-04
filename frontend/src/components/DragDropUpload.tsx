@@ -183,22 +183,40 @@ export default function DragDropUpload({
   };
 
   if (overlay) {
-    if (!isDragging) return null;
-
+    // Mounted by a page-level drag listener, so it shows straight away; it does
+    // not wait for its own dragenter (the pointer is already over the page).
     return (
       <div
-        className="fixed inset-0 z-[200] bg-primary-500/90 dark:bg-accent-500/90 backdrop-blur-sm flex items-center justify-center animate-fade-in"
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
+        className="fixed inset-0 z-[200] flex items-center justify-center bg-navy-950/75 backdrop-blur-sm animate-fade-in"
+        // No stopPropagation here: the page-level drag listener (which mounted this
+        // overlay) must still see enter, leave and drop to keep its count right.
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (disabled) return;
+          const files = e.dataTransfer.files;
+          if (files && files.length > 0) {
+            const validatedFiles = validateFiles(files);
+            if (validatedFiles) onFilesSelected(validatedFiles);
+          }
+        }}
+        role="presentation"
       >
-        <div className="text-center text-white p-12 border-4 border-dashed border-white rounded-3xl max-w-2xl mx-4 bg-white/10">
-          <div className="flex justify-center mb-6 animate-bounce-slow"><Icon name="cloudUpload" size={96} /></div>
-          <h2 className="text-4xl font-display font-bold mb-2">
-            Drop to Upload
+        <div className="panel mx-4 max-w-md border-primary-500/60 p-8 text-center dark:border-gold/50">
+          <div className="mb-3 flex justify-center text-primary-700 dark:text-gold">
+            <Icon name="cloudUpload" size={40} />
+          </div>
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
+            Drop to add photos
           </h2>
-          <p className="text-xl opacity-90">Release to upload your files</p>
+          <p className="mt-1 text-sm text-slate dark:text-dusk-300">
+            Release to add them to this trip.
+          </p>
+          {error && (
+            <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
+              {error}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -227,35 +245,30 @@ export default function DragDropUpload({
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
-        className={`
-          relative border-2 border-dashed rounded-2xl p-12 text-center cursor-pointer
-          transition-colors duration-300
-          ${
-            isDragging
-              ? "border-primary-500 dark:border-accent-400 bg-primary-50 dark:bg-accent-900/20 scale-105"
-              : "border-gray-300 dark:border-dusk-600 hover:border-primary-400 dark:hover:border-accent-500 hover:bg-gray-50 dark:hover:bg-dusk-800/50"
-          }
-          ${disabled ? "opacity-50 cursor-not-allowed" : ""}
-        `}
+        className={`focus-ring relative cursor-pointer rounded-xl border border-dashed p-6 text-center transition-colors ${
+          isDragging
+            ? "border-primary-500 bg-primary-50 dark:border-gold/60 dark:bg-gold/10"
+            : "border-gray-300 bg-cream hover:border-primary-400 dark:border-dusk-600 dark:bg-navy-900 dark:hover:border-gold/50"
+        } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
       >
         {isDragging ? (
-          <div className="animate-scale-in">
-            <div className="flex justify-center mb-4 text-primary-500 dark:text-accent-400 animate-bounce-slow"><Icon name="cloudUpload" size={64} /></div>
-            <p className="text-lg font-semibold text-primary-600 dark:text-accent-400">
+          <div>
+            <div className="mb-2 flex justify-center text-primary-700 dark:text-gold"><Icon name="cloudUpload" size={32} /></div>
+            <p className="text-sm font-semibold text-primary-700 dark:text-gold">
               Drop files here
             </p>
           </div>
         ) : (
           <>
-            <div className="flex justify-center mb-4 text-gray-400 dark:text-dusk-400"><Icon name="cloudUpload" size={64} /></div>
-            <p className="text-lg font-medium text-gray-700 dark:text-dusk-300 mb-2">
+            <div className="mb-2 flex justify-center text-primary-700 dark:text-gold"><Icon name="cloudUpload" size={32} /></div>
+            <p className="text-sm font-semibold text-charcoal dark:text-warm-gray">
               {text}
             </p>
-            <p className="text-sm text-gray-500 dark:text-dusk-400">
+            <p className="mt-0.5 text-xs text-slate dark:text-dusk-300">
               {subtext}
             </p>
             {maxSize && (
-              <p className="text-xs text-gray-400 dark:text-dusk-400 mt-2">
+              <p className="mt-1 text-xs tabular-nums text-slate dark:text-dusk-300">
                 Max file size: {(maxSize / 1024 / 1024).toFixed(1)}MB
               </p>
             )}
@@ -263,9 +276,9 @@ export default function DragDropUpload({
         )}
 
         {error && (
-          <div className="absolute bottom-4 left-4 right-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          </div>
+          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300" role="alert">
+            {error}
+          </p>
         )}
       </div>
     </div>

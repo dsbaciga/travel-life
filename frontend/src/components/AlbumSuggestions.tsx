@@ -123,7 +123,7 @@ function SuggestionPreview({ albumName, photos, totalCount }: SuggestionPreviewP
         }}
         aria-expanded={open}
         aria-label={`Preview photos in "${albumName}"`}
-        className="block w-12 h-12 rounded-lg overflow-hidden border border-primary-200 dark:border-gold/25 bg-primary-100 dark:bg-navy-700"
+        className="block w-12 h-12 rounded-lg overflow-hidden border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 focus-ring"
       >
         {firstUrl ? (
           <img src={firstUrl} alt="" className="w-full h-full object-cover" />
@@ -253,28 +253,28 @@ export default function AlbumSuggestions({
   const listId = `album-suggestions-${tripId}`;
 
   return (
-    <div className="bg-primary-50 dark:bg-navy-800/80 border border-primary-200 dark:border-gold/25 rounded-2xl">
-      <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+    <div className="panel-tight !p-0">
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
           aria-controls={listId}
-          className="focus-ring flex flex-1 min-w-0 items-center gap-2 rounded-lg text-left"
+          className="focus-ring flex min-h-[36px] flex-1 min-w-0 items-center gap-2 rounded-lg text-left"
         >
-          <Icon name="lightbulb" className="text-primary-600 dark:text-gold" />
-          <h3 className="font-display text-base font-semibold text-charcoal dark:text-warm-gray truncate">
+          <Icon name="lightbulb" size={18} className="text-primary-700 dark:text-gold" />
+          <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate">
             Smart album suggestions
           </h3>
-          <span className="flex-shrink-0 rounded-full bg-primary-100 dark:bg-navy-700 px-2 py-0.5 text-xs font-medium text-primary-700 dark:text-gold">
+          <span className="flex-shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary-700 dark:bg-gold/15 dark:text-gold">
             {suggestions.length}
           </span>
-          <Icon name="expand" size={16} className={`text-slate dark:text-warm-gray/70 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+          <Icon name="expand" size={16} className={`text-slate dark:text-dusk-300 transition-transform ${expanded ? 'rotate-180' : ''}`} />
         </button>
         <button
           type="button"
           onClick={handleDismissAll}
-          className="focus-ring inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-warm-gray"
+          className="focus-ring inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-300 hover:text-charcoal dark:hover:text-white"
           title="Dismiss all suggestions"
           aria-label="Dismiss all suggestions"
         >
@@ -283,7 +283,7 @@ export default function AlbumSuggestions({
       </div>
 
       {expanded && (
-        <div id={listId} className="space-y-2 px-4 pb-4">
+        <div id={listId} className="space-y-2 px-3 pb-3">
           {suggestions.map((suggestion) => {
             const key = `${suggestion.type}-${suggestion.name}`;
             const isAccepting = accepting === key;
@@ -291,7 +291,7 @@ export default function AlbumSuggestions({
             return (
               <div
                 key={key}
-                className="flex flex-col sm:flex-row sm:items-center gap-3 bg-white dark:bg-navy-800 rounded-lg p-3 shadow-sm border border-primary-100 dark:border-gold/15"
+                className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900 sm:flex-row sm:items-center"
               >
                 <SuggestionPreview
                   albumName={suggestion.name}
@@ -302,20 +302,20 @@ export default function AlbumSuggestions({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     {suggestion.type === 'date' ? (
-                      <Icon name="calendar" size={16} className="text-orange-500" />
+                      <Icon name="calendar" size={16} className="text-primary-700 dark:text-gold" />
                     ) : (
-                      <Icon name="place" size={16} className="text-green-500" />
+                      <Icon name="place" size={16} className="text-primary-700 dark:text-gold" />
                     )}
-                    <span className="font-medium text-charcoal dark:text-warm-gray truncate">
+                    <span className="text-sm font-semibold text-charcoal dark:text-white truncate">
                       {suggestion.name}
                     </span>
                   </div>
                   {suggestion.description && (
-                    <p className="text-xs text-slate dark:text-warm-gray/70 mt-1 break-words">
+                    <p className="text-xs text-slate dark:text-dusk-300 mt-1 break-words">
                       {suggestion.description}
                     </p>
                   )}
-                  <p className="text-xs text-slate dark:text-warm-gray/60 mt-0.5">
+                  <p className="text-xs tabular-nums text-slate dark:text-dusk-300 mt-0.5">
                     {suggestion.photoIds.length} photos
                     <span className="mx-1">·</span>
                     {Math.round(suggestion.confidence * 100)}% match
@@ -335,7 +335,7 @@ export default function AlbumSuggestions({
                     type="button"
                     onClick={() => handleAccept(suggestion)}
                     disabled={isAccepting}
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-secondary btn-sm"
                   >
                     {isAccepting ? (
                       <>

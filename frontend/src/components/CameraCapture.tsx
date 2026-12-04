@@ -189,7 +189,7 @@ export function PhotoSourcePicker({
   };
 
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-2 gap-3">
       {/* Camera Capture */}
       <div>
         <input
@@ -206,10 +206,10 @@ export function PhotoSourcePicker({
           type="button"
           onClick={() => cameraInputRef.current?.click()}
           disabled={disabled}
-          className="w-full h-32 flex flex-col items-center justify-center gap-3 bg-white dark:bg-navy-800 border-2 border-dashed border-primary-300 dark:border-sky/30 rounded-xl hover:border-primary-500 dark:hover:border-sky hover:bg-primary-50 dark:hover:bg-navy-900/50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="focus-ring flex h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-cream transition-colors hover:border-primary-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dusk-600 dark:bg-navy-900 dark:hover:border-gold/50"
         >
-          <Icon name="camera" size={40} className="text-primary-600 dark:text-sky" />
-          <span className="text-sm font-medium text-gray-700 dark:text-dusk-300">
+          <Icon name="camera" size={28} className="text-primary-700 dark:text-gold" />
+          <span className="text-sm font-semibold text-charcoal dark:text-warm-gray">
             Take photo
           </span>
         </button>
@@ -230,11 +230,11 @@ export function PhotoSourcePicker({
           type="button"
           onClick={() => galleryInputRef.current?.click()}
           disabled={disabled}
-          className="w-full h-32 flex flex-col items-center justify-center gap-3 bg-white dark:bg-navy-800 border-2 border-dashed border-primary-300 dark:border-sky/30 rounded-xl hover:border-primary-500 dark:hover:border-sky hover:bg-primary-50 dark:hover:bg-navy-900/50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="focus-ring flex h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-cream transition-colors hover:border-primary-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dusk-600 dark:bg-navy-900 dark:hover:border-gold/50"
         >
-          <Icon name="photo" size={40} className="text-primary-600 dark:text-sky" />
-          <span className="text-sm font-medium text-gray-700 dark:text-dusk-300">
-            Choose from Gallery
+          <Icon name="photo" size={28} className="text-primary-700 dark:text-gold" />
+          <span className="text-sm font-semibold text-charcoal dark:text-warm-gray">
+            Choose from gallery
           </span>
         </button>
       </div>
