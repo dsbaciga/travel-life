@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The places view is called Places, not Cities**, since a place need not be a city. Places are still grouped by city inside it.
+- **The places view is called Places, not Cities**, since a place need not be a city. Places are still grouped by city inside it. Trip addresses use `?view=places` and `?tab=places`; older links still open it.
 - **Trips, Places visited, Settings, Checklists, Companions, Albums and the trip form share the look of the trip page**: the same colours, headings, buttons and dialogs in both themes. Album, checklist and photo pickers use the standard dialog.
 - **More links open the item itself**: the route planner's saved places, linked bookings in Budget, and Edit in Timeline.
 - **The time zone picker reads "Use the trip's time zone".**
@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Printing a single day from the Chronicle left the first page nearly blank.** A day now flows across pages and a day heading stays with its first item. Items without a time print under "Also today", and rows no longer repeat the type or place.
 - **The keyboard shortcuts help (`?`) did not open.** It now does, and lists the trip shortcuts and search.
 - **Leaving the dashboard or trip Overview quickly could log a map error.**
 - **An all-day item on the shared trip page showed a 12:00 AM time.**

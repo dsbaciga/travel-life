@@ -722,6 +722,11 @@ Because photo files are not in the JSON, back those up separately.
 | `Ctrl+S` (`Cmd+S` on Mac) | Save, while an add or edit form is open |
 | `Escape` | Close modal/panel |
 | `?` | Show keyboard shortcuts help |
+| `[` / `]` | Previous / next day, in the Trip Chronicle |
+| `t` | Go to today, when today is a day of the trip |
+| `a` | Add to the day shown |
+
+Single-key shortcuts do nothing while you are typing in a field or a dialog is open.
 
 ---
 
