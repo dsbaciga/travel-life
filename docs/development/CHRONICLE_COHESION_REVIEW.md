@@ -78,19 +78,26 @@ The items the first pass left open were done in a second pass:
   2026-12-04). Costs, confirmation numbers, addresses, ratings and meal or custom item notes stay
   private.
 
+### Third pass
+
+- The inline Details panel on a phone asks before dropping edits (one `guardDetailsEdits` helper in
+  `TripChronicleView.tsx`); the desktop side-tab and Days / Places switches ask too.
+- Accessibility pass on the Chronicle with the browser's accessibility tree and keyboard walks:
+  headings, list semantics, named regions, row state, focus return, the shortcuts dialog.
+- Every `MapContainer` renders `MapUnmountGuard`; a test fails if a new map omits it.
+- `LinkPanel`, `EntityDetailModal` and the PDF import notices use `utils/tripLinks.ts`.
+- `PageHeader` uses the display face; the Trips page uses `PageHeader`.
+
 ### Remaining
 
-- **The inline Details panel on a phone** is unmounted when another row is tapped, so its
-  "another item selected" prompt cannot run there. Esc and leaving the page are guarded.
-- **Other maps still animate on mount** and could log the Leaflet unmount error if left quickly:
-  `DayMiniMap`, `PlacesVisitedMapContainer`, `trip-comparison/ComparisonMap`, `PhotosMapView`,
-  `pwa/MapCachePreview`. Add `MapUnmountGuard` there if it appears.
-- **Hand-written `?tab=` links remain** in `LinkPanel.tsx`, `EntityDetailModal.tsx` and
-  `utils/pdfImportNotifications.tsx`.
+- **Nested `<main>` on the trip page**: the app shell and `TripDetailPage` each render one.
+- **In Whole trip view a second heading with the trip title** (the floating header) comes before
+  the page's `h1` in the outline.
+- **`LibraryBackLink.tsx` still prints a "←" glyph** instead of an icon.
 - **Stay addresses are not on the shared page**, because no address is public in that payload.
-- **Not verified:** print on real paper (it was checked as PDF), a screen reader pass, and the
+  Showing them would be a product decision.
+- **Not verified:** print on real paper (it was checked as PDF), a real screen reader, and the
   Android app on a device.
-- **`PageHeader`'s `h1` does not use the display face**, so the Trips page renders its own `h1`.
 
 
 ## How this was reviewed

@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Editing under a row on a phone asks before dropping your changes.** Tapping another row, changing the day, the surface, Day / Whole trip, the phase or a filter that hides the row asks "Discard unsaved changes?" first. On desktop, switching the side panel away from Details or from Days to Places asks too.
+- **Better screen reader and keyboard support in the Chronicle.** The day's items, the day list and the panels have headings, lists and names; a row says whether it is the one shown in Details; focus stays put after closing Details, editing, deleting, scheduling and bulk actions; the shortcuts dialog keeps focus inside and returns it when closed.
+- **Maps jump straight to their view** when they load or their places change, instead of animating.
+- **Linked items, the item dialog's Edit button and PDF import notices open the item in the Chronicle** when that is your layout.
+- **Library pages and My trips share one page header**, with the same heading typeface and an arrow icon on the back link.
 - **The places view is called Places, not Cities**, since a place need not be a city. Places are still grouped by city inside it. Trip addresses use `?view=places` and `?tab=places`; older links still open it.
 - **Trips, Places visited, Settings, Checklists, Companions, Albums and the trip form share the look of the trip page**: the same colours, headings, buttons and dialogs in both themes. Album, checklist and photo pickers use the standard dialog.
 - **More links open the item itself**: the route planner's saved places, linked bookings in Budget, and Edit in Timeline.
@@ -62,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Leaving a page right after a map loaded could log a map error** on Places visited, the photo map, trip comparison, the day mini map and other maps. Every map is now protected.
+- **"Close details" under a row dropped unsaved edits without asking**, and pressing Esc to close Details could reopen it.
+- **Scrolling to a place or an opened item ignored the "reduce motion" setting.**
 - **Printing a single day from the Chronicle left the first page nearly blank.** A day now flows across pages and a day heading stays with its first item. Items without a time print under "Also today", and rows no longer repeat the type or place.
 - **The keyboard shortcuts help (`?`) did not open.** It now does, and lists the trip shortcuts and search.
 - **Leaving the dashboard or trip Overview quickly could log a map error.**
