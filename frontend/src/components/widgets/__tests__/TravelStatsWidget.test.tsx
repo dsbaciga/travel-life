@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TravelStatsWidget from '../TravelStatsWidget';
-import { TripStatus, type Trip } from '../../../types/trip';
+import { TripStatus, type Trip, type TripStatusType } from '../../../types/trip';
 
 const mocks = vi.hoisted(() => ({
   getTrips: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock('../../../hooks/useUnits', () => ({
   useUnits: () => ({ system: 'metric' }),
 }));
 
-function makeTrip(id: number, status: TripStatus, locations: number, photos = 0): Trip {
+function makeTrip(id: number, status: TripStatusType, locations: number, photos = 0): Trip {
   return {
     id,
     title: `Trip ${id}`,
