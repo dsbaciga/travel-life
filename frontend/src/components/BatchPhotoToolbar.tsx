@@ -55,7 +55,7 @@ export default function BatchPhotoToolbar({
 
   if (!shouldRender) return null;
 
-  const actionClass = 'btn-ghost-sm !px-2.5 sm:!px-3';
+  const actionClass = 'btn-ghost-sm !min-h-[44px] !min-w-[44px] !px-0 sm:!min-h-[36px] sm:!min-w-0 sm:!px-3';
 
   return (
     <div
@@ -106,7 +106,7 @@ export default function BatchPhotoToolbar({
                   <button
                     type="button"
                     onClick={onSelectAll}
-                    className="btn-link-sm min-w-[44px] justify-center"
+                    className="btn-link-sm !min-h-[44px] min-w-[44px] justify-center"
                     title="Select all"
                     aria-label="Select all"
                   >
@@ -124,7 +124,7 @@ export default function BatchPhotoToolbar({
                   aria-label="Remove from album"
                 >
                   <Icon name="delete" size={16} />
-                  <span>Remove</span>
+                  <span className="hidden sm:inline">Remove</span>
                 </button>
               ) : (
                 <>
@@ -137,7 +137,7 @@ export default function BatchPhotoToolbar({
                       aria-label="Add to album"
                     >
                       <Icon name="album" size={16} />
-                      <span>Album</span>
+                      <span className="hidden sm:inline">Album</span>
                     </button>
                   )}
 
@@ -149,7 +149,7 @@ export default function BatchPhotoToolbar({
                     aria-label="Link to a place, activity, or stay"
                   >
                     <Icon name="link" size={16} />
-                    <span>Link</span>
+                    <span className="hidden sm:inline">Link</span>
                   </button>
 
                   {onSetPlace && (
@@ -161,7 +161,7 @@ export default function BatchPhotoToolbar({
                       aria-label="Set place"
                     >
                       <Icon name="place" size={16} />
-                      <span>Place</span>
+                      <span className="hidden sm:inline">Place</span>
                     </button>
                   )}
 
@@ -169,7 +169,7 @@ export default function BatchPhotoToolbar({
                     type="button"
                     onClick={onDelete}
                     disabled={isDeleting}
-                    className="btn-link-danger-sm"
+                    className="btn-link-danger-sm !min-h-[44px] !min-w-[44px] justify-center sm:!min-h-[36px] sm:!min-w-0"
                     title="Delete selected photos"
                     aria-label="Delete selected photos"
                   >
@@ -178,7 +178,7 @@ export default function BatchPhotoToolbar({
                     ) : (
                       <Icon name="delete" size={16} />
                     )}
-                    <span>{isDeleting ? 'Deleting…' : 'Delete'}</span>
+                    <span className="hidden sm:inline">{isDeleting ? 'Deleting…' : 'Delete'}</span>
                   </button>
                 </>
               )}
@@ -186,7 +186,7 @@ export default function BatchPhotoToolbar({
               <button
                 type="button"
                 onClick={onExitSelectionMode}
-                className="btn btn-secondary btn-sm !px-3 sm:ml-1"
+                className="btn btn-secondary btn-sm !min-h-[44px] min-w-[44px] !px-3 sm:ml-1 sm:!min-h-[36px]"
                 title="Exit selection mode"
                 aria-label="Exit selection mode"
               >
