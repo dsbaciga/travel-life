@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A compact trip header in the Chronicle layout**, so the itinerary starts much closer to the top. The description, tags and checklists are under "Trip details", which remembers whether you left it open. Share and Edit trip stay visible; Manage tags, Import PDF, Import CSV, Duplicate and Archive are in one "More trip actions" menu, and the layout switch sits in the header.
-- **The dashboard's Today list and the Day plan tab show what the Chronicle shows**: custom items, meals, journal entries and expenses too, in the same words. Timed stops are numbered to match the map; everything else is listed under "Also today".
+- **The dashboard's Today list shows what the Chronicle shows**: custom items, meals, journal entries and expenses too, in the same words. Timed stops are numbered to match the map; everything else is listed under "Also today".
 - **One look for every switch.** Plan / Go / Relive, Days / Cities, Day / Whole trip, the map and side panel switches, the layout switch, and the Trips and dashboard calendar view switches now look and work the same, with arrow-key support. Solid gold is kept for the main action.
 - **Chronicle rows are easier to scan.** Each shows its type icon, the time on one line (with a time zone only when it differs from the trip's), and a pin number only when it is on the day's map.
 - **The same names everywhere.** Details (was Inspector), Days, Meal, Companions, Confirmation number, and "No day yet" for items without a day. Rows read "Check in: …", "Check out: …", "Staying at …" and "A to B", including on the shared trip page.
@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Add to Day offers every transport and stay type**, with a "More details" section for the less common fields. Errors show next to the field, and Enter saves.
 - **Delete prompts name the item** ("Delete this flight?").
 - **Next up in the Go phase** picks the item in progress or the next one today, in each item's own time zone.
-- **Timeline and Day by day use each item's time zone** to decide which day it falls on.
+- **Timeline uses each item's time zone** to decide which day it falls on.
 - **"Location" is now "Place" throughout**, and the Unscheduled tab describes items as having "no day yet".
 - **Costs are formatted as currency** in the Activities, Transportation and Lodging lists.
 - **The layout switch shows the layout you are looking at**, and "Back to Chronicle" is also in the sticky trip bar.
@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The Sidebar layout on a phone showed an empty trip page.** Narrow screens now fall back to tabs.
-- **The Chronicle did not update after edits made in Timeline, Day by day or the Unscheduled tab** until a refresh.
+- **The Chronicle did not update after edits made in Timeline or the Unscheduled tab** until a refresh.
 - **The Chronicle's attention count did not refresh after editing items or deadlines elsewhere.**
 - **The full stay form was missing some stay types** that the Chronicle offered, and the two used different names for the same type.
 - **Chronicle side panels slid under the floating trip bar.**
