@@ -8,6 +8,8 @@ specific element. Items marked **Fixed** have been applied — findings 1-14 alo
 audit, findings 17-19 in a follow-up change; everything else is a recommendation left for a
 decision.
 
+This audit predates the Trip Chronicle and covers the Tabs layout. For the Chronicle, see the [Chronicle Cohesion Review](CHRONICLE_COHESION_REVIEW.md#status-2026-12-04).
+
 ## How this was audited
 
 Docker is not running on this machine and there is no local Postgres, so the real backend could

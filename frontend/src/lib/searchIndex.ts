@@ -6,6 +6,8 @@
  */
 
 import type { IconName } from '../components/ui/Icon';
+import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
+import { buildTripItemUrl, buildTripPlaceUrl } from '../utils/tripLinks';
 
 // ============================================
 // TEXT NORMALIZATION
@@ -495,7 +497,7 @@ export interface GroupedSearchResults {
  */
 export const ENTITY_TYPE_LABELS: Record<SearchableEntityType, string> = {
   TRIP: 'Trips',
-  LOCATION: 'Locations',
+  LOCATION: 'Places',
   ACTIVITY: 'Activities',
   JOURNAL: 'Journal Entries',
   TRANSPORTATION: 'Transport',
@@ -517,29 +519,34 @@ export const ENTITY_TYPE_ICONS: Record<SearchableEntityType, IconName> = {
 /**
  * Creates URL for a search result based on entity type and IDs.
  *
+ * Uses the same links as the online search (see `utils/tripLinks.ts`), so a result opens the
+ * same place whether you are online or offline.
+ *
  * @param entityType - Type of entity
  * @param entityId - Entity ID
  * @param tripId - Trip ID
+ * @param layout - Trip layout to build the link for; defaults to the one stored on this device
  * @returns URL path to navigate to
  */
 export function createResultUrl(
   entityType: SearchableEntityType,
   entityId: string,
-  tripId: string
+  tripId: string,
+  layout: NavigationLayout = useNavigationStore.getState().layout
 ): string {
   switch (entityType) {
     case 'TRIP':
       return `/trips/${entityId}`;
     case 'LOCATION':
-      return `/trips/${tripId}?tab=cities&highlight=${entityId}`;
+      return buildTripPlaceUrl(tripId, entityId, layout);
     case 'ACTIVITY':
-      return `/trips/${tripId}?tab=activities&highlight=${entityId}`;
+      return buildTripItemUrl(tripId, { type: 'activity', id: entityId }, layout);
     case 'JOURNAL':
-      return `/trips/${tripId}?tab=journal&highlight=${entityId}`;
+      return buildTripItemUrl(tripId, { type: 'journal', id: entityId }, layout);
     case 'TRANSPORTATION':
-      return `/trips/${tripId}?tab=transportation&highlight=${entityId}`;
+      return buildTripItemUrl(tripId, { type: 'transportation', id: entityId }, layout);
     case 'LODGING':
-      return `/trips/${tripId}?tab=lodging&highlight=${entityId}`;
+      return buildTripItemUrl(tripId, { type: 'lodging', id: entityId }, layout);
     default:
       return `/trips/${tripId}`;
   }

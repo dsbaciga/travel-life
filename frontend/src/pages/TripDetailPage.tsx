@@ -24,9 +24,14 @@ import { emergencyCardQueryKey } from "../hooks/useEmergencyCard";
 import TabGroup from "../components/TabGroup";
 import TripSidebar from "../components/TripSidebar";
 import NavigationLayoutToggle from "../components/NavigationLayoutToggle";
-import { useNavigationStore } from "../store/navigationStore";
+import {
+  useNavigationStore,
+  useIsNarrowViewport,
+  type NavigationLayout,
+} from "../store/navigationStore";
 import {
   buildLegacyParams,
+  buildTabParams,
   clearLegacyParams,
   resolveLegacyOverride,
 } from "../utils/chronicleDeepLinks";
@@ -34,23 +39,24 @@ import { Skeleton } from "../components/Skeleton";
 import DuplicateTripModal from "../components/trip-detail/DuplicateTripModal";
 import ShareTripModal from "../components/trip-detail/ShareTripModal";
 import TripHeroHeader from "../components/trip-detail/TripHeroHeader";
+import TripCompactHeader from "../components/trip-detail/TripCompactHeader";
 import TripPhotosTab from "../components/trip-detail/TripPhotosTab";
 import {
   type TabId,
   isLegacyTabAlias,
+  isRetiredTabAlias,
   toTabId,
   useTripTabGroups,
 } from "../components/trip-detail/tripDetailTabs";
 import { useTripDetailQueries } from "../components/trip-detail/useTripDetailQueries";
 import { CITY_ITEM_TABS } from "../utils/tripCities";
+import { invalidateTripItems } from "../lib/invalidateTripItems";
 
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const PhotosMapView = lazy(() => import("../components/PhotosMapView"));
 const Timeline = lazy(() => import("../components/Timeline"));
-const DailyView = lazy(() => import("../components/daily-view/DailyView"));
 const TripMap = lazy(() => import("../components/TripMap"));
 const RoutePlanner = lazy(() => import("../components/route-planner/RoutePlanner"));
-const ItineraryDayView = lazy(() => import("../components/agenda/ItineraryDayView"));
 const PhotoTimeline = lazy(() => import("../components/PhotoTimeline"));
 const ActivityManager = lazy(() => import("../components/ActivityManager"));
 const UnscheduledItems = lazy(() => import("../components/UnscheduledItems"));
@@ -88,7 +94,7 @@ export default function TripDetailPage() {
   // Initialize activeTab from URL parameter or default to 'dashboard'
   const tabParam = searchParams.get("tab");
   const initialTab: TabId = toTabId(tabParam) ?? "dashboard";
-  // `?edit=<id>` deep link, written by the timeline/daily-view Edit buttons.
+  // `?edit=<id>` deep link, written by the Timeline Edit buttons.
   const editParam = searchParams.get("edit");
   const editItemId =
     editParam != null && /^\d+$/.test(editParam) ? Number(editParam) : null;
@@ -107,8 +113,6 @@ export default function TripDetailPage() {
     );
   }, [setSearchParams]);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
-  // Day the Day Plan view should open on, set when arriving from the Overview.
-  const [itineraryDay, setItineraryDay] = useState<string | null>(null);
 
   // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
   useEffect(() => {
@@ -117,23 +121,6 @@ export default function TripDetailPage() {
       setActiveTab(urlTab);
     }
   }, [searchParams, activeTab]);
-
-  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
-  // `highlight` and `edit` so the link still lands on that place.
-  useEffect(() => {
-    const rawTab = searchParams.get("tab");
-    if (!isLegacyTabAlias(rawTab)) return;
-    const canonical = toTabId(rawTab);
-    if (!canonical) return;
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set("tab", canonical);
-        return next;
-      },
-      { replace: true }
-    );
-  }, [searchParams, setSearchParams]);
 
   // The `#locations` hash an old global-search link carries also opens Cities.
   const hash = typeof window !== "undefined" ? window.location.hash : "";
@@ -160,9 +147,47 @@ export default function TripDetailPage() {
   // `?tab=` / `?edit=` deep links render the legacy tab views for this visit
   // only. The stored layout preference is left alone; only the layout toggle
   // changes it.
-  const { isOverride: isLegacyOverride, effectiveLayout } = resolveLegacyOverride(
-    navigationLayout,
-    searchParams
+  const { isOverride: isLegacyOverride, effectiveLayout: overrideLayout } =
+    resolveLegacyOverride(navigationLayout, searchParams);
+  // An old `?tab=locations` link opens the Cities tab: rewrite it to `?tab=cities`, keeping
+  // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
+  // and `?tab=daily` links open Timeline in the Tabs and Sidebar layouts; under the Chronicle
+  // layout the `tab` param is dropped so the link simply opens the Chronicle.
+  useEffect(() => {
+    const rawTab = searchParams.get("tab");
+    if (!isLegacyTabAlias(rawTab)) return;
+    const canonical = toTabId(rawTab);
+    if (!canonical) return;
+    const dropTab = navigationLayout === "chronicle" && isRetiredTabAlias(rawTab);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (dropTab) next.delete("tab");
+        else next.set("tab", canonical);
+        return next;
+      },
+      { replace: true }
+    );
+  }, [searchParams, setSearchParams, navigationLayout]);
+
+  // The sidebar needs the `md` breakpoint; below it a stored Sidebar layout shows Tabs.
+  const isNarrow = useIsNarrowViewport();
+  const effectiveLayout =
+    isNarrow && overrideLayout === "sidebar" ? "tabs" : overrideLayout;
+  const setLayout = useNavigationStore((state) => state.setLayout);
+  // Choosing Chronicle always leaves a full-editor visit; Tabs and Sidebar are saved.
+  const handleSelectLayout = useCallback(
+    (next: NavigationLayout) => {
+      setLayout(next);
+      if (next === "chronicle") {
+        setSearchParams((current) => clearLegacyParams(current), { replace: true });
+      }
+    },
+    [setLayout, setSearchParams]
+  );
+  const handleBackToChronicle = useCallback(
+    () => setSearchParams((current) => clearLegacyParams(current)),
+    [setSearchParams]
   );
 
   // Picking Chronicle in the layout toggle while a deep link is open means
@@ -368,7 +393,7 @@ export default function TripDetailPage() {
   const changeTab = useCallback(
     (tab: TabId) => {
       setActiveTab(tab);
-      setSearchParams({ tab });
+      setSearchParams((current) => buildTabParams(current, tab));
     },
     [setSearchParams]
   );
@@ -501,12 +526,16 @@ export default function TripDetailPage() {
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
       {/* Floating Trip Header - appears when main header scrolls out */}
-      <FloatingTripHeader trip={trip} observeRef={tripHeaderRef} />
+      <FloatingTripHeader
+        trip={trip}
+        observeRef={tripHeaderRef}
+        onBackToChronicle={isLegacyOverride ? handleBackToChronicle : undefined}
+      />
 
       {/* Main Content */}
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <main className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
         <Breadcrumbs
-          className="max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center"
+          className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${effectiveLayout === "chronicle" ? "!mb-1 sm:!mb-3" : ""}`}
           items={[
             {
               label: "Trips",
@@ -517,17 +546,32 @@ export default function TripDetailPage() {
           ]}
         />
 
-        {/* Trip Header */}
-        <TripHeroHeader
-          trip={trip}
-          tags={tags}
-          checklists={checklists}
-          userTimezone={userTimezone}
-          headerRef={tripHeaderRef}
-          onManageTags={() => setShowTagsModal(true)}
-          onShare={() => setShowShareModal(true)}
-          onDuplicate={() => setShowDuplicateDialog(true)}
-        />
+        {/* Trip Header: compact under the Chronicle, full hero for Tabs and Sidebar */}
+        {effectiveLayout === "chronicle" ? (
+          <TripCompactHeader
+            trip={trip}
+            tags={tags}
+            checklists={checklists}
+            userTimezone={userTimezone}
+            headerRef={tripHeaderRef}
+            activeLayout={effectiveLayout}
+            onSelectLayout={handleSelectLayout}
+            onManageTags={() => setShowTagsModal(true)}
+            onShare={() => setShowShareModal(true)}
+            onDuplicate={() => setShowDuplicateDialog(true)}
+          />
+        ) : (
+          <TripHeroHeader
+            trip={trip}
+            tags={tags}
+            checklists={checklists}
+            userTimezone={userTimezone}
+            headerRef={tripHeaderRef}
+            onManageTags={() => setShowTagsModal(true)}
+            onShare={() => setShowShareModal(true)}
+            onDuplicate={() => setShowDuplicateDialog(true)}
+          />
+        )}
 
         {/* Trip Series Navigation */}
         {trip.series && (
@@ -539,9 +583,15 @@ export default function TripDetailPage() {
         )}
 
         {/* Navigation Layout Toggle (Chronicle / Tabs / Sidebar) */}
-        <div className="flex justify-end mb-3">
-          <NavigationLayoutToggle />
-        </div>
+        {/* Under the Chronicle the toggle lives in the compact header's actions. */}
+        {effectiveLayout !== "chronicle" && (
+          <div className="flex justify-end mb-3">
+            <NavigationLayoutToggle
+              activeLayout={effectiveLayout}
+              onSelect={handleSelectLayout}
+            />
+          </div>
+        )}
 
         {isLegacyOverride && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 dark:border-dusk-700 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 text-sm">
@@ -550,9 +600,7 @@ export default function TripDetailPage() {
             </span>
             <button
               type="button"
-              onClick={() =>
-                setSearchParams((current) => clearLegacyParams(current))
-              }
+              onClick={handleBackToChronicle}
               className="font-semibold text-primary-600 dark:text-teal-300 hover:underline min-h-[36px]"
             >
               Back to Chronicle
@@ -587,7 +635,7 @@ export default function TripDetailPage() {
         /* Sidebar Layout Container - Desktop only when sidebar mode enabled */
         <div
           className={
-            effectiveLayout === "sidebar" ? "hidden md:flex md:gap-6" : ""
+            effectiveLayout === "sidebar" ? "md:flex md:gap-6" : ""
           }
         >
           {/* Sidebar Navigation - Desktop only when sidebar layout selected */}
@@ -652,9 +700,6 @@ export default function TripDetailPage() {
                           }
                           const target = toTabId(tab);
                           if (target) changeTab(target);
-                          if (tab === "itinerary") {
-                            setItineraryDay(options?.scrollToDate ?? null);
-                          }
                           if (options?.action === "add") {
                             // Handle specific actions if needed
                           }
@@ -662,37 +707,6 @@ export default function TripDetailPage() {
                         onToggleChecklistItem={handleToggleChecklistItem}
                         onNavigateToEntity={handleNavigateToEntity}
                         budgetData={budgetData}
-                      />
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-              )}
-
-              {/* Day Plan Tab: one day as a numbered list beside a map */}
-              {activeTab === "itinerary" && (
-                <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-navy-700 p-4 sm:p-6 animate-fadeIn">
-                  <ErrorBoundary>
-                    <Suspense
-                      fallback={
-                        <LoadingSpinner.FullPage message="Loading day plan…" />
-                      }
-                    >
-                      <ItineraryDayView
-                        tripId={tripId}
-                        tripStartDate={trip.startDate}
-                        tripEndDate={trip.endDate}
-                        tripTimezone={trip.timezone}
-                        activities={activitiesData || []}
-                        transportation={transportationData || []}
-                        lodging={lodgingData || []}
-                        locations={locations}
-                        initialDay={itineraryDay}
-                        onOpenTab={changeTab}
-                        onEditItem={(tab, itemId) => {
-                          // Same deep link the Timeline and Day By Day edit buttons write.
-                          setActiveTab(tab);
-                          setSearchParams({ tab, edit: String(itemId) });
-                        }}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -727,38 +741,7 @@ export default function TripDetailPage() {
                             if (target) changeTab(target);
                           }}
                           onRefresh={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
-                          }
-                        />
-                      </Suspense>
-                    </ErrorBoundary>
-                  </div>
-                </div>
-              )}
-
-              {/* Day By Day Tab */}
-              {activeTab === "daily" && (
-                <div className="space-y-6 animate-fadeIn">
-                  <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-6">
-                    <ErrorBoundary>
-                      <Suspense
-                        fallback={
-                          <LoadingSpinner.FullPage message="Loading daily view…" />
-                        }
-                      >
-                        <DailyView
-                          tripId={tripId}
-                          tripTitle={trip.title}
-                          tripTimezone={trip.timezone || undefined}
-                          userTimezone={userTimezone || undefined}
-                          tripStartDate={trip.startDate || undefined}
-                          tripEndDate={trip.endDate || undefined}
-                          onRefresh={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
+                            invalidateTripItems(queryClient, tripId)
                           }
                         />
                       </Suspense>
@@ -965,9 +948,7 @@ export default function TripDetailPage() {
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
+                            invalidateTripItems(queryClient, tripId)
                           }
                         />
                       </Suspense>

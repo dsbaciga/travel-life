@@ -1,5 +1,5 @@
 /**
- * Calendar-day helpers for the Timeline and Day By Day views.
+ * Calendar-day helpers for the Timeline.
  *
  * A trip's start and end are date-only values, so the list of days comes from
  * their YYYY-MM-DD parts and never from a Date built in the device zone. The

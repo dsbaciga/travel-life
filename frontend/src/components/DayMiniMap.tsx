@@ -74,7 +74,7 @@ export default function DayMiniMap({ locations, defaultExpanded = false }: DayMi
         >
           <UiIcon name="place" size={16} />
           <span className="text-sm font-medium">
-            {locations.length} location{locations.length !== 1 ? 's' : ''} - Show map
+            {locations.length} {locations.length === 1 ? 'place' : 'places'} - Show map
           </span>
           <UiIcon name="expand" size={16} />
         </button>
@@ -87,7 +87,7 @@ export default function DayMiniMap({ locations, defaultExpanded = false }: DayMi
           <div className="flex items-center justify-between bg-gray-50 dark:bg-dusk-800 px-3 py-2 border-b border-gray-200 dark:border-dusk-700">
             <span className="text-sm font-medium text-gray-700 dark:text-dusk-300 flex items-center gap-2">
               <UiIcon name="place" size={16} />
-              {locations.length} location{locations.length !== 1 ? 's' : ''}
+              {locations.length} {locations.length === 1 ? 'place' : 'places'}
             </span>
             <button
               type="button"

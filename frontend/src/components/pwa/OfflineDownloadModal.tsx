@@ -407,7 +407,7 @@ export default function OfflineDownloadModal({
                   Trip details & itinerary
                 </p>
                 <p className="text-xs text-slate dark:text-warm-gray/70">
-                  Locations, activities, transport, stays, journals, checklists
+                  Places, activities, transport, stays, journals, checklists
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -483,7 +483,7 @@ export default function OfflineDownloadModal({
                   Map tiles for trip area
                 </p>
                 <p className="text-xs text-slate dark:text-warm-gray/70">
-                  {sizeEstimate?.locationCount || 0} locations at multiple zoom levels
+                  {sizeEstimate?.locationCount || 0} places at multiple zoom levels
                 </p>
               </div>
               <div className="flex items-center gap-2">

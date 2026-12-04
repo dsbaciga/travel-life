@@ -1,7 +1,7 @@
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
- * Turn a day key the Timeline and Day By Day views group by ("Mon, Jan 15, 2025",
+ * Turn a day key the Timeline groups by ("Mon, Jan 15, 2025",
  * or "Mon Jan 15 2025" when no trip timezone is set) into YYYY-MM-DD.
  *
  * Those keys were already formatted in the trip's timezone, so the calendar day

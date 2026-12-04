@@ -32,7 +32,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   TRANSPORTATION: 'Transport',
   LODGING: 'Stay',
   ACTIVITY: 'Activity',
-  LOCATION: 'Location',
+  LOCATION: 'Place',
 };
 
 // Per-trip list query each accepted entity lands in (see useTripDetailQueries)

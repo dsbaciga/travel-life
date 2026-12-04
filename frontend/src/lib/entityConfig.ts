@@ -9,6 +9,8 @@
 
 import type { EntityType, LinkRelationship } from '../types/entityLink';
 import type { IconName } from '../components/ui/Icon';
+import type { LodgingType } from '../types/lodging';
+import type { TransportationType } from '../types/transportation';
 
 // =============================================================================
 // Entity Type Configuration
@@ -23,7 +25,7 @@ export interface EntityTypeConfig {
 
 export const ENTITY_TYPE_CONFIG: Record<EntityType, EntityTypeConfig> = {
   PHOTO: { label: 'Photo', pluralLabel: 'Photos', icon: 'photo', color: 'gray' },
-  LOCATION: { label: 'Location', pluralLabel: 'Locations', icon: 'place', color: 'blue' },
+  LOCATION: { label: 'Place', pluralLabel: 'Places', icon: 'place', color: 'blue' },
   ACTIVITY: { label: 'Activity', pluralLabel: 'Activities', icon: 'activity', color: 'green' },
   LODGING: { label: 'Stay', pluralLabel: 'Stays', icon: 'lodging', color: 'purple' },
   TRANSPORTATION: { label: 'Transport', pluralLabel: 'Transport', icon: 'transportation', color: 'orange' },
@@ -32,6 +34,37 @@ export const ENTITY_TYPE_CONFIG: Record<EntityType, EntityTypeConfig> = {
   PDF_IMPORT: { label: 'PDF Import', pluralLabel: 'PDF Imports', icon: 'pdf', color: 'gray' },
   SAVED_LINK: { label: 'Link', pluralLabel: 'Links', icon: 'savedLink', color: 'teal' },
   CUSTOM_ITEM: { label: 'Custom', pluralLabel: 'Custom', icon: 'custom', color: 'indigo' },
+};
+
+// =============================================================================
+// Stay and transport type labels
+// =============================================================================
+
+/** Sentence-case labels for every stay type; iterate `LODGING_TYPES` for the order. */
+export const LODGING_TYPE_LABELS: Record<LodgingType, string> = {
+  hotel: 'Hotel',
+  hostel: 'Hostel',
+  airbnb: 'Airbnb',
+  vacation_rental: 'Vacation rental',
+  camping: 'Camping',
+  resort: 'Resort',
+  motel: 'Motel',
+  bed_and_breakfast: 'Bed and breakfast',
+  apartment: 'Apartment',
+  friends_family: 'Friends or family',
+  other: 'Other',
+};
+
+/** Labels for every transport type; iterate `TRANSPORTATION_TYPES` for the order. */
+export const TRANSPORTATION_TYPE_LABELS: Record<TransportationType, string> = {
+  flight: 'Flight',
+  train: 'Train',
+  bus: 'Bus',
+  car: 'Car',
+  ferry: 'Ferry',
+  bicycle: 'Bicycle',
+  walk: 'Walk',
+  other: 'Other',
 };
 
 // =============================================================================

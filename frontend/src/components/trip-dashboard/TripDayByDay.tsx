@@ -13,13 +13,13 @@ interface TripDayByDayProps {
   activities: Activity[];
   transportation: Transportation[];
   lodging: Lodging[];
-  /** Open the Day Plan view on a day (YYYY-MM-DD). */
+  /** Open a day (YYYY-MM-DD). */
   onOpenDay: (dayKey: string) => void;
 }
 
 /**
  * The trip at a glance, one row per day: how many things are planned and
- * what the first of them are. Rows open that day in the Day Plan view.
+ * what the first of them are. Rows open that day.
  * Renders nothing for a trip without dates.
  */
 export default function TripDayByDay({

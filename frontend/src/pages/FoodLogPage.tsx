@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import foodLogService from "../services/foodLog.service";
 import { FOOD_RATINGS } from "../types/foodLog";
 import { ratingStars } from "../utils/foodLog";
+import { useTripLinks } from "../utils/tripLinks";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import FoodLogPhotoStrip from "../components/FoodLogPhotoStrip";
@@ -14,6 +15,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 /** Best meals across all trips: filter by minimum rating, order-again and text. */
 export default function FoodLogPage() {
+  const tripLinks = useTripLinks();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -83,8 +85,8 @@ export default function FoodLogPage() {
       ) : entries.length === 0 ? (
         <EmptyState
           icon="foodLog"
-          message="No meals found"
-          subMessage="Log dishes from the Food Log tab of a trip"
+          message="No meals yet"
+          subMessage="Log a meal on one of your trips and it shows up here."
         />
       ) : (
         <ul className="space-y-3">
@@ -102,7 +104,7 @@ export default function FoodLogPage() {
               <p className="text-sm text-gray-600 dark:text-dusk-400">
                 {entry.restaurantName} ·{" "}
                 <Link
-                  to={`/trips/${entry.trip.id}?tab=food-log`}
+                  to={tripLinks.itemUrl(entry.trip.id, { type: 'food', id: entry.id })}
                   className="text-primary-600 dark:text-gold hover:underline"
                 >
                   {entry.trip.title}

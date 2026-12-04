@@ -4,22 +4,16 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import formatCurrency from '../../utils/formatCurrency';
 import { formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
-
-const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
-};
+import { chronicleTypeLabel } from './chronicleTypes';
+import { friendlyZoneLabel } from './chronicleOptions';
 
 export interface ChroniclePrintDay {
   /** YYYY-MM-DD. */
   day: string;
-  /** 1-based position in the trip. */
-  dayNumber: number;
+  /** 1-based day of the trip, or null for a day before or after it. */
+  dayNumber: number | null;
+  /** Shown in place of "Day N", e.g. "Before the trip". */
+  dayLabel?: string;
   blocks: ChronicleBlock[];
 }
 
@@ -50,9 +44,10 @@ function printTimeLabel(block: ChronicleBlock): string {
  * Timeline and Daily itineraries use. Each time is shown in its own item's zone.
  */
 export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled = [], defaultCurrency }: ChroniclePrintableProps) {
+  const labelFor = (d: ChroniclePrintDay) => d.dayLabel ?? (d.dayNumber != null ? `Day ${d.dayNumber}` : '');
   const single = days.length === 1 ? days[0] : null;
   const subtitle = single
-    ? `Day ${single.dayNumber} · ${formatDateOnly(single.day)}`
+    ? [labelFor(single), formatDateOnly(single.day)].filter(Boolean).join(' · ')
     : days.length > 0
       ? `${formatDateOnly(days[0].day)} to ${formatDateOnly(days[days.length - 1].day)}`
       : '';
@@ -62,13 +57,15 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
       <div className="print-header">
         <h1 className="print-title">{tripTitle}</h1>
         {subtitle && <p className="print-dates">{subtitle}</p>}
-        <p className="print-timezone">Times are in each item's own time zone. Trip zone: {tripTimezone}</p>
+        <p className="print-timezone">Times are in each item's own time zone. Trip zone: {friendlyZoneLabel(tripTimezone)}</p>
       </div>
 
-      {days.map(({ day, dayNumber, blocks }) => (
+      {days.map((printDay) => {
+        const { day, blocks } = printDay;
+        return (
         <div key={day} className="print-day">
           <div className="print-day-header">
-            <span className="print-day-number">Day {dayNumber}</span>
+            <span className="print-day-number">{labelFor(printDay)}</span>
             <span className="print-day-date">{formatDateOnly(day)}</span>
           </div>
           {blocks.length === 0 ? (
@@ -78,7 +75,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
               {blocks.map((block) => (
                 <div key={block.key} className="print-item">
                   <div className="print-item-header">
-                    <span className="print-item-type">{TYPE_LABELS[block.entityType]}</span>
+                    <span className="print-item-type">{chronicleTypeLabel(block.entityType)}</span>
                     <span className="print-item-time">
                       {printTimeLabel(block)}
                     </span>
@@ -92,7 +89,7 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
                     </div>
                   )}
                   {block.confirmationNumber && (
-                    <div className="print-item-detail">Confirmation: {block.confirmationNumber}</div>
+                    <div className="print-item-detail">Confirmation number: {block.confirmationNumber}</div>
                   )}
                   {block.cost != null && block.cost > 0 && (
                     <div className="print-item-detail">
@@ -109,15 +106,16 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
             </div>
           )}
         </div>
-      ))}
+        );
+      })}
 
       {unscheduled.length > 0 && (
         <div className="print-unscheduled">
-          <div className="print-section-header">Not scheduled yet</div>
+          <div className="print-section-header">No day yet</div>
           <ul>
             {unscheduled.map((block) => (
               <li key={block.key}>
-                {TYPE_LABELS[block.entityType]}: {unscheduledTitle(block)}
+                {chronicleTypeLabel(block.entityType)}: {unscheduledTitle(block)}
               </li>
             ))}
           </ul>
@@ -127,15 +125,30 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
   );
 }
 
+/**
+ * The paper version under `.print-itinerary-wrapper` on document.body, the only thing the print
+ * stylesheet leaves visible (it hides `#root`). Kept mounted for the view on screen, like the
+ * Timeline's own wrapper, so a browser print (Ctrl+P, "Save as PDF") produces the itinerary instead
+ * of a blank page. It stays hidden on screen.
+ */
+export function ChroniclePrintMount(printable: ChroniclePrintableProps) {
+  return createPortal(
+    <div className="print-itinerary-wrapper">
+      <ChroniclePrintable {...printable} />
+    </div>,
+    document.body
+  );
+}
+
 export interface ChroniclePrintHostProps extends ChroniclePrintableProps {
   /** Called once the print dialog has closed, so the host can unmount. */
   onDone: () => void;
 }
 
 /**
- * Mounts the paper version under `.print-itinerary-wrapper` on document.body (the only thing the
- * print stylesheet leaves visible) and opens the print dialog once it is in the DOM. Mount it only
- * while printing so it never doubles up with the Timeline's own always-mounted itinerary.
+ * Mounts the paper version for a Print menu choice and opens the print dialog once it is in the DOM.
+ * Render it instead of the always-mounted {@link ChroniclePrintMount}, never beside it, so two
+ * itineraries never print.
  */
 export default function ChroniclePrintHost({ onDone, ...printable }: ChroniclePrintHostProps) {
   useEffect(() => {
@@ -151,10 +164,5 @@ export default function ChroniclePrintHost({ onDone, ...printable }: ChroniclePr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return createPortal(
-    <div className="print-itinerary-wrapper">
-      <ChroniclePrintable {...printable} />
-    </div>,
-    document.body
-  );
+  return <ChroniclePrintMount {...printable} />;
 }

@@ -16,11 +16,11 @@ export default function ChroniclePlaceChip({ place, endPlace }: ChroniclePlaceCh
   return (
     <span
       data-testid="chronicle-place-chip"
-      className="inline-flex max-w-full items-center gap-1 rounded-full border border-gray-200 bg-cream px-2 py-0.5 text-[11px] font-medium text-slate dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300"
+      className="inline-flex max-w-full items-center gap-1 rounded-full border border-gray-200 bg-cream px-2 py-0.5 text-xs font-medium text-slate dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300"
       title={label}
     >
-      <Icon name="place" size={12} className="shrink-0" />
-      <span className="truncate">{label}</span>
+      <Icon name="place" size={14} className="shrink-0" />
+      <span className="place-name truncate">{label}</span>
     </span>
   );
 }

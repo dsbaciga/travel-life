@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
@@ -27,11 +27,20 @@ import { convertDateTimeLocalToISO, formatTimeInTimezone } from '../../utils/tim
 import { getApiErrorMessage } from '../../lib/errors';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
+import formatCurrency from '../../utils/formatCurrency';
 import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import LinkPanel from '../LinkPanel';
 import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
+import MarkdownRenderer from '../MarkdownRenderer';
+import StarRating from './StarRating';
+import EmptyState from '../EmptyState';
+import { CHRONICLE_TYPES, chronicleSubtitle } from './chronicleTypes';
+import FieldError from './FieldError';
+import { fieldErrorProps } from './fieldErrorProps';
+import { itemNoun } from './chronicleOptions';
 import { placeLabel } from '../../utils/placeFromGeocode';
 import {
   buildInitialForm,
@@ -55,16 +64,34 @@ interface ChronicleInspectorProps {
   tripTimezone?: string;
   onOpenLegacyTab: (tab: TabId, editId?: number) => void;
   onDeleted?: () => void;
+  /**
+   * Reports whether the open block has unsaved edits. A parent can use it to hold back its own
+   * navigation (day changes, closing a panel) until the edits are saved or discarded.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Called with the key of the block the Inspector is still showing when the user chose to keep
+   * their edits instead of switching. A parent that has already moved its selection should move it
+   * back to this key. Without it the Inspector still keeps the edited block on screen.
+   */
+  onRevertSelection?: (key: string) => void;
+  /**
+   * Changes each time the parent opens Details on purpose (a row click, "Show details"). Focus moves
+   * to the Details heading then, so keyboard and screen reader users land on what opened.
+   */
+  focusToken?: number;
 }
 
-const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
+/** Validation messages by form field, shown next to the field. */
+type FormErrors = Partial<Record<keyof InspectorFormState, string>>;
+
+/** The id suffix of the input for each field that can show an error. */
+const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
+  name: 'name',
+  date: 'day',
+  endAt: 'end',
+  cost: 'cost',
+  notes: 'notes',
 };
 
 const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityType>> = {
@@ -119,15 +146,77 @@ function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number):
  * saving it untouched never rewrites cost, dates or names.
  */
 export default function ChronicleInspector(props: ChronicleInspectorProps) {
-  if (!props.block) {
-    return (
-      <div className="p-6 rounded-xl border border-dashed border-gray-300 dark:border-dusk-700 text-center text-xs text-slate dark:text-dusk-400">
-        Select a block in the stream to see its details, edit it or link places.
-      </div>
-    );
-  }
-  // Keyed by block so selecting another block starts from a clean form.
-  return <InspectorBody key={props.block.key} {...props} block={props.block} />;
+  const { onDirtyChange, onRevertSelection, focusToken } = props;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Details was opened on purpose (a row click): land on its heading. Not on a plain selection
+  // change, such as a map pin, which must not take focus from where the user is.
+  useEffect(() => {
+    if (focusToken) headingRef.current?.focus();
+  }, [focusToken]);
+
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+  // The block on screen. It follows the parent's selection unless the form has unsaved edits.
+  const [shown, setShown] = useState<ChronicleBlock | null>(props.block);
+  const [dirty, setDirty] = useState(false);
+  const incomingKey = props.block?.key ?? null;
+  const shownKey = shown?.key ?? null;
+  const following = !dirty || incomingKey === shownKey;
+
+  // Take the parent's block (and any background refresh of it) whenever nothing would be lost.
+  if (following && shown !== props.block) setShown(props.block);
+  const block = following ? props.block : shown;
+
+  const latest = useRef({ block: props.block, shownKey });
+  latest.current = { block: props.block, shownKey };
+  // The incoming key already asked about, so one pick never opens the dialog twice.
+  // `undefined` means nothing was asked yet; `null` is the "selection cleared" case.
+  const askedFor = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (incomingKey === shownKey) {
+      askedFor.current = undefined;
+      return;
+    }
+    if (!dirty || askedFor.current === incomingKey) return;
+    askedFor.current = incomingKey;
+    void confirm({
+      title: 'Discard unsaved changes?',
+      message: 'Your edits to this item will be lost.',
+      confirmLabel: 'Discard changes',
+      cancelLabel: 'Keep editing',
+      variant: 'warning',
+    }).then((discard) => {
+      if (discard) {
+        setDirty(false);
+        setShown(latest.current.block);
+      } else if (latest.current.shownKey) {
+        onRevertSelection?.(latest.current.shownKey);
+      }
+    });
+  }, [incomingKey, shownKey, dirty, confirm, onRevertSelection]);
+
+  return (
+    <>
+      {block ? (
+        // Keyed by block so a switch the user agreed to starts from a clean form.
+        <InspectorBody key={block.key} {...props} block={block} onDirtyReport={setDirty} headingRef={headingRef} />
+      ) : (
+        <div className="panel">
+          <EmptyState.Compact
+            icon="list"
+            message="Pick an item in the stream to see its details, edit it or link places."
+            className="py-4 text-sm"
+          />
+        </div>
+      )}
+      <ConfirmDialogComponent />
+    </>
+  );
 }
 
 /** A flight's full status (gate, terminal, delays, baggage) with a "Refresh status" button. */
@@ -159,8 +248,9 @@ function InspectorFlightStatus({
         type="button"
         onClick={handleRefresh}
         disabled={isSubmitting}
-        className="px-2.5 py-1 min-h-[32px] rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50 disabled:opacity-50"
+        className="btn-ghost-sm"
       >
+        <Icon name="sync" size={16} />
         {isSubmitting ? 'Refreshing…' : 'Refresh status'}
       </button>
     </div>
@@ -175,7 +265,13 @@ function InspectorBody({
   tripTimezone,
   onOpenLegacyTab,
   onDeleted,
-}: Omit<ChronicleInspectorProps, 'block'> & { block: ChronicleBlock }) {
+  onDirtyReport,
+  headingRef,
+}: Omit<ChronicleInspectorProps, 'block' | 'onDirtyChange' | 'onRevertSelection' | 'focusToken'> & {
+  block: ChronicleBlock;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onDirtyReport: (dirty: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const { isSubmitting, run } = useSubmitLock();
@@ -184,7 +280,7 @@ function InspectorBody({
   const [showLinks, setShowLinks] = useState(false);
   // "Move to no day": the save clears the item's start (and end) so it waits in the Triage tray.
   const [clearDay, setClearDay] = useState(false);
-
+  const [errors, setErrors] = useState<FormErrors>({});
   const initial = buildInitialForm(block, dayKey, defaultCurrency);
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
@@ -196,12 +292,32 @@ function InspectorBody({
     if (sameForm(form, seed)) setForm(initial);
   }
 
+  // Unsaved edits: the form differs from what was loaded, or "Move to no day" is armed.
+  const dirty = isEditing && (!sameForm(form, seed) || clearDay);
+  useEffect(() => {
+    onDirtyReport(dirty);
+  }, [dirty, onDirtyReport]);
+  // Leaving the block (an agreed switch, or the panel closing) leaves nothing unsaved behind.
+  useEffect(() => () => onDirtyReport(false), [onDirtyReport]);
+
+  // Page unload and reload warn while edits are open.
+  const warning = useUnsavedChangesWarning({ form, clearDay }, isEditing);
+  const { captureInitialValues } = warning;
+  useEffect(() => {
+    if (isEditing) captureInitialValues({ form: seed, clearDay: false });
+  }, [isEditing, seed, captureInitialValues]);
+
   const fields = getFieldSupport(block);
   const linkEntityType = LINKABLE_ENTITY_TYPE[block.entityType];
-  const typeLabel = TYPE_LABELS[block.entityType];
-  const typeNoun = typeLabel.toLowerCase();
-  const setField = <K extends keyof InspectorFormState>(key: K, value: InspectorFormState[K]) =>
+  const typeStyle = CHRONICLE_TYPES[block.entityType];
+  const typeLabel = typeStyle.label;
+  const typeNoun = itemNoun(block.entityType, block.raw?.transportType);
+  // The thing's own name, as the dialogs and toasts call it ("Check-out: Hotel" is the same stay).
+  const itemName = block.raw?.name || block.title;
+  const setField = <K extends keyof InspectorFormState>(key: K, value: InspectorFormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
+  };
 
   const invalidateBlockQueries = async () => {
     await Promise.all(
@@ -232,6 +348,13 @@ function InspectorBody({
   const endIso = () => (form.endAt ? convertDateTimeLocalToISO(form.endAt, formZone) : null);
   const text = (value: string) => value.trim() || null;
   const textChanged = (key: keyof InspectorFormState) => form[key] !== seed[key];
+  /** Shows the problems next to their fields and moves focus to the first one. */
+  const failWith = (found: FormErrors) => {
+    setErrors(found);
+    const first = (Object.keys(found) as Array<keyof InspectorFormState>)[0];
+    const target = first ? FIELD_IDS[first] : undefined;
+    if (target) window.setTimeout(() => document.getElementById(`${uid}-${target}`)?.focus(), 0);
+  };
 
   /** Builds the update for the block's entity, holding only what changed. */
   const saveChanges = async (): Promise<boolean> => {
@@ -243,15 +366,15 @@ function InspectorBody({
 
     if (fields.time && !clearDay) {
       if (seed.date && !form.date) {
-        toast.error('Pick a day to save this.');
+        failWith({ date: 'Pick a day to save this.' });
         return false;
       }
       if (!form.date && (form.time || form.endAt || form.arrivalAt)) {
-        toast.error('Pick a day before setting a time.');
+        failWith({ date: 'Pick a day before setting a time.' });
         return false;
       }
       if (form.date && form.endAt && endIso() && endIso()! <= toIso()) {
-        toast.error('The end time has to be after the start.');
+        failWith({ endAt: 'The end time has to be after the start.' });
         return false;
       }
     }
@@ -381,7 +504,7 @@ function InspectorBody({
         // An entry needs some content; fall back to the title when the text is cleared.
         const content = form.notes.trim() || name;
         if (!content) {
-          toast.error('Add a title or some text before saving.');
+          failWith({ notes: 'Add a title or some text before saving.' });
           return false;
         }
         payload.content = content;
@@ -395,7 +518,7 @@ function InspectorBody({
       if (nameChanged) payload.description = name;
       if (form.cost.trim() !== seed.cost.trim() || form.currency !== seed.currency) {
         if (!form.cost.trim() || !Number.isFinite(Number(form.cost))) {
-          toast.error('Enter an amount for this expense.');
+          failWith({ cost: 'Enter an amount for this expense.' });
           return false;
         }
         const costChanges = buildCostChanges();
@@ -413,17 +536,19 @@ function InspectorBody({
 
   const handleSave = () =>
     run(async () => {
+      setErrors({});
       if (fields.name && block.entityType !== 'journal' && !form.name.trim()) {
-        toast.error(
-          block.entityType === 'food' ? 'Add a restaurant name.' : 'Add a title before saving.'
-        );
+        failWith({
+          name: block.entityType === 'food' ? 'Add a restaurant name.' : 'Add a title before saving.',
+        });
         return;
       }
       try {
         const saved = await saveChanges();
         if (!saved) return;
+        warning.markSaved();
         await invalidateBlockQueries();
-        toast.success(clearDay ? 'Moved to no day. Find it in the Triage tray.' : 'Saved');
+        toast.success(clearDay ? 'Moved to no day yet. Find it in the Triage tray.' : 'Saved');
         setClearDay(false);
         setIsEditing(false);
       } catch (err) {
@@ -431,16 +556,22 @@ function InspectorBody({
       }
     });
 
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void handleSave();
+  };
+
   const handleCancel = () => {
     setForm(seed);
     setClearDay(false);
+    setErrors({});
     setIsEditing(false);
   };
 
   const handleDelete = async () => {
     const confirmed = await confirm({
       title: `Delete ${typeNoun}?`,
-      message: `"${block.title}" is removed from this trip. You can't undo this.`,
+      message: `"${itemName}" is removed from this trip. You can't undo this.`,
       confirmLabel: `Delete ${typeNoun}`,
       variant: 'danger',
     });
@@ -475,34 +606,37 @@ function InspectorBody({
     block.stayRole === 'check-out' ? 'Check-out' : block.stayRole === 'check-in' ? 'Check-in' : '';
   const dayLabel = whenLabel ? `${whenLabel} day` : 'Day';
   const timeLabel = whenLabel ? `${whenLabel} time` : 'Time';
-  const labelClass = 'block font-semibold text-slate dark:text-dusk-400 mb-1';
+  const labelClass = 'label text-xs mb-1';
+  const nameError = fieldErrorProps(`${uid}-name-error`, errors.name);
+  const dayError = fieldErrorProps(`${uid}-day-error`, errors.date);
+  const costError = fieldErrorProps(`${uid}-cost-error`, errors.cost);
+  const notesError = fieldErrorProps(`${uid}-notes-error`, errors.notes);
   const displayCost = block.raw?.cost ?? block.cost;
   const displayCurrency = block.raw?.currency ?? block.currency ?? defaultCurrency;
 
   return (
-    <div className="p-4 rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 space-y-3 text-sm">
+    <div className="panel space-y-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-primary-600 dark:text-gold">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${typeStyle.badge}`}
+        >
+          <Icon name={typeStyle.icon} size={14} />
+          <span className="sr-only">Details: </span>
           {typeLabel}
-        </span>
+        </h2>
         <div className="flex items-center gap-2">
           {!isEditing && (
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50"
-            >
+            <button type="button" onClick={() => setIsEditing(true)} className="btn-ghost-sm">
+              <Icon name="edit" size={16} />
               Edit
             </button>
           )}
           {linkEntityType && (
-            <button
-              type="button"
-              onClick={() => setShowLinks(true)}
-              className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 text-xs font-semibold text-charcoal dark:text-white hover:border-primary-400 dark:hover:border-gold/50 inline-flex items-center gap-1"
-            >
-              <Icon name="link" size={14} />
-              <span>Links</span>
+            <button type="button" onClick={() => setShowLinks(true)} className="btn-ghost-sm">
+              <Icon name="link" size={16} />
+              Links
             </button>
           )}
         </div>
@@ -513,10 +647,13 @@ function InspectorBody({
       )}
 
       {isEditing ? (
-        <div className="space-y-3 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3 text-sm">
           {fields.name && (
             <div>
-              <label htmlFor={`${uid}-name`} className={labelClass}>
+              <label
+                htmlFor={`${uid}-name`}
+                className={`${labelClass} ${block.entityType === 'journal' ? '' : 'label-required'}`}
+              >
                 {block.entityType === 'food'
                   ? 'Restaurant'
                   : block.entityType === 'expense'
@@ -528,8 +665,11 @@ function InspectorBody({
                 type="text"
                 value={form.name}
                 onChange={(e) => setField('name', e.target.value)}
-                className="input w-full text-xs"
+                className={`input w-full text-sm ${nameError.errorClass}`}
+                aria-invalid={nameError['aria-invalid']}
+                aria-describedby={nameError['aria-describedby']}
               />
+              <FieldError id={`${uid}-name-error`} message={errors.name} />
             </div>
           )}
 
@@ -543,12 +683,18 @@ function InspectorBody({
                 type="text"
                 value={form.dish}
                 onChange={(e) => setField('dish', e.target.value)}
-                className="input w-full text-xs"
+                className="input w-full text-sm"
               />
             </div>
           )}
 
-          <InspectorKindFields uid={uid} fields={fields} form={form} setField={setField} />
+          <InspectorKindFields
+            uid={uid}
+            fields={fields}
+            form={form}
+            setField={setField}
+            errors={errors}
+          />
 
           {(fields.day || fields.time || fields.rating) && (
             <div className="grid grid-cols-2 gap-2">
@@ -562,8 +708,11 @@ function InspectorBody({
                     type="date"
                     value={form.date}
                     onChange={(e) => setField('date', e.target.value)}
-                    className="input w-full text-xs"
+                    className={`input w-full text-sm ${dayError.errorClass}`}
+                    aria-invalid={dayError['aria-invalid']}
+                    aria-describedby={dayError['aria-describedby']}
                   />
+                  <FieldError id={`${uid}-day-error`} message={errors.date} />
                 </div>
               )}
 
@@ -577,28 +726,21 @@ function InspectorBody({
                     type="time"
                     value={form.time}
                     onChange={(e) => setField('time', e.target.value)}
-                    className="input w-full text-xs"
+                    className="input w-full text-sm"
                   />
                 </div>
               )}
 
               {fields.rating && (
                 <div>
-                  <label htmlFor={`${uid}-rating`} className={labelClass}>
+                  <span id={`${uid}-rating-label`} className={labelClass}>
                     Rating
-                  </label>
-                  <select
-                    id={`${uid}-rating`}
+                  </span>
+                  <StarRating
                     value={form.rating}
-                    onChange={(e) => setField('rating', Number(e.target.value))}
-                    className="input w-full text-xs"
-                  >
-                    {[5, 4, 3, 2, 1].map((r) => (
-                      <option key={r} value={r}>
-                        {r} {r === 1 ? 'star' : 'stars'}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(rating) => setField('rating', rating)}
+                    label="Rating"
+                  />
                 </div>
               )}
             </div>
@@ -613,24 +755,16 @@ function InspectorBody({
           )}
 
           {fields.clearDay && !block.unscheduled && !clearDay && (
-            <button
-              type="button"
-              onClick={() => setClearDay(true)}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-            >
+            <button type="button" onClick={() => setClearDay(true)} className="btn-link-sm">
               Move to no day
             </button>
           )}
           {clearDay && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 p-2">
               <p className="text-slate dark:text-dusk-400">
-                Saving takes this off its day and into the Triage tray.
+                Saving takes this off its day. It waits in the Triage tray with no day yet.
               </p>
-              <button
-                type="button"
-                onClick={() => setClearDay(false)}
-                className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
-              >
+              <button type="button" onClick={() => setClearDay(false)} className="btn-link-sm">
                 Keep on its day
               </button>
             </div>
@@ -641,6 +775,7 @@ function InspectorBody({
             fields={clearDay ? { ...fields, endAt: false, transport: false } : fields}
             form={form}
             setField={setField}
+            errors={errors}
           />
 
           {fields.cost && (
@@ -656,16 +791,19 @@ function InspectorBody({
                   min="0"
                   value={form.cost}
                   onChange={(e) => setField('cost', e.target.value)}
-                  className="input w-full text-xs"
+                  className={`input w-full text-sm ${costError.errorClass}`}
+                  aria-invalid={costError['aria-invalid']}
+                  aria-describedby={costError['aria-describedby']}
                 />
                 <CurrencySelect
                   value={form.currency}
                   onChange={(code) => setField('currency', code)}
                   allowEmpty={false}
-                  className="input text-xs"
+                  className="input text-sm"
                   aria-label="Currency"
                 />
               </div>
+              <FieldError id={`${uid}-cost-error`} message={errors.cost} />
             </div>
           )}
 
@@ -715,53 +853,52 @@ function InspectorBody({
               rows={block.entityType === 'journal' ? 4 : 3}
               value={form.notes}
               onChange={(e) => setField('notes', e.target.value)}
-              className="input w-full text-xs"
+              className={`input w-full text-sm ${notesError.errorClass}`}
+              aria-invalid={notesError['aria-invalid']}
+              aria-describedby={notesError['aria-describedby']}
             />
+            <FieldError id={`${uid}-notes-error`} message={errors.notes} />
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-dusk-700">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline"
-            >
+            <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
+              <Icon name="delete" size={16} />
               Delete
             </button>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCancel}
-                className="btn btn-secondary text-xs py-1.5 px-3"
+                className="btn btn-secondary btn-sm"
                 disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={handleSave}
-                className="btn btn-primary text-xs py-1.5 px-3"
+                type="submit"
+                className="btn btn-primary btn-sm"
                 disabled={isSubmitting}
               >
                 {isSubmitting ? 'Saving…' : 'Save'}
               </button>
             </div>
           </div>
-        </div>
+        </form>
       ) : (
         <>
           <div>
-            <h3 className="font-display font-bold text-base text-charcoal dark:text-white">
+            <h3 className="font-display text-xl font-semibold text-charcoal dark:text-white">
               {block.title}
             </h3>
-            {block.subtitle && (
-              <p className="text-xs text-slate dark:text-dusk-400 mt-0.5">{block.subtitle}</p>
+            {chronicleSubtitle(block) && (
+              <p className="mt-0.5 text-sm text-slate dark:text-dusk-400">{chronicleSubtitle(block)}</p>
             )}
           </div>
 
-          <dl className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-gray-100 dark:border-dusk-700">
+          <dl className="grid grid-cols-2 gap-2 text-sm pt-2 border-t border-gray-100 dark:border-dusk-700">
             <div>
               <dt className="text-slate dark:text-dusk-400">Time</dt>
-              <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
+              <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
                 {block.unscheduled
                   ? 'No day yet'
                   : block.time
@@ -771,10 +908,8 @@ function InspectorBody({
             </div>
             <div>
               <dt className="text-slate dark:text-dusk-400">Cost</dt>
-              <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
-                {displayCost != null
-                  ? `${displayCurrency} ${displayCost.toLocaleString()}`.trim()
-                  : 'Not set'}
+              <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
+                {displayCost != null ? formatCurrency(displayCost, displayCurrency) : 'Not set'}
               </dd>
             </div>
             {(block.place || block.endPlace) && (
@@ -790,8 +925,8 @@ function InspectorBody({
             )}
             {block.confirmationNumber && (
               <div className="col-span-2">
-                <dt className="text-slate dark:text-dusk-400">Confirmation</dt>
-                <dd className="font-mono font-semibold text-charcoal dark:text-white mt-0.5">
+                <dt className="text-slate dark:text-dusk-400">Confirmation number</dt>
+                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
                   {block.confirmationNumber}
                 </dd>
               </div>
@@ -815,27 +950,25 @@ function InspectorBody({
 
           {block.notes && (
             <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <div className="text-xs font-semibold text-slate dark:text-dusk-400 mb-1">Notes</div>
-              <p className="text-xs text-charcoal dark:text-warm-gray whitespace-pre-wrap leading-relaxed">
-                {block.notes}
-              </p>
+              <div className="eyebrow mb-1 text-slate dark:text-dusk-400">Notes</div>
+              <div className={block.entityType === 'journal' ? 'journal-prose' : ''}>
+                <MarkdownRenderer content={block.notes} compact />
+              </div>
             </div>
           )}
 
-          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between text-xs">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="font-semibold text-red-700 dark:text-red-300 hover:underline"
-            >
+          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between">
+            <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
+              <Icon name="delete" size={16} />
               Delete
             </button>
             <button
               type="button"
               onClick={() => onOpenLegacyTab(block.legacyTab, block.entityId)}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+              className="btn-link-sm"
             >
-              Open full form →
+              <span>Open full form</span>
+              <Icon name="chevronRight" size={16} />
             </button>
           </div>
         </>
@@ -857,3 +990,4 @@ function InspectorBody({
     </div>
   );
 }
+

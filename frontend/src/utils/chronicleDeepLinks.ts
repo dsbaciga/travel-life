@@ -1,4 +1,4 @@
-import { toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
+import { isRetiredTabAlias, toTabId, type TabId } from '../components/trip-detail/tripDetailTabs';
 import type { NavigationLayout } from '../store/navigationStore';
 
 /**
@@ -20,9 +20,30 @@ export function resolveLegacyOverride(
   storedLayout: NavigationLayout,
   searchParams: URLSearchParams
 ): LegacyOverrideState {
-  const hasTab = toTabId(searchParams.get('tab')) !== null;
+  const rawTab = searchParams.get('tab');
+  // The Day plan and Day by day tabs are gone because the Chronicle covers them: an old
+  // `?tab=itinerary` or `?tab=daily` link opens the Chronicle itself, not the full editor.
+  const hasTab = toTabId(rawTab) !== null && !(storedLayout === 'chronicle' && isRetiredTabAlias(rawTab));
   const isOverride = storedLayout === 'chronicle' && hasTab;
   return { isOverride, effectiveLayout: isOverride ? 'tabs' : storedLayout };
+}
+
+/**
+ * Params the Chronicle reads to restore where you were: `day` (YYYY-MM-DD), `item`
+ * (`<type>-<id>`), `view` (`cities`), `place` (place id) and `phase` (`plan|go|relive`).
+ * They survive every tab change and every trip to the full editor and back.
+ */
+export const CHRONICLE_STATE_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
+
+/** URL params for opening a tab: just `tab`, plus any Chronicle state params in `current`. */
+export function buildTabParams(current: URLSearchParams, tab: TabId): URLSearchParams {
+  const next = new URLSearchParams();
+  next.set('tab', tab);
+  for (const key of CHRONICLE_STATE_PARAMS) {
+    const value = current.get(key);
+    if (value != null) next.set(key, value);
+  }
+  return next;
 }
 
 /** URL params that open `tab` (and optionally an item to edit), keeping the rest. */
@@ -38,11 +59,16 @@ export function buildLegacyParams(
   return next;
 }
 
-/** URL params with the legacy override removed, returning to the Chronicle. */
+/**
+ * URL params with the legacy override removed, returning to the Chronicle. Keeps the
+ * Chronicle state params and drops the one-shot `highlight` and `action` leftovers.
+ */
 export function clearLegacyParams(current: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(current);
   next.delete('tab');
   next.delete('edit');
   next.delete('photo');
+  next.delete('highlight');
+  next.delete('action');
   return next;
 }

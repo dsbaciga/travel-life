@@ -337,7 +337,7 @@ export default function AlbumDetailPage() {
               {/* Entity Linking Info */}
               <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
                 <p className="text-sm text-blue-700 dark:text-blue-300">
-                  <Icon name="lightbulb" size={16} className="align-text-bottom" /> Use the link button in the album header to connect this album to locations, activities, and other trip entities.
+                  <Icon name="lightbulb" size={16} className="align-text-bottom" /> Use the link button in the album header to connect this album to places, activities, and other trip entities.
                 </p>
               </div>
               <div className="flex gap-2">

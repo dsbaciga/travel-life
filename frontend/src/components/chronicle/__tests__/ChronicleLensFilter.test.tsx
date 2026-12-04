@@ -62,8 +62,8 @@ describe('ChronicleLensFilter', () => {
       />
     );
 
-    // Desktop pill button for Food
-    const foodButtons = screen.getAllByRole('button', { name: /Food/i });
+    // Desktop chip for Meals
+    const foodButtons = screen.getAllByRole('button', { name: /Meals/i });
     await user.click(foodButtons[0]);
     expect(onChange).toHaveBeenCalledWith('food');
   });

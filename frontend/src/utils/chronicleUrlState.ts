@@ -1,0 +1,171 @@
+import type { TripPhase } from '../hooks/useTripPhase';
+import type { ChronicleBlock, ChronicleEntityType } from './dayChronicle';
+
+/**
+ * The Chronicle's place in the URL, so a link or a return from another tab lands where you were.
+ *
+ *   day=YYYY-MM-DD        the selected day
+ *   item=<type>-<id>      the open item (activity, transportation, lodging, custom, food, journal, expense)
+ *   view=cities           the Cities browse view; absent means Days
+ *   place=<location id>   the place highlighted in the Cities view
+ *   phase=plan|go|relive  only when the user overrode the automatic phase
+ */
+export const CHRONICLE_URL_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
+
+type ChronicleUrlParam = (typeof CHRONICLE_URL_PARAMS)[number];
+
+export interface ChronicleItemRef {
+  type: ChronicleEntityType;
+  id: number;
+}
+
+export interface ChronicleUrlState {
+  day: string | null;
+  item: ChronicleItemRef | null;
+  view: 'cities' | null;
+  place: number | null;
+  phase: TripPhase | null;
+}
+
+const ITEM_TYPES: readonly ChronicleEntityType[] = [
+  'activity',
+  'transportation',
+  'lodging',
+  'custom',
+  'food',
+  'journal',
+  'expense',
+];
+const PHASES: readonly TripPhase[] = ['plan', 'go', 'relive'];
+
+export function isValidDayKey(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** `activity-12` to `{ type: 'activity', id: 12 }`, or null. */
+export function parseItemParam(value: string | null | undefined): ChronicleItemRef | null {
+  const match = value?.match(/^([a-z]+)-(\d+)$/);
+  if (!match) return null;
+  const type = match[1] as ChronicleEntityType;
+  const id = Number(match[2]);
+  if (!ITEM_TYPES.includes(type) || !Number.isSafeInteger(id) || id <= 0) return null;
+  return { type, id };
+}
+
+export function formatItemParam(ref: ChronicleItemRef): string {
+  return `${ref.type}-${ref.id}`;
+}
+
+/** The item a block key stands for: `lodging-12-check-in` is the stay `lodging-12`. */
+export function blockKeyToItem(key: string | null | undefined): ChronicleItemRef | null {
+  const match = key?.match(/^([a-z]+)-(\d+)(?:-(?:check-in|staying|check-out))?$/);
+  return match ? parseItemParam(`${match[1]}-${match[2]}`) : null;
+}
+
+export interface ParsedChronicleUrl {
+  state: ChronicleUrlState;
+  /** Chronicle params that are present but unusable. They should be removed. */
+  invalid: ChronicleUrlParam[];
+}
+
+/** Reads the Chronicle's params. A value that does not parse is left out and listed in `invalid`. */
+export function parseChronicleUrlState(params: URLSearchParams): ParsedChronicleUrl {
+  const state: ChronicleUrlState = { day: null, item: null, view: null, place: null, phase: null };
+  const invalid: ChronicleUrlParam[] = [];
+
+  const day = params.get('day');
+  if (day !== null) {
+    if (isValidDayKey(day)) state.day = day;
+    else invalid.push('day');
+  }
+  const item = params.get('item');
+  if (item !== null) {
+    state.item = parseItemParam(item);
+    if (!state.item) invalid.push('item');
+  }
+  const view = params.get('view');
+  if (view !== null) {
+    if (view === 'cities') state.view = 'cities';
+    else invalid.push('view');
+  }
+  const place = params.get('place');
+  if (place !== null) {
+    if (/^\d+$/.test(place) && Number(place) > 0) state.place = Number(place);
+    else invalid.push('place');
+  }
+  const phase = params.get('phase');
+  if (phase !== null) {
+    if ((PHASES as readonly string[]).includes(phase)) state.phase = phase as TripPhase;
+    else invalid.push('phase');
+  }
+  return { state, invalid };
+}
+
+/**
+ * A copy of `current` with the Chronicle params in `patch` set (or removed for null). Params the
+ * Chronicle does not own are kept, and a key missing from `patch` is left as it is.
+ */
+export function applyChronicleUrlState(
+  current: URLSearchParams,
+  patch: { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] }
+): URLSearchParams {
+  const next = new URLSearchParams(current);
+  const set = (key: ChronicleUrlParam, value: string | null) => {
+    if (value === null) next.delete(key);
+    else next.set(key, value);
+  };
+  if ('day' in patch) set('day', patch.day ?? null);
+  if ('item' in patch) set('item', patch.item ? formatItemParam(patch.item) : null);
+  if ('view' in patch) set('view', patch.view ?? null);
+  if ('place' in patch) set('place', patch.place != null ? String(patch.place) : null);
+  if ('phase' in patch) set('phase', patch.phase ?? null);
+  return next;
+}
+
+/** A copy of `current` without the named Chronicle params. */
+export function removeChronicleParams(current: URLSearchParams, keys: readonly ChronicleUrlParam[]): URLSearchParams {
+  const next = new URLSearchParams(current);
+  keys.forEach((key) => next.delete(key));
+  return next;
+}
+
+export type ChronicleBlockRef = Pick<ChronicleBlock, 'key' | 'entityType' | 'entityId' | 'stayRole'>;
+
+const STAY_ROLE_ORDER = ['check-in', 'check-out', 'staying'] as const;
+
+/**
+ * The key of the block on one day that shows `ref`. A stay can show two blocks on a day (a same-day
+ * check-out and check-in); the check-in is preferred, then check-out, then "staying".
+ */
+export function resolveItemBlockKey(ref: ChronicleItemRef, dayBlocks: readonly ChronicleBlockRef[]): string | null {
+  const matches = dayBlocks.filter((b) => b.entityType === ref.type && b.entityId === ref.id);
+  if (matches.length === 0) return null;
+  if (ref.type !== 'lodging') return matches[0].key;
+  for (const role of STAY_ROLE_ORDER) {
+    const hit = matches.find((b) => b.stayRole === role);
+    if (hit) return hit.key;
+  }
+  return matches[0].key;
+}
+
+/**
+ * The day an item opens on when the URL names no day: the first day with its block, and for a stay
+ * its check-in day.
+ */
+export function findItemDay(
+  days: readonly string[],
+  blocksByDay: ReadonlyMap<string, readonly ChronicleBlockRef[]>,
+  ref: ChronicleItemRef
+): string | null {
+  let firstDay: string | null = null;
+  for (const day of days) {
+    const matches = (blocksByDay.get(day) ?? []).filter((b) => b.entityType === ref.type && b.entityId === ref.id);
+    if (matches.length === 0) continue;
+    if (ref.type !== 'lodging') return day;
+    if (matches.some((b) => b.stayRole === 'check-in')) return day;
+    firstDay ??= day;
+  }
+  return firstDay;
+}

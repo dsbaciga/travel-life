@@ -10,10 +10,10 @@ import {
   createLinkedPointResolver,
   titleCase,
   toPoint,
-  type AgendaItem,
   type AgendaPoint,
   type LocationLink,
-} from './dayAgenda';
+} from './agendaPoints';
+import type { AgendaItem } from './dayAgenda';
 import { dayKeyInTimezone } from './timezone';
 import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
@@ -67,6 +67,9 @@ export interface ChronicleBlock {
   place?: ChroniclePlace | null;
   /** Transport only: the place the journey ends at. */
   endPlace?: ChroniclePlace | null;
+  /** Transport only: the two endpoint names the title joins, so a row can draw an arrow between them. */
+  fromName?: string | null;
+  toName?: string | null;
   /** Flight transport only: the live status (gate, terminal, delays, baggage) the trip already loaded. */
   flightTracking?: FlightTracking | null;
   /** Legacy trip tab for fallback editing/deep-linking. */
@@ -167,6 +170,30 @@ function dateOnlyKey(value: string | null | undefined): string | null {
 
 type Draft = Omit<ChronicleBlock, 'number'>;
 
+/**
+ * The wording of a row, in one place. The Chronicle, the dashboard's Today and the
+ * shared trip page all take their titles from here.
+ */
+
+/** "Check in: Hotel Alfama", "Check out: Hotel Alfama" or "Staying at Hotel Alfama". */
+export function stayRowTitle(role: StayRole, name: string): string {
+  if (role === 'check-in') return `Check in: ${name}`;
+  if (role === 'check-out') return `Check out: ${name}`;
+  return `Staying at ${name}`;
+}
+
+/** "Lisbon to Porto" as text (a row may draw an arrow between the names), or the kind when a name is missing. */
+export function transportRowTitle(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  type: string
+): string {
+  return from && to ? `${from} to ${to}` : titleCase(type);
+}
+
+/** What an entry with no title of its own is called. */
+export const UNTITLED_JOURNAL_ENTRY = 'Untitled entry';
+
 /** The lookups and per-entity block builders the day stream and the unscheduled list share. */
 function createDraftFactories({
   locations,
@@ -234,8 +261,11 @@ function createDraftFactories({
       entityType: 'transportation',
       entityId: leg.id,
       lens: 'logistics',
-      title: from && to ? `${from} → ${to}` : titleCase(leg.type),
-      subtitle: [titleCase(leg.type), carrier].filter(Boolean).join(' · ') || null,
+      title: transportRowTitle(from, to, leg.type),
+      // The carrier and number; the kind of transport only when the title does not say it already.
+      subtitle: carrier || (from && to ? titleCase(leg.type) : null),
+      fromName: from || null,
+      toName: to || null,
       notes: leg.notes ?? null,
       time: leg.departureTime,
       timezone,
@@ -282,14 +312,13 @@ function createDraftFactories({
   const lodgingDraft = (stay: Lodging, timezone: string, stayRole: StayRole): Draft => {
     const time =
       stayRole === 'check-in' ? stay.checkInDate : stayRole === 'check-out' ? stay.checkOutDate : null;
-    const roleLabel =
-      stayRole === 'check-in' ? 'Check-in' : stayRole === 'check-out' ? 'Check-out' : 'Staying';
+    const title = stayRowTitle(stayRole, stay.name);
     return {
       key: `lodging-${stay.id}-${stayRole}`,
       entityType: 'lodging',
       entityId: stay.id,
       lens: 'logistics',
-      title: `${roleLabel}: ${stay.name}`,
+      title,
       subtitle: [titleCase(stay.type), stay.address].filter(Boolean).join(' · ') || null,
       notes: stay.notes ?? null,
       time,
@@ -373,7 +402,7 @@ function createDraftFactories({
     entityId: meal.id,
     lens: 'food',
     title: meal.dish ? `${meal.dish} at ${meal.restaurantName}` : meal.restaurantName,
-    subtitle: meal.orderAgain ? 'Would order again' : 'Food log',
+    subtitle: meal.orderAgain ? 'Would order again' : null,
     notes: meal.notes ?? null,
     time,
     timezone,
@@ -407,9 +436,9 @@ function createDraftFactories({
     entityType: 'journal',
     entityId: entry.id,
     lens: 'journal',
-    title: entry.title || 'Journal Entry',
+    title: entry.title || UNTITLED_JOURNAL_ENTRY,
     subtitle:
-      [entry.mood, entry.weatherNotes].filter(Boolean).join(' · ') || (day ? 'Journal' : 'Whole trip'),
+      [entry.mood, entry.weatherNotes].filter(Boolean).join(' · ') || (day ? null : 'Whole trip'),
     notes: entry.content || null,
     time: null,
     timezone,
@@ -442,7 +471,7 @@ function createDraftFactories({
     entityId: expense.id,
     lens: expense.category === 'food' ? 'food' : 'activity',
     title: expense.description,
-    subtitle: `Expense · ${titleCase(expense.category)}`,
+    subtitle: titleCase(expense.category),
     notes: expense.notes ?? null,
     time: null,
     timezone,
@@ -714,12 +743,7 @@ export function chronicleBlocksToAgendaItems(blocks: ChronicleBlock[]): AgendaIt
   return blocks.map((b) => ({
     key: b.key,
     number: b.number,
-    type:
-      b.entityType === 'transportation'
-        ? 'transportation'
-        : b.entityType === 'lodging'
-          ? 'lodging'
-          : 'activity',
+    type: b.entityType,
     entityId: b.entityId,
     title: b.title,
     subtitle: b.subtitle,
@@ -728,11 +752,8 @@ export function chronicleBlocksToAgendaItems(blocks: ChronicleBlock[]): AgendaIt
     allDay: b.allDay,
     point: b.point,
     endPoint: b.endPoint,
-    tab:
-      b.entityType === 'transportation'
-        ? 'transportation'
-        : b.entityType === 'lodging'
-          ? 'lodging'
-          : 'activities',
+    tab: b.legacyTab,
+    fromName: b.fromName ?? null,
+    toName: b.toName ?? null,
   }));
 }

@@ -699,7 +699,7 @@ describe("ActivityManager", () => {
       // Match on the heading text only, ignoring the icon
       const headings = screen.getAllByRole("heading");
       const scheduledHeading = headings.find(h => h.textContent?.toLowerCase().includes("scheduled activities"));
-      const unscheduledHeading = headings.find(h => h.textContent?.toLowerCase().includes("unscheduled activities"));
+      const unscheduledHeading = headings.find(h => h.textContent?.toLowerCase().includes("activities with no day yet"));
 
       expect(scheduledHeading).toBeDefined();
       expect(unscheduledHeading).toBeDefined();

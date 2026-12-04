@@ -11,10 +11,12 @@ import bookingDeadlineService from '../../services/bookingDeadline.service';
 import { DEADLINE_KIND_LABELS, type UpcomingBookingDeadline } from '../../types/bookingDeadline';
 import { formatDateTimeInTimezone } from '../../utils/timezone';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import { useTripLinks, type TripItemType } from '../../utils/tripLinks';
 
 export default function DeadlinesWidget() {
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
+  const tripLinks = useTripLinks();
 
   const { data: deadlines } = useQuery<UpcomingBookingDeadline[]>({
     queryKey: ['deadlines', 'upcoming'],
@@ -30,6 +32,15 @@ export default function DeadlinesWidget() {
     },
     onError: () => toast.error("Couldn't dismiss deadline. Try again."),
   });
+
+  // The booking a deadline belongs to, when it has one; otherwise the Deadlines tab.
+  const deadlineUrl = (d: UpcomingBookingDeadline): string => {
+    if (d.entityType && d.entityId != null) {
+      const type: TripItemType = d.entityType;
+      return tripLinks.itemUrl(d.trip.id, { type, id: d.entityId });
+    }
+    return tripLinks.itemUrl(d.trip.id, { type: 'deadline', id: d.id });
+  };
 
   if (!deadlines || deadlines.length === 0) {
     return null;
@@ -64,7 +75,7 @@ export default function DeadlinesWidget() {
                 </p>
                 <p className="text-sm text-gray-600 dark:text-dusk-400 break-words">
                   <Link
-                    to={`/trips/${d.trip.id}`}
+                    to={deadlineUrl(d)}
                     className="hover:underline text-primary-600 dark:text-gold break-words"
                   >
                     {d.trip.title}

@@ -75,7 +75,8 @@ function InvalidateOnResize() {
 export default function AgendaMap({ items, activeKey, onSelect, className = 'h-full' }: AgendaMapProps) {
   const tiles = useMapTiles();
 
-  const pinned = useMemo(() => items.filter((item) => item.point !== null), [items]);
+  // Untimed items have number 0: they are listed under "Also today" and have no pin.
+  const pinned = useMemo(() => items.filter((item) => item.point !== null && item.number > 0), [items]);
 
   const points = useMemo<[number, number][]>(() => {
     const all: [number, number][] = [];

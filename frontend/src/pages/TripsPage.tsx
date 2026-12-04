@@ -26,6 +26,7 @@ import TripListView from '../components/TripListView';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import type { MultiSelectOption } from '../components/MultiSelectDropdown';
 import Icon from '../components/ui/Icon';
+import SegmentedControl from '../components/ui/SegmentedControl';
 
 type SortOption = 'startDate-desc' | 'startDate-asc' | 'title-asc' | 'title-desc' | 'status';
 type ViewMode = 'grid' | 'kanban' | 'list';
@@ -544,47 +545,19 @@ export default function TripsPage() {
               Compare
             </Link>
             {/* View Mode Toggle */}
-            <div className="flex rounded-lg border border-primary-200 dark:border-gold/30 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => { setViewMode('grid'); setCurrentPage(1); }}
-                className={`px-3 py-1.5 text-sm font-medium transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-primary-500 dark:bg-gold text-white dark:text-navy-900'
-                    : 'bg-white dark:bg-navy-800 text-slate dark:text-warm-gray/70 hover:bg-parchment dark:hover:bg-navy-700'
-                }`}
-                title="Grid view"
-                aria-label="Grid view"
-              >
-                <Icon name="grid" />
-              </button>
-              <button
-                type="button"
-                onClick={() => { setViewMode('list'); setCurrentPage(1); }}
-                className={`px-3 py-1.5 text-sm font-medium transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-primary-500 dark:bg-gold text-white dark:text-navy-900'
-                    : 'bg-white dark:bg-navy-800 text-slate dark:text-warm-gray/70 hover:bg-parchment dark:hover:bg-navy-700'
-                }`}
-                title="List view"
-                aria-label="List view"
-              >
-                <Icon name="list" />
-              </button>
-              <button
-                type="button"
-                onClick={() => { setViewMode('kanban'); setCurrentPage(1); }}
-                className={`px-3 py-1.5 text-sm font-medium transition-colors ${
-                  viewMode === 'kanban'
-                    ? 'bg-primary-500 dark:bg-gold text-white dark:text-navy-900'
-                    : 'bg-white dark:bg-navy-800 text-slate dark:text-warm-gray/70 hover:bg-parchment dark:hover:bg-navy-700'
-                }`}
-                title="Kanban view"
-                aria-label="Kanban view"
-              >
-                <Icon name="dashboard" />
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="Trip view"
+              value={viewMode}
+              onChange={(mode) => {
+                setViewMode(mode);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: 'grid', label: 'Grid view', title: 'Grid view', icon: 'grid', iconOnly: true },
+                { value: 'list', label: 'List view', title: 'List view', icon: 'list', iconOnly: true },
+                { value: 'kanban', label: 'Kanban view', title: 'Kanban view', icon: 'dashboard', iconOnly: true },
+              ]}
+            />
             <Link to="/trips/new" className="btn btn-primary w-full justify-center text-center sm:w-auto">
               <Icon name="add" className="mr-1 align-text-bottom" />
               New trip

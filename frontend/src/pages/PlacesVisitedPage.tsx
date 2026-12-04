@@ -44,7 +44,7 @@ export default function PlacesVisitedPage() {
       })
       .catch(() => {
         if (!cancelled) {
-          toast.error("Couldn't load favorite locations. Try again.");
+          toast.error("Couldn't load favorite places. Try again.");
           setShowFavoritesOnly(false);
         }
       })
@@ -97,7 +97,7 @@ export default function PlacesVisitedPage() {
         <EmptyState
           icon="globe"
           message="No places visited yet"
-          subMessage="Locations from completed trips will appear here"
+          subMessage="Places from completed trips will appear here."
           actionLabel="Go to trips"
           actionHref="/trips"
         />
@@ -124,7 +124,7 @@ export default function PlacesVisitedPage() {
               </h1>
               <p className="text-sm md:text-base text-gray-600 dark:text-dusk-400 md:mt-1 truncate">
                 {displayedLocations.length}{" "}
-                {displayedLocations.length === 1 ? "location" : "locations"}{" "}
+                {displayedLocations.length === 1 ? "place" : "places"}{" "}
                 {showFavoritesOnly
                   ? "marked as favorites"
                   : "from your travels"}
@@ -138,7 +138,7 @@ export default function PlacesVisitedPage() {
                 title={
                   showFavoritesOnly
                     ? "Show all visited places"
-                    : "Show only favorite locations"
+                    : "Show only favorite places"
                 }
                 className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors ${
                   showFavoritesOnly
@@ -170,8 +170,8 @@ export default function PlacesVisitedPage() {
             <div className="h-full flex items-center justify-center bg-gray-50 dark:bg-dusk-900 px-4">
               <EmptyState
                 icon="star"
-                message="No favorite locations yet"
-                subMessage="Star locations from a trip's Locations tab to see them here"
+                message="No favorite places yet"
+                subMessage="Star a place on one of your trips and it shows up here."
               />
             </div>
           ) : (
@@ -187,12 +187,12 @@ export default function PlacesVisitedPage() {
           <div className="w-80 bg-white dark:bg-dusk-800 border-l border-gray-200 dark:border-dusk-700 overflow-y-auto p-6">
             <div className="flex justify-between items-start mb-4">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                Location details
+                Place details
               </h2>
               <button
                 onClick={() => setSelectedLocation(null)}
                 className="text-gray-400 hover:text-gray-600 dark:hover:text-dusk-200"
-                aria-label="Close location details"
+                aria-label="Close place details"
               >
                 <CloseIcon />
               </button>

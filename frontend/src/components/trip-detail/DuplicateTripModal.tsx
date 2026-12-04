@@ -133,7 +133,7 @@ export default function DuplicateTripModal({
                   className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
                 />
                 <span className="text-sm text-gray-700 dark:text-dusk-300">
-                  <strong>Locations</strong> - All locations and points of interest
+                  <strong>Places</strong> - All places and points of interest
                 </span>
               </label>
 

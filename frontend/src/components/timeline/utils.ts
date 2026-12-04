@@ -1,29 +1,29 @@
 import type { TimelineItem, TimelineItemType, ConnectionInfo } from './types';
 import type { MapsPlace } from '../../lib/mapsDeepLinks';
 import { placeFromTransportation } from '../../lib/itineraryPlaces';
+import { dayKeyInTimezone } from '../../utils/timezone';
+import { dayKeyForDateOnly } from './tripDays';
 
 /**
- * Get date string in a specific timezone
+ * The day key ("Fri, Nov 13, 2026") a timeline item belongs under.
+ *
+ * Timed items are measured in the zone passed in (resolved by the caller:
+ * entity, then trip, then user, then browser), so an item lands on the same day
+ * as in the Chronicle. Journal entries and the in-between nights of a stay are
+ * date-only values built at local noon, so they keep the calendar day they were
+ * built for instead of being shifted into another zone.
  */
-export function getDateStringInTimezone(date: Date, timezone?: string): string {
-  if (!timezone) {
-    return date.toDateString();
+export function timelineItemDayKey(item: TimelineItem, timezone: string): string | null {
+  const dateOnly =
+    item.type === 'journal' || (item.type === 'lodging' && item.isAllDay);
+  let isoDay: string | null;
+  if (dateOnly) {
+    const d = item.dateTime;
+    isoDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  } else {
+    isoDay = dayKeyInTimezone(item.dateTime.toISOString(), timezone);
   }
-
-  try {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-
-    return formatter.format(date);
-  } catch (error) {
-    console.warn(`Invalid timezone: ${timezone}`, error);
-    return date.toDateString();
-  }
+  return isoDay ? dayKeyForDateOnly(isoDay) : null;
 }
 
 /**

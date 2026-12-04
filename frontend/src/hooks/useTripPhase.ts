@@ -35,23 +35,35 @@ export function deriveDefaultTripPhase(
   return 'plan';
 }
 
+/**
+ * Keeps the override somewhere other than this hook, e.g. in the URL. `value` is the current
+ * override (null for none); `onChange` receives the phase the user picked.
+ */
+export interface ControlledTripPhase {
+  value: TripPhase | null;
+  /** `defaultPhase` is passed along so the caller can drop an override that matches it. */
+  onChange: (next: TripPhase, defaultPhase: TripPhase) => void;
+}
+
 export function useTripPhase(
-  trip: Pick<Trip, 'id' | 'status' | 'startDate' | 'endDate' | 'timezone'> | null | undefined
+  trip: Pick<Trip, 'id' | 'status' | 'startDate' | 'endDate' | 'timezone'> | null | undefined,
+  controlled?: ControlledTripPhase
 ) {
   const resolveTz = useTimezoneResolver();
   const timezone = resolveTz(trip?.timezone);
   const defaultPhase = useMemo(() => deriveDefaultTripPhase(trip, new Date(), timezone), [trip, timezone]);
-  const [override, setOverride] = useState<TripPhase | null>(null);
+  const [localOverride, setLocalOverride] = useState<TripPhase | null>(null);
 
   // Reset manual override when switching to a different trip
   useEffect(() => {
-    setOverride(null);
+    setLocalOverride(null);
   }, [trip?.id]);
 
+  const override = controlled ? controlled.value : localOverride;
   return {
     phase: override ?? defaultPhase,
     defaultPhase,
     isOverridden: override !== null,
-    setPhase: (next: TripPhase) => setOverride(next),
+    setPhase: (next: TripPhase) => (controlled ? controlled.onChange(next, defaultPhase) : setLocalOverride(next)),
   };
 }

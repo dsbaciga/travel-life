@@ -91,8 +91,8 @@ frontend/src/
     PhotoGallery.tsx
     Timeline.tsx
     ...
-    agenda/            # Day agenda: AgendaList, AgendaMap, ItineraryDayView
-    daily-view/        # "Day By Day" view and its per-entity cards
+    agenda/            # Day agenda: AgendaList, AgendaMap (dashboard Today, Chronicle map)
+    daily-view/        # utils.ts only: getLodgingIcon (the Day plan and Day by day tabs are gone)
     emergency/         # PrintableEmergencyCard
     forms/             # Shared form pieces (ActivityForm, AlsoCreatePlaceOption)
     icons/             # Icon exports
@@ -129,7 +129,7 @@ frontend/src/
   store/               # Zustand global state
     authStore.ts
     themeStore.ts
-    navigationStore.ts       # Tabs vs sidebar layout (persisted)
+    navigationStore.ts       # Trip layout (chronicle / tabs / sidebar, persisted), useIsNarrowViewport
     scrollStore.ts           # Scroll position / page number memory
   types/               # TypeScript type definitions
     activity.ts
@@ -176,8 +176,8 @@ frontend/src/
 
 **Location**: `src/store/`
 
-**Current Stores**: `authStore`, `themeStore`, `navigationStore` (tabs vs
-sidebar layout and sidebar collapse, persisted) and `scrollStore` (remembers
+**Current Stores**: `authStore`, `themeStore`, `navigationStore` (trip layout:
+Chronicle, tabs or sidebar, plus sidebar collapse, persisted) and `scrollStore` (remembers
 scroll positions and page numbers per list). The first two are detailed below.
 
 #### 1. Auth Store (`authStore.ts`)
@@ -737,15 +737,77 @@ sub-tabs.
 | Section | Views (`TabId`) |
 | ------- | --------------- |
 | Overview | `dashboard` |
-| Itinerary | `itinerary` (Day Plan), `timeline`, `daily`, `trip-map` |
+| Itinerary | `timeline`, `trip-map`, `route-planner` |
 | Photos | `photos`, `photo-map`, `photo-timeline` |
-| Plans | `cities` (Cities), `activities`, `unscheduled`, `transportation`, `lodging`, `links`, `custom` |
+| Lists (group id `plans`) | `cities` (Cities), `activities`, `unscheduled` (No day yet), `transportation`, `lodging`, `links`, `custom` |
 | Journal | `journal`, `food-log` |
 | Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
 
-Day Plan (`components/agenda/ItineraryDayView.tsx`) reuses `buildDayAgenda`,
-`AgendaList` and `AgendaMap` with a day picker. The Overview is
-`components/trip-dashboard/TripDashboard.tsx`.
+The Day plan (`itinerary`) and Day by day (`daily`) tabs were retired because the Chronicle covers
+them. Their ids are in `LEGACY_TAB_ALIASES` (`tripDetailTabs.tsx`) and open `timeline`; under the
+Chronicle layout `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
+the `tab` param). The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
+opens the day in the Chronicle, or Timeline in the Tabs and Sidebar layouts.
+
+### The trip page: layouts, URL and one day model
+
+`pages/TripDetailPage.tsx` renders a trip in one of three layouts: `chronicle` (the default),
+`tabs` and `sidebar`. The choice is stored per browser in `store/navigationStore.ts` and is changed in
+Settings > Trip layout (`components/settings/TripLayoutSetting.tsx`; the options are in
+`utils/tripLayoutOptions.ts`) or from the command palette. The page does not always render the stored
+layout. `effectiveLayout` is worked out in two steps:
+
+1. A valid `?tab=` (with an optional `?edit=<id>`) forces the tab views for that visit
+   (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`). The stored layout is not changed;
+   removing the param returns to it, and choosing Chronicle from the layout toggle clears the
+   params. `?tab=locations` is an alias for `cities`.
+2. Below the `md` breakpoint a stored `sidebar` layout renders as `tabs` (`useIsNarrowViewport`).
+
+Under `chronicle` the header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates,
+a "Trip details" disclosure and a "More trip actions" menu); `tabs` and `sidebar` keep the full hero
+header.
+
+**Chronicle URL contract.** The Chronicle keeps its state in the query string, so a link or the back
+button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; the tab links in
+`utils/chronicleDeepLinks.ts` keep them across tab changes and visits to a full editor.
+
+| Param | Value |
+| ----- | ----- |
+| `day` | `YYYY-MM-DD`, the selected day |
+| `item` | `<type>-<id>` (`activity`, `transportation`, `lodging`, `custom`, `food`, `journal`, `expense`), the open item |
+| `view` | `cities` for the Cities browse view; absent means Days |
+| `place` | A place id, highlighted in the Cities view |
+| `phase` | `plan`, `go` or `relive`, only when the user overrode the automatic phase |
+
+A value that does not parse is ignored. The tabs and sidebar layouts have no day deep link; a day
+link opens the trip.
+
+**Links into a trip.** Every link into a trip page is built by `utils/tripLinks.ts`: components call
+`useTripLinks()` (builders bound to the stored layout), pure code calls the `build*Url` functions with
+a layout. It produces `?item=` / `?day=` links under the Chronicle and `?tab=` links elsewhere, and
+types with no Chronicle home (photos, deadlines, saved links, companions, albums) always get a tab
+link. Do not write `/trips/${id}?tab=...` by hand.
+
+**One day model.** `utils/dayChronicle.ts` (`buildDayChronicle`, `buildUnscheduledChronicle`) turns the
+trip's lists into a day's blocks: titles, times, per-item zones, places, pin numbers. Everything that
+shows a day reads it: the Chronicle, the dashboard Today list and the Overview's day-by-day card (through
+`buildDayAgenda`, which converts the blocks to agenda rows), the No day yet tab and the Chronicle's
+Triage tray (through `components/trip-detail/useUnscheduledBlocks.ts`), and the printable itinerary
+(`ChroniclePrintable`). A change to how an item reads on a day belongs in `dayChronicle.ts`, not in a
+view.
+
+**Trip day numbers.** `utils/tripDayNumber.ts` numbers days from the trip's start date, so every
+surface agrees. A day outside the trip's dates is labelled "Before the trip" or "After the trip"
+instead of getting a number.
+
+**Cache refresh.** After any mutation of a trip item, call `invalidateTripItems(queryClient, tripId)`
+(`lib/invalidateTripItems.ts`). It refreshes the shared per-type queries the Chronicle reads, plus the
+trip, budget summary, validation and link summary. Views that load their own data (Timeline, Day by
+day) call it too, so the Chronicle never shows stale items.
+
+The component and helper inventory for the Chronicle is in
+[Feature Map](FEATURE_MAP.md); the visual rules are in
+[Style Guide: Workspace density](STYLE_GUIDE.md#workspace-density-chronicle).
 
 ### Protected Routes
 

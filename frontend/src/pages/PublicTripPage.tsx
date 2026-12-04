@@ -21,6 +21,8 @@ import {
   resolveTimezone,
 } from '../utils/timezone';
 import Icon, { type IconName } from '../components/ui/Icon';
+import { stayRowTitle, transportRowTitle, UNTITLED_JOURNAL_ENTRY } from '../utils/dayChronicle';
+import { titleCase } from '../utils/agendaPoints';
 
 // ---------------------------------------------------------------------------
 // Date helpers.
@@ -63,6 +65,7 @@ type ItineraryEvent = { timezone: string | null } & (
   | { kind: 'transportation'; time: string | null; transport: PublicTransportation }
   | { kind: 'lodging-checkin'; time: string | null; lodging: PublicLodging }
   | { kind: 'lodging-checkout'; time: string | null; lodging: PublicLodging }
+  | { kind: 'lodging-staying'; time: null; lodging: PublicLodging }
 );
 
 interface ItineraryDay {
@@ -71,7 +74,13 @@ interface ItineraryDay {
   events: ItineraryEvent[];
 }
 
-const UNSCHEDULED_KEY = 'unscheduled';
+/** The bucket for items with no day yet, named as in the app. */
+const UNSCHEDULED_KEY = 'no-day-yet';
+
+/** The calendar day after a YYYY-MM-DD key. Calendar dates are walked in UTC on purpose. */
+function nextDay(key: string): string {
+  return new Date(Date.parse(`${key}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+}
 
 function buildItinerary(trip: PublicTrip): ItineraryDay[] {
   const byDay = new Map<string, ItineraryEvent[]>();
@@ -109,12 +118,20 @@ function buildItinerary(trip: PublicTrip): ItineraryDay[] {
       lodging,
       timezone,
     });
-    push(dayKeyInTimezone(lodging.checkOutDate, timezone), {
+    const checkOutDay = dayKeyInTimezone(lodging.checkOutDate, timezone);
+    push(checkOutDay, {
       kind: 'lodging-checkout',
       time: lodging.checkOutDate,
       lodging,
       timezone,
     });
+    // The days between check-in and check-out, as the app lists them.
+    const checkInDay = dayKeyInTimezone(lodging.checkInDate, timezone);
+    if (checkInDay && checkOutDay) {
+      for (let day = nextDay(checkInDay); day < checkOutDay; day = nextDay(day)) {
+        push(day, { kind: 'lodging-staying', time: null, lodging, timezone });
+      }
+    }
   }
 
   const sortedKeys = [...byDay.keys()].sort((a, b) => {
@@ -132,7 +149,7 @@ function buildItinerary(trip: PublicTrip): ItineraryDay[] {
     });
     return {
       key,
-      label: key === UNSCHEDULED_KEY ? 'Unscheduled' : (formatDayLabel(key) ?? key),
+      label: key === UNSCHEDULED_KEY ? 'No day yet' : (formatDayLabel(key) ?? key),
       events,
     };
   });
@@ -147,6 +164,7 @@ const EVENT_ICONS: Record<ItineraryEvent['kind'], IconName> = {
   transportation: 'transportation',
   'lodging-checkin': 'checkIn',
   'lodging-checkout': 'checkOut',
+  'lodging-staying': 'lodging',
 };
 
 function EventCard({ event }: { event: ItineraryEvent }) {
@@ -155,6 +173,7 @@ function EventCard({ event }: { event: ItineraryEvent }) {
   let title = '';
   let subtitle: string | null = null;
   let notes: string | null = null;
+  let arrow: { from: string; to: string } | null = null;
 
   switch (event.kind) {
     case 'activity':
@@ -165,45 +184,62 @@ function EventCard({ event }: { event: ItineraryEvent }) {
       notes = event.activity.notes;
       break;
     case 'transportation': {
-      const route = [event.transport.from, event.transport.to].filter(Boolean).join(' → ');
-      title = event.transport.type;
-      subtitle = route || null;
+      const { from, to, type } = event.transport;
+      title = transportRowTitle(from, to, type);
+      // The kind of transport, unless the title is already just that.
+      subtitle = from && to ? titleCase(type) : null;
+      if (from && to) arrow = { from, to };
       break;
     }
     case 'lodging-checkin':
-      title = `Check in — ${event.lodging.name}`;
-      subtitle = event.lodging.type;
+      title = stayRowTitle('check-in', event.lodging.name);
+      subtitle = titleCase(event.lodging.type);
       break;
     case 'lodging-checkout':
-      title = `Check out — ${event.lodging.name}`;
-      subtitle = event.lodging.type;
+      title = stayRowTitle('check-out', event.lodging.name);
+      subtitle = titleCase(event.lodging.type);
+      break;
+    case 'lodging-staying':
+      title = stayRowTitle('staying', event.lodging.name);
+      subtitle = titleCase(event.lodging.type);
       break;
   }
 
   return (
-    <div className="flex gap-3 p-3 rounded-xl bg-white dark:bg-dusk-800 border border-gray-200 dark:border-dusk-700 shadow-sm">
+    <div className="flex gap-3 p-3 rounded-xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm">
       <div className="leading-none pt-0.5" aria-hidden="true">
         <Icon name={EVENT_ICONS[event.kind]} size={24} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           {time && (
-            <span className="text-sm font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+            <span className="text-sm font-semibold text-primary-700 dark:text-teal-300 tabular-nums">
               {time}
             </span>
           )}
           {event.kind === 'activity' && event.activity.allDay && (
-            <span className="eyebrow text-amber-700 dark:text-amber-400">
+            <span className="eyebrow text-primary-700 dark:text-teal-300">
               All day
             </span>
           )}
-          <span className="font-medium text-gray-900 dark:text-dusk-100 break-words">{title}</span>
+          <span className="font-medium text-charcoal dark:text-white break-words">
+            {arrow ? (
+              <>
+                {arrow.from}
+                <Icon name="chevronRight" size={16} className="inline-block align-text-bottom mx-0.5" />
+                <span className="sr-only"> to </span>
+                {arrow.to}
+              </>
+            ) : (
+              title
+            )}
+          </span>
         </div>
         {subtitle && (
-          <p className="text-sm text-gray-600 dark:text-dusk-400 mt-0.5 break-words">{subtitle}</p>
+          <p className="text-sm text-slate dark:text-dusk-400 mt-0.5 break-words">{subtitle}</p>
         )}
         {notes && (
-          <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
+          <p className="text-sm text-slate dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
             {notes}
           </p>
         )}
@@ -230,7 +266,7 @@ function TripMap({ trip }: { trip: PublicTrip }) {
   if (points.length === 0 || !bounds) return null;
 
   return (
-    <section aria-label="Trip map" className="rounded-2xl overflow-hidden border border-gray-200 dark:border-dusk-700 shadow-sm">
+    <section aria-label="Trip map" className="rounded-2xl overflow-hidden border border-primary-100 dark:border-dusk-700 shadow-sm">
       <div className="h-[280px] sm:h-[360px] relative z-0">
         <MapContainer
           bounds={bounds}
@@ -297,7 +333,7 @@ function PhotoGrid({ photos }: { photos: PublicPhoto[] }) {
             key={photo.id}
             type="button"
             onClick={() => setLightboxIndex(index)}
-            className="group relative aspect-square overflow-hidden rounded-xl bg-gray-100 dark:bg-dusk-800 border border-gray-200 dark:border-dusk-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="group relative aspect-square overflow-hidden rounded-xl bg-cream dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold"
             aria-label={photo.caption || 'View photo'}
           >
             <img
@@ -374,7 +410,7 @@ function PhotoGrid({ photos }: { photos: PublicPhoto[] }) {
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="text-xl font-semibold text-gray-900 dark:text-dusk-100 mb-4">{children}</h2>
+    <h2 className="text-2xl font-display font-bold text-charcoal dark:text-white mb-4">{children}</h2>
   );
 }
 
@@ -421,10 +457,10 @@ export default function PublicTripPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dusk-900">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600 dark:text-dusk-300">Loading trip…</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 dark:border-gold mx-auto"></div>
+          <p className="mt-4 text-slate dark:text-dusk-300">Loading trip…</p>
         </div>
       </div>
     );
@@ -432,15 +468,15 @@ export default function PublicTripPage() {
 
   if (notFound || !trip) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dusk-900 px-4">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800 px-4">
         <div className="text-center max-w-md">
           <div className="mb-4 flex justify-center" aria-hidden="true">
             <Icon name="unlink" size={48} />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-dusk-100 mb-2">
+          <h1 className="text-2xl font-display font-bold text-charcoal dark:text-white mb-2">
             Trip not available
           </h1>
-          <p className="text-gray-600 dark:text-dusk-400">
+          <p className="text-slate dark:text-dusk-400">
             This link is invalid or sharing was disabled.
           </p>
         </div>
@@ -459,7 +495,7 @@ export default function PublicTripPage() {
       : startDate ?? endDate;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dusk-900">
+    <div className="min-h-screen bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-10">
         {/* Header */}
         <header className="text-center space-y-3">
@@ -468,13 +504,13 @@ export default function PublicTripPage() {
               {trip.tripTypeEmoji}
             </div>
           )}
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 dark:text-dusk-100 break-words">
+          <h1 className="text-3xl sm:text-4xl font-display font-bold text-charcoal dark:text-white tracking-tight break-words">
             {trip.title}
           </h1>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-gray-600 dark:text-dusk-400">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-slate dark:text-dusk-400">
             {dateRange && <span>{dateRange}</span>}
             {trip.tripType && (
-              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold">
                 {trip.tripType}
               </span>
             )}
@@ -497,16 +533,16 @@ export default function PublicTripPage() {
               {trip.locations.map((location) => (
                 <li
                   key={location.id}
-                  className="p-3 rounded-xl bg-white dark:bg-dusk-800 border border-gray-200 dark:border-dusk-700 shadow-sm"
+                  className="p-3 rounded-xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm"
                 >
-                  <div className="font-medium text-gray-900 dark:text-dusk-100 break-words">
+                  <div className="font-medium text-charcoal dark:text-white break-words">
                     {location.name}
                   </div>
                   {location.category && (
-                    <div className="text-sm text-gray-600 dark:text-dusk-400">{location.category}</div>
+                    <div className="text-sm text-slate dark:text-dusk-400">{location.category}</div>
                   )}
                   {location.notes && (
-                    <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
+                    <p className="text-sm text-slate dark:text-dusk-400 mt-1 whitespace-pre-wrap break-words">
                       {location.notes}
                     </p>
                   )}
@@ -523,7 +559,7 @@ export default function PublicTripPage() {
             <div className="space-y-6">
               {itinerary.map((day) => (
                 <div key={day.key}>
-                  <h3 className="eyebrow text-amber-700 dark:text-amber-400 mb-2">
+                  <h3 className="eyebrow text-primary-600 dark:text-gold mb-2">
                     {day.label}
                   </h3>
                   <div className="space-y-2">
@@ -545,21 +581,19 @@ export default function PublicTripPage() {
               {trip.journalEntries.map((entry) => (
                 <article
                   key={entry.id}
-                  className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-dusk-800 border border-gray-200 dark:border-dusk-700 shadow-sm"
+                  className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 shadow-sm"
                 >
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2">
-                    {entry.title && (
-                      <h3 className="font-semibold text-gray-900 dark:text-dusk-100 break-words">
-                        {entry.title}
-                      </h3>
-                    )}
+                    <h3 className="font-display text-lg font-bold text-charcoal dark:text-white break-words">
+                      {entry.title || UNTITLED_JOURNAL_ENTRY}
+                    </h3>
                     {entry.date && (
-                      <span className="text-sm text-gray-500 dark:text-dusk-400">
+                      <span className="text-sm text-slate dark:text-dusk-400">
                         {formatDateOnly(entry.date)}
                       </span>
                     )}
                     {entry.mood && (
-                      <span className="text-sm text-gray-500 dark:text-dusk-400">{entry.mood}</span>
+                      <span className="text-sm text-slate dark:text-dusk-400">{entry.mood}</span>
                     )}
                   </div>
                   <MarkdownRenderer content={entry.content} compact />
@@ -585,7 +619,7 @@ export default function PublicTripPage() {
           </section>
         )}
 
-        <footer className="pt-6 border-t border-gray-200 dark:border-dusk-700 text-center text-sm text-gray-500 dark:text-dusk-400">
+        <footer className="pt-6 border-t border-primary-100 dark:border-dusk-700 text-center text-sm text-slate dark:text-dusk-400">
           Shared with Travel Life
         </footer>
       </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import type { WeatherData, WeatherDisplay } from '../types/weather';
 import type { Activity } from '../types/activity';
@@ -17,6 +18,8 @@ import { buildEntityLocationIdsMap } from '../utils/entityLocations';
 import locationService from '../services/location.service';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { parseDateOnlyAsLocal } from '../utils/timezone';
+import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
+import { invalidateTripItems } from '../lib/invalidateTripItems';
 import toast from 'react-hot-toast';
 import { debugLogger } from '../utils/debugLogger';
 import { useDayJournalComposer, DayJournalActions } from './journal/DayJournalComposer';
@@ -28,7 +31,7 @@ import {
   TimelineFilters,
   MobileTimezoneToggle,
   PrintableItinerary,
-  getDateStringInTimezone,
+  timelineItemDayKey,
 } from './timeline/index';
 import type { PrintOption } from './timeline/TimelineFilters';
 import { listTripDays, dayKeyForDateOnly } from './timeline/tripDays';
@@ -121,7 +124,8 @@ const Timeline = ({
   // Create scoped logger for this component - memoized to prevent unnecessary re-renders
   const logger = useMemo(() => debugLogger.createScopedLogger('Timeline'), []);
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const resolveTz = useTimezoneResolver();
 
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   const [weatherData, setWeatherData] = useState<Record<string, WeatherData>>({});
@@ -258,6 +262,7 @@ const Timeline = ({
 
       toast.success(`${TIMELINE_TYPE_LABELS[item.type]} deleted`);
       loadTimelineData();
+      invalidateTripItems(queryClient, tripId);
       onRefresh?.();
     } catch (error) {
       console.error('Error deleting item:', error);
@@ -277,6 +282,7 @@ const Timeline = ({
     tripEndDate,
     onSaved: () => {
       loadTimelineData();
+      invalidateTripItems(queryClient, tripId);
       onRefresh?.();
     },
   });
@@ -444,6 +450,7 @@ const Timeline = ({
             currency: activity.currency || undefined,
             confirmationNumber: activity.bookingReference || undefined,
             durationMinutes,
+            startTimezone: activity.timezone || undefined,
             data: activity,
           });
         }
@@ -494,7 +501,7 @@ const Timeline = ({
               }
               return locationName;
             }
-            if (locationId) return `Location #${locationId} (deleted?)`;
+            if (locationId) return `Place #${locationId} (deleted?)`;
             return 'Unknown';
           };
 
@@ -641,6 +648,7 @@ const Timeline = ({
               showCheckOutTime: isCheckOutDay,
               confirmationNumber: isCheckInDay ? lodge.confirmationNumber || undefined : undefined,
               multiDayInfo,
+              startTimezone: lodge.timezone || undefined,
               data: lodge,
             });
 
@@ -664,6 +672,7 @@ const Timeline = ({
             cost: lodge.cost || undefined,
             currency: lodge.currency || undefined,
             confirmationNumber: lodge.confirmationNumber || undefined,
+            startTimezone: lodge.timezone || undefined,
             data: lodge,
           });
         }
@@ -874,7 +883,7 @@ const Timeline = ({
 
   // Generate all dates from trip start to end
   const generateAllTripDates = (): string[] => {
-    if (!tripStartDate || !tripEndDate || !tripTimezone) return [];
+    if (!tripStartDate || !tripEndDate) return [];
 
     return listTripDays(tripStartDate, tripEndDate).map((day) => day.dateKey);
   };
@@ -916,10 +925,10 @@ const Timeline = ({
         }
 
         try {
-          const itemTimezone =
-            item.type === 'transportation' && item.startTimezone ? item.startTimezone : tripTimezone;
-
-          const dateKey = getDateStringInTimezone(item.dateTime, itemTimezone);
+          // Each item lands on the day it falls on in its own zone (entity, then
+          // trip, then the user's), the same rule the Chronicle uses.
+          const dateKey = timelineItemDayKey(item, resolveTz(item.startTimezone, tripTimezone));
+          if (!dateKey) return acc;
           if (!acc[dateKey]) {
             acc[dateKey] = [];
           }
@@ -944,7 +953,7 @@ const Timeline = ({
       logger.error('❌ Error in groupedItems useMemo', error, { operation: 'useMemo.groupedItems.error' });
       return {};
     }
-  }, [filteredItems, tripTimezone, logger]);
+  }, [filteredItems, tripTimezone, resolveTz, logger]);
 
   // Merge all trip dates with grouped items
   const allGroupedItems: Record<string, TimelineItem[]> = useMemo(() => {
@@ -1341,22 +1350,6 @@ const Timeline = ({
       setTimeout(() => setPrintWithMaps(false), 500);
     }, withMaps ? 400 : 50);
   }, []);
-
-  // Check for print action in URL params (triggered from dashboard's Print Itinerary button)
-  useEffect(() => {
-    const action = searchParams.get('action');
-    if (action === 'print' && !loading && timelineItems.length > 0) {
-      // Clear the action param to prevent re-triggering on subsequent renders
-      setSearchParams((prev) => {
-        const newParams = new URLSearchParams(prev);
-        newParams.delete('action');
-        return newParams;
-      }, { replace: true });
-
-      // Trigger print with standard option (no maps)
-      handlePrint('standard');
-    }
-  }, [searchParams, setSearchParams, loading, timelineItems.length, handlePrint]);
 
   if (loading) {
     return (

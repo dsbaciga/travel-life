@@ -4,6 +4,7 @@ import type { TripWithColor } from './calendarUtils';
 import { formatTripDates } from '../../../utils/dateFormat';
 import { getAccessToken } from '../../../lib/axios';
 import { getFullAssetUrl } from '../../../lib/config';
+import { useTripLinks } from '../../../utils/tripLinks';
 
 // Matches MobileBottomNav: visible below the md breakpoint, h-16 plus its top border.
 const MOBILE_NAV_BREAKPOINT = 768;
@@ -12,10 +13,13 @@ const MOBILE_NAV_HEIGHT = 66;
 interface TripPopupProps {
   trip: TripWithColor;
   position: { x: number; y: number };
+  /** The calendar day that was clicked (YYYY-MM-DD), so the trip opens on it. */
+  day?: string | null;
   onClose: () => void;
 }
 
-export default function TripPopup({ trip, position, onClose }: TripPopupProps) {
+export default function TripPopup({ trip, position, day, onClose }: TripPopupProps) {
+  const tripLinks = useTripLinks();
   const popupRef = useRef<HTMLDivElement>(null);
   const [coverPhotoUrl, setCoverPhotoUrl] = useState<string | null>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -193,7 +197,7 @@ export default function TripPopup({ trip, position, onClose }: TripPopupProps) {
 
         {/* View Details link */}
         <Link
-          to={`/trips/${trip.id}`}
+          to={tripLinks.dayUrl(trip.id, day)}
           className="block w-full text-center py-2 px-4 bg-primary-500 hover:bg-primary-600 text-white rounded-lg text-sm font-medium transition-colors"
           onClick={onClose}
         >

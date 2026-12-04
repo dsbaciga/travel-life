@@ -52,6 +52,7 @@ export default function TripStats({
   const statCards = [
     {
       label: "Places",
+      hint: "Places are grouped by city",
       value: locationsCount,
       icon: (
         <Icon name="place" className="w-6 h-6" />
@@ -141,7 +142,7 @@ export default function TripStats({
           >
             <Icon name="schedule" className="w-5 h-5" />
             <span className="text-sm font-medium">
-              {unscheduledCount} unscheduled item{unscheduledCount !== 1 ? "s" : ""}
+              {unscheduledCount} item{unscheduledCount !== 1 ? "s" : ""} with no day yet
             </span>
           </button>
         )}
@@ -153,13 +154,14 @@ export default function TripStats({
           <button
             key={stat.label}
             onClick={() => onNavigateToTab(stat.tab)}
+            title={stat.hint}
             className={`${stat.bgColor} p-4 rounded-xl transition-all duration-200 hover:shadow-md hover:scale-105 group text-left`}
           >
             <div className="flex items-center gap-3 mb-2">
               <div className={`${stat.color}`}>{stat.icon}</div>
             </div>
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">
+              <p className="text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
                 {stat.value}
               </p>
               <p className="text-sm text-gray-600 dark:text-dusk-400 group-hover:text-gray-800 dark:group-hover:text-dusk-200 transition-colors">

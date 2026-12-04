@@ -116,27 +116,15 @@ export default function TimelineDaySection({
     return linkSummaryMap[key];
   };
 
-  // Determine which timezone to display based on device and setting
-  const getDisplayTimezone = (item: TimelineItem): string | undefined => {
-    // On mobile, use the active timezone toggle
-    // On desktop with dual timezone, times are shown in both
-    if (!showDualTimezone) {
-      return tripTimezone;
-    }
-
-    // For transportation, respect its own timezone
-    if (item.type === 'transportation' && item.startTimezone) {
-      return item.startTimezone;
-    }
-
-    return tripTimezone;
-  };
+  // Times show in the item's own zone (entity, then trip, then the user's).
+  const resolveTz = useTimezoneResolver();
+  const getDisplayTimezone = (item: TimelineItem): string =>
+    resolveTz(item.startTimezone, tripTimezone);
 
   const isCompact = viewMode === 'compact';
 
   // Route line: gold marker on the current or next stop, solid line up to it.
   const now = useNow(60_000);
-  const resolveTz = useTimezoneResolver();
   const isToday = dateKey === getTodayInTimezone(resolveTz(tripTimezone));
   const route = useMemo(
     () =>
@@ -236,7 +224,7 @@ export default function TimelineDaySection({
                 <div className="flex items-center gap-2 mb-3">
                   <Icon name="schedule" className="w-4 h-4 text-gray-500 dark:text-dusk-400" />
                   <h4 className="text-sm font-medium text-gray-700 dark:text-dusk-300">
-                    Unscheduled activities
+                    Activities with no day yet
                   </h4>
                   <span className="text-xs text-gray-500 dark:text-dusk-400">
                     ({dayGroup.unscheduledActivities.length})

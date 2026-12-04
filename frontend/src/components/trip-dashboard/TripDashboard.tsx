@@ -28,6 +28,7 @@ import UpcomingBookings from './UpcomingBookings';
 import type { MapPreviewLeg } from './MapPreviewWidget';
 import TripHealthCheck from '../TripHealthCheck';
 import type { ValidationIssue } from '../../types/trip';
+import { useTripLinks } from '../../utils/tripLinks';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 // Weather forecast data structure
@@ -120,7 +121,7 @@ interface TripDashboardProps {
  *   - Wide (2/3): route map, Next up, today's itinerary, then the smaller
  *     cards (needs attention, budget, checklists, recent activity, weather,
  *     flights) flowed into two packed columns
- *   - Narrow (1/3): Day by day, Next bookings, countdown, local time, companions
+ *   - Narrow (1/3): the day-by-day card, Next bookings, countdown, local time, companions
  * - Mobile: single column, wide stack first
  */
 export default function TripDashboard({
@@ -150,6 +151,7 @@ export default function TripDashboard({
   className = '',
 }: TripDashboardProps) {
   const navigate = useNavigate();
+  const tripLinks = useTripLinks();
 
   // Checklists are not a trip tab: they live on their own pages.
   const handleNavigateToChecklists = useCallback(() => {
@@ -257,11 +259,21 @@ export default function TripDashboard({
     const tabs: Record<NonNullable<ValidationIssue['quickAction']>['type'], string> = {
       add_lodging: 'lodging',
       add_transportation: 'transportation',
-      view_conflict: 'itinerary',
+      view_conflict: 'activities',
       edit_activity: 'activities',
     };
     onNavigateToTab(tabs[action.type]);
   }, [onNavigateToTab]);
+
+  // A day row opens that day in the Chronicle; the Tabs and Sidebar layouts have no day link,
+  // so they open the Timeline.
+  const handleOpenDay = useCallback(
+    (dayKey: string) => {
+      if (tripLinks.layout === 'chronicle') navigate(tripLinks.dayUrl(trip.id, dayKey));
+      else onNavigateToTab('timeline', { scrollToDate: dayKey });
+    },
+    [tripLinks, navigate, trip.id, onNavigateToTab]
+  );
 
   // Handle navigate to transportation tab
   const handleNavigateToTransportation = useCallback(() => {
@@ -401,7 +413,7 @@ export default function TripDashboard({
             activities={activities}
             transportation={transportation}
             lodging={lodging}
-            onOpenDay={(dayKey) => onNavigateToTab('itinerary', { scrollToDate: dayKey })}
+            onOpenDay={handleOpenDay}
           />
           <UpcomingBookings
             transportation={transportation}

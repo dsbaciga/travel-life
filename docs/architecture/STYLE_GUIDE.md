@@ -537,6 +537,7 @@ Use `TabGroup` component for tabbed navigation:
 - `onTabChange(tabId, subTabId?)` may receive a sub-tab id
 - One horizontally scrolling strip at every width (no dropdown). Tabs are `flex-none` on phones and `md:flex-1` from `md`, with a 44px minimum height
 - Active: `text-primary-600 dark:text-gold` on a tinted background
+- To switch between two to four views of the same content (not page navigation), use `SegmentedControl`; see [Workspace density](#workspace-density-chronicle)
 - The lower-level `.tab` / `.tab-active` classes in `index.css` give a hover/active gradient underline for hand-built tab rows
 
 ### Empty States
@@ -662,6 +663,63 @@ and the ready-made `TripCardSkeleton`, `PhotoGallerySkeleton`, `TimelineEventSke
 - 56px circular
 - Gradient background (`primary-500` to `primary-600`; `accent-400` to `accent-600` in dark mode)
 - Scale + glow on hover
+
+### Workspace density (Chronicle)
+
+Planning surfaces (the Trip Chronicle, its Details panel, the Add to Day composer, the trip header)
+are denser than the rest of the app. The rules:
+
+- Body text is `text-sm`. Captions, chips and metadata are `text-xs`. A row's title is the one larger
+  size (display face, `text-base`).
+- Surfaces are flat, 1px-bordered and `rounded-2xl`. Use `.panel` (`p-4`) or `.panel-tight` (`p-3`)
+  instead of hand-writing the border, background and dark-mode pair.
+- The classes live in `frontend/src/index.css` (search "Workspace density"):
+
+| Class | Use |
+| ----- | --- |
+| `.panel`, `.panel-tight` | Flat bordered surface; the tight one has `p-3` |
+| `.btn-sm` | Shrinks `.btn-primary`, `.btn-secondary` or `.btn-danger` to workspace size (36px minimum height). Put it last in the class list |
+| `.btn-ghost-sm` | Neutral bordered small button for secondary actions in toolbars and rows |
+| `.btn-link-sm` | Text-only action (teal in dark mode) |
+| `.btn-link-danger-sm` | The one Delete treatment: a red text action that opens a confirm dialog whose button is `.btn-danger` |
+| `.chip`, `.chip-active` | Rounded-full filter chip; the active state is a tint, not a fill |
+| `.focus-ring` | The shared visible keyboard focus ring. Put it on any custom clickable element |
+
+**Gold budget.** Solid gold (`.btn-primary`) is for the single primary action on a screen. Anything
+that shows a selected state (a switch, a filter chip, the selected row) uses a tint or an outline
+instead: gold text on a gold wash, `.chip-active`, a gold border.
+
+**Switches.** Use `components/ui/SegmentedControl.tsx`, not a hand-built row of buttons. It takes
+`options` (`value`, `label`, and optionally `icon`, `title`, `iconOnly`, `hiddenBelow`), `value`,
+`onChange`, a required `ariaLabel`, and optionally `size` (`sm` or `md`) and `fullWidth`.
+
+- `variant="toggle"` (the default) is a radio group: a setting or a view mode (Days / Cities, the
+  layout choice).
+- `variant="tabs"` is a tablist that switches panels. Give each panel
+  `id={segmentedPanelId(idBase, value)}`, `role="tabpanel"` and
+  `aria-labelledby={segmentedTabId(idBase, value)}` (helpers in `components/ui/segmentedIds.ts`).
+- Arrow keys, Home and End move between segments. The active segment is tinted, never solid.
+
+The trip page's own tab strip (with counts and groups) stays on `TabGroup` ([Tabs](#tabs)).
+
+**Chronicle row anatomy** (`components/chronicle/ChronicleBlockRow.tsx`), left to right:
+
+1. Time column: the time on one line, with the zone beneath it when it is not the trip's. The map
+   pin number sits under the time and shows only for an item that has a map pin; an item with no
+   place gets no number.
+2. Type icon in a tinted round badge. Icon, label and badge colours for each kind come from
+   `CHRONICLE_TYPES` in `components/chronicle/chronicleTypes.ts`. Do not restyle a kind elsewhere.
+3. Title, then a subtitle that leaves out what the row already says (`chronicleSubtitle`), then a
+   line of small facts: rating, confirmation number, overlap warning, place chip, flight status.
+4. Cost on the right, when there is one.
+
+Items with no time of day (expenses, meals with only a date, a stay you are staying at) follow the
+timed ones under an "Also today" heading (`splitAlsoToday`).
+
+**Details panel** (`components/chronicle/ChronicleInspector.tsx`; "Details" in the UI). A side panel
+beside the day on desktop and an inline panel under the row on a phone. It opens on the first click
+on a row and shows the item's fields as editable controls. Selecting another row while the form has
+unsaved edits asks before discarding them.
 
 ---
 

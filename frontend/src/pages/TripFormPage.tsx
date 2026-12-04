@@ -307,6 +307,7 @@ export default function TripFormPage() {
       };
 
       formSavedRef.current = true;
+      let createdTripId: number | null = null;
 
       if (isEdit && id) {
         await tripService.updateTrip(parseInt(id), data);
@@ -319,7 +320,8 @@ export default function TripFormPage() {
           triggerConfetti('trip');
         }
       } else {
-        await tripService.createTrip(data);
+        const created = await tripService.createTrip(data);
+        createdTripId = created?.id ?? null;
         toast.success('Trip created');
       }
 
@@ -333,7 +335,8 @@ export default function TripFormPage() {
       if (isEdit) {
         setSkipNextScrollToTop(true);
       }
-      navigate('/trips');
+      // A new trip opens on its own page; an edit goes back to the list.
+      navigate(createdTripId != null ? `/trips/${createdTripId}` : '/trips');
     } catch (err: unknown) {
       formSavedRef.current = false;
       const error = err as import('axios').AxiosError<{ message?: string }>;

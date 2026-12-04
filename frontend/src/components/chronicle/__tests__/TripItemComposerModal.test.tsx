@@ -178,8 +178,8 @@ describe('TripItemComposerModal', () => {
       renderComposer({ initialType: 'custom' });
       await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
       await user.selectOptions(await screen.findByLabelText('Custom item type'), '2');
-      fireEvent.change(screen.getByLabelText('Time (Europe/Rome)'), { target: { value: '15:00' } });
-      fireEvent.change(screen.getByLabelText('End time (Europe/Rome)'), { target: { value: '16:30' } });
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '15:00' } });
+      fireEvent.change(screen.getByLabelText('End time'), { target: { value: '16:30' } });
       await user.type(screen.getByLabelText('Confirmation number'), 'TEA-1');
       await user.type(screen.getByLabelText('Link'), 'https://example.com/tea');
       await user.type(screen.getByLabelText('Cost'), '40');
@@ -219,9 +219,13 @@ describe('TripItemComposerModal', () => {
       const user = userEvent.setup();
       renderComposer({ initialType: 'custom' });
       await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
-      fireEvent.change(screen.getByLabelText('End time (Europe/Rome)'), { target: { value: '09:00' } });
+      fireEvent.change(screen.getByLabelText('End time'), { target: { value: '09:00' } });
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The end time has to be after the start.'));
+      // Shown next to the field, not as a toast.
+      const message = await screen.findByText('The end time has to be after the start.');
+      expect(screen.getByLabelText('End time')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('End time')).toHaveAttribute('aria-describedby', message.id);
+      expect(toast.error).not.toHaveBeenCalled();
       expect(mocks.createCustomItem).not.toHaveBeenCalled();
     });
   });
@@ -256,7 +260,7 @@ describe('TripItemComposerModal', () => {
       await user.type(screen.getByLabelText(/Restaurant/), 'Ramen shop');
       await user.click(screen.getByLabelText(/No day yet/));
       expect(screen.queryByLabelText(/^Day$/)).toBeNull();
-      expect(screen.getByRole('button', { name: '4★' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: '5 stars' })).toBeChecked();
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(mocks.createEntry).toHaveBeenCalledTimes(1));
       expect(mocks.createEntry.mock.calls[0][1]).not.toHaveProperty('date');
@@ -354,11 +358,123 @@ describe('TripItemComposerModal', () => {
       renderComposer({ initialType: 'custom' });
       await user.type(screen.getByLabelText(/Title/), 'Spa');
       await user.type(screen.getByLabelText('Cost'), '25');
-      await user.click(screen.getByRole('button', { name: /Save & add another/ }));
+      await user.click(screen.getByRole('button', { name: /Save & Add Another/ }));
       await waitFor(() => expect(mocks.createCustomItem).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getByLabelText(/Title/)).toHaveValue(''));
       expect(screen.getByLabelText('Cost')).toHaveValue(null);
       expect(screen.getByLabelText('Day')).toHaveValue('2026-12-20');
+    });
+  });
+
+  describe('option lists', () => {
+    const optionTexts = (label: string) =>
+      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((o) => o.text);
+
+    it('offers every transport type under the label "Type"', () => {
+      renderComposer({ initialType: 'transportation' });
+      expect(optionTexts('Type')).toEqual([
+        'Flight',
+        'Train',
+        'Bus',
+        'Car',
+        'Ferry',
+        'Bicycle',
+        'Walk',
+        'Other',
+      ]);
+    });
+
+    it('offers every stay type', () => {
+      renderComposer({ initialType: 'lodging' });
+      expect(optionTexts('Stay type')).toEqual(
+        expect.arrayContaining(['Vacation rental', 'Motel', 'Bed and breakfast', 'Friends or family'])
+      );
+    });
+
+    it('labels expense categories the way the budget does', () => {
+      renderComposer({ initialType: 'expense' });
+      expect(optionTexts('Category')).toContain('Food & Drink');
+    });
+  });
+
+  describe('more details', () => {
+    it('keeps the extra fields collapsed until asked for', () => {
+      renderComposer({ initialType: 'activity' });
+      expect(screen.queryByLabelText('Confirmation number')).toBeNull();
+      expect(screen.queryByLabelText('Time zone')).toBeNull();
+    });
+
+    it('saves an activity with end time, time zone and booking reference', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'activity' });
+      await user.type(screen.getByLabelText(/Title/), 'Tea ceremony');
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '15:00' } });
+      await user.click(screen.getByRole('button', { name: /More details/ }));
+      fireEvent.change(screen.getByLabelText('End time'), { target: { value: '16:30' } });
+      await user.selectOptions(screen.getByLabelText('Time zone'), 'Asia/Tokyo');
+      await user.type(screen.getByLabelText('Confirmation number'), 'REF-9');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+      expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({
+        timezone: 'Asia/Tokyo',
+        // 15:00 and 16:30 in Tokyo (UTC+9) on 2026-12-20.
+        startTime: '2026-12-20T06:00:00.000Z',
+        endTime: '2026-12-20T07:30:00.000Z',
+        bookingReference: 'REF-9',
+      });
+    });
+
+    it('sends the confirmation number of a transport', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'transportation' });
+      await user.type(screen.getByLabelText(/From \(origin/), 'Tokyo Station');
+      await user.click(screen.getByRole('button', { name: /More details/ }));
+      await user.type(screen.getByLabelText('Confirmation number'), 'JR-1');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+      expect(mocks.createTransportation.mock.calls[0][0]).toMatchObject({ confirmationNumber: 'JR-1' });
+    });
+  });
+
+  describe('validation and unsaved changes', () => {
+    it('shows a missing title next to the field and does not save', async () => {
+      const user = userEvent.setup();
+      renderComposer();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      const message = await screen.findByText('Add a title to save this.');
+      expect(screen.getByLabelText(/Title/)).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText(/Title/)).toHaveAttribute('aria-describedby', message.id);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(mocks.createActivity).not.toHaveBeenCalled();
+    });
+
+    it('closes straight away when nothing was typed', async () => {
+      const onClose = vi.fn();
+      renderComposer({ onClose });
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before closing with changes, and keeps them on "Keep editing"', async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      renderComposer({ onClose });
+      await user.type(screen.getByLabelText(/Title/), 'Colosseum');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(/Title/)).toHaveValue('Colosseum');
+    });
+
+    it('closes after "Discard changes"', async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      renderComposer({ onClose });
+      await user.type(screen.getByLabelText(/Title/), 'Colosseum');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 });

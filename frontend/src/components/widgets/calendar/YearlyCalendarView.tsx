@@ -19,6 +19,7 @@ const DAY_ABBREVS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewProps) {
   const [selectedTrip, setSelectedTrip] = useState<TripWithColor | null>(null);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const months = useMemo(() => {
     return Array.from({ length: 12 }, (_, monthIndex) => {
@@ -54,13 +55,21 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
     });
   }, [year, trips]);
 
-  const handleDayClick = (dayTrips: TripWithColor[], event: React.MouseEvent) => {
+  const handleDayClick = (
+    dayTrips: TripWithColor[],
+    event: React.MouseEvent,
+    day: string | null = null
+  ) => {
     if (dayTrips.length === 0) return;
+    setSelectedDay(day);
 
     // If multiple trips, show the first one (user can navigate from popup)
     setSelectedTrip(dayTrips[0]);
     setPopupPosition({ x: event.clientX, y: event.clientY });
   };
+
+  const dayKeyFor = (monthIndex: number, day: number): string | null =>
+    day === 0 ? null : `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
   const isToday = (monthIndex: number, day: number): boolean => {
     if (day === 0) return false;
@@ -130,15 +139,19 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
                   tabIndex={hasTrips ? 0 : -1}
                   {...(hasTrips && { role: 'button' })}
                   aria-label={hasTrips ? `${cell.day}: ${cell.trips.map(t => t.title).join(', ')}` : undefined}
-                  onClick={(e) => cell.day !== 0 && handleDayClick(cell.trips, e)}
+                  onClick={(e) => cell.day !== 0 && handleDayClick(cell.trips, e, dayKeyFor(monthIndex, cell.day))}
                   onKeyDown={(e) => {
                     if (hasTrips && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
                       const rect = e.currentTarget.getBoundingClientRect();
-                      handleDayClick(cell.trips, {
-                        clientX: rect.left + rect.width / 2,
-                        clientY: rect.top + rect.height / 2,
-                      } as React.MouseEvent);
+                      handleDayClick(
+                        cell.trips,
+                        {
+                          clientX: rect.left + rect.width / 2,
+                          clientY: rect.top + rect.height / 2,
+                        } as React.MouseEvent,
+                        dayKeyFor(monthIndex, cell.day)
+                      );
                     }
                   }}
                   title={
@@ -169,6 +182,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
         <TripPopup
           trip={selectedTrip}
           position={popupPosition}
+          day={selectedDay}
           onClose={() => setSelectedTrip(null)}
         />
       )}

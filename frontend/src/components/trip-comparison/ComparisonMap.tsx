@@ -72,7 +72,7 @@ export default function ComparisonMap({ comparison }: ComparisonMapProps) {
       </div>
       {locations.length === 0 ? (
         <p className="rounded-xl border-2 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800 p-6 text-center text-slate dark:text-warm-gray/70">
-          None of these trips have locations with coordinates to show on a map.
+          None of these trips have places with coordinates to show on a map.
         </p>
       ) : (
         <div className="h-[420px] overflow-hidden rounded-xl border-2 border-primary-100 dark:border-gold/20">

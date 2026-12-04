@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useUnits } from '../../hooks/useUnits';
+import useTimezoneResolver from '../../hooks/useTimezoneResolver';
 import { getTimelineItemIcon, EditIcon, DeleteIcon, LocationIcon, HashIcon, CheckCircleIcon, MoonIcon, BoltIcon, ChecklistIcon, PhotoIcon } from './icons';
 import {
   formatTime,
@@ -19,6 +20,7 @@ import RouteSegment from '../brand/RouteSegment';
 import type { TimelineEventCardProps, TimelineItem } from './types';
 import type { Activity } from '../../types/activity';
 import type { Photo } from '../../types/photo';
+import { formatCurrency } from '../../utils/formatCurrency';
 
 export default function TimelineEventCard({
   item,
@@ -38,6 +40,7 @@ export default function TimelineEventCard({
   onLinkUpdate,
 }: TimelineEventCardProps) {
   const { formatDistance } = useUnits();
+  const resolveTz = useTimezoneResolver();
   const isCompact = viewMode === 'compact';
   const entityType = mapTimelineTypeToEntityType(item.type);
 
@@ -120,10 +123,7 @@ export default function TimelineEventCard({
   };
 
   // Determine timezone to use for display
-  const displayTimezone =
-    item.type === 'transportation' && item.startTimezone
-      ? item.startTimezone
-      : tripTimezone;
+  const displayTimezone = resolveTz(item.startTimezone, tripTimezone);
 
   // Format trip time display
   const renderTripTime = () => {
@@ -376,8 +376,8 @@ export default function TimelineEventCard({
           </div>
           {/* Cost */}
           {item.cost !== undefined && item.cost > 0 && item.currency && (
-            <div className={`font-medium text-gray-700 dark:text-dusk-300 shrink-0 whitespace-nowrap ${isCompact ? 'text-xs' : 'text-sm'}`}>
-              {item.currency} {item.cost.toFixed(2)}
+            <div className={`font-medium text-gray-700 dark:text-dusk-300 shrink-0 whitespace-nowrap tabular-nums ${isCompact ? 'text-xs' : 'text-sm'}`}>
+              {formatCurrency(item.cost, item.currency)}
             </div>
           )}
         </div>

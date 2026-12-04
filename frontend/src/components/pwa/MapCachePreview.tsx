@@ -209,8 +209,8 @@ export function MapCachePreview({
       <div className="card p-6">
         <div className="text-center text-gray-500 dark:text-dusk-400">
           <Icon name="map" size={48} className="mx-auto text-gray-400" />
-          <p className="mt-2 font-medium">No locations with coordinates</p>
-          <p className="text-sm mt-1">Add locations with coordinates to enable map caching</p>
+          <p className="mt-2 font-medium">No places with coordinates</p>
+          <p className="text-sm mt-1">Add places with coordinates to enable map caching</p>
         </div>
       </div>
     );

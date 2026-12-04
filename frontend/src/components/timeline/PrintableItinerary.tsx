@@ -125,7 +125,7 @@ const ActivityItem = ({ item, timezone, showMaps }: { item: TimelineItem; timezo
       {activity.category && <div className="print-item-detail">Category: {activity.category}</div>}
       {item.location && (
         <div className="print-item-detail">
-          Location: {item.location}
+          Place: {item.location}
         </div>
       )}
       {activity.bookingReference && (
@@ -277,7 +277,7 @@ const CustomItemRow = ({ item, timezone }: { item: TimelineItem; timezone?: stri
         {timeRange && <span className="print-item-time">{timeRange}</span>}
       </div>
       <div className="print-item-title">{item.title}</div>
-      {item.location && <div className="print-item-detail">Location: {item.location}</div>}
+      {item.location && <div className="print-item-detail">Place: {item.location}</div>}
       {customItem.confirmationNumber && (
         <div className="print-item-detail">Confirmation: {customItem.confirmationNumber}</div>
       )}
@@ -389,7 +389,7 @@ const UnscheduledCustomItem = ({ item }: { item: CustomItem }) => (
     </div>
     <div className="print-item-title">{item.name}</div>
     {item.location?.name && (
-      <div className="print-item-detail">Location: {item.location.name}</div>
+      <div className="print-item-detail">Place: {item.location.name}</div>
     )}
     {item.confirmationNumber && (
       <div className="print-item-detail">Confirmation: {item.confirmationNumber}</div>
@@ -471,7 +471,7 @@ const PrintableItinerary = forwardRef<HTMLDivElement, PrintableItineraryProps>(
         {/* Unscheduled Section */}
         {hasUnscheduledItems && (
           <div className="print-unscheduled">
-            <div className="print-section-header">Unscheduled items</div>
+            <div className="print-section-header">No day yet</div>
 
             {unscheduled.activities.length > 0 && (
               <div className="print-unscheduled-group">

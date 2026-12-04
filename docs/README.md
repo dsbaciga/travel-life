@@ -14,6 +14,7 @@ Welcome to the Travel Life documentation. This guide will help you navigate the 
 | **Write code that fits** | [Code Conventions](architecture/CODE_CONVENTIONS.md) |
 | **Use the API** | [API Reference](api/README.md) |
 | **Work on the UI** | [Style Guide](architecture/STYLE_GUIDE.md) |
+| **See how the Chronicle fits the app (what is done, what remains)** | [Chronicle Cohesion Review](development/CHRONICLE_COHESION_REVIEW.md#status-2026-12-04) |
 | **Write user-facing text** (toasts, errors, empty states, confirmations) | [Voice and Tone](guides/VOICE_AND_TONE.md) |
 | **Release a new version** | [Release Checklist](../RELEASE_CHECKLIST.md) |
 | **Track project progress** | [Implementation Status](development/IMPLEMENTATION_STATUS.md) |
@@ -40,7 +41,8 @@ docs/
 │   ├── BUGS.md
 │   ├── CUSTOM_ITEM_SPEC.md
 │   ├── ATLAS_PLANNER_REDESIGN_PLAN.md
-│   └── VISUAL_UX_AUDIT.md
+│   ├── VISUAL_UX_AUDIT.md
+│   └── CHRONICLE_COHESION_REVIEW.md
 ├── guides/                   # How-to guides
 │   ├── BUILD_AND_PUSH.md
 │   ├── DEVELOPMENT_WORKFLOWS.md

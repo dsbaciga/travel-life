@@ -7,6 +7,8 @@
 import type { SearchResult, SearchResultType } from '../services/search.service';
 import type { IconName } from './ui/iconRegistry';
 import type { TripCommand } from '../store/tripCommandStore';
+import type { NavigationLayout } from '../store/navigationStore';
+import { buildTripItemUrl, buildTripPlaceUrl, isChronicleItemType } from '../utils/tripLinks';
 
 interface ResultGroupDef {
   type: SearchResultType;
@@ -21,7 +23,7 @@ export const RESULT_GROUP_DEFS: readonly ResultGroupDef[] = [
   { type: 'transportation', label: 'Transport', icon: 'transportation' },
   { type: 'lodging', label: 'Stays', icon: 'lodging' },
   { type: 'custom', label: 'Custom items', icon: 'custom' },
-  { type: 'food', label: 'Food log', icon: 'foodLog' },
+  { type: 'food', label: 'Meals', icon: 'foodLog' },
   { type: 'expense', label: 'Expenses', icon: 'wallet' },
   { type: 'location', label: 'Places', icon: 'place' },
   { type: 'journal', label: 'Journal', icon: 'journal' },
@@ -49,6 +51,23 @@ export function iconForType(type: SearchResultType): IconName {
 /** The line under a result's title: its own detail, then the trip it belongs to. */
 export function resultSubtitle(result: SearchResult): string {
   return [result.subtitle, result.tripTitle].filter(Boolean).join(' · ');
+}
+
+/**
+ * Where a result opens. Items and places are linked from their type and id so the link fits the
+ * trip layout; the server's URL is kept for everything else (trips, trip series). The result's
+ * date is not used to pick a day: the Chronicle finds the item's day itself.
+ */
+export function resolveResultUrl(result: SearchResult, layout: NavigationLayout): string {
+  if (result.tripId == null) return result.url;
+  if (result.type === 'location') return buildTripPlaceUrl(result.tripId, result.id, layout);
+  if (result.type === 'photo') {
+    return buildTripItemUrl(result.tripId, { type: 'photo', id: result.id }, layout);
+  }
+  if (isChronicleItemType(result.type)) {
+    return buildTripItemUrl(result.tripId, { type: result.type, id: result.id }, layout);
+  }
+  return result.url;
 }
 
 /** "day 3", "Add to day 3" or "day3" in the query gives 3; otherwise null. */

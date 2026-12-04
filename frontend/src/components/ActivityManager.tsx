@@ -34,6 +34,7 @@ import DietaryBadges from "./DietaryBadges";
 import { DIETARY_TAGS } from "../constants/dietaryTags";
 import MarkdownRenderer from "./MarkdownRenderer";
 import { stripMarkdown } from "../utils/stripMarkdown";
+import { formatCurrency } from '../utils/formatCurrency';
 
 /**
  * ActivityManager handles CRUD operations for trip activities (things to do).
@@ -538,8 +539,8 @@ export default function ActivityManager({
           {activity.cost && (
             <div className="flex flex-wrap gap-x-2">
               <span className="font-medium">Cost:</span>
-              <span>
-                {activity.currency} {activity.cost}
+              <span className="tabular-nums">
+                {formatCurrency(Number(activity.cost), activity.currency)}
               </span>
             </div>
           )}
@@ -592,18 +593,22 @@ export default function ActivityManager({
           />
           <div className="flex-1" />
           <button
+            type="button"
             onClick={() => handleEdit(activity)}
-            className="px-2.5 py-1 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400"
             aria-label={`Edit activity ${activity.name}`}
+            title="Edit"
           >
-            Edit
+            <Icon name="edit" className="w-5 h-5" />
           </button>
           <button
+            type="button"
             onClick={() => handleDelete(activity.id)}
-            className="px-2.5 py-1 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 dark:hover:text-red-400"
             aria-label={`Delete activity ${activity.name}`}
+            title="Delete"
           >
-            Delete
+            <Icon name="delete" className="w-5 h-5" />
           </button>
         </div>
 
@@ -796,7 +801,7 @@ export default function ActivityManager({
           {sortedScheduledActivities.length > 0 && (
             <div className="bg-white dark:bg-dusk-800 border border-gray-200 dark:border-dusk-700 rounded-lg p-4">
               <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Icon name="calendar" /> Scheduled Activities
+                <Icon name="calendar" /> Scheduled activities
                 <span className="text-sm font-normal text-gray-500 dark:text-dusk-400">
                   ({sortedScheduledActivities.length})
                 </span>
@@ -811,7 +816,7 @@ export default function ActivityManager({
           {sortedUnscheduledActivities.length > 0 && (
             <div className="bg-gray-50 dark:bg-dusk-900 border border-gray-200 dark:border-dusk-700 rounded-lg p-4">
               <h3 className="text-lg font-semibold text-gray-700 dark:text-dusk-300 mb-4 flex items-center gap-2">
-                <Icon name="list" /> Unscheduled Activities
+                <Icon name="list" /> Activities with no day yet
                 <span className="text-sm font-normal text-gray-500 dark:text-dusk-400">
                   ({sortedUnscheduledActivities.length})
                 </span>

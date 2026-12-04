@@ -13,6 +13,7 @@ import tagService from "../../services/tag.service";
 import companionService from "../../services/companion.service";
 import checklistService from "../../services/checklist.service";
 import expenseService from "../../services/expense.service";
+import { useUnscheduledBlocks } from "./useUnscheduledBlocks";
 
 /**
  * Shared TanStack Query hooks and derived counts for TripDetailPage.
@@ -120,17 +121,8 @@ export function useTripDetailQueries(tripId: number) {
     () => activitiesData?.length ?? 0,
     [activitiesData]
   );
-  const unscheduledActivitiesCount = useMemo(
-    () =>
-      activitiesData?.filter((a) => !a.startTime && !a.allDay).length ?? 0,
-    [activitiesData]
-  );
   const transportationCount = useMemo(
     () => transportationData?.length ?? 0,
-    [transportationData]
-  );
-  const unscheduledTransportationCount = useMemo(
-    () => transportationData?.filter((t) => !t.departureTime).length ?? 0,
     [transportationData]
   );
   const lodgingCount = useMemo(() => lodgingData?.length ?? 0, [lodgingData]);
@@ -142,21 +134,9 @@ export function useTripDetailQueries(tripId: number) {
     () => customItemsData?.length ?? 0,
     [customItemsData]
   );
-  const unscheduledLodgingCount = useMemo(
-    () => lodgingData?.filter((l) => !l.checkInDate).length ?? 0,
-    [lodgingData]
-  );
-  const unscheduledCount = useMemo(
-    () =>
-      unscheduledActivitiesCount +
-      unscheduledTransportationCount +
-      unscheduledLodgingCount,
-    [
-      unscheduledActivitiesCount,
-      unscheduledTransportationCount,
-      unscheduledLodgingCount,
-    ]
-  );
+  // The tab's count is the Triage tray's list, so "Triage (N)" and the tab always agree.
+  const { blocks: unscheduledBlocks } = useUnscheduledBlocks(tripId, trip?.timezone);
+  const unscheduledCount = unscheduledBlocks.length;
   const journalCount = useMemo(() => journalData?.length ?? 0, [journalData]);
   const companionsCount = useMemo(
     () => companionsData?.length ?? 0,

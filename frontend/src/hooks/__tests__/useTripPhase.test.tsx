@@ -53,4 +53,23 @@ describe('useTripPhase', () => {
     );
     expect(result.current.phase).toBe('go');
   });
+
+  it('can keep the override outside the hook, and passes the automatic phase along', () => {
+    const onChange = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ value }) => useTripPhase({ ...trip, status: TripStatus.PLANNED }, { value, onChange }),
+      { initialProps: { value: null as 'plan' | 'go' | 'relive' | null } }
+    );
+    expect(result.current.phase).toBe('go');
+    expect(result.current.isOverridden).toBe(false);
+
+    result.current.setPhase('relive');
+    expect(onChange).toHaveBeenCalledWith('relive', 'go');
+    // The hook does not hold the choice itself.
+    expect(result.current.phase).toBe('go');
+
+    rerender({ value: 'relive' });
+    expect(result.current.phase).toBe('relive');
+    expect(result.current.isOverridden).toBe(true);
+  });
 });

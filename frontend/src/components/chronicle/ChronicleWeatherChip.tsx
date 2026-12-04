@@ -26,7 +26,7 @@ export default function ChronicleWeatherChip({ weather }: ChronicleWeatherChipPr
       title={label}
       aria-label={label}
       role="img"
-      className="shrink-0 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300"
+      className="shrink-0 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300"
     >
       <Icon name={weather.icon} size={14} />
       <span aria-hidden="true">{text}</span>

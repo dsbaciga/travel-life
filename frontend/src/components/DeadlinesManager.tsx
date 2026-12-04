@@ -118,7 +118,7 @@ export default function DeadlinesManager({ tripId, tripTimezone, onUpdate }: Dea
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["deadlines"] });
-    queryClient.invalidateQueries({ queryKey: ["trip-validation", tripId] });
+    queryClient.invalidateQueries({ queryKey: ["tripValidation", tripId] });
     onUpdate?.();
   };
 

@@ -1,22 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
-import { formatDateOnly, formatTimeInTimezone } from '../../utils/timezone';
-import formatCurrency from '../../utils/formatCurrency';
-import ChroniclePlaceChip from './ChroniclePlaceChip';
-import ChronicleOverlapChip from './ChronicleOverlapChip';
+import { formatDateOnly } from '../../utils/timezone';
+import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
+import EmptyState from '../EmptyState';
+import Icon from '../ui/Icon';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
-import FlightStatusBadge from '../FlightStatusBadge';
 import type { WeatherDisplay } from '../../types/weather';
-
-const TYPE_LABELS: Record<ChronicleBlock['entityType'], string> = {
-  activity: 'Activity',
-  transportation: 'Transport',
-  lodging: 'Stay',
-  food: 'Food',
-  journal: 'Journal',
-  expense: 'Expense',
-  custom: 'Custom',
-};
 
 export interface ChronicleTripStreamProps {
   /** Every day of the trip, in order. */
@@ -31,15 +20,30 @@ export interface ChronicleTripStreamProps {
   selectedDay: string;
   selectedKey: string | null;
   displayCurrency: string;
-  /** Narrow screens have no side Inspector: this block's Inspector shows under its row. */
+  /** The trip's time zone, so a row shows its zone only when it differs. */
+  tripTimezone?: string;
+  /** Narrow screens have no side Details panel: this block's details show under its row. */
   inlineInspectKey: string | null;
   renderInspector: (block: ChronicleBlock) => ReactNode;
   onSelectBlock: (day: string, key: string) => void;
+  /** Closes the inline Inspector on a narrow screen. */
+  onCloseInline?: () => void;
+  /** Show each block's notes, as the day view does in Relive. */
+  showNotes?: boolean;
+  /**
+   * A day's label ("Day 3", "Before the trip"). Defaults to the day's place in `days`; the Chronicle
+   * passes labels numbered from the trip's start date.
+   */
+  getDayLabel?: (day: string, index: number) => string;
+  /** The count shown above the days ("8 days"). Defaults to the number of days listed. */
+  dayCountLabel?: string;
+  /** The trip's data is still loading or failed: an empty day says nothing rather than "Nothing planned." */
+  dataPending?: boolean;
 }
 
 interface DaySectionProps {
   day: string;
-  index: number;
+  label: string;
   blocks: ChronicleBlock[];
   overlaps: Map<string, string[]> | undefined;
   collapsed: boolean;
@@ -48,15 +52,19 @@ interface DaySectionProps {
   isSelectedDay: boolean;
   selectedKey: string | null;
   displayCurrency: string;
+  tripTimezone?: string;
   inlineInspectKey: string | null;
   renderInspector: (block: ChronicleBlock) => ReactNode;
+  showNotes: boolean;
+  dataPending: boolean;
   onToggle: (day: string) => void;
   onSelectBlock: (day: string, key: string) => void;
+  onCloseInline?: () => void;
 }
 
 function DaySection({
   day,
-  index,
+  label,
   blocks,
   overlaps,
   collapsed,
@@ -65,16 +73,20 @@ function DaySection({
   isSelectedDay,
   selectedKey,
   displayCurrency,
+  tripTimezone,
   inlineInspectKey,
   renderInspector,
+  showNotes,
+  dataPending,
   onToggle,
   onSelectBlock,
+  onCloseInline,
 }: DaySectionProps) {
   const overlapCount = overlaps?.size ?? 0;
 
   return (
     <section
-      aria-label={`Day ${index + 1}`}
+      aria-label={label}
       data-testid={`trip-day-${day}`}
       data-day={day}
       className="rounded-2xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800"
@@ -84,21 +96,23 @@ function DaySection({
           type="button"
           onClick={() => onToggle(day)}
           aria-expanded={!collapsed}
-          className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left"
+          className="focus-ring flex min-h-[44px] w-full items-center justify-between gap-2 rounded-t-2xl px-3.5 py-2 text-left"
         >
           <span className="min-w-0 flex items-center gap-2">
-            <span aria-hidden="true" className="text-xs text-slate dark:text-dusk-400">
-              {collapsed ? '▸' : '▾'}
-            </span>
+            <Icon
+              name={collapsed ? 'chevronRight' : 'expand'}
+              size={16}
+              className="shrink-0 text-slate dark:text-dusk-400"
+            />
             <span
-              className={`text-sm font-bold truncate ${
+              className={`truncate font-display text-base font-semibold ${
                 isSelectedDay ? 'text-primary-700 dark:text-gold' : 'text-charcoal dark:text-white'
               }`}
             >
-              Day {index + 1} · {formatDateOnly(day)}
+              {label} · {formatDateOnly(day)}
             </span>
             {isToday && (
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary-600 dark:bg-gold text-white dark:text-navy-900">
+              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-gold/15 dark:text-gold">
                 Today
               </span>
             )}
@@ -118,63 +132,29 @@ function DaySection({
       </h3>
 
       {!collapsed && (
-        <div className="p-2.5 space-y-2">
+        <div className="p-2.5">
           {blocks.length === 0 ? (
-            <p className="px-1.5 py-2 text-xs text-slate dark:text-dusk-400">Nothing on this day.</p>
+            dataPending ? null : <EmptyState.Compact message="Nothing planned." className="py-3" />
           ) : (
-            blocks.map((block) => {
-              const isSelected = isSelectedDay && selectedKey === block.key;
-              return (
-                <Fragment key={block.key}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectBlock(day, block.key)}
-                    aria-pressed={isSelected}
-                    className={`w-full text-left flex items-start gap-3 p-3 rounded-xl border transition-colors ${
-                      isSelected
-                        ? 'border-primary-500 dark:border-gold bg-white dark:bg-navy-800 shadow-sm'
-                        : 'border-gray-200 dark:border-dusk-700 bg-cream/50 dark:bg-navy-900/50 hover:border-primary-300 dark:hover:border-dusk-500'
-                    }`}
-                  >
-                    <span className="shrink-0 w-12 text-xs font-mono font-semibold text-slate dark:text-dusk-300">
-                      {block.time ? formatTimeInTimezone(block.time, block.timezone) : 'All day'}
-                    </span>
-                    <span className="min-w-0 flex-1 space-y-1">
-                      <span className="flex items-start justify-between gap-2">
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cream dark:bg-navy-900 border border-gray-200 dark:border-dusk-700 text-slate dark:text-dusk-300 shrink-0">
-                            {TYPE_LABELS[block.entityType]}
-                          </span>
-                          <span className="text-sm font-bold text-charcoal dark:text-white truncate">
-                            {block.title}
-                          </span>
-                        </span>
-                        {block.cost != null && block.cost > 0 && (
-                          <span className="text-xs font-mono font-semibold text-slate dark:text-dusk-300 shrink-0">
-                            {formatCurrency(block.cost, block.currency || displayCurrency)}
-                          </span>
-                        )}
-                      </span>
-                      {block.subtitle && (
-                        <span className="block text-xs text-slate dark:text-dusk-400 truncate">
-                          {block.subtitle}
-                        </span>
-                      )}
-                      <span className="flex flex-wrap items-center gap-2 text-xs text-slate dark:text-dusk-400">
-                        <ChronicleOverlapChip with={overlaps?.get(block.key)} />
-                        <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
-                        <FlightStatusBadge flightTracking={block.flightTracking} compact />
-                      </span>
-                    </span>
-                  </button>
-                  {isSelectedDay && inlineInspectKey === block.key && (
-                    <div className="lg:hidden rounded-2xl border border-primary-500/40 dark:border-gold/40 bg-cream dark:bg-navy-900 p-2">
-                      {renderInspector(block)}
-                    </div>
-                  )}
-                </Fragment>
-              );
-            })
+            <ChronicleBlockList
+              blocks={blocks}
+              renderRow={(block) => (
+              <ChronicleBlockRow
+                key={block.key}
+                block={block}
+                dayKey={day}
+                isSelected={isSelectedDay && selectedKey === block.key}
+                showNumber={false}
+                showNotes={showNotes}
+                displayCurrency={displayCurrency}
+                tripTimezone={tripTimezone}
+                overlapsWith={overlaps?.get(block.key)}
+                onClick={() => onSelectBlock(day, block.key)}
+                inlineInspector={isSelectedDay && inlineInspectKey === block.key ? renderInspector(block) : undefined}
+                onCloseInline={onCloseInline}
+              />
+              )}
+            />
           )}
         </div>
       )}
@@ -195,9 +175,15 @@ export default function ChronicleTripStream({
   selectedDay,
   selectedKey,
   displayCurrency,
+  tripTimezone,
   inlineInspectKey,
   renderInspector,
   onSelectBlock,
+  onCloseInline,
+  showNotes = false,
+  getDayLabel,
+  dayCountLabel,
+  dataPending = false,
 }: ChronicleTripStreamProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const rootRef = useRef<HTMLDivElement>(null);
@@ -224,14 +210,14 @@ export default function ChronicleTripStream({
     <div ref={rootRef} className="space-y-3" data-testid="chronicle-trip-stream">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-slate dark:text-dusk-400">
-          {days.length} {days.length === 1 ? 'day' : 'days'}
+          {dayCountLabel ?? `${days.length} ${days.length === 1 ? 'day' : 'days'}`}
         </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setCollapsed(new Set())}
             disabled={collapsed.size === 0}
-            className="font-semibold text-primary-600 dark:text-teal-300 hover:underline disabled:opacity-40 disabled:no-underline min-h-[32px]"
+            className="btn-link-sm"
           >
             Expand all
           </button>
@@ -239,7 +225,7 @@ export default function ChronicleTripStream({
             type="button"
             onClick={() => setCollapsed(new Set(days))}
             disabled={allCollapsed}
-            className="font-semibold text-primary-600 dark:text-teal-300 hover:underline disabled:opacity-40 disabled:no-underline min-h-[32px]"
+            className="btn-link-sm"
           >
             Collapse all
           </button>
@@ -250,7 +236,7 @@ export default function ChronicleTripStream({
         <DaySection
           key={day}
           day={day}
-          index={index}
+          label={getDayLabel ? getDayLabel(day, index) : `Day ${index + 1}`}
           blocks={blocksByDay.get(day) ?? []}
           overlaps={overlapsByDay.get(day)}
           collapsed={collapsed.has(day)}
@@ -259,10 +245,14 @@ export default function ChronicleTripStream({
           isSelectedDay={day === selectedDay}
           selectedKey={day === selectedDay ? selectedKey : null}
           displayCurrency={displayCurrency}
+          tripTimezone={tripTimezone}
           inlineInspectKey={day === selectedDay ? inlineInspectKey : null}
           renderInspector={renderInspector}
+          showNotes={showNotes}
+          dataPending={dataPending}
           onToggle={toggle}
           onSelectBlock={onSelectBlock}
+          onCloseInline={onCloseInline}
         />
       ))}
     </div>

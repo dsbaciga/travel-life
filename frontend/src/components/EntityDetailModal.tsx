@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
+import useTimezoneResolver from '../hooks/useTimezoneResolver';
 import Icon, { type IconName } from './ui/Icon';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntityType } from '../types/entityLink';
 import { ENTITY_TYPE_CONFIG, ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
 import { useImmichThumbnail } from '../hooks/useImmichThumbnail';
@@ -37,8 +38,22 @@ interface EntityDetailModalProps {
   entityId: number;
 }
 
+// The trip's zone, so a time with no zone of its own shows on the trip's clock
+// (then the user's) instead of silently using the browser's.
+const TripTimezoneContext = createContext<string | null>(null);
+
+function useFormatDateTime() {
+  const resolveTz = useTimezoneResolver();
+  const tripTimezone = useContext(TripTimezoneContext);
+  return useCallback(
+    (dateString: string | null | undefined, timezone?: string | null) =>
+      formatDateTimeIn(dateString, resolveTz(timezone, tripTimezone)),
+    [resolveTz, tripTimezone]
+  );
+}
+
 // Format datetime for display
-function formatDateTime(dateString: string | null | undefined, timezone?: string | null): string {
+function formatDateTimeIn(dateString: string | null | undefined, timezone: string): string {
   if (!dateString) return '';
   try {
     const date = new Date(dateString);
@@ -51,10 +66,8 @@ function formatDateTime(dateString: string | null | undefined, timezone?: string
       minute: '2-digit',
       hour12: true,
     };
-    if (timezone) {
-      options.timeZone = timezone;
-      options.timeZoneName = 'short';
-    }
+    options.timeZone = timezone;
+    options.timeZoneName = 'short';
     return date.toLocaleString(undefined, options);
   } catch {
     return dateString;
@@ -128,6 +141,7 @@ function SavedLinkDetails({ entity }: { entity: SavedLink }) {
 }
 
 function LocationDetails({ entity }: { entity: Location }) {
+  const formatDateTime = useFormatDateTime();
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
       <DetailRow label="Name" value={entity.name} />
@@ -143,7 +157,7 @@ function LocationDetails({ entity }: { entity: Location }) {
           }
         />
       )}
-      {entity.parent && <DetailRow label="Parent location" value={entity.parent.name} />}
+      {entity.parent && <DetailRow label="Parent place" value={entity.parent.name} />}
       <DetailRow label="Visit date" value={formatDateTime(entity.visitDatetime)} />
       {entity.visitDurationMinutes && (
         <DetailRow label="Duration" value={`${entity.visitDurationMinutes} minutes`} />
@@ -182,6 +196,7 @@ function LocationDetails({ entity }: { entity: Location }) {
 }
 
 function CustomItemDetails({ entity }: { entity: CustomItem }) {
+  const formatDateTime = useFormatDateTime();
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
       <DetailRow label="Name" value={entity.name} />
@@ -194,7 +209,7 @@ function CustomItemDetails({ entity }: { entity: CustomItem }) {
           <DetailRow label="End time" value={formatDateTime(entity.endTime, entity.timezone)} />
         </>
       )}
-      <DetailRow label="Location" value={entity.location?.name} />
+      <DetailRow label="Place" value={entity.location?.name} />
       {entity.cost != null && (
         <DetailRow label="Cost" value={formatCurrency(entity.cost, entity.currency)} />
       )}
@@ -223,6 +238,7 @@ function CustomItemDetails({ entity }: { entity: CustomItem }) {
 }
 
 function ActivityDetails({ entity }: { entity: Activity }) {
+  const formatDateTime = useFormatDateTime();
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
       <DetailRow label="Name" value={entity.name} />
@@ -302,6 +318,7 @@ function LodgingDetails({ entity }: { entity: Lodging }) {
 }
 
 function TransportationDetails({ entity }: { entity: Transportation }) {
+  const formatDateTime = useFormatDateTime();
   const { formatDistance } = useUnits();
   const typeIcon = TRANSPORT_ICONS[entity.type] || TRANSPORT_ICONS.other;
 
@@ -391,6 +408,7 @@ function JournalDetails({ entity }: { entity: JournalEntry }) {
 }
 
 function PhotoDetails({ entity }: { entity: Photo }) {
+  const formatDateTime = useFormatDateTime();
   const [imageError, setImageError] = useState(false);
   // Use authenticated thumbnail URL for Immich photos
   const imageUrl = useImmichThumbnail(
@@ -425,7 +443,7 @@ function PhotoDetails({ entity }: { entity: Photo }) {
       <DetailRow label="Taken at" value={formatDateTime(entity.takenAt)} />
       {entity.latitude && entity.longitude && (
         <DetailRow
-          label="Location"
+          label="Coordinates"
           value={`${entity.latitude.toFixed(6)}, ${entity.longitude.toFixed(6)}`}
         />
       )}
@@ -534,6 +552,8 @@ export default function EntityDetailModal({
   const [isNavigating, setIsNavigating] = useState(false);
 
   const config = ENTITY_TYPE_CONFIG[entityType];
+  const queryClient = useQueryClient();
+  const tripTimezone = queryClient.getQueryData<{ timezone?: string | null }>(['trip', tripId])?.timezone ?? null;
 
   // Fetch entity data
   const {
@@ -697,7 +717,7 @@ export default function EntityDetailModal({
               Couldn't load details. Try again.
             </div>
           ) : (
-            renderDetails()
+            <TripTimezoneContext.Provider value={tripTimezone}>{renderDetails()}</TripTimezoneContext.Provider>
           )}
         </div>
 

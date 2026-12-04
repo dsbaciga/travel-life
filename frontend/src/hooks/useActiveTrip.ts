@@ -3,6 +3,8 @@ import { useLocation } from 'react-router';
 import tripService from '../services/trip.service';
 import { TripStatus } from '../types/trip';
 import type { Trip } from '../types/trip';
+import { dayKeyInTimezone, resolveTimezone } from '../utils/timezone';
+import { getTripDayInfo } from '../utils/tripDayNumber';
 
 /**
  * Rank a trip by how likely it is to be the one the user wants to log against.
@@ -37,20 +39,32 @@ function pickActiveTrip(trips: Trip[]): Trip | null {
 }
 
 /**
- * Day-of-trip for a trip that has started, 1-indexed, or null when the trip has
- * no start date or has not begun. Trip start/end are `@db.Date` values stored at
- * UTC midnight, so the day boundary is compared in UTC deliberately — see the
- * date-only exception in CLAUDE.md.
+ * Day-of-trip for a trip that is under way, 1-indexed, or null when the trip has no start date,
+ * has not begun, or is over. "Today" is the calendar day in `timezone` (pass the zone the screen
+ * resolved: trip, then user), not the UTC day, and the day is numbered from the trip's start date
+ * by the same helper the dashboard header and the Chronicle use. A trip with no end date stays
+ * under way after it starts. Trip start/end are `@db.Date` values stored at UTC midnight, so they
+ * are read as calendar dates (the date-only exception in CLAUDE.md).
  */
-export function getDayOfTrip(trip: Trip | null | undefined, now: Date = new Date()): number | null {
+export function getDayOfTrip(
+  trip: Trip | null | undefined,
+  now: Date = new Date(),
+  timezone?: string
+): number | null {
   if (!trip?.startDate) return null;
 
-  const start = Date.parse(trip.startDate.split('T')[0] + 'T00:00:00Z');
-  if (Number.isNaN(start)) return null;
+  const today = dayKeyInTimezone(now.toISOString(), timezone ?? resolveTimezone(trip.timezone));
+  if (!today) return null;
 
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const day = Math.floor((today - start) / 86_400_000) + 1;
-  return day >= 1 ? day : null;
+  const info = getTripDayInfo(today, trip.startDate, trip.endDate);
+  if (info.number != null) return info.number;
+  if (info.position === 'after' && !trip.endDate) {
+    const start = Date.parse(`${trip.startDate.split('T')[0]}T00:00:00Z`);
+    const day = Date.parse(`${today}T00:00:00Z`);
+    if (Number.isNaN(start) || Number.isNaN(day)) return null;
+    return Math.round((day - start) / 86_400_000) + 1;
+  }
+  return null;
 }
 
 /** Total nights a trip spans, or null when either end of the range is unset. */
