@@ -17,7 +17,10 @@ import entityLinkService from '../../services/entityLink.service';
 import { buildEntityLocationIdsMap } from '../../utils/entityLocations';
 import weatherService from '../../services/weather.service';
 import { buildWeatherByDay } from '../../utils/chronicleWeather';
-import { parseDateOnlyAsLocal } from '../../utils/timezone';
+import { parseDateOnlyAsLocal, dayKeyInTimezone } from '../../utils/timezone';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { tripDayKeys } from '../../utils/dayAgenda';
 import { useDayJournalComposer, DayJournalActions } from '../journal/DayJournalComposer';
 import DayNavigator from './DayNavigator';
@@ -87,6 +90,7 @@ export default function DailyView({
   tripStartDate,
   tripEndDate,
 }: DailyViewProps) {
+  const queryClient = useQueryClient();
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +102,10 @@ export default function DailyView({
     tripId,
     tripStartDate,
     tripEndDate,
-    onSaved: () => setReloadCount((n) => n + 1),
+    onSaved: () => {
+      setReloadCount((n) => n + 1);
+      invalidateTripItems(queryClient, tripId);
+    },
   });
   const [linkedLocationsMap, setLinkedLocationsMap] = useState<LinkedLocationsMap>({});
   const [linkedAlbumsMap, setLinkedAlbumsMap] = useState<LinkedAlbumsMap>({});
@@ -116,17 +123,17 @@ export default function DailyView({
     return listTripDays(tripStartDate, tripEndDate);
   }, [tripStartDate, tripEndDate]);
 
-  // Get date string for comparison
-  const getDateString = useCallback((date: Date | string): string => {
-    const d = typeof date === 'string' ? new Date(date) : date;
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone: tripTimezone,
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }).format(d);
-  }, [tripTimezone]);
+  // The day an instant falls on, measured in the item's own zone (entity, then
+  // trip, then user, then browser) so it matches the Chronicle.
+  const resolveTz = useTimezoneResolver();
+  const getDateString = useCallback(
+    (date: Date | string, entityTimezone?: string | null): string => {
+      const iso = typeof date === 'string' ? date : date.toISOString();
+      const isoDay = dayKeyInTimezone(iso, resolveTz(entityTimezone, tripTimezone));
+      return (isoDay && dayKeyForDateOnly(isoDay)) || '';
+    },
+    [resolveTz, tripTimezone]
+  );
 
   // Helper to build entity key
   const getEntityKey = useCallback((entityType: EntityType, entityId: number): string => {
@@ -336,7 +343,7 @@ export default function DailyView({
         activities.forEach((activity) => {
           if (activity.startTime || activity.allDay) {
             const dateKey = activity.startTime
-              ? getDateString(activity.startTime)
+              ? getDateString(activity.startTime, activity.timezone)
               : tripDates[0]?.dateKey;
             if (dateKey && dayDataMap[dateKey]) {
               dayDataMap[dateKey].push({
@@ -353,7 +360,7 @@ export default function DailyView({
         // Add transportation
         transportation.forEach((trans) => {
           if (trans.departureTime) {
-            const dateKey = getDateString(trans.departureTime);
+            const dateKey = getDateString(trans.departureTime, trans.startTimezone);
             if (dayDataMap[dateKey]) {
               dayDataMap[dateKey].push({
                 type: 'transportation',
@@ -459,7 +466,7 @@ export default function DailyView({
         // Add locations with visit dates
         locations.forEach((location) => {
           if (location.visitDatetime) {
-            const dateKey = getDateString(location.visitDatetime);
+            const dateKey = getDateString(location.visitDatetime, location.timezone);
             if (dayDataMap[dateKey]) {
               dayDataMap[dateKey].push({
                 type: 'location',
@@ -474,7 +481,7 @@ export default function DailyView({
         // sit on and stay visible in the Custom tab instead.
         customItems.forEach((item) => {
           if (item.startTime) {
-            const dateKey = getDateString(item.startTime);
+            const dateKey = getDateString(item.startTime, item.timezone);
             if (dayDataMap[dateKey]) {
               dayDataMap[dateKey].push({
                 type: 'customItem',
@@ -845,7 +852,7 @@ export default function DailyView({
             <div className="flex items-center gap-2 mb-4">
               <Icon name="schedule" size={20} className="text-amber-500" />
               <h3 className="text-sm font-semibold text-gray-700 dark:text-dusk-300">
-                Unscheduled activities
+                Activities with no day yet
               </h3>
               <span className="text-xs text-gray-500 dark:text-dusk-400 bg-gray-100 dark:bg-dusk-700 px-2 py-0.5 rounded-full">
                 {currentDay.unscheduledActivities.length}

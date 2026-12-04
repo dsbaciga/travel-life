@@ -19,6 +19,7 @@ import {
   getActivityIcon,
   getTimezoneAbbr,
 } from './utils';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 interface ActivityCardProps {
   activity: Activity;
@@ -59,7 +60,8 @@ export default function ActivityCard({
     durationMinutes = Math.round((end.getTime() - start.getTime()) / (1000 * 60));
   }
 
-  const timezone = activity.timezone || tripTimezone;
+  const resolveTz = useTimezoneResolver();
+  const timezone = resolveTz(activity.timezone, tripTimezone);
 
   return (
     <div

@@ -7,6 +7,8 @@ import type {
   CreateTransportationInput,
   UpdateTransportationInput,
 } from "../types/transportation";
+import { TRANSPORTATION_TYPES } from "../types/transportation";
+import { TRANSPORTATION_TYPE_LABELS } from "../lib/entityConfig";
 import type { EntityType, EntityLinkSummary } from "../types/entityLink";
 import transportationService from "../services/transportation.service";
 import LinkButton from "./LinkButton";
@@ -55,6 +57,7 @@ import LoyaltyProgramField from "./LoyaltyProgramField";
 import MarkdownEditor from "./MarkdownEditor";
 import { stripMarkdown } from "../utils/stripMarkdown";
 import { useUnits } from "../hooks/useUnits";
+import { formatCurrency } from '../utils/formatCurrency';
 
 /**
  * TransportationManager handles CRUD operations for trip transportation segments.
@@ -343,8 +346,8 @@ function TransportationItem({
         {transportation.cost && (
           <div className="flex flex-wrap gap-x-2">
             <span className="font-medium">Cost:</span>
-            <span>
-              {transportation.currency} {transportation.cost}
+            <span className="tabular-nums">
+              {formatCurrency(Number(transportation.cost), transportation.currency)}
             </span>
           </div>
         )}
@@ -388,18 +391,22 @@ function TransportationItem({
         />
         <div className="flex-1" />
         <button
+          type="button"
           onClick={() => onEdit(transportation)}
-          className="px-2.5 py-1 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400"
           aria-label={`Edit ${transportation.type} transport`}
+          title="Edit"
         >
-          Edit
+          <Icon name="edit" className="w-5 h-5" />
         </button>
         <button
+          type="button"
           onClick={() => onDelete(transportation.id)}
-          className="px-2.5 py-1 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 dark:hover:text-red-400"
           aria-label={`Delete ${transportation.type} transport`}
+          title="Delete"
         >
-          Delete
+          <Icon name="delete" className="w-5 h-5" />
         </button>
       </div>
     </div>
@@ -1253,20 +1260,17 @@ export default function TransportationManager({
                 className="input"
                 required
               >
-              <option value="flight">Flight</option>
-              <option value="train">Train</option>
-              <option value="bus">Bus</option>
-              <option value="car">Car</option>
-              <option value="ferry">Ferry</option>
-              <option value="bicycle">Bicycle</option>
-              <option value="walk">Walk</option>
-              <option value="other">Other</option>
+              {TRANSPORTATION_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {TRANSPORTATION_TYPE_LABELS[type]}
+                </option>
+              ))}
             </select>
             </div>
           </FormSection>
 
           {/* SECTION 2: Route (From/To Locations) */}
-          <FormSection title="Route" icon="place" description="Select your departure and arrival locations">
+          <FormSection title="Route" icon="place" description="Pick where you leave from and where you arrive">
             {/* From Location */}
             <div>
               <label
@@ -1454,7 +1458,7 @@ export default function TransportationManager({
             </FormSection>
 
             {/* Custom Location Text (Advanced) */}
-            <FormSection title="Custom locations" icon="edit" description="Use only if location not in list (distances won't be calculated)">
+            <FormSection title="Custom places" icon="edit" description="Use only if the place isn't in your list. We can't work out distances for these.">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label

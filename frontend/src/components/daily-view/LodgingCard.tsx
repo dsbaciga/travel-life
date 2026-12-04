@@ -16,6 +16,7 @@ import {
   getLodgingIcon,
   getTimezoneAbbr,
 } from './utils';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 interface LodgingCardProps {
   lodging: Lodging;
@@ -55,7 +56,8 @@ export default function LodgingCard({
     navigate(`/trips/${tripId}?tab=lodging&edit=${lodging.id}`);
   };
 
-  const timezone = lodging.timezone || tripTimezone;
+  const resolveTz = useTimezoneResolver();
+  const timezone = resolveTz(lodging.timezone, tripTimezone);
 
   // Format type display
   const typeDisplay =

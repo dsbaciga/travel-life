@@ -25,6 +25,10 @@ import FormModal from "./FormModal";
 import FormSection from "./FormSection";
 import ActivityForm, { type ActivityFormData } from "./forms/ActivityForm";
 import PlacePicker from "./PlacePicker";
+import { formatCurrency } from '../utils/formatCurrency';
+import { LODGING_TYPE_LABELS } from "../lib/entityConfig";
+import { useQueryClient } from "@tanstack/react-query";
+import { invalidateTripItems } from "../lib/invalidateTripItems";
 
 interface UnscheduledItemsProps {
   tripId: number;
@@ -118,6 +122,7 @@ export default function UnscheduledItems({
   const [activityCategories, setActivityCategories] = useState<ActivityCategory[]>([]);
   const [activeSection, setActiveSection] = useState<EntityType>("activity");
   const invalidateEntityLinks = useInvalidateEntityLinks();
+  const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingType, setEditingType] = useState<EntityType | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -309,6 +314,7 @@ export default function UnscheduledItems({
       // The linked location renders this activity in its own Linked Items list.
       invalidateEntityLinks(tripId);
       loadAllData();
+      invalidateTripItems(queryClient, tripId);
       onUpdate?.();
     } catch {
       toast.error("Couldn't save activity. Try again.");
@@ -331,6 +337,7 @@ export default function UnscheduledItems({
       await activityService.deleteActivity(activityId);
       toast.success('Activity deleted');
       loadAllData();
+      invalidateTripItems(queryClient, tripId);
       onUpdate?.();
     } catch {
       toast.error("Couldn't delete activity. Try again.");
@@ -509,6 +516,7 @@ export default function UnscheduledItems({
 
       resetForm();
       loadAllData();
+      invalidateTripItems(queryClient, tripId);
       onUpdate?.();
     } catch {
       toast.error("Couldn't save transport. Try again.");
@@ -586,6 +594,7 @@ export default function UnscheduledItems({
       resetForm();
       invalidateEntityLinks(tripId);
       loadAllData();
+      invalidateTripItems(queryClient, tripId);
       onUpdate?.();
     } catch {
       toast.error("Couldn't save stay. Try again.");
@@ -607,19 +616,7 @@ export default function UnscheduledItems({
     other: "Other",
   };
 
-  const lodgingTypeLabels: Record<string, string> = {
-    hotel: "Hotel",
-    hostel: "Hostel",
-    airbnb: "Airbnb",
-    vacation_rental: "Vacation Rental",
-    camping: "Camping",
-    resort: "Resort",
-    motel: "Motel",
-    bed_and_breakfast: "Bed & Breakfast",
-    apartment: "Apartment",
-    friends_family: "Friends/Family",
-    other: "Other",
-  };
+  const lodgingTypeLabels: Record<string, string> = LODGING_TYPE_LABELS;
 
   return (
     <div className="space-y-6">
@@ -720,8 +717,7 @@ export default function UnscheduledItems({
       )}
 
       <p className="text-sm text-gray-600 dark:text-dusk-400">
-        Items without scheduled dates/times. Add dates to move them to their
-        respective tabs.
+        These items have no day yet. Give one a date and it moves to its own tab.
       </p>
 
       {/* Section Tabs */}
@@ -855,7 +851,7 @@ export default function UnscheduledItems({
                   htmlFor="unscheduled-transport-from"
                   className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
                 >
-                  From location
+                  From
                 </label>
                 <PlacePicker
                   id="unscheduled-transport-from"
@@ -867,8 +863,8 @@ export default function UnscheduledItems({
                 />
                 <input
                   type="text"
-                  placeholder="Or enter location name"
-                  aria-label="From location name"
+                  placeholder="Or type a place name"
+                  aria-label="From, place name"
                   value={transportationForm.values.fromLocationName}
                   onChange={(e) =>
                     transportationForm.handleChange(
@@ -884,7 +880,7 @@ export default function UnscheduledItems({
                   htmlFor="unscheduled-transport-to"
                   className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
                 >
-                  To location
+                  To
                 </label>
                 <PlacePicker
                   id="unscheduled-transport-to"
@@ -896,8 +892,8 @@ export default function UnscheduledItems({
                 />
                 <input
                   type="text"
-                  placeholder="Or enter location name"
-                  aria-label="To location name"
+                  placeholder="Or type a place name"
+                  aria-label="To, place name"
                   value={transportationForm.values.toLocationName}
                   onChange={(e) =>
                     transportationForm.handleChange(
@@ -1288,8 +1284,8 @@ export default function UnscheduledItems({
         {totalCount === 0 ? (
           <EmptyState
             icon="note"
-            message="No unscheduled items"
-            subMessage="Items without a date or time show up here."
+            message="Every item has a day"
+            subMessage="Anything you add without a date or time shows up here."
           />
         ) : (
           <>
@@ -1298,8 +1294,8 @@ export default function UnscheduledItems({
               (activities.length === 0 ? (
                 <EmptyState
                   icon="activity"
-                  message="No unscheduled activities"
-                  subMessage="Activities without a date or time show up here."
+                  message="No activities without a day"
+                  subMessage="Activities with no date or time show up here."
                 />
               ) : (
                 activities.map((activity) => (
@@ -1358,8 +1354,8 @@ export default function UnscheduledItems({
                           {activity.cost && (
                             <div className="flex items-center gap-2">
                               <span className="font-medium">Cost:</span>
-                              <span>
-                                {activity.currency} {activity.cost}
+                              <span className="tabular-nums">
+                                {formatCurrency(Number(activity.cost), activity.currency)}
                               </span>
                             </div>
                           )}
@@ -1411,8 +1407,8 @@ export default function UnscheduledItems({
               (transportation.length === 0 ? (
                 <EmptyState
                   icon="transportation"
-                  message="No unscheduled transport"
-                  subMessage="Transport without a departure time shows up here."
+                  message="No transport without a day"
+                  subMessage="Transport with no departure time shows up here."
                 />
               ) : (
                 transportation.map((transport) => (
@@ -1478,8 +1474,8 @@ export default function UnscheduledItems({
                           {transport.cost && (
                             <div className="flex items-center gap-2">
                               <span className="font-medium">Cost:</span>
-                              <span>
-                                {transport.currency} {transport.cost}
+                              <span className="tabular-nums">
+                                {formatCurrency(Number(transport.cost), transport.currency)}
                               </span>
                             </div>
                           )}
@@ -1523,8 +1519,8 @@ export default function UnscheduledItems({
               (lodging.length === 0 ? (
                 <EmptyState
                   icon="lodging"
-                  message="No unscheduled stays"
-                  subMessage="Stays without check-in dates show up here."
+                  message="No stays without a day"
+                  subMessage="Stays with no check-in date show up here."
                 />
               ) : (
                 lodging.map((lodgingItem) => (
@@ -1577,8 +1573,8 @@ export default function UnscheduledItems({
                           {lodgingItem.cost && (
                             <div className="flex items-center gap-2">
                               <span className="font-medium">Cost:</span>
-                              <span>
-                                {lodgingItem.currency} {lodgingItem.cost}
+                              <span className="tabular-nums">
+                                {formatCurrency(Number(lodgingItem.cost), lodgingItem.currency)}
                               </span>
                             </div>
                           )}

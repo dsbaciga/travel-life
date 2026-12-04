@@ -234,7 +234,7 @@ export function useBookingDeadlineDrafts({
       }
 
       queryClient.invalidateQueries({ queryKey: ['deadlines'] });
-      queryClient.invalidateQueries({ queryKey: ['trip-validation', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['tripValidation', tripId] });
       onUpdateRef.current?.();
       if (failed.length > 0) {
         toast.error(

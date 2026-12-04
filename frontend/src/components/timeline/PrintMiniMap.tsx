@@ -34,7 +34,7 @@ export default function PrintMiniMap({
     <div className="print-mini-map">
       <img
         src={staticMapUrl}
-        alt={label ? `Map of ${label}` : 'Location map'}
+        alt={label ? `Map of ${label}` : 'Place map'}
         className="print-mini-map-image"
         style={{
           width: `${mapWidth}px`,

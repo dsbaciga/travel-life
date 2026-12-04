@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dayKeyForDateOnly, listTripDays, utcNoonRange, dayKeyForUtcNoon } from '../tripDays';
-import { getDateStringInTimezone } from '../utils';
+import { dayKeyInTimezone } from '../../../utils/timezone';
 
 /**
  * The trip's days come from its date-only start and end, so the list must be the
@@ -35,7 +35,7 @@ describe('tripDays', () => {
   it('matches the key a timestamp gets in the trip zone', () => {
     process.env.TZ = 'America/New_York';
     // 21:30 on Nov 12 in Tokyo is 07:30 in New York the same morning.
-    const key = getDateStringInTimezone(new Date('2026-11-12T12:30:00Z'), 'Asia/Tokyo');
+    const key = dayKeyForDateOnly(dayKeyInTimezone('2026-11-12T12:30:00Z', 'Asia/Tokyo') ?? '');
     expect(key).toBe('Thu, Nov 12, 2026');
     expect(listTripDays('2026-11-12', '2026-11-22')[0].dateKey).toBe(key);
   });

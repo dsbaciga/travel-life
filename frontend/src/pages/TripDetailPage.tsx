@@ -48,6 +48,7 @@ import {
 } from "../components/trip-detail/tripDetailTabs";
 import { useTripDetailQueries } from "../components/trip-detail/useTripDetailQueries";
 import { CITY_ITEM_TABS } from "../utils/tripCities";
+import { invalidateTripItems } from "../lib/invalidateTripItems";
 
 // Lazy-loaded heavy tab components (only loaded when their tab is active)
 const PhotosMapView = lazy(() => import("../components/PhotosMapView"));
@@ -754,9 +755,7 @@ export default function TripDetailPage() {
                             if (target) changeTab(target);
                           }}
                           onRefresh={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
+                            invalidateTripItems(queryClient, tripId)
                           }
                         />
                       </Suspense>
@@ -783,9 +782,7 @@ export default function TripDetailPage() {
                           tripStartDate={trip.startDate || undefined}
                           tripEndDate={trip.endDate || undefined}
                           onRefresh={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
+                            invalidateTripItems(queryClient, tripId)
                           }
                         />
                       </Suspense>
@@ -992,9 +989,7 @@ export default function TripDetailPage() {
                           tripTimezone={trip.timezone}
                           tripStartDate={trip.startDate}
                           onUpdate={() =>
-                            queryClient.invalidateQueries({
-                              queryKey: ["trip", tripId],
-                            })
+                            invalidateTripItems(queryClient, tripId)
                           }
                         />
                       </Suspense>

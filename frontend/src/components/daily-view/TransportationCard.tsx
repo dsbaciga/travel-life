@@ -19,6 +19,7 @@ import {
   getTransportationIcon,
   getTimezoneAbbr,
 } from './utils';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 interface TransportationCardProps {
   transportation: Transportation;
@@ -60,8 +61,9 @@ export default function TransportationCard({
     durationMinutes = Math.round((end.getTime() - start.getTime()) / (1000 * 60));
   }
 
-  const startTz = transportation.startTimezone || tripTimezone;
-  const endTz = transportation.endTimezone || tripTimezone;
+  const resolveTz = useTimezoneResolver();
+  const startTz = resolveTz(transportation.startTimezone, tripTimezone);
+  const endTz = resolveTz(transportation.endTimezone, transportation.startTimezone, tripTimezone);
 
   // Get from/to display names
   const fromName =
@@ -231,7 +233,7 @@ export default function TransportationCard({
             <EmbeddedLocationCard
               location={transportation.fromLocation}
               tripId={tripId}
-              label="Departure location"
+              label="Departure place"
             />
           </div>
         )}
@@ -241,7 +243,7 @@ export default function TransportationCard({
             <EmbeddedLocationCard
               location={transportation.toLocation}
               tripId={tripId}
-              label="Arrival location"
+              label="Arrival place"
             />
           </div>
         )}

@@ -116,27 +116,15 @@ export default function TimelineDaySection({
     return linkSummaryMap[key];
   };
 
-  // Determine which timezone to display based on device and setting
-  const getDisplayTimezone = (item: TimelineItem): string | undefined => {
-    // On mobile, use the active timezone toggle
-    // On desktop with dual timezone, times are shown in both
-    if (!showDualTimezone) {
-      return tripTimezone;
-    }
-
-    // For transportation, respect its own timezone
-    if (item.type === 'transportation' && item.startTimezone) {
-      return item.startTimezone;
-    }
-
-    return tripTimezone;
-  };
+  // Times show in the item's own zone (entity, then trip, then the user's).
+  const resolveTz = useTimezoneResolver();
+  const getDisplayTimezone = (item: TimelineItem): string =>
+    resolveTz(item.startTimezone, tripTimezone);
 
   const isCompact = viewMode === 'compact';
 
   // Route line: gold marker on the current or next stop, solid line up to it.
   const now = useNow(60_000);
-  const resolveTz = useTimezoneResolver();
   const isToday = dateKey === getTodayInTimezone(resolveTz(tripTimezone));
   const route = useMemo(
     () =>

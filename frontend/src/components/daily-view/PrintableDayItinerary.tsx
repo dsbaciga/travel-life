@@ -211,7 +211,7 @@ const LocationItemPrint = ({ item, timezone }: { item: Extract<DayItem, { type: 
   return (
     <div className="print-item">
       <div className="print-item-header">
-        <span className="print-item-type">Location</span>
+        <span className="print-item-type">Place</span>
         {visitTime && <span className="print-item-time">{visitTime}</span>}
       </div>
       <div className="print-item-title">{location.name}</div>
@@ -246,7 +246,7 @@ const CustomItemPrint = ({
       </div>
       <div className="print-item-title">{customItem.name}</div>
       {customItem.location?.name && (
-        <div className="print-item-detail">Location: {customItem.location.name}</div>
+        <div className="print-item-detail">Place: {customItem.location.name}</div>
       )}
       {customItem.confirmationNumber && (
         <div className="print-item-detail">Confirmation: {customItem.confirmationNumber}</div>
@@ -370,9 +370,9 @@ export default function PrintableDayItinerary({
         {/* Unscheduled activities for this day */}
         {hasUnscheduled && (
           <div className="print-unscheduled">
-            <div className="print-section-header">Unscheduled activities</div>
+            <div className="print-section-header">Activities with no day yet</div>
             <p className="print-unscheduled-note">
-              These activities are linked to locations visited on this day but don't have scheduled times.
+              These activities are linked to places visited on this day but have no time yet.
             </p>
             <div className="print-unscheduled-group">
               {unscheduledActivities!.map((activity) => (

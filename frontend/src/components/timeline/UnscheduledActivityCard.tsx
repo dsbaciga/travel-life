@@ -1,5 +1,6 @@
 import { ActivityIcon, LocationIcon } from './icons';
 import type { UnscheduledActivityWithLocation } from './types';
+import { formatCurrency } from '../../utils/formatCurrency';
 
 interface UnscheduledActivityCardProps {
   activity: UnscheduledActivityWithLocation;
@@ -50,11 +51,11 @@ export default function UnscheduledActivityCard({
             </div>
             {activity.cost !== null && activity.cost > 0 && activity.currency && (
               <div
-                className={`font-medium text-gray-700 dark:text-dusk-300 ${
+                className={`font-medium tabular-nums text-gray-700 dark:text-dusk-300 ${
                   isCompact ? 'text-xs' : 'text-sm'
                 }`}
               >
-                {activity.currency} {Number(activity.cost).toFixed(2)}
+                {formatCurrency(Number(activity.cost), activity.currency)}
               </div>
             )}
           </div>

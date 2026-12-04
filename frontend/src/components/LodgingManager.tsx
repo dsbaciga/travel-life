@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSaveAndAddAnother } from "../hooks/useSaveAndAddAnother";
+import { LODGING_TYPES } from "../types/lodging";
+import { LODGING_TYPE_LABELS } from "../lib/entityConfig";
 import type { Lodging, LodgingType, CreateLodgingInput, UpdateLodgingInput } from "../types/lodging";
 import lodgingService from "../services/lodging.service";
 import toast from "react-hot-toast";
@@ -45,6 +47,7 @@ import MarkdownRenderer from "./MarkdownRenderer";
 import LoyaltyProgramField from "./LoyaltyProgramField";
 import MarkdownEditor from "./MarkdownEditor";
 import { stripMarkdown } from "../utils/stripMarkdown";
+import { formatCurrency } from '../utils/formatCurrency';
 
 // Note: Location association is handled via EntityLink system, not direct FK
 
@@ -681,12 +684,11 @@ export default function LodgingManager({
                   className="input"
                   required
                 >
-                  <option value="hotel">Hotel</option>
-                  <option value="hostel">Hostel</option>
-                  <option value="vacation_rental">Vacation rental</option>
-                  <option value="camping">Camping</option>
-                  <option value="resort">Resort</option>
-                  <option value="other">Other</option>
+                  {LODGING_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {LODGING_TYPE_LABELS[type]}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -976,8 +978,8 @@ export default function LodgingManager({
                 {lodging.cost && (
                   <div className="flex flex-wrap gap-x-2">
                     <span className="font-medium">Cost:</span>
-                    <span>
-                      {lodging.currency} {lodging.cost}
+                    <span className="tabular-nums">
+                      {formatCurrency(Number(lodging.cost), lodging.currency)}
                     </span>
                   </div>
                 )}
@@ -1021,18 +1023,22 @@ export default function LodgingManager({
                 />
                 <div className="flex-1" />
                 <button
+                  type="button"
                   onClick={() => handleEdit(lodging)}
-                  className="px-2.5 py-1 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400"
                   aria-label={`Edit stay ${lodging.name}`}
+                  title="Edit"
                 >
-                  Edit
+                  <Icon name="edit" className="w-5 h-5" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDelete(lodging.id)}
-                  className="px-2.5 py-1 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition-colors shrink-0 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                   aria-label={`Delete stay ${lodging.name}`}
+                  title="Delete"
                 >
-                  Delete
+                  <Icon name="delete" className="w-5 h-5" />
                 </button>
               </div>
             </div>

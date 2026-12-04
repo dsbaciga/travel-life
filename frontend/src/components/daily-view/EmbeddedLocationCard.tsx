@@ -61,7 +61,7 @@ export default function EmbeddedLocationCard({
       tabIndex={0}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
-      aria-label={`View location: ${location.name}`}
+      aria-label={`View place: ${location.name}`}
       className={`p-3 rounded-lg border ${colors.bg} ${colors.border} cursor-pointer hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-dusk-800`}
     >
       {label && (

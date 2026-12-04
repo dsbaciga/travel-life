@@ -200,14 +200,14 @@ export default function MapPreviewWidget({
             <MapIcon className="w-12 h-12 mx-auto text-primary-300 dark:text-gold/40" />
           </div>
           <p className="text-sm text-slate dark:text-warm-gray/70 mb-3">
-            No locations added yet
+            No places yet
           </p>
           <button
             type="button"
             onClick={onNavigateToMap}
             className="text-sm font-medium text-primary-600 dark:text-gold hover:underline"
           >
-            Add a location
+            Add a place
           </button>
         </div>
       </div>
