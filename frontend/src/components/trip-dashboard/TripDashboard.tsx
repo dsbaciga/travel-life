@@ -28,7 +28,7 @@ import UpcomingBookings from './UpcomingBookings';
 import type { MapPreviewLeg } from './MapPreviewWidget';
 import TripHealthCheck from '../TripHealthCheck';
 import type { ValidationIssue } from '../../types/trip';
-import { useTripLinks } from '../../utils/tripLinks';
+import { tripLinks } from '../../utils/tripLinks';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 // Weather forecast data structure
@@ -151,7 +151,6 @@ export default function TripDashboard({
   className = '',
 }: TripDashboardProps) {
   const navigate = useNavigate();
-  const tripLinks = useTripLinks();
 
   // Checklists are not a trip tab: they live on their own pages.
   const handleNavigateToChecklists = useCallback(() => {
@@ -265,10 +264,10 @@ export default function TripDashboard({
     onNavigateToTab(tabs[action.type]);
   }, [onNavigateToTab]);
 
-  // A day row opens that day: in the Chronicle, or the Timeline tab at that day under Tabs/Sidebar.
+  // A day row opens that day in the Chronicle.
   const handleOpenDay = useCallback(
     (dayKey: string) => navigate(tripLinks.dayUrl(trip.id, dayKey)),
-    [tripLinks, navigate, trip.id]
+    [navigate, trip.id]
   );
 
   // Handle navigate to transportation tab

@@ -17,7 +17,7 @@ Welcome to Travel Life, your comprehensive travel documentation application. Thi
 11. [Tags & Companions](#tags--companions)
 12. [PDF Import](#pdf-import)
 13. [Today and the Library](#today-and-the-library)
-14. [Trip Layout and Itinerary Views](#trip-layout-and-itinerary-views)
+14. [Trip Page and Itinerary Views](#trip-page-and-itinerary-views)
 15. [Food Log](#food-log)
 16. [Deadlines](#deadlines)
 17. [Emergency Info](#emergency-info)
@@ -426,22 +426,15 @@ and companions. On desktop it is a dropdown; on a phone it opens a hub page.
 
 ---
 
-## Trip Layout and Itinerary Views
+## Trip Page and Itinerary Views
 
-### Layouts
+### One layout
 
-A trip page has three layouts:
-
-- **Chronicle** (the default): the trip as one story, a day at a time, with a side panel.
-- **Tabs**: one section at a time along the top, such as Photos or Budget.
-- **Sidebar**: the same sections in a menu down the side. Desktop only; on a phone the trip shows
-  as Tabs.
-
-Choose one in **Settings > Account > Trip layout**, or with the layout switch in the trip's header
-(on a phone it is in the **More trip actions** menu). The choice is saved in that browser only.
-
-A link to a specific tab or item (for example from search or the dashboard) can open the tab view
-for that visit without changing your layout. Choose **Chronicle** to go back.
+A trip page is the Chronicle: the trip as one story, a day at a time, with a side panel. Every other
+view (Photos, Budget, Timeline and the rest) is still there. Open it from the links in the
+Chronicle, such as **Open full form** or the Quick access list in the Essentials panel. It opens in
+the **full editor** for that visit, with a tab strip along the top. Choose **Back to Chronicle** to
+return.
 
 ### The Chronicle
 
@@ -470,7 +463,7 @@ copy it, bookmark it, or come back to it with the browser's back button.
 
 ### Tabs and sections
 
-In the Tabs and Sidebar layouts, and when a link opens a tab, a trip's tabs are grouped:
+In the full editor, a trip's tabs are grouped:
 
 | Group | Tabs |
 |-------|------|
@@ -486,8 +479,7 @@ with no start time, meals and expenses with no date, and journal entries not tie
 a way to put it on a day. The Chronicle's Plan panel lists the same items.
 
 The Day plan and Day by day tabs are gone: the Trip Chronicle shows one day beside a map, or the
-whole trip day by day. Old links to them open the Chronicle, or **Timeline** in the Tabs and
-Sidebar layouts. **Timeline** is the chronological view described above.
+whole trip day by day. Old links to them open the Chronicle. **Timeline** is the chronological view described above.
 
 ---
 

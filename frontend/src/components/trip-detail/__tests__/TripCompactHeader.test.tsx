@@ -1,6 +1,6 @@
 /**
  * TripCompactHeader: the Chronicle's trip header, and the contrast with the
- * full hero the Tabs and Sidebar layouts keep.
+ * full hero a full-editor visit keeps.
  */
 import { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,6 @@ function wrap(ui: React.ReactElement) {
 
 function renderCompact() {
   const props = {
-    onSelectLayout: vi.fn(),
     onManageTags: vi.fn(),
     onShare: vi.fn(),
     onDuplicate: vi.fn(),
@@ -67,7 +66,6 @@ function renderCompact() {
       checklists={[]}
       userTimezone="UTC"
       headerRef={createRef<HTMLDivElement>()}
-      activeLayout="chronicle"
       {...props}
     />
   );
@@ -144,15 +142,12 @@ describe('TripCompactHeader', () => {
     expect(await screen.findByText('What are you importing?')).toBeInTheDocument();
   });
 
-  it('offers the layout choices, passing the chosen layout on', async () => {
+  it('has no trip layout choice', async () => {
     const user = userEvent.setup();
-    const props = renderCompact();
+    renderCompact();
     await user.click(screen.getByRole('button', { name: 'More trip actions' }));
-
-    const group = within(screen.getByRole('menu')).getByRole('group', { name: 'Trip layout' });
-    expect(within(group).getByRole('menuitemradio', { name: 'Chronicle' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(within(group).getByRole('menuitemradio', { name: 'Tabs' }));
-    expect(props.onSelectLayout).toHaveBeenCalledWith('tabs');
+    expect(screen.queryByRole('group', { name: 'Trip layout' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
   it('shows the Offline badge only when the trip has an offline copy', async () => {
@@ -167,7 +162,7 @@ describe('TripCompactHeader', () => {
   });
 });
 
-describe('TripHeroHeader (Tabs and Sidebar layouts)', () => {
+describe('TripHeroHeader (full-editor visits)', () => {
   it('still shows the description inline, with no Trip details disclosure', async () => {
     wrap(
       <TripHeroHeader

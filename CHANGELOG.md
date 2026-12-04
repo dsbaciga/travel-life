@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The Chronicle is now the only trip layout.** Tabs and Sidebar are gone, along with the layout choice in Settings, the header and the command palette. Every view is still one click from the Chronicle: Photos, Budget, Deadlines, Links, Companions, Emergency, Local norms and now Timeline, Journal, Food log, Custom, No day yet and Photo timeline open in the full editor, with a way back.
+
 ## [9.0.2] - 2026-12-04
 
 ### Added

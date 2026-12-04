@@ -3,7 +3,7 @@ import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
+import { tripLinks, type ChronicleItemType } from '../utils/tripLinks';
 import toast from 'react-hot-toast';
 import entityLinkService from '../services/entityLink.service';
 import { useInvalidateEntityLinks } from '../hooks/useInvalidateEntityLinks';
@@ -87,7 +87,6 @@ export default function LinkPanel({
   onUpdate,
 }: LinkPanelProps) {
   const navigate = useNavigate();
-  const tripLinks = useTripLinks();
   const [showAddLinkModal, setShowAddLinkModal] = useState(false);
   const [editingLink, setEditingLink] = useState<EnrichedEntityLink | null>(null);
   const [thumbnailCache, setThumbnailCache] = useState<Record<number, string>>({});
@@ -136,17 +135,15 @@ export default function LinkPanel({
       return;
     }
 
-    // The Chronicle opens the item or place itself; the tabs layouts keep the tab link below.
-    if (tripLinks.layout === 'chronicle') {
-      if (linkedEntityType === 'LOCATION') {
-        navigate(tripLinks.placeUrl(tripId, linkedEntityId));
-        return;
-      }
-      const itemType = CHRONICLE_ITEM_FOR_ENTITY[linkedEntityType];
-      if (itemType) {
-        navigate(tripLinks.itemUrl(tripId, { type: itemType, id: linkedEntityId }));
-        return;
-      }
+    // The Chronicle opens the item or place itself; anything else falls back to its tab below.
+    if (linkedEntityType === 'LOCATION') {
+      navigate(tripLinks.placeUrl(tripId, linkedEntityId));
+      return;
+    }
+    const itemType = CHRONICLE_ITEM_FOR_ENTITY[linkedEntityType];
+    if (itemType) {
+      navigate(tripLinks.itemUrl(tripId, { type: itemType, id: linkedEntityId }));
+      return;
     }
 
     const tab = ENTITY_TYPE_TO_TAB[linkedEntityType];

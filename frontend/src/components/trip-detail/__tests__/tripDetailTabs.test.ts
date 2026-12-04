@@ -54,15 +54,10 @@ describe('trip tab ids', () => {
   });
 
   it('shows the tab views, not the Chronicle, for an old ?tab=locations link', () => {
-    const result = resolveLegacyOverride('chronicle', new URLSearchParams('tab=locations&highlight=7'));
-    expect(result).toEqual({ isOverride: true, effectiveLayout: 'tabs' });
+    expect(resolveLegacyOverride(new URLSearchParams('tab=locations&highlight=7'))).toEqual({ isOverride: true });
   });
 
   it.each(['itinerary', 'daily'])('opens the Chronicle, not the tab views, for an old ?tab=%s link', (id) => {
-    expect(resolveLegacyOverride('chronicle', new URLSearchParams(`tab=${id}`))).toEqual({
-      isOverride: false,
-      effectiveLayout: 'chronicle',
-    });
-    expect(resolveLegacyOverride('tabs', new URLSearchParams(`tab=${id}`)).effectiveLayout).toBe('tabs');
+    expect(resolveLegacyOverride(new URLSearchParams(`tab=${id}`))).toEqual({ isOverride: false });
   });
 });

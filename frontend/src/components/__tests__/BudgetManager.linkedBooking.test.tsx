@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import BudgetManager from '../BudgetManager';
-import { useNavigationStore } from '../../store/navigationStore';
 
 const { getExpenses } = vi.hoisted(() => ({ getExpenses: vi.fn() }));
 
@@ -87,24 +86,5 @@ describe('Budget tab: expenses that are a booking cost', () => {
       '/trips/7?item=transportation-2',
       '/trips/7?item=custom-3',
     ]);
-  });
-
-  it('keeps the tab and edit link under the Tabs layout', async () => {
-    useNavigationStore.setState({ layout: 'tabs' });
-    try {
-      getExpenses.mockResolvedValue([
-        expense({ id: 1, description: 'Hotel Paris', linkedEntity: { type: 'lodging', id: 68, name: 'Hotel Paris' } }),
-        expense({ id: 3, description: 'C', linkedEntity: { type: 'customItem', id: 3, name: 'C' } }),
-      ]);
-      renderBudget();
-
-      const badges = await screen.findAllByTestId('linked-booking-badge');
-      expect(badges.map((b) => b.getAttribute('href'))).toEqual([
-        '/trips/7?tab=lodging&edit=68',
-        '/trips/7?tab=custom&edit=3',
-      ]);
-    } finally {
-      useNavigationStore.setState({ layout: 'chronicle' });
-    }
   });
 });

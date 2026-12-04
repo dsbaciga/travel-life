@@ -35,7 +35,7 @@ import { getFullAssetUrl } from "../lib/config";
 import type { ReceiptScanResult } from "../services/receiptScan.service";
 import { receiptToExpenseForm, type ScannedField } from "../utils/receiptPrefill";
 import Icon from "./ui/Icon";
-import { useTripLinks } from "../utils/tripLinks";
+import { tripLinks } from "../utils/tripLinks";
 
 /**
  * BudgetManager handles the trip budget and expense tracking tab.
@@ -103,7 +103,6 @@ export default function BudgetManager({
   onUpdate,
 }: BudgetManagerProps) {
   const queryClient = useQueryClient();
-  const tripLinks = useTripLinks();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
   // Budget editing state
