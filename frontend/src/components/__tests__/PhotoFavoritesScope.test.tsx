@@ -346,6 +346,6 @@ describe('TripPhotosTab Favorites filter (server-side)', () => {
     expect(screen.queryByRole('button', { name: /^(Add to|Remove from) favorites$/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: 'Favorite' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^Favorites/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Highlights/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Highlights/ })).toBeInTheDocument();
   });
 });

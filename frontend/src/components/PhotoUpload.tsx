@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 import type { ImmichAsset, ImmichAlbum } from "../types/immich";
 import photoService from "../services/photo.service";
 import immichService from "../services/immich.service";
@@ -10,6 +11,7 @@ import { useConfetti } from "../hooks/useConfetti";
 import toast from "react-hot-toast";
 import { parseDuration } from "../utils/duration";
 import Icon from "./ui/Icon";
+import Modal from "./Modal";
 import PlacePicker from "./PlacePicker";
 import { useInvalidatePlaces } from "../hooks/usePlaces";
 
@@ -36,6 +38,19 @@ interface PhotoUploadProps {
   tripEndDate?: string;
   tripTimezone?: string | null;
   existingImmichAssetIds?: Set<string>;
+  /**
+   * Render only the form (no card, no heading, no page-wide drop overlay), for
+   * use inside a dialog whose owner already handles dropped files.
+   */
+  embedded?: boolean;
+  /** Files to stage right away, e.g. ones dropped on the page. */
+  initialFiles?: File[] | null;
+  /** Called once `initialFiles` have been staged, so the owner can clear them. */
+  onInitialFilesConsumed?: () => void;
+  /** Called after photos were added, so a dialog around the form can close. */
+  onClose?: () => void;
+  /** Reports whether an upload is running (a dialog should not close mid-upload). */
+  onUploadingChange?: (isUploading: boolean) => void;
 }
 
 export default function PhotoUpload({
@@ -45,6 +60,11 @@ export default function PhotoUpload({
   tripEndDate,
   tripTimezone,
   existingImmichAssetIds,
+  embedded = false,
+  initialFiles = null,
+  onInitialFilesConsumed,
+  onClose,
+  onUploadingChange,
 }: PhotoUploadProps) {
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
@@ -97,11 +117,25 @@ export default function PhotoUpload({
   }, [selectedFiles]);
 
   useEffect(() => {
-    // Setup global drag-and-drop overlay
+    // Standalone: own the page-wide drag-and-drop overlay. Embedded: the owner
+    // of the dialog has one already, and two would both handle the same drop.
+    if (embedded) return;
     const cleanup = setupListeners();
     return cleanup;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // setupListeners is stable from custom hook
+  }, [embedded]); // setupListeners is stable from custom hook
+
+  useEffect(() => {
+    onUploadingChange?.(isUploading);
+  }, [isUploading, onUploadingChange]);
+
+  // Stage files handed in by the owner (a drop on the page), then tell it so.
+  useEffect(() => {
+    if (!initialFiles || initialFiles.length === 0) return;
+    setSelectedFiles((prev) => [...prev, ...initialFiles.map(createSelectedFile)]);
+    onInitialFilesConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFiles]);
 
   const checkImmichSettings = async () => {
     try {
@@ -247,6 +281,7 @@ export default function PhotoUpload({
       setUploadProgress(0);
       setShowImmichBrowser(false);
       finishUpload();
+      onClose?.();
     } catch (err) {
       console.error("Failed to link Immich photos:", err);
       toast.dismiss();
@@ -373,6 +408,7 @@ export default function PhotoUpload({
         );
       }
       finishUpload();
+      onClose?.();
     } catch (err) {
       console.error("Failed to import album:", err);
       toast.dismiss('album-import');
@@ -423,6 +459,7 @@ export default function PhotoUpload({
       triggerConfetti('photo');
 
       finishUpload();
+      onClose?.();
     } catch {
       if (!isMountedRef.current || controller.signal.aborted) return;
       toast.error("Couldn't upload photos. Try again.");
@@ -434,25 +471,37 @@ export default function PhotoUpload({
         abortControllerRef.current = null;
       }
     }
-  }, [selectedFiles, tripId, caption, locationId, triggerConfetti, finishUpload]);
+  }, [selectedFiles, tripId, caption, locationId, triggerConfetti, finishUpload, onClose]);
+
+  // Inside the dialog the browser goes to <body>, so it covers the dialog
+  // instead of being positioned (and clipped) by it.
+  const inLayer = (node: ReactElement) =>
+    embedded ? createPortal(node, document.body) : node;
+
+  const immichButton = immichConfigured && (
+    <button
+      type="button"
+      onClick={() => setShowImmichBrowser(true)}
+      disabled={isUploading}
+      className="btn-ghost-sm"
+    >
+      Browse Immich
+    </button>
+  );
 
   return (
     <>
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            Add Photos & Videos
-          </h3>
-          {immichConfigured && (
-            <button
-              onClick={() => setShowImmichBrowser(true)}
-              disabled={isUploading}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white rounded-lg transition-colors text-sm disabled:cursor-not-allowed"
-            >
-              Browse Immich
-            </button>
-          )}
-        </div>
+      <div className={embedded ? "" : "panel"}>
+        {embedded ? (
+          immichButton && <div className="mb-3 flex justify-end">{immichButton}</div>
+        ) : (
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-semibold text-charcoal dark:text-white">
+              Add photos &amp; videos
+            </h3>
+            {immichButton}
+          </div>
+        )}
 
         {/* Hidden file input for manual selection */}
         <input
@@ -489,8 +538,8 @@ export default function PhotoUpload({
 
           {selectedFiles.length > 0 && (
             <div className="text-center">
-              <p className="text-sm font-medium text-gray-700 dark:text-dusk-300">
-                {selectedFiles.length} file(s) ready to upload
+              <p className="text-sm font-semibold tabular-nums text-charcoal dark:text-warm-gray">
+                {selectedFiles.length} {selectedFiles.length === 1 ? "file" : "files"} ready to upload
               </p>
             </div>
           )}
@@ -499,12 +548,12 @@ export default function PhotoUpload({
           {selectedFiles.length > 0 && (
             <div className="grid grid-cols-4 gap-2">
               {selectedFiles.map(({ id, file }, index) => (
-                <div key={id} className="relative aspect-square">
+                <div key={id} className="relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900">
                   {file.type.startsWith('video/') ? (
-                    <div className="w-full h-full bg-gray-900 rounded flex items-center justify-center relative">
+                    <div className="w-full h-full bg-navy-900 flex items-center justify-center relative">
                       <video
                         src={previewUrls[index] || ''}
-                        className="w-full h-full object-cover rounded"
+                        className="w-full h-full object-cover"
                         muted
                         aria-label={`Video preview ${index + 1}: ${file.name}`}
                       />
@@ -519,7 +568,7 @@ export default function PhotoUpload({
                     <img
                       src={previewUrls[index] || ''}
                       alt={`Preview ${index + 1}`}
-                      className="w-full h-full object-cover rounded"
+                      className="w-full h-full object-cover"
                     />
                   )}
                   <button
@@ -530,7 +579,7 @@ export default function PhotoUpload({
                     }
                     type="button"
                     aria-label={`Remove ${file.type.startsWith('video/') ? 'video' : 'photo'} ${index + 1}`}
-                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-8 h-8 min-w-[44px] min-h-[44px] flex items-center justify-center text-sm hover:bg-red-600 shadow-md"
+                    className="focus-ring absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-navy-950/70 text-white hover:bg-navy-950"
                     disabled={isUploading}
                   >
                     <Icon name="close" size={16} />
@@ -544,7 +593,7 @@ export default function PhotoUpload({
           <div>
             <label
               htmlFor="photo-upload-place"
-              className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+              className="label"
             >
               Place (optional)
             </label>
@@ -562,7 +611,7 @@ export default function PhotoUpload({
             <div>
               <label
                 htmlFor="photo-upload-caption"
-                className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1"
+                className="label"
               >
                 Caption
               </label>
@@ -581,13 +630,13 @@ export default function PhotoUpload({
           {/* Upload Progress */}
           {isUploading && (
             <div>
-              <div className="w-full bg-gray-200 dark:bg-dusk-700 rounded-full h-2">
+              <div className="h-2 w-full rounded-full bg-gray-200 dark:bg-dusk-700">
                 <div
-                  className="bg-blue-600 h-2 rounded-full transition-[width]"
+                  className="h-2 rounded-full bg-primary-600 transition-[width] dark:bg-gold"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
-              <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1 text-center">
+              <p className="mt-1 text-center text-sm tabular-nums text-slate dark:text-dusk-300">
                 Uploading… {Math.round(uploadProgress)}%
               </p>
             </div>
@@ -595,22 +644,25 @@ export default function PhotoUpload({
 
           {/* Upload Button */}
           <button
+            type="button"
             onClick={handleSelectPhotosClick}
             disabled={isUploading}
-            className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-dusk-600 text-white font-medium rounded-lg transition-colors disabled:cursor-not-allowed"
+            className="btn btn-primary btn-sm w-full"
           >
             {isUploading
               ? "Uploading…"
               : selectedFiles.length > 0
-              ? `Upload ${selectedFiles.length} Photo${
+              ? `Upload ${selectedFiles.length} photo${
                   selectedFiles.length !== 1 ? "s" : ""
                 }`
-              : "Select Photos to Upload"}
+              : "Select photos to upload"}
           </button>
         </div>
       </div>
 
-      {showImmichBrowser && (
+      {showImmichBrowser &&
+        inLayer(
+
         <ImmichBrowser
           onSelect={handleImmichSelect}
           onImportAlbum={handleImportAlbum}
@@ -625,10 +677,10 @@ export default function PhotoUpload({
             if (summary.linked > 0) finishUpload();
           }}
         />
-      )}
+        )}
 
       {/* Global drag-and-drop overlay */}
-      {isDraggingFiles && (
+      {!embedded && isDraggingFiles && (
         <DragDropUpload
           onFilesSelected={handleFilesDropped}
           accept="image/*,video/*,.dng"
@@ -637,5 +689,48 @@ export default function PhotoUpload({
         />
       )}
     </>
+  );
+}
+
+interface PhotoUploadModalProps extends Omit<PhotoUploadProps, "embedded" | "onClose"> {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+/** The upload form in a dialog: the Photos tab's "Add photos" window. */
+export function PhotoUploadModal({
+  isOpen,
+  onClose,
+  onUploadingChange,
+  ...uploadProps
+}: PhotoUploadModalProps) {
+  const [busy, setBusy] = useState(false);
+  const handleUploadingChange = useCallback(
+    (value: boolean) => {
+      setBusy(value);
+      onUploadingChange?.(value);
+    },
+    [onUploadingChange]
+  );
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Add photos"
+      icon="cloudUpload"
+      maxWidth="2xl"
+      animate
+      closeOnBackdropClick={!busy}
+      closeOnEscape={!busy}
+      showCloseButton={!busy}
+    >
+      <PhotoUpload
+        {...uploadProps}
+        embedded
+        onClose={onClose}
+        onUploadingChange={handleUploadingChange}
+      />
+    </Modal>
   );
 }

@@ -86,7 +86,7 @@ describe('PhotoUpload place', () => {
     const { onPhotoUploaded } = setup();
     await user.click(await screen.findByText('add file'));
     await user.click(screen.getByText('pick place'));
-    await user.click(screen.getByRole('button', { name: /Upload 1 Photo/ }));
+    await user.click(screen.getByRole('button', { name: /Upload 1 photo/i }));
     await waitFor(() => expect(onPhotoUploaded).toHaveBeenCalled());
     expect(h.uploadPhoto).toHaveBeenCalledWith(
       expect.any(File),
@@ -116,7 +116,7 @@ describe('PhotoUpload place', () => {
     const user = userEvent.setup();
     const { invalidate, onPhotoUploaded } = setup();
     await user.click(await screen.findByText('add file'));
-    await user.click(screen.getByRole('button', { name: /Upload 1 Photo/ }));
+    await user.click(screen.getByRole('button', { name: /Upload 1 photo/i }));
     await waitFor(() => expect(onPhotoUploaded).toHaveBeenCalled());
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tripCities', 5] });
   });

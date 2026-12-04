@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Photos tab is now a workspace.** One switcher at the top moves between Gallery, By day, Map and Highlights, and clicking a photo on the map opens it full size. Adding photos is a single **Add photos** button that opens a window, and dropping files anywhere on the tab opens that window with them ready to upload. The albums list is compact and easier to scan, with edit and delete on hover, and on phones it opens from an **Albums** button. Smart album suggestions and the upload window follow the same look.
+
 ## [9.0.2] - 2026-12-04
 
 ### Added

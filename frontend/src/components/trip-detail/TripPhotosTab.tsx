@@ -14,6 +14,15 @@ import AddPhotosToAlbumModal from "../AddPhotosToAlbumModal";
 import Pagination from "../Pagination";
 import { Skeleton } from "../Skeleton";
 import TripHighlights from "./TripHighlights";
+import SegmentedControl, { type SegmentedOption } from "../ui/SegmentedControl";
+import { segmentedPanelId, segmentedTabId } from "../ui/segmentedIds";
+import EmptyState from "../EmptyState";
+import ErrorBoundary from "../ErrorBoundary";
+import LoadingSpinner from "../LoadingSpinner";
+import DragDropUpload from "../DragDropUpload";
+import { useDragDropOverlay } from "../../hooks/useDragDropOverlay";
+import { useImmichThumbnailCache } from "../../hooks/useImmichThumbnail";
+import { getFullAssetUrl } from "../../lib/config";
 import { useTripEditAccess } from "../../hooks/useTripEditAccess";
 import {
   useFavoritePhotos,
@@ -23,7 +32,12 @@ import {
 } from "../../hooks/useFavoritePhotos";
 
 const PhotoGallery = lazy(() => import("../PhotoGallery"));
-const PhotoUpload = lazy(() => import("../PhotoUpload"));
+const PhotoUploadModal = lazy(() =>
+  import("../PhotoUpload").then((m) => ({ default: m.PhotoUploadModal }))
+);
+const PhotoTimeline = lazy(() => import("../PhotoTimeline"));
+const PhotosMapView = lazy(() => import("../PhotosMapView"));
+const PhotoLightbox = lazy(() => import("../PhotoLightbox"));
 const AlbumSuggestions = lazy(() => import("../AlbumSuggestions"));
 const PhotoActivityAutoLinkModal = lazy(
   () => import("../PhotoActivityAutoLinkModal")
@@ -34,6 +48,16 @@ type ConfirmOptions = Omit<
   "isOpen" | "onClose" | "onConfirm" | "isLoading"
 >;
 type PagedPaginationResult = ReturnType<typeof usePagedPagination<Photo>>;
+
+type PhotosView = "gallery" | "timeline" | "map" | "highlights";
+
+const VIEW_ID_BASE = "trip-photos-view";
+const VIEW_OPTIONS: Array<SegmentedOption<PhotosView>> = [
+  { value: "gallery", label: "Gallery" },
+  { value: "timeline", label: "By day" },
+  { value: "map", label: "Map" },
+  { value: "highlights", label: "Highlights" },
+];
 
 interface TripPhotosTabProps {
   trip: Trip;
@@ -86,9 +110,40 @@ export default function TripPhotosTab({
   const [editingAlbum, setEditingAlbum] = useState<PhotoAlbum | null>(null);
   const [showAlbumsMobileDrawer, setShowAlbumsMobileDrawer] = useState(false);
   const [showAddPhotosModal, setShowAddPhotosModal] = useState(false);
-  const [showHighlights, setShowHighlights] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [view, setView] = useState<PhotosView>("gallery");
+  // A ?photo= deep link needs the gallery, which is what opens the lightbox.
+  const [seenOpenPhotoId, setSeenOpenPhotoId] = useState(openPhotoId);
+  if (openPhotoId !== seenOpenPhotoId) {
+    setSeenOpenPhotoId(openPhotoId);
+    if (openPhotoId != null) setView("gallery");
+  }
+  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
+  const [mapPhoto, setMapPhoto] = useState<Photo | null>(null);
+  const { loadThumbnails, getThumbnailUrl } = useImmichThumbnailCache();
   const [showAutoLinkModal, setShowAutoLinkModal] = useState(false);
   const { canEdit } = useTripEditAccess(trip.id);
+
+  // Page-wide drop: files dropped anywhere on the tab are staged in the upload dialog.
+  const { isDraggingFiles, setupListeners } = useDragDropOverlay();
+  useEffect(() => {
+    if (!canEdit) return;
+    return setupListeners();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit]); // setupListeners only touches state and refs
+  const handleFilesDropped = (files: File[]) => {
+    setPendingFiles(files);
+    setShowUploadModal(true);
+  };
+
+  useEffect(() => {
+    if (mapPhoto?.source === "immich") void loadThumbnails([mapPhoto]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapPhoto?.id]);
+  const getMapPhotoUrl = (photo: Photo): string | null => {
+    if (photo.source === "immich") return getThumbnailUrl(photo.id) ?? null;
+    return photo.localPath ? getFullAssetUrl(photo.localPath) : null;
+  };
 
   // Favorites filter: server-side, scoped like the gallery (trip, unsorted or
   // one album) and sorted like it, with its own query key and paging.
@@ -120,7 +175,7 @@ export default function TripPhotosTab({
     scope: favoritesScope,
     sortBy: favSort.by,
     sortOrder: favSort.order,
-    enabled: favoritesOnly && !showHighlights,
+    enabled: favoritesOnly && view === "gallery",
   });
   const { resetPage: resetFavoritesPage } = favorites;
   useEffect(() => {
@@ -201,321 +256,399 @@ export default function TripPhotosTab({
     }
   };
 
+  const activePagination =
+    selectedAlbumId === null
+      ? photosPagination
+      : selectedAlbumId === -1
+      ? unsortedPagination
+      : albumPhotosPagination;
+
+  const viewPanelProps = (value: PhotosView) => ({
+    id: segmentedPanelId(VIEW_ID_BASE, value),
+    role: "tabpanel" as const,
+    "aria-labelledby": segmentedTabId(VIEW_ID_BASE, value),
+  });
+
+  const viewFallback = (message: string) => (
+    <LoadingSpinner.FullPage message={message} />
+  );
+
+  const albumTitle =
+    selectedAlbumId === null
+      ? "All photos"
+      : selectedAlbumId === -1
+      ? "Unsorted"
+      : currentAlbum?.name ?? "Album";
+  const albumCount =
+    selectedAlbumId === null
+      ? totalPhotosCount
+      : selectedAlbumId === -1
+      ? unsortedPhotosCount
+      : currentAlbum?._count?.photoAssignments ?? 0;
+
+  const handleRemoveCoverPhoto = async () => {
+    const confirmed = await confirm({
+      title: "Remove cover photo",
+      message: "The cover photo comes off this trip. The photo stays in your library.",
+      confirmLabel: "Remove cover photo",
+      variant: "warning",
+    });
+    if (!confirmed) return;
+
+    try {
+      await tripService.updateCoverPhoto(trip.id, null);
+      toast.success("Cover photo removed");
+      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+      queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch {
+      toast.error("Couldn't remove cover photo. Try again.");
+    }
+  };
+
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Upload Interface - Full Width */}
-      <PhotoUpload
-        tripId={trip.id}
-        onPhotoUploaded={async () => {
-          await queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-          await queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
-          await onRefreshImmichAssetIds();
-          refreshCurrentPhotoView();
-        }}
-        tripStartDate={trip.startDate || undefined}
-        tripEndDate={trip.endDate || undefined}
-        tripTimezone={trip.timezone}
-        existingImmichAssetIds={existingImmichAssetIds}
-      />
-
-      {/* Smart Album Suggestions — show in "All Photos" and "Unsorted" views */}
-      {(selectedAlbumId === null || selectedAlbumId === -1) &&
-        unsortedPhotosCount >= 3 && (
-          <AlbumSuggestions
-            tripId={trip.id}
-            onAlbumCreated={() => {
-              queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
-              if (selectedAlbumId === null) {
-                photosPagination.loadInitial();
-              } else {
-                unsortedPagination.loadInitial();
-              }
-            }}
-          />
-        )}
-
-      {/* Sidebar Layout */}
-      <div className="flex gap-0 bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 overflow-hidden">
-        {/* Left: Albums Sidebar */}
-        {areAlbumsLoading ? (
-          <Skeleton className="w-64" />
-        ) : (
-          <AlbumsSidebar
-            albums={albums}
-            selectedAlbumId={selectedAlbumId}
-            totalPhotos={totalPhotosCount}
-            unsortedPhotosCount={unsortedPhotosCount}
-            onSelectAlbum={onSelectAlbum}
-            onCreateAlbum={handleCreateAlbum}
-            onEditAlbum={handleEditAlbum}
-            onDeleteAlbum={handleDeleteAlbum}
-            isMobileDrawerOpen={showAlbumsMobileDrawer}
-            onCloseMobileDrawer={() => setShowAlbumsMobileDrawer(false)}
-          />
-        )}
-
-        {/* Right: Photo Gallery */}
-        <div className="flex-1 min-w-0 p-4 sm:p-6">
-          {/* Header row - stacks on mobile */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:justify-between sm:items-start mb-4 sm:mb-6 gap-3">
-            <div className="flex flex-col gap-1 w-full sm:w-auto sm:min-w-0 sm:flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white break-words">
-                {selectedAlbumId === null
-                  ? `All Photos (${totalPhotosCount})`
-                  : selectedAlbumId === -1
-                  ? `Unsorted (${unsortedPhotosCount})`
-                  : `${currentAlbum?.name ?? "Album"} (${
-                      currentAlbum?._count?.photoAssignments ?? 0
-                    })`}
-              </h2>
-              {currentAlbum?.description && (
-                <p
-                  className="text-sm text-gray-600 dark:text-dusk-400 line-clamp-2"
-                  title={currentAlbum.description}
-                >
-                  {currentAlbum.description}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-              {/* Phones: albums drawer toggle (the sidebar is always visible from md) */}
-              <button
-                type="button"
-                onClick={() => setShowAlbumsMobileDrawer(true)}
-                className="md:hidden px-3 py-2 text-sm rounded whitespace-nowrap flex items-center gap-2 border-2 border-primary-300 dark:border-gold/40 bg-primary-50 dark:bg-gold/10 text-primary-700 dark:text-gold"
-              >
-                <Icon name="album" className="w-4 h-4" />
-                Albums
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHighlights((v) => !v)}
-                aria-pressed={showHighlights}
-                className={`px-3 py-2 text-sm rounded whitespace-nowrap flex items-center gap-2 border-2 transition-colors ${
-                  showHighlights
-                    ? "bg-amber-100 dark:bg-amber-900/30 border-amber-400 text-amber-800 dark:text-amber-300"
-                    : "bg-white dark:bg-dusk-800 border-gray-200 dark:border-dusk-700 text-gray-700 dark:text-dusk-300 hover:border-amber-300"
-                }`}
-              >
-                <Icon name="star" size={16} />
-                Highlights
-              </button>
-              {canEdit && totalPhotosCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAutoLinkModal(true)}
-                  title="Match photos to activities by the time they were taken"
-                  className="px-3 py-2 text-sm rounded whitespace-nowrap flex items-center gap-2 border-2 transition-colors bg-white dark:bg-dusk-800 border-gray-200 dark:border-dusk-700 text-gray-700 dark:text-dusk-300 hover:border-primary-300 dark:hover:border-gold/40"
-                >
-                  <Icon name="link" size={16} />
-                  Link to activities
-                </button>
-              )}
-              {/* Add Photos button - only show when viewing a specific album */}
-              {selectedAlbumId !== null && selectedAlbumId > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddPhotosModal(true)}
-                  className="px-3 py-2 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800 whitespace-nowrap flex items-center gap-2"
-                >
-                  <Icon name="add" className="w-4 h-4" />
-                  Add photos
-                </button>
-              )}
-              {trip.coverPhoto && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const confirmed = await confirm({
-                      title: "Remove cover photo",
-                      message:
-                        "The cover photo comes off this trip. The photo stays in your library.",
-                      confirmLabel: "Remove cover photo",
-                      variant: "warning",
-                    });
-                    if (!confirmed) return;
-
-                    try {
-                      await tripService.updateCoverPhoto(trip.id, null);
-                      toast.success("Cover photo removed");
-                      queryClient.invalidateQueries({
-                        queryKey: ["trip", tripId],
-                      });
-                      queryClient.invalidateQueries({ queryKey: ["trips"] });
-                    } catch {
-                      toast.error("Couldn't remove cover photo. Try again.");
-                    }
-                  }}
-                  className="px-3 py-2 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 whitespace-nowrap flex-shrink-0"
-                >
-                  Remove cover photo
-                </button>
-              )}
-            </div>
-          </div>
-
-          {showHighlights ? (
-            <TripHighlights
-              tripId={trip.id}
-              favoriteOverrides={favoriteOverrides}
-              onFavoriteOverrideChange={handleFavoriteOverride}
-            />
-          ) : (
-          <>
-          <PhotoGallery
-            photos={favoritesOnly ? favorites.photos : filteredPhotos}
-            openPhotoId={openPhotoId}
-            onOpenPhotoHandled={onOpenPhotoHandled}
-            canEdit={canEdit}
-            favoritesOnly={favoritesOnly}
-            onFavoritesOnlyChange={(value) => {
-              setFavoritesOnly(value);
-              resetFavoritesPage();
-            }}
-            favoritesTotal={favorites.total}
-            favoriteOverrides={favoriteOverrides}
-            onFavoriteOverrideChange={handleFavoriteOverride}
-            albums={albums}
-            onPhotoDeleted={() => {
-              queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-              queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
-              refreshCurrentPhotoView();
-            }}
-            onPhotoUpdated={() => {
-              queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-              refreshCurrentPhotoView();
-            }}
-            onPhotosAddedToAlbum={() => {
-              queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
-              refreshCurrentPhotoView();
-              toast.success("Photos added to album");
-            }}
-            onSetCoverPhoto={async (photoId: number) => {
-              try {
-                await tripService.updateCoverPhoto(trip.id, photoId);
-                toast.success("Cover photo updated");
-                queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-                queryClient.invalidateQueries({ queryKey: ["trips"] });
-              } catch {
-                toast.error("Couldn't set cover photo. Try again.");
-              }
-            }}
-            coverPhotoId={trip.coverPhotoId}
-            totalPhotosInView={
-              favoritesOnly
-                ? favorites.total
-                : selectedAlbumId === null
-                ? photosPagination.total
-                : selectedAlbumId === -1
-                ? unsortedPagination.total
-                : albumPhotosPagination.total
-            }
-            onLoadAllPhotos={async () => {
-              toast.error(
-                "Loading all photos at once is not available with paged view. Use page navigation instead."
-              );
-            }}
-            currentAlbumId={selectedAlbumId}
-            onPhotosRemovedFromAlbum={() => {
-              queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
-              refreshCurrentPhotoView();
-              toast.success("Photos removed from album");
-            }}
-            onSortChange={(sortBy, sortOrder) => {
-              setFavSort({ by: sortBy, order: sortOrder });
-              resetFavoritesPage();
-              onPhotoSortChange(sortBy, sortOrder);
-            }}
-            onFavoriteChanged={() => {
-              queryClient.invalidateQueries({ queryKey: highlightsKey(tripId) });
-              queryClient.invalidateQueries({ queryKey: favoritePhotosKey(tripId) });
-            }}
-            initialSortBy={initialSortBy}
-            initialSortOrder={initialSortOrder}
-            tripId={trip.id}
-          />
-
-          {/* Pagination Controls */}
-          {favoritesOnly && (
-            <Pagination
-              currentPage={favorites.currentPage}
-              totalPages={favorites.totalPages}
-              pageNumbers={favorites.pageNumbers}
-              onPageChange={favorites.goToPage}
-              onPrevious={favorites.previousPage}
-              onNext={favorites.nextPage}
-              hasPreviousPage={favorites.hasPreviousPage}
-              hasNextPage={favorites.hasNextPage}
-              loading={favorites.isFetching}
-              rangeStart={favorites.rangeStart}
-              rangeEnd={favorites.rangeEnd}
-              total={favorites.total}
-              className="mt-6"
-            />
+    <div className="space-y-4 animate-fadeIn">
+      {/* Workspace toolbar: the view switcher and the page's actions */}
+      <div className="panel-tight flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          variant="tabs"
+          idBase={VIEW_ID_BASE}
+          ariaLabel="Photo view"
+          options={VIEW_OPTIONS}
+          value={view}
+          onChange={setView}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {view === "gallery" && (
+            <button
+              type="button"
+              onClick={() => setShowAlbumsMobileDrawer(true)}
+              className="btn-ghost-sm lg:hidden"
+            >
+              <Icon name="album" size={16} />
+              Albums
+            </button>
           )}
-          {!favoritesOnly && selectedAlbumId === null && photosPagination.totalPages > 1 && (
-            <Pagination
-              currentPage={photosPagination.currentPage}
-              totalPages={photosPagination.totalPages}
-              pageNumbers={photosPagination.pageNumbers}
-              onPageChange={photosPagination.goToPage}
-              onPrevious={photosPagination.previousPage}
-              onNext={photosPagination.nextPage}
-              hasPreviousPage={photosPagination.hasPreviousPage}
-              hasNextPage={photosPagination.hasNextPage}
-              loading={photosPagination.loading}
-              rangeStart={photosPagination.rangeStart}
-              rangeEnd={photosPagination.rangeEnd}
-              total={photosPagination.total}
-              className="mt-6"
-            />
+          {canEdit && totalPhotosCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAutoLinkModal(true)}
+              title="Match photos to activities by the time they were taken"
+              className="btn-ghost-sm"
+            >
+              <Icon name="link" size={16} />
+              Link to activities
+            </button>
           )}
-          {!favoritesOnly && selectedAlbumId === -1 && unsortedPagination.totalPages > 1 && (
-            <Pagination
-              currentPage={unsortedPagination.currentPage}
-              totalPages={unsortedPagination.totalPages}
-              pageNumbers={unsortedPagination.pageNumbers}
-              onPageChange={unsortedPagination.goToPage}
-              onPrevious={unsortedPagination.previousPage}
-              onNext={unsortedPagination.nextPage}
-              hasPreviousPage={unsortedPagination.hasPreviousPage}
-              hasNextPage={unsortedPagination.hasNextPage}
-              loading={unsortedPagination.loading}
-              rangeStart={unsortedPagination.rangeStart}
-              rangeEnd={unsortedPagination.rangeEnd}
-              total={unsortedPagination.total}
-              className="mt-6"
-            />
+          {canEdit && trip.coverPhoto && (
+            <button
+              type="button"
+              onClick={handleRemoveCoverPhoto}
+              className="btn-link-danger-sm"
+            >
+              Remove cover photo
+            </button>
           )}
-          {!favoritesOnly &&
-            selectedAlbumId !== null &&
-            selectedAlbumId > 0 &&
-            albumPhotosPagination.totalPages > 1 && (
-              <Pagination
-                currentPage={albumPhotosPagination.currentPage}
-                totalPages={albumPhotosPagination.totalPages}
-                pageNumbers={albumPhotosPagination.pageNumbers}
-                onPageChange={albumPhotosPagination.goToPage}
-                onPrevious={albumPhotosPagination.previousPage}
-                onNext={albumPhotosPagination.nextPage}
-                hasPreviousPage={albumPhotosPagination.hasPreviousPage}
-                hasNextPage={albumPhotosPagination.hasNextPage}
-                loading={albumPhotosPagination.loading}
-                rangeStart={albumPhotosPagination.rangeStart}
-                rangeEnd={albumPhotosPagination.rangeEnd}
-                total={albumPhotosPagination.total}
-                className="mt-6"
-              />
-            )}
-          {!favoritesOnly && selectedAlbumId === -1 && filteredPhotos.length === 0 && (
-            <div className="text-center py-12 text-gray-500 dark:text-dusk-400">
-              <p>All photos are sorted into albums!</p>
-            </div>
-          )}
-          </>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="btn btn-primary btn-sm"
+            >
+              <Icon name="add" size={16} />
+              Add photos
+            </button>
           )}
         </div>
       </div>
+
+      {/* Smart album suggestions: show in "All photos" and "Unsorted" */}
+      {view === "gallery" &&
+        (selectedAlbumId === null || selectedAlbumId === -1) &&
+        unsortedPhotosCount >= 3 && (
+          <Suspense fallback={null}>
+            <AlbumSuggestions
+              tripId={trip.id}
+              onAlbumCreated={() => {
+                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                if (selectedAlbumId === null) {
+                  photosPagination.loadInitial();
+                } else {
+                  unsortedPagination.loadInitial();
+                }
+              }}
+            />
+          </Suspense>
+        )}
+
+      {view === "gallery" && (
+        <div
+          {...viewPanelProps("gallery")}
+          className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+        >
+          {/* Left: albums */}
+          <div className="panel lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-3">
+            {areAlbumsLoading ? (
+              <div className="space-y-2" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-9 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : (
+              <AlbumsSidebar
+                albums={albums}
+                selectedAlbumId={selectedAlbumId}
+                totalPhotos={totalPhotosCount}
+                unsortedPhotosCount={unsortedPhotosCount}
+                onSelectAlbum={onSelectAlbum}
+                onCreateAlbum={handleCreateAlbum}
+                onEditAlbum={handleEditAlbum}
+                onDeleteAlbum={handleDeleteAlbum}
+                canEdit={canEdit}
+                isMobileDrawerOpen={showAlbumsMobileDrawer}
+                onCloseMobileDrawer={() => setShowAlbumsMobileDrawer(false)}
+              />
+            )}
+          </div>
+
+          {/* Right: the photos */}
+          <div className="panel min-w-0 lg:col-span-9">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="eyebrow text-slate dark:text-dusk-300">
+                  {selectedAlbumId !== null && selectedAlbumId > 0 ? "Album" : "Gallery"}
+                </p>
+                <h2 className="break-words font-display text-xl font-semibold text-charcoal dark:text-white">
+                  {albumTitle}{" "}
+                  <span className="text-sm font-normal tabular-nums text-slate dark:text-dusk-300">
+                    {albumCount}
+                  </span>
+                </h2>
+                {currentAlbum?.description && (
+                  <p
+                    className="mt-0.5 line-clamp-2 text-sm text-slate dark:text-dusk-300"
+                    title={currentAlbum.description}
+                  >
+                    {currentAlbum.description}
+                  </p>
+                )}
+              </div>
+              {canEdit && selectedAlbumId !== null && selectedAlbumId > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddPhotosModal(true)}
+                  className="btn-ghost-sm"
+                >
+                  <Icon name="add" size={16} />
+                  Add to album
+                </button>
+              )}
+            </div>
+
+            <PhotoGallery
+              photos={favoritesOnly ? favorites.photos : filteredPhotos}
+              openPhotoId={openPhotoId}
+              onOpenPhotoHandled={onOpenPhotoHandled}
+              canEdit={canEdit}
+              favoritesOnly={favoritesOnly}
+              onFavoritesOnlyChange={(value) => {
+                setFavoritesOnly(value);
+                resetFavoritesPage();
+              }}
+              favoritesTotal={favorites.total}
+              favoriteOverrides={favoriteOverrides}
+              onFavoriteOverrideChange={handleFavoriteOverride}
+              albums={albums}
+              onPhotoDeleted={() => {
+                queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                refreshCurrentPhotoView();
+              }}
+              onPhotoUpdated={() => {
+                queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+                refreshCurrentPhotoView();
+              }}
+              onPhotosAddedToAlbum={() => {
+                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                refreshCurrentPhotoView();
+                toast.success("Photos added to album");
+              }}
+              onSetCoverPhoto={async (photoId: number) => {
+                try {
+                  await tripService.updateCoverPhoto(trip.id, photoId);
+                  toast.success("Cover photo updated");
+                  queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+                  queryClient.invalidateQueries({ queryKey: ["trips"] });
+                } catch {
+                  toast.error("Couldn't set cover photo. Try again.");
+                }
+              }}
+              coverPhotoId={trip.coverPhotoId}
+              totalPhotosInView={
+                favoritesOnly ? favorites.total : activePagination.total
+              }
+              onLoadAllPhotos={async () => {
+                toast.error(
+                  "Loading all photos at once is not available with paged view. Use page navigation instead."
+                );
+              }}
+              currentAlbumId={selectedAlbumId}
+              onPhotosRemovedFromAlbum={() => {
+                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                refreshCurrentPhotoView();
+                toast.success("Photos removed from album");
+              }}
+              onSortChange={(sortBy, sortOrder) => {
+                setFavSort({ by: sortBy, order: sortOrder });
+                resetFavoritesPage();
+                onPhotoSortChange(sortBy, sortOrder);
+              }}
+              onFavoriteChanged={() => {
+                queryClient.invalidateQueries({ queryKey: highlightsKey(tripId) });
+                queryClient.invalidateQueries({ queryKey: favoritePhotosKey(tripId) });
+              }}
+              initialSortBy={initialSortBy}
+              initialSortOrder={initialSortOrder}
+              tripId={trip.id}
+            />
+
+            {/* Pagination controls */}
+            {favoritesOnly ? (
+              <Pagination
+                currentPage={favorites.currentPage}
+                totalPages={favorites.totalPages}
+                pageNumbers={favorites.pageNumbers}
+                onPageChange={favorites.goToPage}
+                onPrevious={favorites.previousPage}
+                onNext={favorites.nextPage}
+                hasPreviousPage={favorites.hasPreviousPage}
+                hasNextPage={favorites.hasNextPage}
+                loading={favorites.isFetching}
+                rangeStart={favorites.rangeStart}
+                rangeEnd={favorites.rangeEnd}
+                total={favorites.total}
+                className="mt-4"
+              />
+            ) : (
+              activePagination.totalPages > 1 && (
+                <Pagination
+                  currentPage={activePagination.currentPage}
+                  totalPages={activePagination.totalPages}
+                  pageNumbers={activePagination.pageNumbers}
+                  onPageChange={activePagination.goToPage}
+                  onPrevious={activePagination.previousPage}
+                  onNext={activePagination.nextPage}
+                  hasPreviousPage={activePagination.hasPreviousPage}
+                  hasNextPage={activePagination.hasNextPage}
+                  loading={activePagination.loading}
+                  rangeStart={activePagination.rangeStart}
+                  rangeEnd={activePagination.rangeEnd}
+                  total={activePagination.total}
+                  className="mt-4"
+                />
+              )
+            )}
+            {!favoritesOnly && selectedAlbumId === -1 && filteredPhotos.length === 0 && (
+              <EmptyState.Compact icon="photos" message="All photos are sorted into albums." />
+            )}
+          </div>
+        </div>
+      )}
+
+      {view === "timeline" && (
+        <div {...viewPanelProps("timeline")} className="panel">
+          <h2 className="mb-4 font-display text-xl font-semibold text-charcoal dark:text-white">
+            Photos by day
+          </h2>
+          <ErrorBoundary>
+            <Suspense fallback={viewFallback("Loading photo timeline…")}>
+              <PhotoTimeline
+                tripId={trip.id}
+                tripTimezone={trip.timezone || undefined}
+                tripStartDate={trip.startDate || undefined}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      )}
+
+      {view === "map" && (
+        <div {...viewPanelProps("map")} className="panel">
+          <h2 className="mb-4 font-display text-xl font-semibold text-charcoal dark:text-white">
+            Photo map
+          </h2>
+          <ErrorBoundary>
+            <Suspense fallback={viewFallback("Loading photo map…")}>
+              <PhotosMapView
+                tripId={trip.id}
+                fetchAllPhotos
+                onPhotoClick={(photo) => setMapPhoto(photo)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      )}
+
+      {view === "highlights" && (
+        <div {...viewPanelProps("highlights")} className="panel">
+          <h2 className="mb-4 font-display text-xl font-semibold text-charcoal dark:text-white">
+            Highlights
+          </h2>
+          <TripHighlights
+            tripId={trip.id}
+            favoriteOverrides={favoriteOverrides}
+            onFavoriteOverrideChange={handleFavoriteOverride}
+          />
+        </div>
+      )}
+
+      {/* Photo opened from the map */}
+      {mapPhoto && (
+        <Suspense fallback={null}>
+          <PhotoLightbox
+            photo={mapPhoto}
+            photos={[mapPhoto]}
+            getPhotoUrl={getMapPhotoUrl}
+            tripId={trip.id}
+            onClose={() => setMapPhoto(null)}
+            onNavigate={setMapPhoto}
+          />
+        </Suspense>
+      )}
+
+      {/* Add photos: the upload dialog, also opened by a drop anywhere on the tab */}
+      {canEdit && showUploadModal && (
+        <Suspense fallback={null}>
+          <PhotoUploadModal
+            isOpen
+            onClose={() => {
+              setShowUploadModal(false);
+              setPendingFiles(null);
+            }}
+            tripId={trip.id}
+            onPhotoUploaded={async () => {
+              await queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+              await queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+              await onRefreshImmichAssetIds();
+              refreshCurrentPhotoView();
+            }}
+            tripStartDate={trip.startDate || undefined}
+            tripEndDate={trip.endDate || undefined}
+            tripTimezone={trip.timezone}
+            existingImmichAssetIds={existingImmichAssetIds}
+            initialFiles={pendingFiles}
+            onInitialFilesConsumed={() => setPendingFiles(null)}
+          />
+        </Suspense>
+      )}
+
+      {canEdit && isDraggingFiles && (
+        <DragDropUpload
+          overlay
+          onFilesSelected={handleFilesDropped}
+          accept="image/*,video/*,.dng"
+          multiple
+        />
+      )}
 
       {/* Album Modal */}
       {showAlbumModal && (
