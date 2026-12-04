@@ -17,6 +17,8 @@ export interface DataFreshnessIndicatorProps {
   staleThresholdMs?: number;
   /** Whether to show refresh button */
   showRefreshButton?: boolean;
+  /** Visual variant ('overlay' renders high-contrast pill for cover photos) */
+  variant?: 'default' | 'overlay';
   /** Custom class name */
   className?: string;
 }
@@ -29,25 +31,13 @@ export interface DataFreshnessIndicatorProps {
  * - Warning style if data is stale (>24 hours by default)
  * - Refresh button to trigger sync
  * - Compact inline display
- *
- * @example
- * ```tsx
- * // Basic usage
- * <DataFreshnessIndicator tripId={tripId} />
- *
- * // With custom threshold and refresh handler
- * <DataFreshnessIndicator
- *   tripId={tripId}
- *   staleThresholdMs={12 * 60 * 60 * 1000} // 12 hours
- *   onRefresh={handleRefresh}
- * />
- * ```
  */
 export default function DataFreshnessIndicator({
   tripId,
   onRefresh,
   staleThresholdMs = STALE_THRESHOLD_MS,
   showRefreshButton = true,
+  variant = 'default',
   className = '',
 }: DataFreshnessIndicatorProps) {
   const { isOnline } = useNetworkStatus();
@@ -69,10 +59,13 @@ export default function DataFreshnessIndicator({
     return null;
   }
 
+  const isOverlay = variant === 'overlay';
+
   return (
     <div
       className={`
-        inline-flex items-center gap-2 text-xs font-body
+        inline-flex items-center gap-1.5 text-xs font-body
+        ${isOverlay ? 'px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-sm text-white' : ''}
         ${className}
       `}
       role="status"
@@ -80,19 +73,38 @@ export default function DataFreshnessIndicator({
     >
       {/* Status icon */}
       {isSyncing ? (
-        <Icon name="spinner" size={14} className="text-primary-500 dark:text-gold animate-spin" />
+        <Icon
+          name="spinner"
+          size={14}
+          className={`${isOverlay ? 'text-gold' : 'text-primary-500 dark:text-gold'} animate-spin`}
+        />
       ) : isStale ? (
-        <Icon name="alert" size={14} className="text-amber-500 dark:text-amber-400" />
+        <Icon
+          name="alert"
+          size={14}
+          className={isOverlay ? 'text-amber-300' : 'text-amber-500 dark:text-amber-400'}
+        />
       ) : (
-        <Icon name="check" size={14} className="text-emerald-500 dark:text-emerald-400" />
+        <Icon
+          name="check"
+          size={14}
+          className={isOverlay ? 'text-emerald-300' : 'text-emerald-500 dark:text-emerald-400'}
+        />
       )}
 
       {/* Status text */}
       <span
         className={`
-          ${isSyncing ? 'text-primary-600 dark:text-gold' : ''}
-          ${!isSyncing && isStale ? 'text-amber-600 dark:text-amber-400' : ''}
-          ${!isSyncing && !isStale ? 'text-slate dark:text-warm-gray/70' : ''}
+          ${isOverlay
+            ? isSyncing
+              ? 'text-gold'
+              : isStale
+                ? 'text-amber-200'
+                : 'text-white/95'
+            : `${isSyncing ? 'text-primary-600 dark:text-gold' : ''}
+               ${!isSyncing && isStale ? 'text-amber-600 dark:text-amber-400' : ''}
+               ${!isSyncing && !isStale ? 'text-slate dark:text-dusk-400' : ''}`
+          }
         `}
       >
         {isSyncing ? (
@@ -120,9 +132,11 @@ export default function DataFreshnessIndicator({
             transition-colors duration-200
             focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50
             disabled:opacity-50 disabled:cursor-not-allowed
-            ${isStale
-              ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30'
-              : 'text-slate dark:text-warm-gray/70 hover:bg-parchment dark:hover:bg-navy-700'
+            ${isOverlay
+              ? 'text-white hover:bg-white/20'
+              : isStale
+                ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30'
+                : 'text-slate dark:text-dusk-400 hover:bg-parchment dark:hover:bg-navy-700'
             }
           `}
           title={isOnline ? 'Refresh data' : "Can't refresh while you're offline"}
@@ -210,7 +224,7 @@ DataFreshnessIndicator.Detailed = function DetailedFreshnessIndicator({
             }
           </span>
 
-          <span className="text-xs text-slate dark:text-warm-gray/70">
+          <span className="text-xs text-slate dark:text-dusk-400">
             {lastSynced ? (
               <>
                 Last synced {formatTimeAgo(lastSynced)}

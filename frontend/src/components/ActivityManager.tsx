@@ -35,6 +35,7 @@ import { DIETARY_TAGS } from "../constants/dietaryTags";
 import MarkdownRenderer from "./MarkdownRenderer";
 import { stripMarkdown } from "../utils/stripMarkdown";
 import { formatCurrency } from '../utils/formatCurrency';
+import { safeHref } from '../utils/safeUrl';
 
 /**
  * ActivityManager handles CRUD operations for trip activities (things to do).
@@ -525,7 +526,7 @@ export default function ActivityManager({
             <div className="flex flex-wrap gap-x-2">
               <span className="font-medium">Booking:</span>
               <a
-                href={activity.bookingUrl}
+                href={safeHref(activity.bookingUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-block py-2 -my-2 text-blue-600 hover:underline dark:text-blue-400"

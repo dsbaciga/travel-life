@@ -14,6 +14,8 @@
  * - RST-010: restoreFromBackup imports trip series (v1.2.0)
  * - RST-011: restoreFromBackup skips photos when importPhotos is false
  * - RST-012: restoreFromBackup returns accurate stats
+ * - RST-020: restoreFromBackup drops cross-user upload paths in photos, covers, and avatars
+ * - RST-021: restoreFromBackup drops upload paths with disallowed subdirectories
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -65,6 +67,7 @@ const mockTx = {
     create: jest.fn(),
     update: jest.fn(),
     deleteMany: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   tripTag: {
     create: jest.fn(),
@@ -74,6 +77,7 @@ const mockTx = {
     create: jest.fn(),
     deleteMany: jest.fn(),
     findFirst: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   locationCategory: {
     create: jest.fn(),
@@ -112,6 +116,7 @@ const mockTx = {
   photo: {
     create: jest.fn(),
     update: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   activity: {
     create: jest.fn(),
@@ -418,6 +423,11 @@ describe('RestoreService', () => {
     mockTx.location.update.mockResolvedValue({});
     mockTx.activity.update.mockResolvedValue({});
     mockTx.lodging.update.mockResolvedValue({});
+
+    // findMany returns (empty by default: no cross-user upload collisions)
+    mockTx.trip.findMany.mockResolvedValue([]);
+    mockTx.travelCompanion.findMany.mockResolvedValue([]);
+    mockTx.photo.findMany.mockResolvedValue([]);
 
     // deleteMany returns
     mockTx.trip.deleteMany.mockResolvedValue({ count: 0 });
@@ -1724,6 +1734,207 @@ describe('RestoreService', () => {
       expect(unlinked).toHaveLength(1);
       expect(unlinked[0]).toMatch(/uploads\/receipts\/[0-9a-f-]{36}\.jpg$/);
       expect(unlinked[0]).not.toMatch(/old\.jpg/);
+    });
+  });
+
+  describe('RST-SEC: upload path ownership & subdirectory checks', () => {
+    it('RST-020: drops cross-user upload paths in photos, covers, and companion avatars to null', async () => {
+      mockTx.photo.findMany.mockResolvedValueOnce([
+        {
+          localPath: '/uploads/photos/foreign-photo.jpg',
+          thumbnailPath: '/uploads/thumbnails/thumb-foreign.jpg',
+        },
+      ]);
+      mockTx.trip.findMany.mockResolvedValueOnce([
+        {
+          coverImagePath: '/uploads/covers/foreign-cover.jpg',
+          coverImageThumbnailPath: '/uploads/covers/thumb-foreign-cover.jpg',
+        },
+      ]);
+      mockTx.travelCompanion.findMany.mockResolvedValueOnce([
+        { avatarUrl: '/uploads/avatars/foreign-avatar.jpg' },
+      ]);
+
+      const backup: BackupData = {
+        ...minimalBackup,
+        companions: [
+          { name: 'Foreign', avatarUrl: '/uploads/avatars/foreign-avatar.jpg' },
+          { name: 'Mine', avatarUrl: '/uploads/avatars/own-avatar.jpg' },
+        ],
+        trips: [
+          {
+            title: 'Foreign Cover Trip',
+            status: 'Planned',
+            privacyLevel: 'Private',
+            coverImagePath: '/uploads/covers/foreign-cover.jpg',
+            coverImageThumbnailPath: '/uploads/covers/thumb-foreign-cover.jpg',
+            photos: [
+              {
+                id: 1,
+                source: 'local',
+                localPath: '/uploads/photos/foreign-photo.jpg',
+                thumbnailPath: '/uploads/thumbnails/thumb-foreign.jpg',
+              },
+              {
+                id: 2,
+                source: 'local',
+                localPath: '/uploads/photos/own-photo.jpg',
+                thumbnailPath: '/uploads/thumbnails/thumb-own.jpg',
+              },
+            ],
+          },
+          {
+            title: 'Own Cover Trip',
+            status: 'Planned',
+            privacyLevel: 'Private',
+            coverImagePath: '/uploads/covers/own-cover.jpg',
+            coverImageThumbnailPath: '/uploads/covers/thumb-own-cover.jpg',
+          },
+        ],
+      };
+
+      await restoreFromBackup(1, backup, { clearExistingData: false, importPhotos: true });
+
+      expect(mockTx.photo.findMany).toHaveBeenCalledWith({
+        where: {
+          trip: { userId: { not: 1 } },
+          OR: [
+            {
+              localPath: {
+                in: [
+                  '/uploads/photos/foreign-photo.jpg',
+                  '/uploads/thumbnails/thumb-foreign.jpg',
+                  '/uploads/photos/own-photo.jpg',
+                  '/uploads/thumbnails/thumb-own.jpg',
+                ],
+              },
+            },
+            {
+              thumbnailPath: {
+                in: [
+                  '/uploads/photos/foreign-photo.jpg',
+                  '/uploads/thumbnails/thumb-foreign.jpg',
+                  '/uploads/photos/own-photo.jpg',
+                  '/uploads/thumbnails/thumb-own.jpg',
+                ],
+              },
+            },
+          ],
+        },
+        select: { localPath: true, thumbnailPath: true },
+      });
+      expect(mockTx.trip.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: { not: 1 },
+          OR: [
+            {
+              coverImagePath: {
+                in: [
+                  '/uploads/covers/foreign-cover.jpg',
+                  '/uploads/covers/thumb-foreign-cover.jpg',
+                  '/uploads/covers/own-cover.jpg',
+                  '/uploads/covers/thumb-own-cover.jpg',
+                ],
+              },
+            },
+            {
+              coverImageThumbnailPath: {
+                in: [
+                  '/uploads/covers/foreign-cover.jpg',
+                  '/uploads/covers/thumb-foreign-cover.jpg',
+                  '/uploads/covers/own-cover.jpg',
+                  '/uploads/covers/thumb-own-cover.jpg',
+                ],
+              },
+            },
+          ],
+        },
+        select: { coverImagePath: true, coverImageThumbnailPath: true },
+      });
+      expect(mockTx.travelCompanion.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: { not: 1 },
+          avatarUrl: {
+            in: [
+              '/uploads/avatars/foreign-avatar.jpg',
+              '/uploads/avatars/own-avatar.jpg',
+            ],
+          },
+        },
+        select: { avatarUrl: true },
+      });
+
+      const companionCreates = mockTx.travelCompanion.create.mock.calls.map(
+        (c) => (c[0] as { data: Record<string, unknown> }).data
+      );
+      expect(companionCreates[0].avatarUrl).toBeNull();
+      expect(companionCreates[1].avatarUrl).toBe('/uploads/avatars/own-avatar.jpg');
+
+      const tripCreates = mockTx.trip.create.mock.calls.map(
+        (c) => (c[0] as { data: Record<string, unknown> }).data
+      );
+      expect(tripCreates[0].coverImagePath).toBeNull();
+      expect(tripCreates[0].coverImageThumbnailPath).toBeNull();
+      expect(tripCreates[1].coverImagePath).toBe('/uploads/covers/own-cover.jpg');
+      expect(tripCreates[1].coverImageThumbnailPath).toBe('/uploads/covers/thumb-own-cover.jpg');
+
+      const photoCreates = mockTx.photo.create.mock.calls.map(
+        (c) => (c[0] as { data: Record<string, unknown> }).data
+      );
+      expect(photoCreates[0].localPath).toBeNull();
+      expect(photoCreates[0].thumbnailPath).toBeNull();
+      expect(photoCreates[1].localPath).toBe('/uploads/photos/own-photo.jpg');
+      expect(photoCreates[1].thumbnailPath).toBe('/uploads/thumbnails/thumb-own.jpg');
+    });
+
+    it('RST-021: drops upload paths whose subdirectory is disallowed for that field', async () => {
+      const backup: BackupData = {
+        ...minimalBackup,
+        companions: [
+          { name: 'WrongAvatar', avatarUrl: '/uploads/photos/not-an-avatar.jpg' },
+        ],
+        trips: [
+          {
+            title: 'Wrong Subdir Trip',
+            status: 'Planned',
+            privacyLevel: 'Private',
+            coverImagePath: '/uploads/avatars/not-a-cover.jpg',
+            coverImageThumbnailPath: '/uploads/thumbnails/not-a-cover-thumb.jpg',
+            photos: [
+              {
+                id: 1,
+                source: 'local',
+                localPath: '/uploads/covers/not-a-photo.jpg',
+                thumbnailPath: '/uploads/avatars/not-a-thumb.jpg',
+              },
+              {
+                id: 2,
+                source: 'local',
+                localPath: '/uploads/videos/clip.mp4',
+                thumbnailPath: '/uploads/photos/fallback-thumb.jpg',
+              },
+            ],
+          },
+        ],
+      };
+
+      await restoreFromBackup(1, backup);
+
+      const companionData = (mockTx.travelCompanion.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+      expect(companionData.avatarUrl).toBeNull();
+
+      const tripData = (mockTx.trip.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+      expect(tripData.coverImagePath).toBeNull();
+      expect(tripData.coverImageThumbnailPath).toBeNull();
+
+      const photoCreates = mockTx.photo.create.mock.calls.map(
+        (c) => (c[0] as { data: Record<string, unknown> }).data
+      );
+      expect(photoCreates[0].localPath).toBeNull();
+      expect(photoCreates[0].thumbnailPath).toBeNull();
+      // Allowed alternatives: videos for localPath, photos for thumbnailPath
+      expect(photoCreates[1].localPath).toBe('/uploads/videos/clip.mp4');
+      expect(photoCreates[1].thumbnailPath).toBe('/uploads/photos/fallback-thumb.jpg');
     });
   });
 });

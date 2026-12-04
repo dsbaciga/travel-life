@@ -68,9 +68,11 @@ export function useStorageEstimate(): StorageEstimateResult {
   const [error, setError] = useState<string | null>(null);
 
   // Check if Storage API is supported
-  const isSupported = typeof navigator !== 'undefined' &&
-    navigator.storage &&
-    typeof navigator.storage.estimate === 'function';
+  const isSupported = Boolean(
+    typeof navigator !== 'undefined' &&
+      navigator.storage &&
+      typeof navigator.storage.estimate === 'function'
+  );
 
   // Estimate storage usage
   const refresh = useCallback(async () => {

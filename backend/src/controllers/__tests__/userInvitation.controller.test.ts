@@ -204,7 +204,18 @@ describe('userInvitation.controller', () => {
       });
       await userInvitationController.cancelInvitation(req, res, next);
 
-      expect(next).toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+      expect(userInvitationService.cancelInvitation).not.toHaveBeenCalled();
+    });
+
+    it('should reject non-numeric suffixes on invitation ID', async () => {
+      const { req, res, next } = createAuthenticatedControllerArgs(testUsers.user1, {
+        params: { invitationId: '10abc' },
+      });
+      await userInvitationController.cancelInvitation(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+      expect(userInvitationService.cancelInvitation).not.toHaveBeenCalled();
     });
   });
 
@@ -220,6 +231,16 @@ describe('userInvitation.controller', () => {
 
       expect(userInvitationService.resendInvitation).toHaveBeenCalledWith(testUsers.user1.id, 10);
       expect(res.json).toHaveBeenCalledWith({ status: 'success', data: mockInvitation });
+    });
+
+    it('should throw 400 error for invalid invitation ID', async () => {
+      const { req, res, next } = createAuthenticatedControllerArgs(testUsers.user1, {
+        params: { invitationId: '10abc' },
+      });
+      await userInvitationController.resendInvitation(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+      expect(userInvitationService.resendInvitation).not.toHaveBeenCalled();
     });
   });
 

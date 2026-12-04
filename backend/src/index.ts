@@ -4,13 +4,14 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { readFileSync } from 'fs';
-import { extname, join } from 'path';
+import { join } from 'path';
 import { config } from './config';
 import logger from './config/logger';
 import { initCronJobs } from './config/cron';
 import { setupSwagger } from './config/swagger';
 import { errorHandler } from './middleware/errorHandler';
 import { resolveCurrentPasswordVersion } from './middleware/auth';
+import { applyUploadContentHeaders } from './http/uploadHeaders';
 import prisma, { checkDatabaseConnection } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
@@ -409,26 +410,11 @@ const authorizeFileAccess = async (
   next();
 };
 
-// Extensions an upload may be rendered inline as. express.static derives the
-// Content-Type from the extension, and uploads share the app's origin, so a
-// stored file that the browser would treat as a document or script (.html,
-// .svg, .js, ...) is stored XSS. New uploads are named after their detected
-// type (photo.service.ts); this covers files stored before that, and anything
-// placed in the directory by a restore.
-const INLINE_UPLOAD_EXTENSIONS = new Set([
-  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.tif', '.tiff', '.dng',
-  '.mp4', '.mov', '.m4v', '.avi', '.mkv', '.webm', '.mpg', '.mpeg', '.3gp', '.3g2',
-  '.pdf',
-]);
-
 // Serve uploaded files with authentication and per-file authorization
 app.use('/uploads', authenticateFileAccess, authorizeFileAccess, express.static(config.upload.dir, {
   index: false, // Don't serve directory indexes
   setHeaders: (res, filePath) => {
-    if (!INLINE_UPLOAD_EXTENSIONS.has(extname(filePath).toLowerCase())) {
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Content-Disposition', 'attachment');
-    }
+    applyUploadContentHeaders(res, filePath);
   },
 }));
 

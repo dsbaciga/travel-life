@@ -120,7 +120,14 @@ describe('TripCompactHeader', () => {
     await user.click(screen.getByRole('button', { name: 'More trip actions' }));
     const menu = screen.getByRole('menu');
     const labels = within(menu).getAllByRole('menuitem').map((el) => el.textContent?.trim());
-    expect(labels).toEqual(['Manage tags (1)', 'Import PDF', 'Import CSV', 'Duplicate trip', 'Archive trip']);
+    expect(labels).toEqual([
+      'Manage tags (1)',
+      'Import PDF',
+      'Import CSV',
+      'Offline copy',
+      'Duplicate trip',
+      'Archive trip',
+    ]);
     expect(screen.getAllByText(/^Duplicate/)).toHaveLength(1);
 
     await user.click(within(menu).getByRole('menuitem', { name: 'Duplicate trip' }));
@@ -146,6 +153,17 @@ describe('TripCompactHeader', () => {
     expect(within(group).getByRole('menuitemradio', { name: 'Chronicle' })).toHaveAttribute('aria-checked', 'true');
     await user.click(within(group).getByRole('menuitemradio', { name: 'Tabs' }));
     expect(props.onSelectLayout).toHaveBeenCalledWith('tabs');
+  });
+
+  it('shows the Offline badge only when the trip has an offline copy', async () => {
+    const { offlineDownloadService } = await import('../../../services/offlineDownload.service');
+    const spy = vi.spyOn(offlineDownloadService, 'getOfflineStatus').mockResolvedValue('downloaded');
+    try {
+      renderCompact();
+      expect(await screen.findByText('Offline')).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

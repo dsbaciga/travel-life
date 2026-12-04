@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router';
 import { useIOSDetection } from '../../hooks/useIOSDetection';
 import { useStorageEstimate } from '../../hooks/useStorageEstimate';
 import Icon from '../ui/Icon';
@@ -26,27 +27,6 @@ export interface IOSStorageWarningProps {
  * iOS Safari has two critical limitations:
  * 1. 50MB Cache API limit - Less photo caching possible
  * 2. 7-day eviction - Cache deleted if app unused for 7 days
- *
- * This component warns users about both:
- * - Storage running low (>40MB used of 50MB limit)
- * - Risk of cache eviction (>5 days since last open)
- *
- * @example
- * ```tsx
- * // Show all warnings
- * <IOSStorageWarning />
- *
- * // Only show storage limit warning
- * <IOSStorageWarning
- *   showInactivityWarning={false}
- *   showStorageLimitWarning={true}
- * />
- *
- * // With storage management link
- * <IOSStorageWarning
- *   storageManagementLink="/settings/storage"
- * />
- * ```
  */
 export default function IOSStorageWarning({
   className = '',
@@ -64,38 +44,47 @@ export default function IOSStorageWarning({
 
   // Check for storage and eviction warnings
   useEffect(() => {
-    if (!isIOS) return;
+    if (!isIOS || typeof localStorage === 'undefined') return;
 
-    // Storage limit warning
-    if (showStorageLimitWarning && isLow) {
-      const dismissed = localStorage.getItem(WARNING_DISMISSED_KEY);
-      if (!dismissed || Date.now() - parseInt(dismissed, 10) > 24 * 60 * 60 * 1000) {
-        // Show if not dismissed or dismissed > 24 hours ago
-        setShowStorageWarning(true);
-      }
-    }
-
-    // Inactivity/eviction warning
-    if (showInactivityWarning) {
-      const lastOpenStr = localStorage.getItem(LAST_OPEN_KEY);
-      const lastOpen = lastOpenStr ? parseInt(lastOpenStr, 10) : null;
-
-      // Update last opened time
-      localStorage.setItem(LAST_OPEN_KEY, Date.now().toString());
-
-      if (lastOpen) {
-        const daysSince = Math.floor((Date.now() - lastOpen) / (24 * 60 * 60 * 1000));
-        setDaysSinceLastOpen(daysSince);
-
-        if (daysSince >= DAYS_BEFORE_EVICTION_WARNING) {
-          setShowEvictionWarning(true);
+    try {
+      // Storage limit warning
+      if (showStorageLimitWarning && isLow) {
+        const dismissed = localStorage.getItem(WARNING_DISMISSED_KEY);
+        if (!dismissed || Date.now() - parseInt(dismissed, 10) > 24 * 60 * 60 * 1000) {
+          setShowStorageWarning(true);
         }
       }
+
+      // Inactivity/eviction warning
+      if (showInactivityWarning) {
+        const lastOpenStr = localStorage.getItem(LAST_OPEN_KEY);
+        const lastOpen = lastOpenStr ? parseInt(lastOpenStr, 10) : null;
+
+        // Update last opened time
+        localStorage.setItem(LAST_OPEN_KEY, Date.now().toString());
+
+        if (lastOpen) {
+          const daysSince = Math.floor((Date.now() - lastOpen) / (24 * 60 * 60 * 1000));
+          setDaysSinceLastOpen(daysSince);
+
+          if (daysSince >= DAYS_BEFORE_EVICTION_WARNING) {
+            setShowEvictionWarning(true);
+          }
+        }
+      }
+    } catch {
+      // localStorage unavailable
     }
   }, [isIOS, isLow, showInactivityWarning, showStorageLimitWarning]);
 
   const handleDismissStorage = useCallback(() => {
-    localStorage.setItem(WARNING_DISMISSED_KEY, Date.now().toString());
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(WARNING_DISMISSED_KEY, Date.now().toString());
+      } catch {
+        // localStorage unavailable
+      }
+    }
     setShowStorageWarning(false);
     onDismiss?.();
   }, [onDismiss]);
@@ -153,8 +142,8 @@ export default function IOSStorageWarning({
 
           {/* Storage management link */}
           {storageManagementLink && (
-            <a
-              href={storageManagementLink}
+            <Link
+              to={storageManagementLink}
               className="
                 mt-3 inline-flex items-center gap-1.5
                 text-sm font-medium text-amber-700 dark:text-amber-300
@@ -164,7 +153,7 @@ export default function IOSStorageWarning({
             >
               Manage storage
               <Icon name="chevronRight" size={16} />
-            </a>
+            </Link>
           )}
         </WarningCard>
       )}

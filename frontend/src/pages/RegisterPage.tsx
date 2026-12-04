@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react';
 import BrandLogo from '../components/BrandLogo';
 import { useNavigate, Link } from 'react-router';
-import { useAuthStore } from '../store/authStore';
+import {
+  useAuthStore,
+  useRegister,
+  useIsAuthLoading,
+  useAuthError,
+  useClearAuthError,
+} from '../store/authStore';
 import authService from '../services/auth.service';
 import toast from 'react-hot-toast';
 
@@ -10,7 +16,10 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const { register, isLoading, error, clearError } = useAuthStore();
+  const register = useRegister();
+  const isLoading = useIsAuthLoading();
+  const error = useAuthError();
+  const clearError = useClearAuthError();
   const navigate = useNavigate();
 
   // SSO-only mode: registration happens at the identity provider, and the
@@ -52,7 +61,7 @@ export default function RegisterPage() {
       toast.success('Welcome to Travel Life.');
       navigate('/dashboard');
     } catch {
-      toast.error(error || "Couldn't create your account. Try again.");
+      toast.error(useAuthStore.getState().error || "Couldn't create your account. Try again.");
     }
   };
 
@@ -99,6 +108,7 @@ export default function RegisterPage() {
                 <input
                   type="text"
                   id="username"
+                  autoComplete="name"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="input"
@@ -115,6 +125,7 @@ export default function RegisterPage() {
                 <input
                   type="email"
                   id="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="input"
@@ -130,6 +141,7 @@ export default function RegisterPage() {
                 <input
                   type="password"
                   id="password"
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="input"
@@ -149,6 +161,7 @@ export default function RegisterPage() {
                 <input
                   type="password"
                   id="confirmPassword"
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="input"
@@ -168,7 +181,7 @@ export default function RegisterPage() {
                 className="btn-primary w-full"
                 disabled={isLoading}
               >
-                {isLoading ? 'Creating account…' : 'Start Your Journey'}
+                {isLoading ? 'Creating account…' : 'Start your journey'}
               </button>
             </form>
 
@@ -179,7 +192,7 @@ export default function RegisterPage() {
                   to="/login"
                   className="text-primary-600 dark:text-sky font-semibold hover:text-accent-500 dark:hover:text-accent-400 transition-colors underline decoration-2 underline-offset-2"
                 >
-                  Login
+                  Sign in
                 </Link>
               </p>
             </div>

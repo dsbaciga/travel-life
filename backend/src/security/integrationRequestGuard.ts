@@ -144,3 +144,20 @@ export function integrationRequestOptions(
   validateUrlNotInternalSync(parsed.toString());
   return { httpAgent: guardedHttpAgent, httpsAgent: guardedHttpsAgent, proxy: false };
 }
+
+/**
+ * Axios options for requests to arbitrary public URLs (such as link preview
+ * scraping) that must never reach private or internal addresses, even under
+ * DNS rebinding or `ALLOW_PRIVATE_INTEGRATION_URLS`.
+ *
+ * Routes sockets through `guardedHttpAgent`/`guardedHttpsAgent` (whose lookup
+ * rejects any private/internal DNS answer) and disables proxies so the checked
+ * address is always the one connected to. Pair with `maxRedirects: 0` when
+ * handling redirects manually.
+ */
+export function publicRequestOptions(): Pick<
+  AxiosRequestConfig,
+  'httpAgent' | 'httpsAgent' | 'proxy'
+> {
+  return { httpAgent: guardedHttpAgent, httpsAgent: guardedHttpsAgent, proxy: false };
+}

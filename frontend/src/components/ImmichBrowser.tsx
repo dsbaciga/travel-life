@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, useId } from "react";
 import toast from "react-hot-toast";
 import immichService from "../services/immich.service";
 import type {
@@ -100,6 +100,7 @@ export default function ImmichBrowser({
   onBulkImported,
 }: ImmichBrowserProps) {
   const resolveTz = useTimezoneResolver();
+  const headingId = useId();
 
   // The trip's start/end are date-only values: take the calendar day as written
   // and never run them through a timezone conversion.
@@ -146,6 +147,16 @@ export default function ImmichBrowser({
   const [hasMoreAssets, setHasMoreAssets] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [isLinking, setIsLinking] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isLinking && !showBulkDialog) {
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isLinking, showBulkDialog, onClose]);
 
   const effectiveFilters = useMemo<ImmichFilters>(() => {
     const next: ImmichFilters = { ...filters };
@@ -417,11 +428,17 @@ export default function ImmichBrowser({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[90] p-2 sm:p-4">
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl w-full max-w-6xl h-full md:h-5/6 flex flex-col overflow-hidden" style={{ overscrollBehavior: 'contain' }}>
+      <div
+        className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl w-full max-w-6xl h-full md:h-5/6 flex flex-col overflow-hidden"
+        style={{ overscrollBehavior: 'contain' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+      >
         {/* Title bar: the only thing pinned above the scrolling area */}
         <div className="px-3 py-1 sm:px-6 sm:py-3 border-b border-gray-200 dark:border-dusk-700 shrink-0">
           <div className="flex justify-between items-center gap-2">
-            <h2 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">
+            <h2 id={headingId} className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">
               Browse Immich library
             </h2>
             <button

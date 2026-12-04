@@ -11,7 +11,7 @@
  * - Snippet extraction with match highlighting
  */
 
-import { getDb } from '../lib/offlineDb';
+import { getDb, isIndexedDBSupported } from '../lib/offlineDb';
 import {
   normalizeMultiple,
   normalize,
@@ -219,6 +219,10 @@ class OfflineSearchService {
    * @returns Number of entries indexed
    */
   async buildSearchIndex(tripId: string): Promise<number> {
+    if (!isIndexedDBSupported()) {
+      return 0;
+    }
+
     const db = await getDb();
     let indexedCount = 0;
 
@@ -378,6 +382,10 @@ class OfflineSearchService {
    * @returns Total number of entries indexed
    */
   async rebuildAllIndexes(): Promise<number> {
+    if (!isIndexedDBSupported()) {
+      return 0;
+    }
+
     const db = await getDb();
     let totalIndexed = 0;
 
@@ -414,6 +422,10 @@ class OfflineSearchService {
    * @param tripId - Trip ID to remove from index
    */
   async removeFromIndex(tripId: string): Promise<void> {
+    if (!isIndexedDBSupported()) {
+      return;
+    }
+
     const db = await getDb();
 
     try {
@@ -447,15 +459,22 @@ class OfflineSearchService {
     const opts = { ...DEFAULT_SEARCH_OPTIONS, ...options };
     const normalizedQuery = normalize(query);
 
-    if (!normalizedQuery || normalizedQuery.length < 2) {
+    if (!normalizedQuery || normalizedQuery.length < 2 || !isIndexedDBSupported()) {
       return [];
     }
 
     const db = await getDb();
 
     try {
-      // Get all index entries
-      const entries = await db.getAll('searchIndex');
+      // Get all index entries; lazily rebuild once if cached trips exist but index is empty
+      let entries = await db.getAll('searchIndex');
+      if (entries.length === 0) {
+        const cachedTripCount = await db.count('trips');
+        if (cachedTripCount > 0) {
+          await this.rebuildAllIndexes();
+          entries = await db.getAll('searchIndex');
+        }
+      }
 
       // Filter and score results
       const results: SearchResultItem[] = [];
@@ -519,7 +538,7 @@ class OfflineSearchService {
     const opts = { ...DEFAULT_SEARCH_OPTIONS, ...options };
     const normalizedQuery = normalize(query);
 
-    if (!normalizedQuery || normalizedQuery.length < 2) {
+    if (!normalizedQuery || normalizedQuery.length < 2 || !isIndexedDBSupported()) {
       return [];
     }
 
@@ -623,9 +642,13 @@ class OfflineSearchService {
    * @returns Timestamp or null if never indexed
    */
   async getLastIndexed(tripId: string): Promise<number | null> {
+    if (!isIndexedDBSupported()) {
+      return null;
+    }
+
     const db = await getDb();
     const metadata = await db.get('metadata', `searchIndex:${tripId}:lastIndexed`);
-    return metadata?.value as number | null;
+    return (metadata?.value as number | undefined) ?? null;
   }
 
   /**
@@ -634,9 +657,13 @@ class OfflineSearchService {
    * @returns Timestamp or null if never rebuilt
    */
   async getLastRebuild(): Promise<number | null> {
+    if (!isIndexedDBSupported()) {
+      return null;
+    }
+
     const db = await getDb();
     const metadata = await db.get('metadata', 'searchIndex:lastRebuild');
-    return metadata?.value as number | null;
+    return (metadata?.value as number | undefined) ?? null;
   }
 
   /**
@@ -645,6 +672,24 @@ class OfflineSearchService {
    * @returns Index statistics
    */
   async getStats(): Promise<IndexStats> {
+    const emptyTypeCounts: Record<SearchableEntityType, number> = {
+      TRIP: 0,
+      LOCATION: 0,
+      ACTIVITY: 0,
+      JOURNAL: 0,
+      TRANSPORTATION: 0,
+      LODGING: 0,
+    };
+
+    if (!isIndexedDBSupported()) {
+      return {
+        totalEntries: 0,
+        tripCounts: {},
+        typeCounts: emptyTypeCounts,
+        lastRebuild: null,
+      };
+    }
+
     const db = await getDb();
 
     try {
@@ -652,14 +697,7 @@ class OfflineSearchService {
       const lastRebuild = await this.getLastRebuild();
 
       const tripCounts: Record<string, number> = {};
-      const typeCounts: Record<SearchableEntityType, number> = {
-        TRIP: 0,
-        LOCATION: 0,
-        ACTIVITY: 0,
-        JOURNAL: 0,
-        TRANSPORTATION: 0,
-        LODGING: 0,
-      };
+      const typeCounts: Record<SearchableEntityType, number> = { ...emptyTypeCounts };
 
       for (const entry of entries) {
         // Count by trip
@@ -691,6 +729,10 @@ class OfflineSearchService {
    * @returns True if rebuild is recommended
    */
   async needsRebuild(): Promise<boolean> {
+    if (!isIndexedDBSupported()) {
+      return false;
+    }
+
     const db = await getDb();
 
     try {

@@ -1,15 +1,73 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import syncManager, { type StoredConflict } from '../services/syncManager';
+import { isIndexedDBSupported } from '../lib/offlineDb';
+import {
+  OFFLINE_SYNC_UPDATE_EVENT,
+  notifyOfflineSyncUpdate,
+} from './useOfflineReady';
+import type {
+  ConflictResolution as StoredConflictResolution,
+  SyncEntityType,
+} from '../types/offline.types';
 import type {
   SyncConflict,
+  SyncConflictEntityType,
   ConflictResolution,
   ConflictResolutionResult,
 } from '../types/sync.types';
 
 /**
- * Storage key for persisting resolved conflicts
+ * Map the sync pipeline's entity types onto the display types the conflict UI
+ * knows how to label and icon.
  */
-const RESOLVED_CONFLICTS_STORAGE_KEY = 'travel-life-resolved-conflicts';
-const PENDING_CONFLICTS_STORAGE_KEY = 'travel-life-pending-conflicts';
+const ENTITY_TYPE_MAP: Partial<Record<SyncEntityType, SyncConflictEntityType>> = {
+  trip: 'TRIP',
+  location: 'LOCATION',
+  activity: 'ACTIVITY',
+  transportation: 'TRANSPORTATION',
+  lodging: 'LODGING',
+  journal: 'JOURNAL',
+  checklistItem: 'CHECKLIST_ITEM',
+};
+
+/**
+ * Display-only fallback for entity types the conflict UI has no label for
+ * (tags, companions, photos, ...). Conflicts are only ever raised for
+ * update/delete of the mapped types today; the fallback exists so an
+ * unmapped type is still shown and resolvable rather than hidden.
+ */
+const FALLBACK_ENTITY_TYPE: SyncConflictEntityType = 'ACTIVITY';
+
+/**
+ * The UI speaks 'keep-local'/'keep-server'; the sync pipeline speaks
+ * 'local'/'server'.
+ */
+const RESOLUTION_MAP: Record<ConflictResolution, StoredConflictResolution> = {
+  'keep-local': 'local',
+  'keep-server': 'server',
+  merge: 'merge',
+};
+
+/**
+ * Adapt a conflict stored in IndexedDB into the shape the conflict UI renders.
+ * Returns null for records without a key (which cannot be resolved).
+ */
+function toDisplayConflict(conflict: StoredConflict): SyncConflict | null {
+  if (typeof conflict.id !== 'number') return null;
+
+  return {
+    id: conflict.id,
+    entityType: ENTITY_TYPE_MAP[conflict.entityType] ?? FALLBACK_ENTITY_TYPE,
+    entityId: conflict.entityId,
+    localData: (conflict.localData ?? {}) as Record<string, unknown>,
+    serverData: (conflict.serverData ?? {}) as Record<string, unknown>,
+    localTimestamp: conflict.localTimestamp,
+    serverTimestamp: conflict.serverTimestamp,
+    // The stored record has no separate detection timestamp; the local edit
+    // time is the closest available approximation.
+    conflictDetectedAt: conflict.localTimestamp,
+  };
+}
 
 /**
  * Options for the useSyncConflicts hook
@@ -19,10 +77,6 @@ export interface UseSyncConflictsOptions {
   onConflictResolved?: (result: ConflictResolutionResult) => void;
   /** Callback when all conflicts are resolved */
   onAllConflictsResolved?: () => void;
-  /** Callback when a new conflict is added */
-  onConflictAdded?: (conflict: SyncConflict) => void;
-  /** Whether to persist resolved conflicts to localStorage */
-  persistResolved?: boolean;
 }
 
 /**
@@ -39,307 +93,186 @@ export interface UseSyncConflictsReturn {
   isResolving: boolean;
   /** Error message if resolution failed */
   error: string | null;
-  /** Add a new conflict to the list */
-  addConflict: (conflict: Omit<SyncConflict, 'id' | 'conflictDetectedAt'>) => void;
-  /** Add multiple conflicts at once */
-  addConflicts: (conflicts: Array<Omit<SyncConflict, 'id' | 'conflictDetectedAt'>>) => void;
   /** Resolve a single conflict */
   resolveConflict: (
     conflictId: number,
     resolution: ConflictResolution,
-    mergedData?: Record<string, unknown>
+    resolvedData?: Record<string, unknown>
   ) => Promise<void>;
   /** Resolve all conflicts with the same resolution */
   resolveAllConflicts: (resolution: 'keep-local' | 'keep-server') => Promise<void>;
-  /** Clear all conflicts (use with caution) */
-  clearAllConflicts: () => void;
-  /** Get resolved conflicts history */
-  getResolvedConflicts: () => ConflictResolutionResult[];
-  /** Clear resolved conflicts history */
-  clearResolvedHistory: () => void;
+  /** Refresh pending conflicts from IndexedDB */
+  refresh: () => Promise<void>;
 }
 
 /**
  * Hook for managing sync conflicts in the PWA.
  *
- * Provides state management and operations for handling data conflicts
- * that occur when the same entity is modified both offline and on the server.
- *
- * Features:
- * - `conflicts` - List of current pending conflicts
- * - `resolveConflict(id, resolution, mergedData?)` - Resolve a single conflict
- * - `resolveAllConflicts(resolution)` - Batch resolve all conflicts
- * - `conflictCount` - Number of unresolved conflicts
- * - Store resolved conflicts for later sync
- *
- * @example
- * ```tsx
- * const {
- *   conflicts,
- *   conflictCount,
- *   resolveConflict,
- *   resolveAllConflicts,
- *   hasConflicts,
- * } = useSyncConflicts({
- *   onConflictResolved: (result) => {
- *     // Send resolved data to sync manager
- *     syncManager.applyResolution(result);
- *   },
- *   onAllConflictsResolved: () => {
- *     toast.success('All conflicts resolved!');
- *   },
- * });
- *
- * // Display conflicts list
- * <ConflictsList
- *   conflicts={conflicts}
- *   onResolve={resolveConflict}
- *   onResolveAll={resolveAllConflicts}
- * />
- *
- * // Show badge with conflict count
- * <ConflictsList.Badge count={conflictCount} />
- * ```
+ * Reads pending conflicts stored in IndexedDB by `syncManager` and resolves
+ * them back through `syncManager.resolveConflict`.
  */
 export function useSyncConflicts(
   options: UseSyncConflictsOptions = {}
 ): UseSyncConflictsReturn {
-  const {
-    onConflictResolved,
-    onAllConflictsResolved,
-    onConflictAdded,
-    persistResolved = true,
-  } = options;
+  const { onConflictResolved, onAllConflictsResolved } = options;
 
-  // State
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const [isResolving, setIsResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Ref for tracking next conflict ID
-  const nextIdRef = useRef(1);
+  const refresh = useCallback(async (): Promise<void> => {
+    if (!isIndexedDBSupported()) {
+      setConflicts([]);
+      return;
+    }
 
-  // Load persisted conflicts on mount
-  useEffect(() => {
     try {
-      const stored = localStorage.getItem(PENDING_CONFLICTS_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as SyncConflict[];
-        setConflicts(parsed);
-        // Update next ID to be higher than any existing
-        const maxId = Math.max(0, ...parsed.map((c) => c.id));
-        nextIdRef.current = maxId + 1;
-      }
+      const pending = await syncManager.getPendingConflicts();
+      setConflicts(
+        pending
+          .map(toDisplayConflict)
+          .filter((conflict): conflict is SyncConflict => conflict !== null)
+      );
     } catch (err) {
-      console.error('Failed to load persisted conflicts:', err);
+      console.error('[useSyncConflicts] Failed to load sync conflicts:', err);
     }
   }, []);
 
-  // Persist conflicts when they change
   useEffect(() => {
-    try {
-      localStorage.setItem(PENDING_CONFLICTS_STORAGE_KEY, JSON.stringify(conflicts));
-    } catch (err) {
-      console.error('Failed to persist conflicts:', err);
-    }
-  }, [conflicts]);
+    void refresh();
 
-  /**
-   * Add a new conflict to the list
-   */
-  const addConflict = useCallback(
-    (conflictData: Omit<SyncConflict, 'id' | 'conflictDetectedAt'>) => {
-      const newConflict: SyncConflict = {
-        ...conflictData,
-        id: nextIdRef.current++,
-        conflictDetectedAt: Date.now(),
-      };
+    const handleUpdate = () => {
+      void refresh();
+    };
 
-      setConflicts((prev) => [...prev, newConflict]);
-      onConflictAdded?.(newConflict);
-    },
-    [onConflictAdded]
-  );
+    const unsubscribe = syncManager.onSyncComplete(handleUpdate);
+    window.addEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleUpdate);
+    window.addEventListener('online', handleUpdate);
 
-  /**
-   * Add multiple conflicts at once
-   */
-  const addConflicts = useCallback(
-    (conflictDataArray: Array<Omit<SyncConflict, 'id' | 'conflictDetectedAt'>>) => {
-      const now = Date.now();
-      const newConflicts: SyncConflict[] = conflictDataArray.map((data) => ({
-        ...data,
-        id: nextIdRef.current++,
-        conflictDetectedAt: now,
-      }));
+    return () => {
+      unsubscribe();
+      window.removeEventListener(OFFLINE_SYNC_UPDATE_EVENT, handleUpdate);
+      window.removeEventListener('online', handleUpdate);
+    };
+  }, [refresh]);
 
-      setConflicts((prev) => [...prev, ...newConflicts]);
-      newConflicts.forEach((conflict) => onConflictAdded?.(conflict));
-    },
-    [onConflictAdded]
-  );
-
-  /**
-   * Save a resolved conflict to history
-   */
-  const saveResolvedConflict = useCallback(
-    (result: ConflictResolutionResult) => {
-      if (!persistResolved) return;
-
-      try {
-        const stored = localStorage.getItem(RESOLVED_CONFLICTS_STORAGE_KEY);
-        const existing: ConflictResolutionResult[] = stored ? JSON.parse(stored) : [];
-
-        // Add new result to the front, limit to last 100 resolutions
-        const updated = [result, ...existing].slice(0, 100);
-        localStorage.setItem(RESOLVED_CONFLICTS_STORAGE_KEY, JSON.stringify(updated));
-      } catch (err) {
-        console.error('Failed to save resolved conflict:', err);
-      }
-    },
-    [persistResolved]
-  );
-
-  /**
-   * Resolve a single conflict
-   */
   const resolveConflict = useCallback(
     async (
       conflictId: number,
       resolution: ConflictResolution,
-      mergedData?: Record<string, unknown>
+      resolvedData?: Record<string, unknown>
     ): Promise<void> => {
+      if (!isIndexedDBSupported()) {
+        return;
+      }
+
       setIsResolving(true);
       setError(null);
 
       try {
-        // Find the conflict
         const conflict = conflicts.find((c) => c.id === conflictId);
-        if (!conflict) {
-          throw new Error(`Conflict with ID ${conflictId} not found`);
+        const outcome = await syncManager.resolveConflict(
+          conflictId,
+          RESOLUTION_MAP[resolution],
+          resolvedData
+        );
+
+        if (!outcome.success) {
+          setError("Couldn't resolve conflict. Try again.");
+          return;
         }
 
-        // Determine resolved data
-        let resolvedData: Record<string, unknown>;
-        switch (resolution) {
-          case 'keep-local':
-            resolvedData = conflict.localData;
-            break;
-          case 'keep-server':
-            resolvedData = conflict.serverData;
-            break;
-          case 'merge':
-            if (!mergedData) {
-              throw new Error('Merged data is required for merge resolution');
-            }
-            resolvedData = mergedData;
-            break;
-          default:
-            throw new Error(`Unknown resolution type: ${resolution}`);
-        }
+        const effectiveData =
+          resolvedData ??
+          (resolution === 'keep-local'
+            ? conflict?.localData
+            : conflict?.serverData) ??
+          {};
 
-        // Create resolution result
         const result: ConflictResolutionResult = {
           conflictId,
           resolution,
-          resolvedData,
+          resolvedData: effectiveData,
           resolvedAt: Date.now(),
         };
 
-        // Save to history
-        saveResolvedConflict(result);
-
-        // Remove from pending conflicts
-        setConflicts((prev) => prev.filter((c) => c.id !== conflictId));
-
-        // Notify callback
         onConflictResolved?.(result);
 
-        // Check if all conflicts are resolved
-        if (conflicts.length === 1) {
+        const remainingCount = conflicts.filter((c) => c.id !== conflictId).length;
+        if (remainingCount === 0) {
           onAllConflictsResolved?.();
         }
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : "Couldn't resolve conflict. Try again.";
-        setError(errorMessage);
-        throw err;
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Couldn't resolve conflict. Try again.";
+        setError(message);
+        console.error('[useSyncConflicts] Failed to resolve conflict:', err);
       } finally {
         setIsResolving(false);
+        await refresh();
+        notifyOfflineSyncUpdate();
       }
     },
-    [conflicts, onConflictResolved, onAllConflictsResolved, saveResolvedConflict]
+    [conflicts, onConflictResolved, onAllConflictsResolved, refresh]
   );
 
-  /**
-   * Resolve all conflicts with the same resolution
-   */
   const resolveAllConflicts = useCallback(
     async (resolution: 'keep-local' | 'keep-server'): Promise<void> => {
+      if (!isIndexedDBSupported() || conflicts.length === 0) {
+        return;
+      }
+
       setIsResolving(true);
       setError(null);
 
       try {
-        const results: ConflictResolutionResult[] = [];
+        let anyFailed = false;
         const now = Date.now();
 
         for (const conflict of conflicts) {
-          const resolvedData =
-            resolution === 'keep-local' ? conflict.localData : conflict.serverData;
+          try {
+            const outcome = await syncManager.resolveConflict(
+              conflict.id,
+              RESOLUTION_MAP[resolution]
+            );
 
-          const result: ConflictResolutionResult = {
-            conflictId: conflict.id,
-            resolution,
-            resolvedData,
-            resolvedAt: now,
-          };
-
-          results.push(result);
-          saveResolvedConflict(result);
-          onConflictResolved?.(result);
+            if (outcome.success) {
+              onConflictResolved?.({
+                conflictId: conflict.id,
+                resolution,
+                resolvedData:
+                  resolution === 'keep-local'
+                    ? conflict.localData
+                    : conflict.serverData,
+                resolvedAt: now,
+              });
+            } else {
+              anyFailed = true;
+            }
+          } catch (err) {
+            anyFailed = true;
+            console.error(
+              `[useSyncConflicts] Failed to resolve conflict ${conflict.id}:`,
+              err
+            );
+          }
         }
 
-        // Clear all conflicts
-        setConflicts([]);
-
-        // Notify all resolved
-        onAllConflictsResolved?.();
-      } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : "Couldn't resolve all conflicts. Try again.";
-        setError(errorMessage);
-        throw err;
+        if (anyFailed) {
+          setError("Couldn't resolve every conflict. Try again.");
+        } else {
+          onAllConflictsResolved?.();
+        }
       } finally {
         setIsResolving(false);
+        await refresh();
+        notifyOfflineSyncUpdate();
       }
     },
-    [conflicts, onConflictResolved, onAllConflictsResolved, saveResolvedConflict]
+    [conflicts, onConflictResolved, onAllConflictsResolved, refresh]
   );
-
-  /**
-   * Clear all pending conflicts
-   */
-  const clearAllConflicts = useCallback(() => {
-    setConflicts([]);
-    localStorage.removeItem(PENDING_CONFLICTS_STORAGE_KEY);
-  }, []);
-
-  /**
-   * Get resolved conflicts history
-   */
-  const getResolvedConflicts = useCallback((): ConflictResolutionResult[] => {
-    try {
-      const stored = localStorage.getItem(RESOLVED_CONFLICTS_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  }, []);
-
-  /**
-   * Clear resolved conflicts history
-   */
-  const clearResolvedHistory = useCallback(() => {
-    localStorage.removeItem(RESOLVED_CONFLICTS_STORAGE_KEY);
-  }, []);
 
   return {
     conflicts,
@@ -347,13 +280,9 @@ export function useSyncConflicts(
     hasConflicts: conflicts.length > 0,
     isResolving,
     error,
-    addConflict,
-    addConflicts,
     resolveConflict,
     resolveAllConflicts,
-    clearAllConflicts,
-    getResolvedConflicts,
-    clearResolvedHistory,
+    refresh,
   };
 }
 

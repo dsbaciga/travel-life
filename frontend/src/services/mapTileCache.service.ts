@@ -12,6 +12,7 @@
 
 import type { BoundingBox, CoordinateLocation, TileCoord } from '../lib/tileUtils';
 import { openDatabaseWithStore } from '../lib/openIndexedDb';
+import { isIndexedDBSupported } from '../lib/offlineDb';
 import {
   calculateBufferedBounds,
   countTilesByZoom,
@@ -21,6 +22,7 @@ import {
   getTileCacheKey,
   getTileUrl,
   getTilesForBounds,
+  latLngToTile,
   AVERAGE_TILE_SIZE_BYTES,
   OSM_TILE_URL,
 } from '../lib/tileUtils';
@@ -101,6 +103,8 @@ export interface CacheStats {
 
 // Cache name constant
 const CACHE_NAME = 'map-tiles-v1';
+const SW_CACHE_NAME = 'map-tiles';
+const MAX_BOUNDING_BOX_TILES = 1500;
 
 // IndexedDB database name and store
 const DB_NAME = 'travel-life-offline';
@@ -121,6 +125,7 @@ async function openMetadataDB(): Promise<IDBDatabase> {
  * Get metadata for a trip's cached tiles
  */
 async function getTripMetadata(tripId: string): Promise<TileCacheMetadata | null> {
+  if (!isIndexedDBSupported()) return null;
   const db = await openMetadataDB();
 
   return new Promise((resolve, reject) => {
@@ -139,6 +144,7 @@ async function getTripMetadata(tripId: string): Promise<TileCacheMetadata | null
  * Save metadata for a trip's cached tiles
  */
 async function saveTripMetadata(metadata: TileCacheMetadata): Promise<void> {
+  if (!isIndexedDBSupported()) return;
   const db = await openMetadataDB();
 
   return new Promise((resolve, reject) => {
@@ -157,6 +163,7 @@ async function saveTripMetadata(metadata: TileCacheMetadata): Promise<void> {
  * Delete metadata for a trip
  */
 async function deleteTripMetadata(tripId: string): Promise<void> {
+  if (!isIndexedDBSupported()) return;
   const db = await openMetadataDB();
 
   return new Promise((resolve, reject) => {
@@ -175,6 +182,7 @@ async function deleteTripMetadata(tripId: string): Promise<void> {
  * Get all trip metadata
  */
 async function getAllTripMetadata(): Promise<TileCacheMetadata[]> {
+  if (!isIndexedDBSupported()) return [];
   const db = await openMetadataDB();
 
   return new Promise((resolve, reject) => {
@@ -210,19 +218,84 @@ class MapTileCacheService {
   }
 
   /**
+   * Count tiles per zoom level for a bounding box without allocating all tile coordinates
+   */
+  private countTilesByZoomForBounds(
+    bounds: BoundingBox,
+    zoomLevels: { min: number; max: number }
+  ): { totalTiles: number; tilesByZoom: Map<number, number> } {
+    const tilesByZoom = new Map<number, number>();
+    let totalTiles = 0;
+
+    for (let zoom = zoomLevels.min; zoom <= zoomLevels.max; zoom++) {
+      const minTile = latLngToTile(bounds.north, bounds.west, zoom);
+      const maxTile = latLngToTile(bounds.south, bounds.east, zoom);
+      const width = Math.abs(maxTile.x - minTile.x) + 1;
+      const height = Math.abs(maxTile.y - minTile.y) + 1;
+      const count = width * height;
+      tilesByZoom.set(zoom, count);
+      totalTiles += count;
+    }
+
+    return { totalTiles, tilesByZoom };
+  }
+
+  /**
+   * Calculate deduplicated 3x3 neighborhood tiles around each valid location
+   * across the given zoom levels, clamping coordinates to valid tile bounds.
+   */
+  calculateTilesForLocations(
+    locations: CoordinateLocation[],
+    zooms: number[]
+  ): TileCoord[] {
+    const seen = new Set<string>();
+    const tiles: TileCoord[] = [];
+
+    for (const loc of locations) {
+      if (
+        loc.latitude === null ||
+        loc.longitude === null ||
+        !Number.isFinite(Number(loc.latitude)) ||
+        !Number.isFinite(Number(loc.longitude))
+      ) {
+        continue;
+      }
+      const lat = Number(loc.latitude);
+      const lng = Number(loc.longitude);
+
+      for (const zoom of zooms) {
+        const n = Math.pow(2, zoom);
+        const center = latLngToTile(lat, lng, zoom);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const x = ((center.x + dx) % n + n) % n;
+            const y = Math.max(0, Math.min(n - 1, center.y + dy));
+            const key = `${zoom}/${x}/${y}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              tiles.push({ x, y, z: zoom });
+            }
+          }
+        }
+      }
+    }
+
+    return tiles;
+  }
+
+  /**
    * Estimate the cache size for a given area and zoom levels
    */
   estimateCacheSize(
     bounds: BoundingBox,
     zoomLevels: { min: number; max: number }
   ): CacheSizeEstimate {
-    const tiles = this.calculateTilesForBounds(bounds, zoomLevels);
-    const tilesByZoom = countTilesByZoom(tiles);
-    const estimatedBytes = estimateDownloadSize(tiles.length);
+    const { totalTiles, tilesByZoom } = this.countTilesByZoomForBounds(bounds, zoomLevels);
+    const estimatedBytes = estimateDownloadSize(totalTiles);
     const recommendedZoom = getRecommendedZoomLevels(bounds);
 
     return {
-      totalTiles: tiles.length,
+      totalTiles,
       tilesByZoom,
       estimatedBytes,
       formattedSize: formatBytes(estimatedBytes),
@@ -241,18 +314,43 @@ class MapTileCacheService {
     const { minZoom = 10, maxZoom = 16, bufferKm = 5 } = options;
 
     const bounds = calculateBufferedBounds(locations, bufferKm);
-    return this.estimateCacheSize(bounds, { min: minZoom, max: maxZoom });
+    const rawEstimate = this.estimateCacheSize(bounds, { min: minZoom, max: maxZoom });
+
+    // For spread-out multi-city trips, caching falls back to per-location
+    // neighborhoods rather than the full inter-city bounding box.
+    if (rawEstimate.totalTiles > MAX_BOUNDING_BOX_TILES) {
+      const zooms: number[] = [];
+      for (let z = minZoom; z <= maxZoom; z++) {
+        zooms.push(z);
+      }
+      const tiles = this.calculateTilesForLocations(locations, zooms);
+      const tilesByZoom = countTilesByZoom(tiles);
+      const estimatedBytes = estimateDownloadSize(tiles.length);
+      return {
+        totalTiles: tiles.length,
+        tilesByZoom,
+        estimatedBytes,
+        formattedSize: formatBytes(estimatedBytes),
+        bounds,
+        recommendedZoom: rawEstimate.recommendedZoom,
+      };
+    }
+
+    return rawEstimate;
   }
 
   /**
-   * Cache tiles for a specific bounding box
+   * Cache a specific list of tiles
    */
-  async cacheTilesForBounds(
-    bounds: BoundingBox,
-    zoomLevels: { min: number; max: number },
+  async cacheTiles(
+    tiles: TileCoord[],
     onProgress?: (progress: CacheProgress) => void,
     options: Omit<CacheOptions, 'minZoom' | 'maxZoom'> = {}
   ): Promise<{ success: boolean; cached: number; failed: number; totalSize: number }> {
+    if (typeof caches === 'undefined' || tiles.length === 0) {
+      return { success: tiles.length === 0, cached: 0, failed: 0, totalSize: 0 };
+    }
+
     const {
       tileUrlTemplate = this.tileUrlTemplate,
       fetchDelay = 50,
@@ -261,8 +359,8 @@ class MapTileCacheService {
       signal,
     } = options;
 
-    const tiles = this.calculateTilesForBounds(bounds, zoomLevels);
     const cache = await caches.open(CACHE_NAME);
+    const swCache = await caches.open(SW_CACHE_NAME);
 
     let cached = 0;
     let failed = 0;
@@ -297,13 +395,16 @@ class MapTileCacheService {
             throw new Error(`HTTP ${response.status}`);
           }
 
-          // Clone response to get size and cache
+          // Clone response to get size and cache in both map-tiles-v1 and SW map-tiles
           const responseClone = response.clone();
+          const swResponseClone = response.clone();
           const blob = await response.blob();
           const size = blob.size;
 
-          // Store in cache with our key format
-          await cache.put(cacheKey, responseClone);
+          await Promise.all([
+            cache.put(cacheKey, responseClone),
+            swCache.put(url, swResponseClone),
+          ]);
 
           return { skipped: false, size };
         })
@@ -346,26 +447,66 @@ class MapTileCacheService {
   }
 
   /**
+   * Cache tiles for a specific bounding box
+   */
+  async cacheTilesForBounds(
+    bounds: BoundingBox,
+    zoomLevels: { min: number; max: number },
+    onProgress?: (progress: CacheProgress) => void,
+    options: Omit<CacheOptions, 'minZoom' | 'maxZoom'> = {}
+  ): Promise<{ success: boolean; cached: number; failed: number; totalSize: number }> {
+    const tiles = this.calculateTilesForBounds(bounds, zoomLevels);
+    return this.cacheTiles(tiles, onProgress, options);
+  }
+
+  /**
    * Cache tiles for a trip based on its locations
    */
   async cacheTilesForTrip(
     tripId: string,
     locations: CoordinateLocation[],
     onProgress?: (progress: CacheProgress) => void,
-    options: CacheOptions = {}
+    options: CacheOptions & { zoomLevelsList?: number[] } = {}
   ): Promise<{ success: boolean; cached: number; failed: number; totalSize: number }> {
-    const { minZoom = 10, maxZoom = 16, bufferKm = 5 } = options;
+    const { minZoom = 10, maxZoom = 16, bufferKm = 5, zoomLevelsList } = options;
+
+    const validLocations = locations.filter(
+      (loc) =>
+        loc.latitude !== null &&
+        loc.longitude !== null &&
+        Number.isFinite(Number(loc.latitude)) &&
+        Number.isFinite(Number(loc.longitude))
+    );
+
+    if (validLocations.length === 0) {
+      return { success: true, cached: 0, failed: 0, totalSize: 0 };
+    }
 
     // Calculate bounds from locations
-    const bounds = calculateBufferedBounds(locations, bufferKm);
+    const bounds = calculateBufferedBounds(validLocations, bufferKm);
     const zoomLevels = { min: minZoom, max: maxZoom };
 
+    let tiles: TileCoord[];
+    if (zoomLevelsList && zoomLevelsList.length > 0) {
+      tiles = this.calculateTilesForLocations(validLocations, zoomLevelsList);
+    } else {
+      const { totalTiles } = this.countTilesByZoomForBounds(bounds, zoomLevels);
+      if (totalTiles <= MAX_BOUNDING_BOX_TILES) {
+        tiles = this.calculateTilesForBounds(bounds, zoomLevels);
+      } else {
+        const zooms: number[] = [];
+        for (let z = minZoom; z <= maxZoom; z++) {
+          zooms.push(z);
+        }
+        tiles = this.calculateTilesForLocations(validLocations, zooms);
+      }
+    }
+
     // Cache the tiles
-    const result = await this.cacheTilesForBounds(bounds, zoomLevels, onProgress, options);
+    const result = await this.cacheTiles(tiles, onProgress, options);
 
     // Save metadata
     if (result.success || result.cached > 0) {
-      const tiles = this.calculateTilesForBounds(bounds, zoomLevels);
       const metadata: TileCacheMetadata = {
         tripId,
         tiles,
@@ -384,6 +525,7 @@ class MapTileCacheService {
    * Get a cached tile by coordinates
    */
   async getTileFromCache(z: number, x: number, y: number): Promise<Response | null> {
+    if (typeof caches === 'undefined') return null;
     const cache = await caches.open(CACHE_NAME);
     const cacheKey = getTileCacheKey({ z, x, y });
     const response = await cache.match(cacheKey);
@@ -405,12 +547,18 @@ class MapTileCacheService {
     const metadata = await getTripMetadata(tripId);
     if (!metadata) return;
 
-    const cache = await caches.open(CACHE_NAME);
+    if (typeof caches !== 'undefined') {
+      const [cache, swCache] = await Promise.all([
+        caches.open(CACHE_NAME),
+        caches.open(SW_CACHE_NAME),
+      ]);
 
-    // Delete each tile from cache
-    for (const tile of metadata.tiles) {
-      const cacheKey = getTileCacheKey(tile);
-      await cache.delete(cacheKey);
+      // Delete each tile from both caches
+      for (const tile of metadata.tiles) {
+        const cacheKey = getTileCacheKey(tile);
+        const url = getTileUrl(tile, this.tileUrlTemplate);
+        await Promise.all([cache.delete(cacheKey), swCache.delete(url)]);
+      }
     }
 
     // Delete metadata
@@ -421,6 +569,7 @@ class MapTileCacheService {
    * Get count of cached tiles
    */
   async getCachedTileCount(): Promise<number> {
+    if (typeof caches === 'undefined') return 0;
     const cache = await caches.open(CACHE_NAME);
     const keys = await cache.keys();
     return keys.length;
@@ -431,10 +580,14 @@ class MapTileCacheService {
    */
   async getCacheStats(): Promise<CacheStats> {
     const allMetadata = await getAllTripMetadata();
-    const cache = await caches.open(CACHE_NAME);
-    const keys = await cache.keys();
+    let totalTiles = 0;
 
-    const totalTiles = keys.length;
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(CACHE_NAME);
+      const keys = await cache.keys();
+      totalTiles = keys.length;
+    }
+
     let totalSize = 0;
 
     // Calculate total size from metadata
@@ -481,8 +634,12 @@ class MapTileCacheService {
    * Clear all cached tiles
    */
   async clearAllTiles(): Promise<void> {
-    // Delete the entire cache
-    await caches.delete(CACHE_NAME);
+    if (typeof caches !== 'undefined') {
+      await Promise.all([
+        caches.delete(CACHE_NAME),
+        caches.delete(SW_CACHE_NAME),
+      ]);
+    }
 
     // Clear all metadata
     const allMetadata = await getAllTripMetadata();
@@ -498,6 +655,10 @@ class MapTileCacheService {
     bounds: BoundingBox,
     zoomLevel: number
   ): Promise<{ cached: number; total: number; percentage: number }> {
+    if (typeof caches === 'undefined') {
+      return { cached: 0, total: 0, percentage: 0 };
+    }
+
     const tiles = this.calculateTilesForBounds(bounds, { min: zoomLevel, max: zoomLevel });
 
     let cached = 0;

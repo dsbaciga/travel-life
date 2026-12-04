@@ -11,6 +11,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import PageHeader from "../components/PageHeader";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { getBrowserTimezone } from "../utils/timezone";
+import { useUpdateUser } from "../store/authStore";
 import AccountSettingsSection from "../components/settings/AccountSettingsSection";
 import TagsAndCategoriesSection from "../components/settings/TagsAndCategoriesSection";
 import BackupRestoreSection from "../components/settings/BackupRestoreSection";
@@ -26,6 +27,9 @@ const LoyaltyProgramManager = lazy(
 const InviteUsersSection = lazy(
   () => import("../components/InviteUsersSection")
 );
+const StorageManagement = lazy(
+  () => import("../components/pwa/StorageManagement")
+);
 
 const TAB_VALUES = [
   "account",
@@ -34,6 +38,7 @@ const TAB_VALUES = [
   "integrations",
   "invites",
   "backup",
+  "offline",
 ] as const;
 type TabType = (typeof TAB_VALUES)[number];
 
@@ -44,6 +49,7 @@ function isTabType(s: string | null): s is TabType {
 export default function SettingsPage() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [searchParams, setSearchParams] = useSearchParams();
+  const updateUser = useUpdateUser();
 
   // Get initial tab from URL or default to 'account'
   const tabParam = searchParams.get("tab");
@@ -77,6 +83,13 @@ export default function SettingsPage() {
     loadTags();
     loadBackendVersion();
   }, []);
+
+  useEffect(() => {
+    const urlTab = searchParams.get("tab");
+    if (isTabType(urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [searchParams]);
 
   // Update URL when tab changes
   const handleTabChange = (tab: TabType) => {
@@ -132,6 +145,7 @@ export default function SettingsPage() {
         timezone,
         dietaryPreferences,
       });
+      updateUser({ timezone });
       persistedCategoryNames.current = new Set(categories.map((c) => c.name));
       toast.success("Settings saved");
     } catch {
@@ -149,7 +163,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
         <PageHeader
           title="Settings"
           backLink={{ label: "Back to Home", href: "/dashboard" }}
@@ -185,6 +199,7 @@ export default function SettingsPage() {
             <option value="integrations">Integrations</option>
             <option value="invites">Invite users</option>
             <option value="backup">Backup and restore</option>
+            <option value="offline">Offline &amp; storage</option>
           </select>
         </div>
 
@@ -275,6 +290,20 @@ export default function SettingsPage() {
             >
               Backup and restore
             </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange("offline")}
+              className={`
+                focus-ring whitespace-nowrap py-4 px-1 min-h-[44px] border-b-2 font-medium text-sm transition-colors
+                ${
+                  activeTab === "offline"
+                    ? "border-primary-500 text-primary-600 dark:border-gold dark:text-gold"
+                    : "border-transparent text-slate hover:text-charcoal hover:border-warm-gray dark:text-dusk-400 dark:hover:text-dusk-300"
+                }
+              `}
+            >
+              Offline &amp; storage
+            </button>
           </nav>
         </div>
 
@@ -361,8 +390,23 @@ export default function SettingsPage() {
         {/* Backup and restore Tab */}
         {activeTab === "backup" && <BackupRestoreSection confirm={confirm} />}
 
+        {/* Offline & storage Tab */}
+        {activeTab === "offline" && (
+          <div className="card">
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <LoadingSpinner.FullPage message="Loading storage…" />
+                }
+              >
+                <StorageManagement />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
         <ConfirmDialogComponent />
-      </main>
+      </div>
     </div>
   );
 }

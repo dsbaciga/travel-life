@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -133,11 +131,10 @@
     box-shadow: 0 0 15px rgba(251, 191, 36, 0.15), 0 0 0 4px rgba(251, 191, 36, 0.1);
   }
 
-  /* Make date and time input calendar icons white for both light and dark mode */
+  /* Pointer cursor on date/time picker icons; invert only in dark mode so icons stay visible on dark backgrounds */
   input[type="date"]::-webkit-calendar-picker-indicator,
   input[type="datetime-local"]::-webkit-calendar-picker-indicator,
   input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(1) brightness(100);
     cursor: pointer;
   }
 
@@ -166,26 +163,6 @@
   .label-required::after {
     content: ' *';
     @apply text-red-500;
-  }
-
-  /* Button loading state */
-  .btn-loading {
-    @apply relative pointer-events-none;
-  }
-
-  .btn-loading::after {
-    content: '';
-    @apply absolute inset-0 flex items-center justify-center;
-    background: inherit;
-    border-radius: inherit;
-  }
-
-  .btn-loading .btn-text {
-    @apply opacity-0;
-  }
-
-  .btn-loading .btn-spinner {
-    @apply absolute inset-0 flex items-center justify-center;
   }
 
   /* Skip to content link for accessibility */
@@ -225,17 +202,6 @@
   /* Enhanced glow on interactive cards in dark mode */
   .dark .card-interactive:hover {
     box-shadow: 0 0 30px rgba(251, 191, 36, 0.15), 0 25px 50px -15px rgba(0, 0, 0, 0.3);
-  }
-
-  /* Success state animation */
-  .success-flash {
-    @apply animate-pulse bg-green-50 dark:bg-green-900/20
-           border-green-500 dark:border-green-400;
-  }
-
-  /* Error state animation */
-  .error-shake {
-    animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
   }
 
   /* Scroll-to-highlight animation for entity navigation */
@@ -290,27 +256,6 @@
     }
   }
 
-  /* Floating action button */
-  .fab {
-    @apply fixed bottom-6 right-6 z-40
-           w-14 h-14 rounded-full
-           bg-gradient-to-br from-primary-500 to-primary-600 dark:from-accent-400 dark:to-accent-600
-           text-white shadow-2xl
-           flex items-center justify-center
-           transition-colors duration-300
-           hover:scale-110 hover:shadow-2xl hover:shadow-primary-500/50
-           active:scale-95;
-  }
-
-  /* Enhanced gold glow on FAB in dark mode */
-  .dark .fab {
-    box-shadow: 0 0 15px rgba(251, 191, 36, 0.2), 0 10px 30px -5px rgba(0, 0, 0, 0.3);
-  }
-
-  .dark .fab:hover {
-    box-shadow: 0 0 30px rgba(251, 191, 36, 0.35), 0 15px 40px -5px rgba(0, 0, 0, 0.4);
-  }
-
   /* Badge animations */
   .badge {
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
@@ -348,40 +293,6 @@
     @apply scale-x-100;
   }
 
-  /* Input label float animation */
-  .input-group {
-    @apply relative;
-  }
-
-  .input-float {
-    @apply input pt-6 pb-2;
-  }
-
-  .label-float {
-    @apply absolute left-4 top-1/2 -translate-y-1/2
-           text-slate/50 dark:text-warm-gray/40
-           font-body text-base
-           transition-[top,font-size,color] duration-200 pointer-events-none;
-  }
-
-  .input-float:focus ~ .label-float,
-  .input-float:not(:placeholder-shown) ~ .label-float {
-    @apply top-3 text-xs text-primary-600 dark:text-gold
-           translate-y-0;
-  }
-
-  /* Tooltip */
-  .tooltip {
-    @apply absolute z-20 px-3 py-2 text-sm font-medium text-white
-           bg-gray-900 dark:bg-dusk-700 rounded-lg shadow-lg
-           opacity-0 invisible
-           transition-opacity duration-200 pointer-events-none;
-  }
-
-  .tooltip-trigger:hover .tooltip {
-    @apply opacity-100 visible;
-  }
-
   /* Loading spinner */
   .spinner {
     @apply w-5 h-5 border-2 border-current border-t-transparent rounded-full
@@ -408,41 +319,6 @@
            before:animate-[shimmer_2s_infinite]
            before:bg-gradient-to-r
            before:from-transparent before:via-white/20 before:to-transparent;
-  }
-
-  /* Ripple effect on click */
-  .ripple {
-    @apply relative overflow-hidden;
-  }
-
-  .ripple::after {
-    content: '';
-    @apply absolute top-1/2 left-1/2
-           w-0 h-0 rounded-full
-           bg-white/30
-           transform -translate-x-1/2 -translate-y-1/2
-           transition-[transform,opacity] duration-500;
-  }
-
-  .ripple:active::after {
-    @apply w-full pb-[100%];
-  }
-
-  /* Trip List View Styles */
-  .trip-list-header {
-    @apply bg-parchment dark:bg-navy-800 border-b border-primary-100 dark:border-gold/20;
-    @apply text-sm font-medium text-slate dark:text-warm-gray;
-  }
-
-  .trip-list-row {
-    @apply bg-white dark:bg-navy-800/50 border-b border-warm-gray/20 dark:border-gold/10;
-    @apply hover:bg-primary-50 dark:hover:bg-navy-700/50 transition-colors;
-    @apply cursor-pointer;
-  }
-
-  .trip-list-thumbnail {
-    @apply w-12 h-9 rounded object-cover;
-    @apply ring-1 ring-primary-100 dark:ring-gold/20;
   }
 }
 
@@ -471,21 +347,6 @@
   to {
     opacity: 1;
     transform: translateX(0);
-  }
-}
-
-@keyframes shake {
-  10%, 90% {
-    transform: translate3d(-1px, 0, 0);
-  }
-  20%, 80% {
-    transform: translate3d(2px, 0, 0);
-  }
-  30%, 50%, 70% {
-    transform: translate3d(-4px, 0, 0);
-  }
-  40%, 60% {
-    transform: translate3d(4px, 0, 0);
   }
 }
 
@@ -526,13 +387,6 @@
   animation: slideInDown 0.3s ease-out forwards;
 }
 
-/* Stagger delays for cards */
-.stagger-1 { animation-delay: 0.1s; }
-.stagger-2 { animation-delay: 0.2s; }
-.stagger-3 { animation-delay: 0.3s; }
-.stagger-4 { animation-delay: 0.4s; }
-.stagger-5 { animation-delay: 0.5s; }
-
 /* Focus visible styles for accessibility.
    `.input` draws its own border + ring on :focus, so it is excluded here;
    otherwise the field gets an outline and an offset ring on top of its own
@@ -549,35 +403,6 @@ textarea:focus-visible:not(.input) {
   @apply ring-2 ring-primary-500/50 dark:ring-gold/50 ring-offset-2 ring-offset-white dark:ring-offset-navy-900;
 }
 
-/* Page transition animations */
-@keyframes pageEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.page-enter {
-  animation: pageEnter 0.3s ease-out forwards;
-}
-
-/* Responsive typography helpers */
-.text-responsive-hero {
-  @apply text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl;
-}
-
-.text-responsive-title {
-  @apply text-xl sm:text-2xl md:text-3xl;
-}
-
-.text-responsive-subtitle {
-  @apply text-base sm:text-lg md:text-xl;
-}
-
 /* Trip title typography - Hero display for trip detail pages */
 /* Floor is 26px rather than 32px: at 393px the hero title is the largest
    single consumer of the first screen, and the trip's own content has to start
@@ -587,14 +412,6 @@ textarea:focus-visible:not(.input) {
   font-size: clamp(1.625rem, 5vw, 3.5rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
-}
-
-/* Trip title typography - Card display for trip listings */
-.trip-title-card {
-  @apply font-display font-semibold tracking-tight;
-  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
-  line-height: 1.2;
-  letter-spacing: -0.01em;
 }
 
 /* Trip title typography - Compact for widgets/smaller displays */
@@ -730,14 +547,6 @@ html.offline-banner-top main {
 /* Safe area padding for notched devices */
 .safe-area-inset-bottom {
   padding-bottom: env(safe-area-inset-bottom);
-}
-
-.safe-area-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.safe-area-bottom-nav {
-  padding-bottom: calc(4rem + env(safe-area-inset-bottom));
 }
 
 /* Dynamic height utility using CSS variable */

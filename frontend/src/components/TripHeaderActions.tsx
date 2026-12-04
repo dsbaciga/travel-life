@@ -8,6 +8,8 @@ import { EllipsisVerticalIcon } from './icons';
 import PdfImportButton from './PdfImportButton';
 import PdfUploadModal from './PdfUploadModal';
 import BulkImportModal from './BulkImportModal';
+import OfflineDownloadButton from './pwa/OfflineDownloadButton';
+import OfflineDownloadModal from './pwa/OfflineDownloadModal';
 import type { NavigationLayout } from '../store/navigationStore';
 
 const LAYOUT_CHOICES: Array<{ id: NavigationLayout; label: string; desktopOnly?: boolean }> = [
@@ -18,6 +20,7 @@ const LAYOUT_CHOICES: Array<{ id: NavigationLayout; label: string; desktopOnly?:
 
 interface TripHeaderActionsProps {
   tripId: number;
+  tripTitle?: string;
   tagsCount: number;
   onManageTags: () => void;
   onShare?: () => void;
@@ -44,6 +47,7 @@ interface TripHeaderActionsProps {
  */
 export default function TripHeaderActions({
   tripId,
+  tripTitle,
   tagsCount,
   onManageTags,
   onShare,
@@ -61,6 +65,7 @@ export default function TripHeaderActions({
   const [menuAlign, setMenuAlign] = useState<'left' | 'right'>('right');
   const [isPdfImportOpen, setIsPdfImportOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [isOfflineDownloadOpen, setIsOfflineDownloadOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
 
@@ -126,6 +131,16 @@ export default function TripHeaderActions({
       {isCsvImportOpen && (
         <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
       )}
+
+      {/* Same reason: owned here, outside the menu, so choosing "Offline copy" keeps the modal open. */}
+      {isOfflineDownloadOpen && (
+        <OfflineDownloadModal
+          isOpen={isOfflineDownloadOpen}
+          onClose={() => setIsOfflineDownloadOpen(false)}
+          tripId={tripId}
+          tripTitle={tripTitle}
+        />
+      )}
     </>
   );
 
@@ -178,6 +193,9 @@ export default function TripHeaderActions({
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
                   Import CSV
                 </button>
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsOfflineDownloadOpen(true); }}>
+                  Offline copy
+                </button>
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onDuplicate(); }}>
                   Duplicate trip
                 </button>
@@ -188,7 +206,7 @@ export default function TripHeaderActions({
                 )}
                 {layout && (
                   <div role="group" aria-label="Trip layout" className="md:hidden border-t border-primary-100 dark:border-gold/20">
-                    <p className="px-4 pt-3 pb-1 eyebrow text-slate dark:text-warm-gray/70">Trip layout</p>
+                    <p className="px-4 pt-3 pb-1 eyebrow text-slate dark:text-dusk-400">Trip layout</p>
                     {LAYOUT_CHOICES.filter((choice) => !choice.desktopOnly).map((choice) => (
                       <button
                         key={choice.id}
@@ -250,6 +268,9 @@ export default function TripHeaderActions({
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
               Import CSV
             </button>
+            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsOfflineDownloadOpen(true); }}>
+              Offline copy
+            </button>
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onDuplicate(); }}>
               Duplicate trip
             </button>
@@ -299,6 +320,8 @@ export default function TripHeaderActions({
         >
           Import CSV
         </button>
+
+        <OfflineDownloadButton tripId={tripId} tripTitle={tripTitle} compact />
       </div>
 
       {dialogs}

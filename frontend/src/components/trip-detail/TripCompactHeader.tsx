@@ -11,6 +11,9 @@ import TripHeaderActions from "../TripHeaderActions";
 import NavigationLayoutToggle from "../NavigationLayoutToggle";
 import MarkdownRenderer from "../MarkdownRenderer";
 import JetLagCalculator from "../JetLagCalculator";
+import OfflineStatusBadge from "../pwa/OfflineStatusBadge";
+import SyncStatus from "../pwa/SyncStatus";
+import DataFreshnessIndicator from "../pwa/DataFreshnessIndicator";
 import {
   formatTripDates,
   formatTripDuration,
@@ -104,6 +107,9 @@ export default function TripCompactHeader({
                 · {dateStatus}
               </span>
             )}
+            <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
+            <SyncStatus tripId={String(trip.id)} compact />
+            <DataFreshnessIndicator tripId={String(trip.id)} showRefreshButton={false} />
             {hasDetails && (
               <button
                 type="button"
@@ -129,6 +135,7 @@ export default function TripCompactHeader({
           </div>
           <TripHeaderActions
             tripId={trip.id}
+            tripTitle={trip.title}
             tagsCount={tags.length}
             onManageTags={onManageTags}
             onShare={onShare}

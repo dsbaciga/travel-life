@@ -4,6 +4,7 @@ import { shareTokenSchema } from '../validation/share';
 import { AppError } from '../errors/errors';
 import { asyncHandler } from '../http/asyncHandler';
 import { parseId } from '../http/parseId';
+import { applyUploadContentHeaders } from '../http/uploadHeaders';
 import { requireUserId } from '../auth/controllerHelpers';
 import logger from '../config/logger';
 
@@ -83,6 +84,7 @@ export const shareController = {
     const photoId = parseId(req.params.photoId, 'photoId');
     const filePath = await shareService.getPublicPhotoFilePath(token, photoId, 'full');
 
+    applyUploadContentHeaders(res, filePath);
     res.sendFile(filePath);
   }),
 
@@ -91,6 +93,7 @@ export const shareController = {
     const photoId = parseId(req.params.photoId, 'photoId');
     const filePath = await shareService.getPublicPhotoFilePath(token, photoId, 'thumbnail');
 
+    applyUploadContentHeaders(res, filePath);
     res.sendFile(filePath);
   }),
 };
