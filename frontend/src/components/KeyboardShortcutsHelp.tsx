@@ -51,7 +51,7 @@ export default function KeyboardShortcutsHelp() {
                 Keyboard shortcuts
               </h2>
               <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
-                Boost your productivity with these shortcuts
+                Keys that work on this page.
               </p>
             </div>
             <button

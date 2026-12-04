@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { stripMarkdown } from '../utils/stripMarkdown';
 import { formatDate } from '../utils/dateFormat';
+import { useTripLinks } from '../utils/tripLinks';
 
 interface JournalEntryInfo {
   id: number;
@@ -21,6 +22,8 @@ export default function AssociatedJournalEntries({
   tripId,
   title = 'Associated Journal Entries'
 }: AssociatedJournalEntriesProps) {
+  const tripLinks = useTripLinks();
+
   if (!journalEntries || journalEntries.length === 0) {
     return null;
   }
@@ -34,7 +37,7 @@ export default function AssociatedJournalEntries({
         {journalEntries.map(({ journal }) => (
           <Link
             key={journal.id}
-            to={`/trips/${tripId}?tab=journal`}
+            to={tripLinks.itemUrl(tripId, { type: 'journal', id: journal.id })}
             className="block p-3 bg-gray-50 dark:bg-dusk-700 hover:bg-gray-100 dark:hover:bg-dusk-600 rounded-lg transition-colors"
           >
             <div className="flex items-start justify-between">

@@ -24,11 +24,13 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import searchService, { type SearchResult } from '../services/search.service';
 import Icon, { type IconName } from './ui/Icon';
 import { useNavigationStore } from '../store/navigationStore';
+import { LAYOUT_OPTIONS } from '../utils/tripLayoutOptions';
 import { useTripCommandStore } from '../store/tripCommandStore';
 import { toTabId } from './trip-detail/tripDetailTabs';
 import {
   groupResults,
   iconForType,
+  resolveResultUrl,
   resultSubtitle,
   tripActionSpecs,
 } from './globalSearchModel';
@@ -150,13 +152,13 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         icon: 'add',
         run: () => navigate('/trips/new'),
       },
-      {
-        id: 'toggle-chronicle',
-        label: layout === 'chronicle' ? 'Switch trip layout to tabs' : 'Switch trip layout to Chronicle',
+      ...LAYOUT_OPTIONS.filter((option) => option.value !== layout).map<QuickAction>((option) => ({
+        id: `layout-${option.value}`,
+        label: `Switch trip layout to ${option.label}`,
         hint: 'Layout',
         icon: 'route',
-        run: () => setLayout(layout === 'chronicle' ? 'tabs' : 'chronicle'),
-      },
+        run: () => setLayout(option.value),
+      })),
       {
         id: 'open-inbox',
         label: 'Open inbox (saved links and PDFs)',
@@ -245,11 +247,11 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   // Handle result selection - uses ref for query to keep stable identity
   const handleSelectResult = useCallback((result: SearchResult) => {
     saveRecentSearch(queryRef.current);
-    navigate(result.url);
+    navigate(resolveResultUrl(result, layout));
     setShowResults(false);
     setQuery('');
     onClose?.();
-  }, [navigate, saveRecentSearch, onClose]);
+  }, [navigate, saveRecentSearch, onClose, layout]);
 
   // Handle recent search selection
   const handleRecentSearch = (searchQuery: string) => {
@@ -271,7 +273,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     const cleanup = registerShortcut({
       key: 'k',
       ctrl: true,
-      description: 'Open global search',
+      description: 'Search and commands: add to today, add to day N, go to day N, switch layout',
       action: () => {
         inputRef.current?.focus();
         setShowResults(true);

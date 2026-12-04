@@ -6,6 +6,7 @@ import { useUpdateUser } from "../../store/authStore";
 import { useTheme, useToggleTheme } from "../../store/themeStore";
 import DietaryTagSelector from "../DietaryTagSelector";
 import UnitsSetting from "./UnitsSetting";
+import TripLayoutSetting from "./TripLayoutSetting";
 import LoadingSpinner from "../LoadingSpinner";
 import ErrorBoundary from "../ErrorBoundary";
 import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
@@ -307,6 +308,8 @@ export default function AccountSettingsSection({
       </div>
 
       <UnitsSetting />
+
+      <TripLayoutSetting />
 
       {/* Home Currency Setting */}
       <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">

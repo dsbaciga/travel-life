@@ -62,7 +62,24 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('Mar 2, 2026 · Tokyo · Japan')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Park Hotel'));
+    // Rebuilt from the result's type and id for the Chronicle layout (the server URL is the tabs one).
+    expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?item=lodging-2');
+  });
+
+  it('GS-001b: the tabs layout keeps the tab link', async () => {
+    useNavigationStore.setState({ layout: 'tabs' });
+    renderPalette();
+    await search('japan');
+    fireEvent.click(await screen.findByText('Park Hotel'));
     expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?tab=lodging&edit=2');
+  });
+
+  it('GS-006: offers the two layouts you are not using', async () => {
+    renderPalette('/dashboard');
+    await search('layout');
+    expect(await screen.findByText('Switch trip layout to Tabs')).toBeInTheDocument();
+    expect(screen.getByText('Switch trip layout to Sidebar')).toBeInTheDocument();
+    expect(screen.queryByText('Switch trip layout to Chronicle')).not.toBeInTheDocument();
   });
 
   it('GS-002: keyboard follows the grouped order, not the API order', async () => {

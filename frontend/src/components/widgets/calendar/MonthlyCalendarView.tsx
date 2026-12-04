@@ -28,6 +28,7 @@ interface TripBar {
 export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalendarViewProps) {
   const [selectedTrip, setSelectedTrip] = useState<TripWithColor | null>(null);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const weeks = useMemo(() => getWeeksInMonth(year, month), [year, month]);
   const monthTrips = useMemo(() => getTripsForMonth(trips, year, month), [trips, year, month]);
@@ -89,8 +90,23 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
     });
   }, [weeks, monthTrips, year, month]);
 
-  const handleTripClick = (trip: TripWithColor, event: React.MouseEvent) => {
+  // The calendar day under a click on a trip bar: where in the bar the click landed.
+  const dayAtClick = (
+    bar: TripBar,
+    week: number[],
+    rect: DOMRect,
+    clientX: number
+  ): string | null => {
+    const fraction = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+    const offset = Math.min(bar.span - 1, Math.max(0, Math.floor(fraction * bar.span)));
+    const dayOfMonth = week[bar.startCol + offset];
+    if (!dayOfMonth) return null;
+    return `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+  };
+
+  const handleTripClick = (trip: TripWithColor, event: React.MouseEvent, day: string | null = null) => {
     event.stopPropagation();
+    setSelectedDay(day);
     setSelectedTrip(trip);
     setPopupPosition({ x: event.clientX, y: event.clientY });
   };
@@ -187,16 +203,26 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
                           ? '4px 0 0 4px'
                           : '4px',
                       }}
-                      onClick={(e) => handleTripClick(bar.trip, e)}
+                      onClick={(e) =>
+                        handleTripClick(
+                          bar.trip,
+                          e,
+                          dayAtClick(bar, week, e.currentTarget.getBoundingClientRect(), e.clientX)
+                        )
+                      }
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           const rect = e.currentTarget.getBoundingClientRect();
-                          handleTripClick(bar.trip, {
-                            clientX: rect.left + rect.width / 2,
-                            clientY: rect.top + rect.height / 2,
-                            stopPropagation: () => {},
-                          } as React.MouseEvent);
+                          handleTripClick(
+                            bar.trip,
+                            {
+                              clientX: rect.left + rect.width / 2,
+                              clientY: rect.top + rect.height / 2,
+                              stopPropagation: () => {},
+                            } as React.MouseEvent,
+                            dayAtClick(bar, week, rect, rect.left)
+                          );
                         }
                       }}
                     >
@@ -217,6 +243,7 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
         <TripPopup
           trip={selectedTrip}
           position={popupPosition}
+          day={selectedDay}
           onClose={() => setSelectedTrip(null)}
         />
       )}

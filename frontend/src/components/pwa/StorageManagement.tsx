@@ -66,7 +66,7 @@ const CATEGORY_CONFIG: Record<
     label: 'Trips data',
     icon: Icons.Database,
     clearLabel: 'Clear trip data',
-    description: 'Trip details, locations, activities, stays, and other trip information',
+    description: 'Trip details, places, activities, stays, and other trip information',
   },
   photoThumbnails: {
     label: 'Photo thumbnails',

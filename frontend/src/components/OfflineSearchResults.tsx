@@ -138,7 +138,7 @@ function getIconName(type: UnifiedSearchResult['type']): IconName {
 function getTypeLabel(type: UnifiedSearchResult['type']): string {
   const labels: Partial<Record<UnifiedSearchResult['type'], string>> = {
     trip: 'Trip',
-    location: 'Location',
+    location: 'Place',
     photo: 'Photo',
     journal: 'Journal',
     activity: 'Activity',

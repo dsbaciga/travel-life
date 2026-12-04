@@ -3,6 +3,7 @@ import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { useTripLinks, type ChronicleItemType } from '../utils/tripLinks';
 import toast from 'react-hot-toast';
 import entityLinkService from '../services/entityLink.service';
 import { useInvalidateEntityLinks } from '../hooks/useInvalidateEntityLinks';
@@ -26,6 +27,15 @@ import {
   getRelationshipLabel,
   getEntityDisplayName,
 } from '../lib/entityConfig';
+
+/** Linked entity types that have a home in the Chronicle. */
+const CHRONICLE_ITEM_FOR_ENTITY: Partial<Record<EntityType, ChronicleItemType>> = {
+  ACTIVITY: 'activity',
+  LODGING: 'lodging',
+  TRANSPORTATION: 'transportation',
+  JOURNAL_ENTRY: 'journal',
+  CUSTOM_ITEM: 'custom',
+};
 
 /** Selector for all focusable elements within a modal */
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -77,6 +87,7 @@ export default function LinkPanel({
   onUpdate,
 }: LinkPanelProps) {
   const navigate = useNavigate();
+  const tripLinks = useTripLinks();
   const [showAddLinkModal, setShowAddLinkModal] = useState(false);
   const [editingLink, setEditingLink] = useState<EnrichedEntityLink | null>(null);
   const [thumbnailCache, setThumbnailCache] = useState<Record<number, string>>({});
@@ -123,6 +134,19 @@ export default function LinkPanel({
     if (linkedEntityType === 'PHOTO_ALBUM') {
       navigate(`/trips/${tripId}/albums/${linkedEntityId}`);
       return;
+    }
+
+    // The Chronicle opens the item or place itself; the tabs layouts keep the tab link below.
+    if (tripLinks.layout === 'chronicle') {
+      if (linkedEntityType === 'LOCATION') {
+        navigate(tripLinks.placeUrl(tripId, linkedEntityId));
+        return;
+      }
+      const itemType = CHRONICLE_ITEM_FOR_ENTITY[linkedEntityType];
+      if (itemType) {
+        navigate(tripLinks.itemUrl(tripId, { type: itemType, id: linkedEntityId }));
+        return;
+      }
     }
 
     const tab = ENTITY_TYPE_TO_TAB[linkedEntityType];

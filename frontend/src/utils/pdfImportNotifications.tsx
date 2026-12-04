@@ -2,14 +2,29 @@ import toast from 'react-hot-toast';
 import { PdfImportBanner } from '../components/PdfImportBanner';
 import { ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
 import type { PdfImport, PendingEntityType } from '../types/pdfImport';
+import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
+import { buildTripItemUrl, buildTripPlaceUrl } from './tripLinks';
 
 /** Inbox URL that opens the review dialog for one import. */
 export function pdfImportReviewPath(importId: number): string {
   return `/saved-links?reviewImport=${importId}`;
 }
 
-/** Trip page URL that opens the right tab and highlights a newly created entity. */
-export function createdEntityPath(tripId: number, type: PendingEntityType, id: number): string {
+/**
+ * Trip page URL for a newly created entity. The Chronicle opens the item itself; the tabs and
+ * sidebar layouts open its tab and scroll to it.
+ */
+export function createdEntityPath(
+  tripId: number,
+  type: PendingEntityType,
+  id: number,
+  layout: NavigationLayout = useNavigationStore.getState().layout
+): string {
+  if (type === 'LOCATION') return buildTripPlaceUrl(tripId, id, layout);
+  if (layout === 'chronicle') {
+    const itemType = type === 'ACTIVITY' ? 'activity' : type === 'LODGING' ? 'lodging' : 'transportation';
+    return buildTripItemUrl(tripId, { type: itemType, id }, layout);
+  }
   const tab = ENTITY_TYPE_TO_TAB[type];
   return `/trips/${tripId}?tab=${tab}#${type.toLowerCase()}-${id}`;
 }

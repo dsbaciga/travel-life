@@ -97,7 +97,7 @@ export default function BackupRestoreSection({
       if (result.success) {
         toast.success(
           `Restore completed! Imported ${result.stats.tripsImported} trips, ` +
-            `${result.stats.locationsImported} locations, ${result.stats.photosImported} photos, ` +
+            `${result.stats.locationsImported} places, ${result.stats.photosImported} photos, ` +
             `${result.stats.activitiesImported} activities, and more.` +
             (result.stats.receiptsNotRestored
               ? ` ${result.stats.receiptsNotRestored} receipt photo(s) could not be re-attached because the image file is no longer on the server.`
@@ -128,7 +128,7 @@ export default function BackupRestoreSection({
         </h2>
         <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
           Download a complete backup of all your travel data including trips,
-          photos, locations, activities, journal entries, and more. The backup
+          photos, places, activities, journal entries, and more. The backup
           is saved as a JSON file that you can store safely.
         </p>
         <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
@@ -137,7 +137,7 @@ export default function BackupRestoreSection({
           </h3>
           <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-disc list-inside">
             <li>All trips with full details</li>
-            <li>Locations, activities, transport, and stays</li>
+            <li>Places, activities, transport, and stays</li>
             <li>Photo metadata (not actual photo files)</li>
             <li>Journal entries and albums</li>
             <li>Tags, companions, and custom categories</li>

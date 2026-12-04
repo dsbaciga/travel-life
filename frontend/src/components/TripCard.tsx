@@ -20,6 +20,7 @@ import { MapPinIcon, PhotoIcon, CalendarIcon } from './icons';
 import { stripMarkdown } from '../utils/stripMarkdown';
 import TripActionsMenu from './TripActionsMenu';
 import { useTripTint, tintOverlay } from '../hooks/useTripTint';
+import { useTripLinks } from '../utils/tripLinks';
 
 interface TripCardProps {
   trip: Trip;
@@ -45,6 +46,7 @@ function TransportIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchiveToggle, showActions = true, onNavigateAway }: TripCardProps) {
   const counts = trip._count;
+  const tripLinks = useTripLinks();
   const { hero: heroTint, accent: accentTint } = useTripTint(trip.coverColor);
   // The accent only means something next to the cover photo it was taken from.
   const stripe = coverPhotoUrl && accentTint ? accentTint.ring : null;
@@ -53,7 +55,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
   // One metadata line for the compact row: the counts that exist, in the order
   // they appear on the full card.
   const metaLine = [
-    counts?.locations ? `${counts.locations} location${counts.locations !== 1 ? 's' : ''}` : null,
+    counts?.locations ? `${counts.locations} place${counts.locations !== 1 ? 's' : ''}` : null,
     counts?.photos ? `${counts.photos} photo${counts.photos !== 1 ? 's' : ''}` : null,
     counts?.transportation ? `${counts.transportation} transport` : null,
   ]
@@ -267,9 +269,9 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
           <div className="relative z-20 flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-navy-700 mt-2">
             {counts.locations > 0 && (
               <Link
-                to={`/trips/${trip.id}?tab=cities`}
+                to={tripLinks.placeUrl(trip.id)}
                 className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors"
-                title={`${counts.locations} location${counts.locations !== 1 ? 's' : ''}`}
+                title={`${counts.locations} place${counts.locations !== 1 ? 's' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}
               >
                 <MapPinIcon className="w-4 h-4 text-primary-500 dark:text-gold" />

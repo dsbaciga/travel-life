@@ -123,7 +123,7 @@ const TripListView: React.FC<TripListViewProps> = ({
               Type
             </th>
             <th className="px-4 py-3 text-center text-sm font-semibold text-primary-700 dark:text-primary-200">
-              <span className="sr-only">Locations</span>
+              <span className="sr-only">Places</span>
               <MapPinIcon className="h-4 w-4 mx-auto" />
             </th>
             <th className="px-4 py-3 text-center text-sm font-semibold text-primary-700 dark:text-primary-200">

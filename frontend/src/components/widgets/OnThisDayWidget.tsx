@@ -12,6 +12,7 @@ import memoriesService from '../../services/memories.service';
 import type { MemoryPhoto, OnThisDayYear } from '../../services/memories.service';
 import { useImmichThumbnailCache } from '../../hooks/useImmichThumbnail';
 import { formatDateOnly } from '../../utils/timezone';
+import { useTripLinks } from '../../utils/tripLinks';
 
 function yearsAgoLabel(year: number): string {
   const diff = new Date().getFullYear() - year;
@@ -28,6 +29,7 @@ function formatTripDates(startDate: string | null, endDate: string | null): stri
 }
 
 export default function OnThisDayWidget() {
+  const tripLinks = useTripLinks();
   const { data: memories } = useQuery<OnThisDayYear[]>({
     queryKey: ['memories', 'on-this-day'],
     queryFn: () => memoriesService.getOnThisDay(),
@@ -53,6 +55,10 @@ export default function OnThisDayWidget() {
   if (!memories || memories.length === 0) {
     return null;
   }
+
+  // "This day" in an earlier year: today's month and day, in that year.
+  const now = new Date();
+  const monthDay = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   const todayLabel = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 
@@ -90,7 +96,7 @@ export default function OnThisDayWidget() {
                 {group.trips.map((trip) => (
                   <Link
                     key={trip.id}
-                    to={`/trips/${trip.id}`}
+                    to={tripLinks.dayUrl(trip.id, `${group.year}-${monthDay}`)}
                     className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-br from-gray-50 to-gray-100 dark:from-navy-900/50 dark:to-navy-900/30 hover:from-primary-50 hover:to-primary-100 dark:hover:from-navy-700/60 dark:hover:to-navy-700/40 transition-colors group"
                   >
                     <span className="text-2xl flex-shrink-0" aria-hidden="true">
@@ -118,7 +124,7 @@ export default function OnThisDayWidget() {
                   return (
                     <Link
                       key={photo.id}
-                      to={`/trips/${photo.tripId}`}
+                      to={tripLinks.itemUrl(photo.tripId, { type: 'photo', id: photo.id })}
                       className="flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden bg-gray-100 dark:bg-navy-900/50 hover:ring-2 hover:ring-accent-500 transition-all"
                       title={photo.caption || photo.tripTitle}
                     >
@@ -146,7 +152,7 @@ export default function OnThisDayWidget() {
                 {group.journalEntries.map((entry) => (
                   <Link
                     key={entry.id}
-                    to={`/trips/${entry.tripId}`}
+                    to={tripLinks.itemUrl(entry.tripId, { type: 'journal', id: entry.id })}
                     className="block p-3 rounded-xl border border-primary-100 dark:border-navy-700 bg-primary-50/50 dark:bg-navy-900/30 hover:border-accent-400 dark:hover:border-accent-400 transition-colors"
                   >
                     <p className="text-sm font-medium text-gray-900 dark:text-white truncate">

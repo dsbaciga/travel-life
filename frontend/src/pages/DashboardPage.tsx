@@ -16,6 +16,7 @@ import { useTripAgendaData } from '../hooks/useTripAgendaData';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { buildDayAgenda, type AgendaItem } from '../utils/dayAgenda';
 import { dayKeyInTimezone, formatDateOnly } from '../utils/timezone';
+import { useTripLinks } from '../utils/tripLinks';
 import pdfImportService from '../services/pdfImport.service';
 import savedLinkService from '../services/savedLink.service';
 
@@ -41,6 +42,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
+  const tripLinks = useTripLinks();
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [mapExpanded, setMapExpanded] = useState(false);
@@ -118,7 +120,9 @@ export default function DashboardPage() {
 
   const countdown = daysUntil(activeTrip?.startDate);
   const openItem = (item: AgendaItem) => {
-    if (activeTrip) navigate(`/trips/${activeTrip.id}?tab=${item.tab}`);
+    if (!activeTrip) return;
+    // The agenda is built for today, so the row's day is today in the trip's zone.
+    navigate(tripLinks.itemUrl(activeTrip.id, { type: item.type, id: item.entityId, day: todayKey || null }));
   };
 
   return (
