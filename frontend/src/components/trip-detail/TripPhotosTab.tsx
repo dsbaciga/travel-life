@@ -12,7 +12,6 @@ import AlbumsSidebar from "../AlbumsSidebar";
 import AlbumModal from "../AlbumModal";
 import AddPhotosToAlbumModal from "../AddPhotosToAlbumModal";
 import Pagination from "../Pagination";
-import { Skeleton } from "../Skeleton";
 import TripHighlights from "./TripHighlights";
 import SegmentedControl, { type SegmentedOption } from "../ui/SegmentedControl";
 import { segmentedPanelId, segmentedTabId } from "../ui/segmentedIds";
@@ -385,29 +384,25 @@ export default function TripPhotosTab({
           {...viewPanelProps("gallery")}
           className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
         >
-          {/* Left: albums */}
-          <div className="panel lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-3">
-            {areAlbumsLoading ? (
-              <div className="space-y-2" aria-hidden="true">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-9 w-full rounded-xl" />
-                ))}
-              </div>
-            ) : (
-              <AlbumsSidebar
-                albums={albums}
-                selectedAlbumId={selectedAlbumId}
-                totalPhotos={totalPhotosCount}
-                unsortedPhotosCount={unsortedPhotosCount}
-                onSelectAlbum={onSelectAlbum}
-                onCreateAlbum={handleCreateAlbum}
-                onEditAlbum={handleEditAlbum}
-                onDeleteAlbum={handleDeleteAlbum}
-                canEdit={canEdit}
-                isMobileDrawerOpen={showAlbumsMobileDrawer}
-                onCloseMobileDrawer={() => setShowAlbumsMobileDrawer(false)}
-              />
-            )}
+          {/* Left: albums. Hidden below lg, where the Albums button opens the same list in a dialog. */}
+          <div
+            data-testid="albums-column"
+            className="panel hidden lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-3 lg:block"
+          >
+            <AlbumsSidebar
+              albums={albums}
+              isLoading={areAlbumsLoading}
+              selectedAlbumId={selectedAlbumId}
+              totalPhotos={totalPhotosCount}
+              unsortedPhotosCount={unsortedPhotosCount}
+              onSelectAlbum={onSelectAlbum}
+              onCreateAlbum={handleCreateAlbum}
+              onEditAlbum={handleEditAlbum}
+              onDeleteAlbum={handleDeleteAlbum}
+              canEdit={canEdit}
+              isMobileDrawerOpen={showAlbumsMobileDrawer}
+              onCloseMobileDrawer={() => setShowAlbumsMobileDrawer(false)}
+            />
           </div>
 
           {/* Right: the photos */}

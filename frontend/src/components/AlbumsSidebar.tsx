@@ -4,6 +4,7 @@ import { getFullAssetUrl } from '../lib/config';
 import { getAccessToken } from '../lib/axios';
 import Icon from './ui/Icon';
 import Modal from './Modal';
+import { Skeleton } from './Skeleton';
 
 interface AlbumsSidebarProps {
   albums: PhotoAlbum[];
@@ -16,6 +17,8 @@ interface AlbumsSidebarProps {
   onDeleteAlbum: (albumId: number) => void;
   /** Hides New, Edit and Delete for view-only collaborators. Defaults to true. */
   canEdit?: boolean;
+  /** Show placeholder rows instead of the list (the dialog still opens meanwhile). */
+  isLoading?: boolean;
   // Mobile drawer props
   isMobileDrawerOpen?: boolean;
   onCloseMobileDrawer?: () => void;
@@ -31,6 +34,7 @@ export default function AlbumsSidebar({
   onEditAlbum,
   onDeleteAlbum,
   canEdit = true,
+  isLoading = false,
   isMobileDrawerOpen = false,
   onCloseMobileDrawer,
 }: AlbumsSidebarProps) {
@@ -131,7 +135,13 @@ export default function AlbumsSidebar({
 
   const hasMore = albums.length + 2 > 7;
 
-  const listContent: ReactNode = (
+  const listContent: ReactNode = isLoading ? (
+    <div className="space-y-2" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-9 w-full rounded-xl" />
+      ))}
+    </div>
+  ) : (
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="eyebrow text-slate dark:text-dusk-300">Albums</h3>
