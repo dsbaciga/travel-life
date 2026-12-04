@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import formatCurrency from '../../utils/formatCurrency';
@@ -8,6 +8,7 @@ import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
 import FlightStatusBadge from '../FlightStatusBadge';
 import { StarRatingDisplay } from './StarRating';
+import { useIsDesktop } from './useIsDesktop';
 import { CHRONICLE_TYPES, chronicleSubtitle, splitAlsoToday } from './chronicleTypes';
 
 export interface ChronicleBlockRowProps {
@@ -62,13 +63,22 @@ export function ChronicleBlockList({
   className?: string;
 }) {
   const { timed, alsoToday } = splitAlsoToday(blocks);
+  const rows = (list: ChronicleBlock[]) => (
+    <ul role="list" className="space-y-2">
+      {list.map((block) => (
+        <li key={block.key} className="space-y-2">
+          {renderRow(block)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className={className}>
-      {timed.map((block) => renderRow(block))}
+      {timed.length > 0 && rows(timed)}
       {alsoToday.length > 0 && (
         <div role="group" aria-label="Also today" data-testid="also-today" className="space-y-2">
           {timed.length > 0 && <div className="eyebrow pt-2 text-slate dark:text-dusk-400">Also today</div>}
-          {alsoToday.map((block) => renderRow(block))}
+          {rows(alsoToday)}
         </div>
       )}
     </div>
@@ -99,6 +109,22 @@ export default function ChronicleBlockRow({
   const hasCost = block.cost != null && block.cost > 0;
   const showPin = showNumber && block.point !== null;
   const inlineId = `inline-details-${dayKey}-${block.key}`;
+  // Where Details opens decides what the row announces: under the row (a phone) it is a disclosure
+  // button; beside the list (desktop) it marks the row Details is showing.
+  const isDesktop = useIsDesktop();
+  const expandsInline = !selectMode && !isDesktop;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  // Closing the inline panel removes the control that had focus; put it back on the row.
+  const inlineOpen = Boolean(inlineInspector);
+  const wasInlineOpen = useRef(false);
+  useEffect(() => {
+    if (wasInlineOpen.current && !inlineOpen) {
+      const active = document.activeElement;
+      if (!active || active === document.body) triggerRef.current?.focus();
+    }
+    wasInlineOpen.current = inlineOpen;
+  }, [inlineOpen]);
 
   return (
     <Fragment>
@@ -120,11 +146,12 @@ export default function ChronicleBlockRow({
           />
         )}
         <button
+          ref={triggerRef}
           type="button"
           onClick={onClick}
-          aria-pressed={isSelected}
-          aria-expanded={selectMode ? undefined : Boolean(inlineInspector)}
-          aria-controls={!selectMode && inlineInspector !== undefined ? inlineId : undefined}
+          aria-current={!selectMode && !expandsInline && isSelected ? 'true' : undefined}
+          aria-expanded={expandsInline ? inlineOpen : undefined}
+          aria-controls={expandsInline && inlineOpen ? inlineId : undefined}
           className="focus-ring flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left"
         >
           <div className="flex w-[4.75rem] shrink-0 flex-col items-end">
@@ -147,7 +174,8 @@ export default function ChronicleBlockRow({
                     : 'border border-gray-200 bg-cream text-slate dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300'
                 }`}
               >
-                {block.number}
+                <span className="sr-only">{`Map pin ${block.number}`}</span>
+                <span aria-hidden="true">{block.number}</span>
               </span>
             )}
           </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AppTileLayer from './AppTileLayer';
+import MapUnmountGuard from './map/MapUnmountGuard';
 import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
 import { Icon, LatLngBounds } from 'leaflet';
 import UiIcon from './ui/Icon';
@@ -28,13 +29,13 @@ function MapBounds({ locations }: { locations: MapLocation[] }) {
     if (locations.length === 1) {
       // If only one location, center on it with a reasonable zoom
       const loc = locations[0];
-      map.setView([loc.latitude, loc.longitude], 14);
+      map.setView([loc.latitude, loc.longitude], 14, { animate: false });
     } else {
       // If multiple locations, fit bounds to show all
       const bounds = new LatLngBounds(
         locations.map((loc) => [loc.latitude, loc.longitude])
       );
-      map.fitBounds(bounds, { padding: [30, 30] });
+      map.fitBounds(bounds, { padding: [30, 30], animate: false });
     }
   }, [locations, map]);
 
@@ -109,6 +110,7 @@ export default function DayMiniMap({ locations, defaultExpanded = false }: DayMi
               className="z-0"
             >
               <AppTileLayer />
+              <MapUnmountGuard />
               <MapBounds locations={locations} />
               {locations.map((location, index) => (
                 <Marker

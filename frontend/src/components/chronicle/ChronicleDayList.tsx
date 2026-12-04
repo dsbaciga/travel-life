@@ -26,12 +26,16 @@ export default function ChronicleDayList({
   const hasMore = scrollable && days.length > 7;
   return (
     <div className="relative">
-      <div className={`space-y-1 ${scrollable ? 'max-h-[min(26rem,55vh)] overflow-y-auto pr-1' : ''}`}>
+      <ul
+        role="list"
+        aria-label="Days"
+        className={`space-y-1 ${scrollable ? 'max-h-[min(26rem,55vh)] overflow-y-auto pr-1' : ''}`}
+      >
         {days.map((day) => {
           const active = day === selectedDay;
           return (
+            <li key={day}>
             <button
-              key={day}
               type="button"
               onClick={() => onSelect(day)}
               aria-current={active ? 'true' : undefined}
@@ -50,9 +54,10 @@ export default function ChronicleDayList({
                 </span>
               )}
             </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
       {hasMore && (
         <div
           aria-hidden="true"

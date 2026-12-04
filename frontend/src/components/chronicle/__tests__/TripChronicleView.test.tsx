@@ -388,7 +388,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     });
     const { view } = renderChronicle({ activities });
     await user.click((await screen.findAllByRole('button', { name: '1 thing needs attention' }))[0]);
-    await user.click(screen.getAllByRole('button', { name: 'Show in plan' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Show in plan/ })[0]);
     expect((await view.findAllByText('Temple')).length).toBeGreaterThan(0);
     expect(view.queryByText('Museum')).not.toBeInTheDocument();
   });
@@ -647,6 +647,9 @@ describe('TripChronicleView keyboard shortcuts and leaving with unsaved edits', 
       ['Previous day', 'Next day', 'Go to today', 'Add to the day', 'Close Details', 'Search and commands'].forEach(
         (text) => expect(within(help).getByText(text)).toBeInTheDocument()
       );
+      // Esc closes it, so the next test does not start with the help open.
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument());
     });
   });
 
@@ -705,5 +708,249 @@ describe('TripChronicleView keyboard shortcuts and leaving with unsaved edits', 
       expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
       expect(screen.getByText('Your edits to this form will be lost.')).toBeInTheDocument();
     });
+  });
+});
+
+describe('TripChronicleView unsaved edits in the inline Details panel (narrow layout)', () => {
+  const makeActivity = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  // Tokyo is UTC+9: Temple and Garden are on 2 March; Museum is on 1 March.
+  const activities = [
+    makeActivity(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    makeActivity(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+    makeActivity(4, 'Garden', '2027-03-02T05:00:00.000Z'),
+  ];
+  const originalMatchMedia = window.matchMedia;
+  type User = ReturnType<typeof userEvent.setup>;
+  type View = ReturnType<typeof renderChronicle>['view'];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+    // Below the desktop breakpoint: no side panel, Details opens under the tapped row.
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    window.history.replaceState(null, '', '/');
+  });
+
+  const inlinePanel = () => document.querySelector<HTMLElement>('[id^="inline-details-"]') as HTMLElement;
+  const rowButton = (view: View, title: string) =>
+    view.getAllByRole('button', { name: new RegExp(title) }).find((b) => b.hasAttribute('aria-expanded')) as HTMLElement;
+
+  /** Open Temple's inline Details and type into its Notes. */
+  const editInline = async (user: User) => {
+    const rendered = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await rendered.view.findAllByText('Temple');
+    await user.click(rowButton(rendered.view, 'Temple'));
+    await waitFor(() => expect(inlinePanel()).toBeTruthy());
+    await user.click(within(inlinePanel()).getByRole('button', { name: 'Edit' }));
+    await user.type(within(inlinePanel()).getByLabelText('Notes'), 'Bring cash');
+    (document.activeElement as HTMLElement).blur();
+    return rendered;
+  };
+  const dayPickerTrigger = () =>
+    screen.getAllByRole('button', { name: /Day 2/ }).find((b) => b.getAttribute('aria-haspopup') === 'dialog') as HTMLElement;
+  const surface = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Show on this screen' })).getByRole('radio', { name });
+  const keepEditing = async (user: User) => {
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument());
+    // The panel is still open with the edits intact.
+    expect(within(inlinePanel()).getByLabelText('Notes')).toHaveValue('Bring cash');
+  };
+
+  const triggers: Array<[string, (user: User, view: View) => Promise<void>]> = [
+    ['tapping another row', async (user, view) => user.click(rowButton(view, 'Garden'))],
+    ['tapping the same row to collapse it', async (user, view) => user.click(rowButton(view, 'Temple'))],
+    ['the Close details button', async (user) => user.click(screen.getByRole('button', { name: 'Close details' }))],
+    ['the next day stepper', async (user) => user.click(screen.getByRole('button', { name: 'Next day' }))],
+    ['the previous day stepper', async (user) => user.click(screen.getByRole('button', { name: 'Previous day' }))],
+    ['the ] key', async (user) => user.keyboard(']')],
+    ['the [ key', async (user) => user.keyboard('[[')],
+    [
+      'the day picker',
+      async (user) => {
+        await user.click(dayPickerTrigger());
+        const picker = await screen.findByRole('dialog', { name: 'Days' });
+        await user.click(within(picker).getByRole('button', { name: /Day 3/ }));
+      },
+    ],
+    ['switching to Whole trip', async (user) => user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0])],
+    ['switching the phone surface', async (user) => user.click(surface('Map'))],
+    ['switching to Places', async (user) => user.click(surface('Places'))],
+    ['a lens that hides the row', async (user) => user.click(screen.getAllByRole('button', { name: /^Meals/ })[0])],
+    ['switching phase', async (user) => user.click(screen.getByRole('radio', { name: '3. Relive' }))],
+    ['turning on Select', async (user) => user.click(screen.getByRole('button', { name: 'Select' }))],
+    ['Escape', async (user) => user.keyboard('{Escape}')],
+  ];
+
+  it.each(triggers)('asks before %s, and Keep editing leaves the edits intact', async (_name, act) => {
+    const user = userEvent.setup();
+    const { view } = await editInline(user);
+    await act(user, view);
+    await keepEditing(user);
+  });
+
+  it('closes the panel when the edits are discarded', async () => {
+    const user = userEvent.setup();
+    const { view } = await editInline(user);
+    await user.click(rowButton(view, 'Garden'));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(within(inlinePanel()).queryByLabelText('Notes')).not.toBeInTheDocument());
+    await waitFor(() => expect(inlinePanel().textContent).toContain('Garden'));
+  });
+
+  it('discarding on a day change moves the day and drops the panel', async () => {
+    const user = userEvent.setup();
+    await editInline(user);
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('day=2027-03-03'));
+    expect(inlinePanel()).toBeFalsy();
+  });
+
+  it('does not ask when the inline panel has no edits', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await view.findAllByText('Temple');
+    await user.click(rowButton(view, 'Temple'));
+    await waitFor(() => expect(inlinePanel()).toBeTruthy());
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await user.click(surface('Map'));
+    await user.click(surface('Days'));
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('day=2027-03-03');
+  });
+
+  it('does not ask for a lens that keeps the open row visible', async () => {
+    const user = userEvent.setup();
+    await editInline(user);
+    await user.click(screen.getAllByRole('button', { name: /^Activities/ })[0]);
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    expect(within(inlinePanel()).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+});
+
+describe('TripChronicleView side panel guards and accessibility (desktop)', () => {
+  const makeActivity = (id: number, name: string, startTime: string): Activity =>
+    ({ id, tripId: 10, name, startTime, endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity);
+  const activities = [
+    makeActivity(1, 'Museum', '2027-03-01T01:00:00.000Z'),
+    makeActivity(3, 'Temple', '2027-03-02T01:00:00.000Z'),
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  const editSide = async (user: ReturnType<typeof userEvent.setup>) => {
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    const panel = screen.getByRole('tabpanel', { name: 'Details' });
+    await user.click(within(panel).getByRole('button', { name: 'Edit' }));
+    await user.type(within(panel).getByLabelText('Notes'), 'Bring cash');
+    (document.activeElement as HTMLElement).blur();
+  };
+
+  it('asks before another side tab replaces Details with unsaved edits', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Details' });
+    expect(within(panel).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+
+  it('moves to the other tab once the edits are discarded', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('tabpanel', { name: 'Budget' })).toBeInTheDocument();
+  });
+
+  it('asks before the Places view replaces the stream and Details', async () => {
+    const user = userEvent.setup();
+    await editSide(user);
+    const browse = screen.getByRole('radiogroup', { name: 'Browse the trip by' });
+    await user.click(within(browse).getByRole('radio', { name: 'Places' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText('Places list')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel', { name: 'Details' })).getByLabelText('Notes')).toHaveValue('Bring cash');
+  });
+
+  it('does not ask for the same switches when nothing is edited, and does not double-ask on selection', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    const browse = screen.getByRole('radiogroup', { name: 'Browse the trip by' });
+    await user.click(within(browse).getByRole('radio', { name: 'Places' }));
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+  });
+
+  it('labels the regions and gives the stream its own heading', async () => {
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await screen.findAllByText('Temple');
+    expect(screen.getByRole('complementary', { name: 'Days and trip essentials' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details, map, budget and essentials' })).toBeInTheDocument();
+    const stream = screen.getByRole('region', { name: /^Day 2/ });
+    expect(within(stream).getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(within(stream).getAllByRole('list').length).toBeGreaterThan(0);
+    expect(screen.getByRole('list', { name: 'Days' })).toBeInTheDocument();
+    // Every SegmentedControl is named.
+    screen.getAllByRole('radiogroup').forEach((group) => expect(group).toHaveAccessibleName());
+    screen.getAllByRole('tablist').forEach((tabs) => expect(tabs).toHaveAccessibleName());
+  });
+
+  it('marks the open row as current and gives focus back to it when Details closes', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+    await view.findAllByText('Temple');
+    const row = view.getAllByRole('button', { name: /Temple/ })[0];
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-current', 'true');
+    // Details takes focus when opened on purpose; closing it returns focus to the row.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(screen.getByTestId('location')).not.toHaveTextContent('item=');
+  });
+
+  it('keeps Details closed after Esc even though the URL catches up a render later', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
+    await screen.findAllByRole('heading', { name: 'Temple' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('item='));
+    expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeInTheDocument();
   });
 });

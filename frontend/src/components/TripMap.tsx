@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Transportation, TransportationType } from "../types/transportation";
 import { useMapTiles } from "../hooks/useMapTiles";
+import MapUnmountGuard from "./map/MapUnmountGuard";
 import { useUnits } from "../hooks/useUnits";
 
 interface TripMapProps {
@@ -152,6 +153,7 @@ export default function TripMap({ transportations, height = "500px" }: TripMapPr
           className="h-full w-full z-0"
           zoomControl={true}
         >
+          <MapUnmountGuard />
           <TileLayer
             key={tileConfig.url}
             url={tileConfig.url}

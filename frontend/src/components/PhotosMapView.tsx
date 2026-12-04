@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import AppTileLayer from './AppTileLayer';
+import MapUnmountGuard from './map/MapUnmountGuard';
 import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
 import MarkerClusterGroup from '@changey/react-leaflet-markercluster';
 import { LatLngBounds, LatLng, DivIcon } from 'leaflet';
@@ -61,7 +62,7 @@ function MapBoundsHandler({ photos }: { photos: PhotoWithResolvedLocation[] }) {
         (p) => new LatLng(p.resolvedLocation!.latitude, p.resolvedLocation!.longitude)
       )
     );
-    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15, animate: false });
   }, [photos, map]);
 
   return null;
@@ -362,6 +363,7 @@ export default function PhotosMapView({
       >
         <MapContainer center={[centerLat, centerLng]} zoom={10} className="h-full w-full" scrollWheelZoom={true}>
           <AppTileLayer />
+          <MapUnmountGuard />
           <MapBoundsHandler photos={geotaggedPhotos} />
 
           <MarkerClusterGroup chunkedLoading>

@@ -5,14 +5,49 @@
  * Triggered by pressing `?` key.
  */
 
+import { useEffect, useId, useRef } from 'react';
 import { useKeyboardShortcuts, getShortcutDisplay } from '../hooks/useKeyboardShortcuts';
 import type { KeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 import Icon from './ui/Icon';
 
 export default function KeyboardShortcutsHelp() {
-  const { showHelp, setShowHelp, shortcuts } = useKeyboardShortcuts();
+  const { showHelp } = useKeyboardShortcuts();
+  return showHelp ? <ShortcutsDialog /> : null;
+}
 
-  if (!showHelp) return null;
+/** Selector for what Tab can reach inside the dialog. */
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function ShortcutsDialog() {
+  const { setShowHelp, shortcuts } = useKeyboardShortcuts();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  // Focus moves into the dialog on open and back to where it was on close (Esc is handled by the shortcut registry).
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => {
+      if (opener && opener.isConnected) opener.focus();
+    };
+  }, []);
+
+  // Tab stays inside the dialog.
+  const trapTab = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   // Always listed, even when the component that registers them is not on screen.
   const builtInShortcuts: KeyboardShortcut[] = [
@@ -54,10 +89,12 @@ export default function KeyboardShortcutsHelp() {
       className="fixed inset-0 bg-black/50 z-[80] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Keyboard shortcuts"
+      aria-labelledby={titleId}
       onClick={() => setShowHelp(false)}
+      onKeyDown={trapTab}
     >
       <div
+        ref={dialogRef}
         className="bg-white dark:bg-navy-800 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
@@ -65,7 +102,7 @@ export default function KeyboardShortcutsHelp() {
         <div className="sticky top-0 bg-white dark:bg-navy-800 border-b border-gray-200 dark:border-dusk-700 p-6 rounded-t-2xl">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-display font-bold text-gray-900 dark:text-white">
+              <h2 id={titleId} className="text-2xl font-display font-bold text-gray-900 dark:text-white">
                 Keyboard shortcuts
               </h2>
               <p className="text-sm text-gray-600 dark:text-dusk-400 mt-1">
@@ -73,6 +110,8 @@ export default function KeyboardShortcutsHelp() {
               </p>
             </div>
             <button
+              ref={closeRef}
+              type="button"
               onClick={() => setShowHelp(false)}
               className="min-w-[44px] min-h-[44px] p-2 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors"
               aria-label="Close"

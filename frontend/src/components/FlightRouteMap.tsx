@@ -3,6 +3,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { TransportationRoute, TransportationType } from "../types/transportation";
 import { useMapTiles } from "../hooks/useMapTiles";
+import MapUnmountGuard from "./map/MapUnmountGuard";
 import type { IconName } from "./ui/Icon";
 import { iconSvgString } from "./ui/iconRegistry";
 
@@ -128,6 +129,7 @@ export default function FlightRouteMap({
         className="h-full w-full z-0"
         zoomControl={true}
       >
+        <MapUnmountGuard />
         <TileLayer
           key={tileConfig.url}
           url={tileConfig.url}

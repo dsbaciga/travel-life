@@ -153,7 +153,7 @@ export default function LinkPanel({
     if (tab) {
       // Navigate to the trip detail page with the appropriate tab
       // Add the entity ID as a hash so it could be used for scrolling/highlighting in the future
-      navigate(`/trips/${tripId}?tab=${tab}#${linkedEntityType.toLowerCase()}-${linkedEntityId}`);
+      navigate(`${tripLinks.tabUrl(tripId, tab)}#${linkedEntityType.toLowerCase()}-${linkedEntityId}`);
     }
   };
 

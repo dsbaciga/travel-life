@@ -544,7 +544,8 @@ export default function TripDetailPage() {
       />
 
       {/* Main Content */}
-      <main className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
+      {/* The app shell already renders the page's <main>. */}
+      <div className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
         <Breadcrumbs
           className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${effectiveLayout === "chronicle" ? "!mb-1 sm:!mb-3" : ""}`}
           items={[
@@ -1237,7 +1238,7 @@ export default function TripDetailPage() {
           {/* Close Sidebar Layout Container */}
         </div>
         )}
-      </main>
+      </div>
 
       {/* Tags Modal */}
       {showTagsModal && (

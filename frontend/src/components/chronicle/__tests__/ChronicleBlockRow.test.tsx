@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChronicleBlockRow, { ChronicleBlockList } from '../ChronicleBlockRow';
@@ -51,7 +51,7 @@ describe('ChronicleBlockRow', () => {
   it('reports a click, and tags the row with its day and key', async () => {
     const onClick = vi.fn();
     render(<ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={onClick} />);
-    await userEvent.click(screen.getByRole('button', { pressed: true }));
+    await userEvent.click(screen.getByRole('button', { name: /Museum/ }));
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-block-id="2027-03-01|activity-1"]')).not.toBeNull();
   });
@@ -198,22 +198,93 @@ describe('ChronicleBlockRow time, type and repetition', () => {
     expect(document.body.textContent).not.toContain('\u2605');
   });
 
-  it('marks a row that opens inline details as expanded', () => {
-    const { rerender } = render(
-      <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={vi.fn()} />
-    );
-    expect(screen.getByRole('button', { name: /Museum/ })).toHaveAttribute('aria-expanded', 'false');
-    rerender(
-      <ChronicleBlockRow
-        block={block}
-        dayKey="2027-03-01"
-        isSelected
-        displayCurrency="JPY"
-        onClick={vi.fn()}
-        inlineInspector={<div>Details body</div>}
+  describe('what a row announces', () => {
+    const originalMatchMedia = window.matchMedia;
+    const narrow = () => {
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })) as unknown as typeof window.matchMedia;
+    };
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    it('marks a row that opens inline details as expanded on a phone', () => {
+      narrow();
+      const { rerender } = render(
+        <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={vi.fn()} />
+      );
+      expect(screen.getByRole('button', { name: /Museum/ })).toHaveAttribute('aria-expanded', 'false');
+      rerender(
+        <ChronicleBlockRow
+          block={block}
+          dayKey="2027-03-01"
+          isSelected
+          displayCurrency="JPY"
+          onClick={vi.fn()}
+          inlineInspector={<div>Details body</div>}
+        />
+      );
+      const row = screen.getByRole('button', { name: /Museum/ });
+      expect(row).toHaveAttribute('aria-expanded', 'true');
+      expect(row.getAttribute('aria-controls')).toBe('inline-details-2027-03-01-activity-1');
+      expect(row).not.toHaveAttribute('aria-current');
+    });
+
+    it('marks the row Details is showing as current on desktop, with no expanded state', () => {
+      const { rerender } = render(
+        <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={vi.fn()} />
+      );
+      const row = screen.getByRole('button', { name: /Museum/ });
+      expect(row).toHaveAttribute('aria-current', 'true');
+      expect(row).not.toHaveAttribute('aria-expanded');
+      rerender(
+        <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />
+      );
+      expect(screen.getByRole('button', { name: /Museum/ })).not.toHaveAttribute('aria-current');
+    });
+
+    it('names the map pin for a screen reader', () => {
+      render(<ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
+      expect(screen.getByRole('button', { name: /Map pin 3/ })).toBeInTheDocument();
+    });
+
+    it('returns focus to the row when the inline panel closes', () => {
+      narrow();
+      const { rerender } = render(
+        <ChronicleBlockRow
+          block={block}
+          dayKey="2027-03-01"
+          isSelected
+          displayCurrency="JPY"
+          onClick={vi.fn()}
+          inlineInspector={<button type="button">Inside</button>}
+        />
+      );
+      screen.getByRole('button', { name: 'Inside' }).focus();
+      rerender(
+        <ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected displayCurrency="JPY" onClick={vi.fn()} />
+      );
+      expect(screen.getByRole('button', { name: /Museum/ })).toHaveFocus();
+    });
+  });
+
+  it('lists the rows, with the untimed ones in their own group', () => {
+    render(
+      <ChronicleBlockList
+        blocks={[
+          testBlock('activity-1', { title: 'Museum', time: '2027-03-01T01:00:00.000Z', allDay: false }),
+          testBlock('expense-3', { title: 'Train pass', entityType: 'expense' }),
+        ]}
+        renderRow={(b) => <span>{b.title}</span>}
       />
     );
-    expect(screen.getByRole('button', { name: /Museum/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('list')).toHaveLength(2);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(within(screen.getByRole('group', { name: 'Also today' })).getByText('Train pass')).toBeInTheDocument();
   });
 });
 

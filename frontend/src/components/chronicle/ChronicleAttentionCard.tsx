@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripService from '../../services/trip.service';
@@ -32,6 +32,8 @@ export default function ChronicleAttentionCard({
 }: ChronicleAttentionCardProps) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const listId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const queryKey = ['tripValidation', tripId];
 
   const { data, isError } = useQuery({
@@ -46,6 +48,8 @@ export default function ChronicleAttentionCard({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
+      // The Dismiss button leaves with its issue; focus goes to the card's own button.
+      toggleRef.current?.focus();
     },
     onError: () => toast.error("Couldn't dismiss that. Try again."),
   });
@@ -85,9 +89,11 @@ export default function ChronicleAttentionCard({
       data-testid="chronicle-attention"
     >
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-controls={listId}
         className="focus-ring flex min-h-[36px] w-full items-center justify-between gap-2 rounded-lg text-left"
       >
         <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">
@@ -96,7 +102,7 @@ export default function ChronicleAttentionCard({
         <Icon name={open ? 'expand' : 'chevronRight'} size={16} className="text-amber-800 dark:text-amber-200" />
       </button>
       {open && (
-        <ul className="space-y-2" aria-label="Things that need attention">
+        <ul id={listId} className="space-y-2" aria-label="Things that need attention">
           {issues.map((issue) => (
             <li
               key={issue.id}
@@ -108,6 +114,7 @@ export default function ChronicleAttentionCard({
                 <button
                   type="button"
                   onClick={() => follow(issue)}
+                  aria-label={`${linkLabel(issue)}: ${issue.message}`}
                   className="btn-link-sm"
                 >
                   {linkLabel(issue)}

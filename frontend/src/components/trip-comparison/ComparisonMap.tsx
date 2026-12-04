@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import 'leaflet/dist/leaflet.css';
 import { L } from '../../utils/mapUtils';
 import AppTileLayer from '../AppTileLayer';
+import MapUnmountGuard from '../map/MapUnmountGuard';
 import type { TripComparison } from '../../types/tripComparison';
 import { tripColor } from '../../utils/tripComparison';
 
@@ -16,10 +17,10 @@ function FitToLocations({ points }: { points: Array<[number, number]> }) {
   useEffect(() => {
     if (points.length === 0) return;
     if (points.length === 1) {
-      map.setView(points[0], 10);
+      map.setView(points[0], 10, { animate: false });
       return;
     }
-    map.fitBounds(L.latLngBounds(points), { padding: [40, 40] });
+    map.fitBounds(L.latLngBounds(points), { padding: [40, 40], animate: false });
   }, [map, points]);
   return null;
 }
@@ -84,6 +85,7 @@ export default function ComparisonMap({ comparison }: ComparisonMapProps) {
             className="z-0"
           >
             <AppTileLayer />
+            <MapUnmountGuard />
             <FitToLocations points={points} />
             {locations.map((loc) => {
               const index = indexById.get(loc.tripId) ?? 0;

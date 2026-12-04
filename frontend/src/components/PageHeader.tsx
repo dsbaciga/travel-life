@@ -63,7 +63,7 @@ const variantClasses = {
  * // With back link
  * <PageHeader
  *   title="Trip Details"
- *   backLink={{ label: "← Back to Trips", href: "/trips" }}
+ *   backLink={{ label: "Back to trips", href: "/trips" }}
  * />
  * ```
  */
@@ -111,14 +111,15 @@ export default function PageHeader({
       {backLink && (
         <Link
           to={backLink.href}
-          className="text-primary-600 dark:text-gold hover:text-primary-800 dark:hover:text-gold/80 mb-2 inline-block"
+          className="text-primary-600 dark:text-gold hover:text-primary-800 dark:hover:text-gold/80 mb-2 inline-flex items-center gap-1"
         >
-          {backLink.label}
+          <Icon name="back" size={16} />
+          {backLink.label.replace(/^←\s*/, '')}
         </Link>
       )}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-charcoal dark:text-warm-gray break-words">
+          <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray break-words">
             {title}
           </h1>
           {subtitle && (

@@ -8,6 +8,8 @@ interface StarRatingProps {
   max?: number;
   /** Names the group for screen readers. */
   label?: string;
+  /** Id of a visible label that names the group; used instead of `label` when given. */
+  labelledBy?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -37,6 +39,7 @@ export default function StarRating({
   onChange,
   max = 5,
   label = 'Rating',
+  labelledBy,
   disabled = false,
   className = '',
 }: StarRatingProps) {
@@ -56,7 +59,7 @@ export default function StarRating({
   };
 
   return (
-    <div role="radiogroup" aria-label={label} className={`flex items-center gap-0.5 ${className}`}>
+    <div role="radiogroup" aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} className={`flex items-center gap-0.5 ${className}`}>
       {stars.map((star) => {
         const filled = star <= value;
         return (

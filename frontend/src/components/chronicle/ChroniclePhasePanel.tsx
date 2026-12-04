@@ -69,7 +69,7 @@ function DeadlinesList({
   return (
     <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 space-y-1.5 text-sm" data-testid="chronicle-deadlines">
       <div className="flex items-center justify-between gap-2">
-        <span className="eyebrow text-slate dark:text-dusk-400">Booking deadlines</span>
+        <h4 className="eyebrow text-slate dark:text-dusk-400">Booking deadlines</h4>
         <button
           type="button"
           onClick={() => onOpenLegacyTab('deadlines')}
@@ -131,11 +131,11 @@ function TriageTray(props: ChroniclePhasePanelProps) {
           className="py-3 text-sm"
         />
       ) : (
-        <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1" data-testid="triage-items">
+        <ul role="list" aria-label="Items with no day yet" className="space-y-2 max-h-[320px] overflow-y-auto pr-1" data-testid="triage-items">
           {unscheduled.map((block) => {
             const title = unscheduledTitle(block);
             return (
-              <div key={block.key} className="space-y-2">
+              <li key={block.key} className="space-y-2">
                 <div
                   className={`${rowClass} ${inspectedKey === block.key ? 'border-primary-500 dark:border-gold' : ''}`}
                 >
@@ -143,7 +143,7 @@ function TriageTray(props: ChroniclePhasePanelProps) {
                     type="button"
                     onClick={() => onInspect(block)}
                     aria-label={`Open ${title}`}
-                    aria-pressed={inspectedKey === block.key}
+                    aria-current={inspectedKey === block.key ? 'true' : undefined}
                     className="focus-ring min-w-0 flex-1 rounded-lg text-left"
                   >
                     <div className="text-xs font-semibold text-slate dark:text-dusk-400">
@@ -167,11 +167,11 @@ function TriageTray(props: ChroniclePhasePanelProps) {
                     {renderInspector(block)}
                   </div>
                 )}
-              </div>
+              </li>
             );
           })}
           {savedLinks.map((link) => (
-            <div key={`sl-${link.id}`} className={rowClass}>
+            <li key={`sl-${link.id}`} className={rowClass}>
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-slate dark:text-dusk-400">Saved link</div>
                 <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
@@ -187,9 +187,9 @@ function TriageTray(props: ChroniclePhasePanelProps) {
                 <Icon name="add" size={16} />
                 {dayLabel}
               </button>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       {unscheduled.some((block) => block.entityType === 'transportation') && (
         <p className="text-xs text-slate dark:text-dusk-400">
@@ -267,7 +267,7 @@ function PocketFlight({
   return (
     <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 space-y-1.5" data-testid="pocket-flight">
       <div className="flex items-center justify-between gap-2">
-        <span className="eyebrow text-slate dark:text-dusk-400">Next flight</span>
+        <h4 className="eyebrow text-slate dark:text-dusk-400">Next flight</h4>
         {tripId !== undefined && (
           <button
             type="button"
@@ -292,7 +292,7 @@ function PocketReference(props: ChroniclePhasePanelProps) {
   const { tripTimezone, onOpenLegacyTab } = props;
   return (
     <div className={`${cardClass} space-y-2 text-sm`}>
-      <div className="eyebrow text-primary-700 dark:text-gold">Pocket reference</div>
+      <h3 className="eyebrow text-primary-700 dark:text-gold">Pocket reference</h3>
       <div className="flex justify-between gap-2">
         <span className="text-slate dark:text-dusk-400">Time zone</span>
         <span className="font-semibold text-charcoal dark:text-white">{friendlyZoneLabel(tripTimezone)}</span>
@@ -327,7 +327,7 @@ function PocketReference(props: ChroniclePhasePanelProps) {
 function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhasePanelProps) {
   return (
     <div className={`${cardClass} space-y-2.5 text-sm`}>
-      <div className="eyebrow text-primary-700 dark:text-gold">Trip memories</div>
+      <h3 className="eyebrow text-primary-700 dark:text-gold">Trip memories</h3>
       <div className="text-slate dark:text-dusk-400">
         <strong className="text-charcoal dark:text-white">{totalPhotosCount}</strong> photos ·{' '}
         <strong className="text-charcoal dark:text-white">{journalCount}</strong> journal entries

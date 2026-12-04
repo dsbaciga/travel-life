@@ -3,7 +3,7 @@ import { PdfImportBanner } from '../components/PdfImportBanner';
 import { ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
 import type { PdfImport, PendingEntityType } from '../types/pdfImport';
 import { useNavigationStore, type NavigationLayout } from '../store/navigationStore';
-import { buildTripItemUrl, buildTripPlaceUrl } from './tripLinks';
+import { buildTripItemUrl, buildTripPlaceUrl, buildTripTabUrl } from './tripLinks';
 
 /** Inbox URL that opens the review dialog for one import. */
 export function pdfImportReviewPath(importId: number): string {
@@ -26,7 +26,7 @@ export function createdEntityPath(
     return buildTripItemUrl(tripId, { type: itemType, id }, layout);
   }
   const tab = ENTITY_TYPE_TO_TAB[type];
-  return `/trips/${tripId}?tab=${tab}#${type.toLowerCase()}-${id}`;
+  return `${buildTripTabUrl(tripId, tab ?? 'timeline')}#${type.toLowerCase()}-${id}`;
 }
 
 /** A banner's one action: a link to follow, or a button (e.g. Cancel). */
