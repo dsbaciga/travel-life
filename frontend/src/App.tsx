@@ -3,6 +3,7 @@ import AppToaster from './components/AppToaster';
 import React, { useEffect, useState, Suspense } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
 import PdfImportWatcher from './components/PdfImportWatcher';
+import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
 
 // Lazy-loaded page components for route-level code splitting
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
@@ -173,6 +174,7 @@ function App() {
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
           <PdfImportWatcher />
+          <KeyboardShortcutsHelp />
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">
             Skip to main content

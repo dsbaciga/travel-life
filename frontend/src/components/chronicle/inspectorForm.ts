@@ -32,6 +32,8 @@ export interface InspectorFormState {
   toName: string;
   /** Transport: arrival as a `YYYY-MM-DDTHH:mm` wall clock in the arrival zone, or empty. */
   arrivalAt: string;
+  /** Transport: the arrival's own time zone, or empty to follow the departure's. */
+  arrivalTimezone: string;
   carrier: string;
   vehicleNumber: string;
   stayType: string;
@@ -133,6 +135,7 @@ export function buildInitialForm(
     fromName: raw.fromName ?? '',
     toName: raw.toName ?? '',
     arrivalAt: raw.arrivalTime ? toWallClock(raw.arrivalTime, arrivalZone) : '',
+    arrivalTimezone: raw.endTimezone ?? '',
     carrier: raw.carrier ?? '',
     vehicleNumber: raw.vehicleNumber ?? '',
     stayType: raw.stayType ?? 'hotel',

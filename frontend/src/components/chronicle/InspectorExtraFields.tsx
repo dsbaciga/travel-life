@@ -145,6 +145,7 @@ function CustomTypeSelect({
 export function InspectorTimingFields({ uid, fields, form, setField, errors }: SectionProps) {
   if (!fields.endAt && !fields.transport && !fields.timezone) return null;
   const endError = fieldErrorProps(`${uid}-end-error`, errors?.endAt);
+  const arrivalError = fieldErrorProps(`${uid}-arrival-error`, errors?.arrivalAt);
   return (
     <>
       {fields.endAt && (
@@ -174,8 +175,11 @@ export function InspectorTimingFields({ uid, fields, form, setField, errors }: S
             type="datetime-local"
             value={form.arrivalAt}
             onChange={(e) => setField('arrivalAt', e.target.value)}
-            className={inputClass}
+            className={`${inputClass} ${arrivalError.errorClass}`}
+            aria-invalid={arrivalError['aria-invalid']}
+            aria-describedby={arrivalError['aria-describedby']}
           />
+          <FieldError id={`${uid}-arrival-error`} message={errors?.arrivalAt} />
         </div>
       )}
       {fields.timezone && (
@@ -183,7 +187,18 @@ export function InspectorTimingFields({ uid, fields, form, setField, errors }: S
           id={`${uid}-timezone`}
           value={form.timezone}
           onChange={(value) => setField('timezone', value)}
-          label="Time zone"
+          label={fields.transport ? 'Departure time zone' : 'Time zone'}
+          helpText=""
+          compact
+        />
+      )}
+      {fields.transport && (
+        <TimezoneSelect
+          id={`${uid}-arrival-timezone`}
+          value={form.arrivalTimezone}
+          onChange={(value) => setField('arrivalTimezone', value)}
+          label="Arrival time zone"
+          emptyLabel="Same as the departure"
           helpText=""
           compact
         />

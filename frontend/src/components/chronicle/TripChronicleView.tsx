@@ -75,6 +75,8 @@ import ChronicleDayList from './ChronicleDayList';
 import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
+import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
+import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
@@ -270,6 +272,13 @@ export default function TripChronicleView({
   const [composerType, setComposerType] = useState<ComposerItemType>('activity');
   const [composerTitle, setComposerTitle] = useState('');
   const [composerNotes, setComposerNotes] = useState('');
+  // Unsaved edits in Details or the composer: leaving the page asks first.
+  // Details can be on screen twice (the side panel and, under a row, inline), so each reports for itself.
+  const [sideDirty, setSideDirty] = useState(false);
+  const [inlineDirty, setInlineDirty] = useState(false);
+  const inspectorDirty = sideDirty || inlineDirty;
+  const [composerDirty, setComposerDirty] = useState(false);
+  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm);
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -761,6 +770,68 @@ export default function TripChronicleView({
     }
   };
 
+  // Closing Details drops what is open. The side panel asks about its own unsaved edits; the inline
+  // one under a row goes away with the selection, so it is asked about here.
+  const closeDetails = async () => {
+    if (inlineDirty && !sideDirty) {
+      const discard = await confirm({
+        title: 'Discard unsaved changes?',
+        message: 'Your edits to this item will be lost.',
+        confirmLabel: 'Discard changes',
+        cancelLabel: 'Keep editing',
+        variant: 'warning',
+      });
+      if (!discard) return;
+    }
+    selectKey(null);
+    setMobileInspectKey(null);
+  };
+
+  // Keys for moving around the trip. They stand down while typing or while a dialog is open (see
+  // `useKeyboardShortcuts`). Esc closes Details; with unsaved edits the inspector asks first.
+  const selectedDayIndex = days.indexOf(selectedDay);
+  const todayInTrip = Boolean(todayKey && days.includes(todayKey));
+  const detailsOpen = selectedKey !== null || mobileInspectKey !== null;
+  useRegisterShortcuts([
+    {
+      key: '[',
+      description: 'Previous day',
+      category: 'Trip',
+      when: () => selectedDayIndex > 0,
+      action: () => handleJumpToDay(days[selectedDayIndex - 1]),
+    },
+    {
+      key: ']',
+      description: 'Next day',
+      category: 'Trip',
+      when: () => selectedDayIndex >= 0 && selectedDayIndex < days.length - 1,
+      action: () => handleJumpToDay(days[selectedDayIndex + 1]),
+    },
+    {
+      key: 't',
+      description: 'Go to today',
+      category: 'Trip',
+      when: () => todayInTrip && todayKey !== selectedDay,
+      action: () => todayKey && handleJumpToDay(todayKey),
+    },
+    {
+      key: 'a',
+      description: 'Add to the day',
+      category: 'Trip',
+      when: () => !composerOpen,
+      action: () => openComposer('activity'),
+    },
+    {
+      key: 'Escape',
+      description: 'Close Details',
+      category: 'Trip',
+      when: () => detailsOpen,
+      action: () => {
+        void closeDetails();
+      },
+    },
+  ]);
+
   const handleChangeViewMode = (mode: ChronicleViewMode) => {
     setViewMode(mode);
     if (mode === 'trip') {
@@ -1018,7 +1089,7 @@ export default function TripChronicleView({
     );
   };
 
-  const renderInspector = (block: ChronicleBlock | null) => (
+  const renderInspector = (block: ChronicleBlock | null, slot: 'side' | 'inline' = 'side') => (
     <ChronicleInspector
       tripId={trip.id}
       block={block}
@@ -1027,6 +1098,7 @@ export default function TripChronicleView({
       tripTimezone={tripTimezone}
       onOpenLegacyTab={onOpenLegacyTab}
       focusToken={detailsFocusToken}
+      onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       onDeleted={() => {
         selectKey(null);
         setMobileInspectKey(null);
@@ -1041,6 +1113,8 @@ export default function TripChronicleView({
       }}
     />
   );
+
+  const renderInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline');
 
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
@@ -1228,7 +1302,7 @@ export default function TripChronicleView({
       journalCount={journalEntries.length}
       inspectedKey={selectedKey}
       inlineInspectKey={mobileInspectKey}
-      renderInspector={renderInspector}
+      renderInspector={renderInlineInspector}
       onInspect={handleInspectUnscheduled}
       onSchedule={handleQuickSchedule}
       onUseSavedLink={(link) =>
@@ -1611,7 +1685,7 @@ export default function TripChronicleView({
                 displayCurrency={displayCurrency}
                 tripTimezone={tripTimezone}
                 inlineInspectKey={mobileInspectKey}
-                renderInspector={renderInspector}
+                renderInspector={renderInlineInspector}
                 onSelectBlock={handleTripBlockSelect}
                 onCloseInline={() => setMobileInspectKey(null)}
                 showNotes={phase === 'relive'}
@@ -1652,7 +1726,7 @@ export default function TripChronicleView({
                     selectMode={selectMode}
                     onToggleSelect={toggleBulkKey}
                     onClick={() => handleStreamBlockClick(block.key)}
-                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInspector(block) : undefined}
+                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInlineInspector(block) : undefined}
                     onCloseInline={() => setMobileInspectKey(null)}
                   />
                 )}
@@ -1721,6 +1795,7 @@ export default function TripChronicleView({
       <TripItemComposerModal
         isOpen={composerOpen}
         onClose={() => setComposerOpen(false)}
+        onDirtyChange={setComposerDirty}
         tripId={trip.id}
         tripTimezone={tripTimezone}
         dayKey={selectedDay}
