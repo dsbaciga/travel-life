@@ -8,6 +8,13 @@ import { EllipsisVerticalIcon } from './icons';
 import PdfImportButton from './PdfImportButton';
 import PdfUploadModal from './PdfUploadModal';
 import BulkImportModal from './BulkImportModal';
+import type { NavigationLayout } from '../store/navigationStore';
+
+const LAYOUT_CHOICES: Array<{ id: NavigationLayout; label: string; desktopOnly?: boolean }> = [
+  { id: 'chronicle', label: 'Chronicle' },
+  { id: 'tabs', label: 'Tabs' },
+  { id: 'sidebar', label: 'Sidebar', desktopOnly: true },
+];
 
 interface TripHeaderActionsProps {
   tripId: number;
@@ -17,8 +24,14 @@ interface TripHeaderActionsProps {
   onDuplicate: () => void;
   /** Current archived state; enables the Archive / Unarchive item in the phone menu. */
   archived?: boolean;
-  /** `overlay` styles the trigger for use on top of a cover photo. */
-  variant?: 'overlay' | 'plain';
+  /**
+   * `overlay` styles the trigger for use on top of a cover photo. `compact` is the
+   * Chronicle header: Share and Edit trip stay visible (icon-only on phones) and
+   * everything else lives in one overflow menu at every width.
+   */
+  variant?: 'overlay' | 'plain' | 'compact';
+  /** Compact only: adds a "Trip layout" section to the menu (shown below `md`). */
+  layout?: { active: NavigationLayout; onSelect: (layout: NavigationLayout) => void };
 }
 
 /**
@@ -37,7 +50,9 @@ export default function TripHeaderActions({
   onDuplicate,
   archived,
   variant = 'plain',
+  layout,
 }: TripHeaderActionsProps) {
+  const compact = variant === 'compact';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Which edge of the trigger the menu hangs from. The header wraps on
   // phones, so the trigger can sit at the left edge of the screen (below the
@@ -93,19 +108,118 @@ export default function TripHeaderActions({
   const menuItemClasses =
     'flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-left text-charcoal dark:text-warm-gray hover:bg-parchment dark:hover:bg-navy-700 transition-colors';
 
+  const dialogs = (
+    <>
+      {/* Launched from the menu, but rendered outside it: the menu's contents
+          unmount when it closes, and choosing an item closes it. A dialog owned
+          by something inside the menu was unmounted by the same tap that opened
+          it, so Import PDF did nothing on a phone. */}
+      {isPdfImportOpen && (
+        <PdfUploadModal
+          tripId={tripId}
+          isOpen={isPdfImportOpen}
+          onClose={() => setIsPdfImportOpen(false)}
+        />
+      )}
+
+      {/* Same reason as the PDF dialog above: owned here, outside the menu. */}
+      {isCsvImportOpen && (
+        <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
+      )}
+    </>
+  );
+
+  const openMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!isMenuOpen) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setMenuAlign(rect.left + rect.width / 2 < window.innerWidth / 2 ? 'left' : 'right');
+    }
+    setIsMenuOpen((open) => !open);
+  };
+
+  if (compact) {
+    const compactButton =
+      'btn btn-secondary !px-3 sm:!px-4 !py-2 text-sm min-h-[44px] min-w-[44px] [@media(pointer:fine)]:min-h-[40px]';
+    return (
+      <>
+        <div className="flex items-center gap-2 flex-none">
+          {onShare && (
+            <button type="button" onClick={onShare} className={compactButton} aria-label="Share trip">
+              <Icon name="share" size={16} className="flex-shrink-0" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+          )}
+          <Link to={`/trips/${tripId}/edit`} className={compactButton} aria-label="Edit trip">
+            <Icon name="edit" size={16} className="flex-shrink-0 sm:hidden" />
+            <span className="hidden sm:inline">Edit trip</span>
+          </Link>
+          <div className="relative flex-none" ref={menuRef}>
+            <button
+              type="button"
+              onClick={openMenu}
+              aria-haspopup="menu"
+              aria-expanded={isMenuOpen}
+              aria-label="More trip actions"
+              className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${triggerClasses}`}
+            >
+              <EllipsisVerticalIcon className="h-5 w-5" />
+            </button>
+            {isMenuOpen && (
+              <div
+                role="menu"
+                className={`absolute ${menuAlign === 'left' ? 'left-0' : 'right-0'} top-12 z-40 w-56 overflow-hidden rounded-xl border border-primary-100 bg-white shadow-xl dark:border-gold/20 dark:bg-navy-800`}
+              >
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
+                  Manage tags ({tagsCount})
+                </button>
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
+                  Import PDF
+                </button>
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
+                  Import CSV
+                </button>
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onDuplicate(); }}>
+                  Duplicate trip
+                </button>
+                {archived !== undefined && (
+                  <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); archiveMutation.mutate(!archived); }}>
+                    {archived ? 'Unarchive trip' : 'Archive trip'}
+                  </button>
+                )}
+                {layout && (
+                  <div role="group" aria-label="Trip layout" className="md:hidden border-t border-primary-100 dark:border-gold/20">
+                    <p className="px-4 pt-3 pb-1 eyebrow text-slate dark:text-warm-gray/70">Trip layout</p>
+                    {LAYOUT_CHOICES.filter((choice) => !choice.desktopOnly).map((choice) => (
+                      <button
+                        key={choice.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={layout.active === choice.id}
+                        className={`${menuItemClasses} ${layout.active === choice.id ? 'font-semibold text-primary-700 dark:text-gold' : ''}`}
+                        onClick={() => { setIsMenuOpen(false); layout.onSelect(choice.id); }}
+                      >
+                        {choice.label}
+                        {layout.active === choice.id && <Icon name="check" size={16} className="ml-auto" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        {dialogs}
+      </>
+    );
+  }
+
   return (
     <>
       {/* Mobile: single overflow menu */}
       <div className="sm:hidden relative flex-none" ref={menuRef}>
         <button
           type="button"
-          onClick={(event) => {
-            if (!isMenuOpen) {
-              const rect = event.currentTarget.getBoundingClientRect();
-              setMenuAlign(rect.left + rect.width / 2 < window.innerWidth / 2 ? 'left' : 'right');
-            }
-            setIsMenuOpen((open) => !open);
-          }}
+          onClick={openMenu}
           aria-haspopup="menu"
           aria-expanded={isMenuOpen}
           aria-label="Trip actions"
@@ -187,22 +301,7 @@ export default function TripHeaderActions({
         </button>
       </div>
 
-      {/* Launched from the phone menu, but rendered outside it: the menu's
-          contents unmount when it closes, and choosing an item closes it. A
-          dialog owned by something inside the menu was unmounted by the same
-          tap that opened it, so Import PDF did nothing on a phone. */}
-      {isPdfImportOpen && (
-        <PdfUploadModal
-          tripId={tripId}
-          isOpen={isPdfImportOpen}
-          onClose={() => setIsPdfImportOpen(false)}
-        />
-      )}
-
-      {/* Same reason as the PDF dialog above: owned here, outside the phone menu. */}
-      {isCsvImportOpen && (
-        <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
-      )}
+      {dialogs}
     </>
   );
 }

@@ -39,6 +39,7 @@ import { Skeleton } from "../components/Skeleton";
 import DuplicateTripModal from "../components/trip-detail/DuplicateTripModal";
 import ShareTripModal from "../components/trip-detail/ShareTripModal";
 import TripHeroHeader from "../components/trip-detail/TripHeroHeader";
+import TripCompactHeader from "../components/trip-detail/TripCompactHeader";
 import TripPhotosTab from "../components/trip-detail/TripPhotosTab";
 import {
   type TabId,
@@ -531,9 +532,9 @@ export default function TripDetailPage() {
       />
 
       {/* Main Content */}
-      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <main className={`max-w-[1600px] mx-auto px-4 sm:px-6 ${effectiveLayout === "chronicle" ? "py-3 sm:py-6" : "py-8"}`}>
         <Breadcrumbs
-          className="max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center"
+          className={`max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-[44px] max-sm:[&_a]:items-center ${effectiveLayout === "chronicle" ? "!mb-1 sm:!mb-3" : ""}`}
           items={[
             {
               label: "Trips",
@@ -544,17 +545,32 @@ export default function TripDetailPage() {
           ]}
         />
 
-        {/* Trip Header */}
-        <TripHeroHeader
-          trip={trip}
-          tags={tags}
-          checklists={checklists}
-          userTimezone={userTimezone}
-          headerRef={tripHeaderRef}
-          onManageTags={() => setShowTagsModal(true)}
-          onShare={() => setShowShareModal(true)}
-          onDuplicate={() => setShowDuplicateDialog(true)}
-        />
+        {/* Trip Header: compact under the Chronicle, full hero for Tabs and Sidebar */}
+        {effectiveLayout === "chronicle" ? (
+          <TripCompactHeader
+            trip={trip}
+            tags={tags}
+            checklists={checklists}
+            userTimezone={userTimezone}
+            headerRef={tripHeaderRef}
+            activeLayout={effectiveLayout}
+            onSelectLayout={handleSelectLayout}
+            onManageTags={() => setShowTagsModal(true)}
+            onShare={() => setShowShareModal(true)}
+            onDuplicate={() => setShowDuplicateDialog(true)}
+          />
+        ) : (
+          <TripHeroHeader
+            trip={trip}
+            tags={tags}
+            checklists={checklists}
+            userTimezone={userTimezone}
+            headerRef={tripHeaderRef}
+            onManageTags={() => setShowTagsModal(true)}
+            onShare={() => setShowShareModal(true)}
+            onDuplicate={() => setShowDuplicateDialog(true)}
+          />
+        )}
 
         {/* Trip Series Navigation */}
         {trip.series && (
@@ -566,12 +582,15 @@ export default function TripDetailPage() {
         )}
 
         {/* Navigation Layout Toggle (Chronicle / Tabs / Sidebar) */}
-        <div className="flex justify-end mb-3">
-          <NavigationLayoutToggle
-            activeLayout={effectiveLayout}
-            onSelect={handleSelectLayout}
-          />
-        </div>
+        {/* Under the Chronicle the toggle lives in the compact header's actions. */}
+        {effectiveLayout !== "chronicle" && (
+          <div className="flex justify-end mb-3">
+            <NavigationLayoutToggle
+              activeLayout={effectiveLayout}
+              onSelect={handleSelectLayout}
+            />
+          </div>
+        )}
 
         {isLegacyOverride && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 dark:border-dusk-700 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 text-sm">
