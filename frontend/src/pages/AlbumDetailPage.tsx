@@ -227,7 +227,9 @@ export default function AlbumDetailPage() {
         photoIds: Array.from(selectedPhotoIds),
       });
 
-      toast.success(`Added ${selectedPhotoIds.size} photo(s) to album`);
+      toast.success(
+        `Added ${selectedPhotoIds.size} ${selectedPhotoIds.size === 1 ? "photo" : "photos"} to the album`
+      );
       setShowPhotoSelector(false);
       setSelectedPhotoIds(new Set());
 
@@ -267,8 +269,8 @@ export default function AlbumDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <LoadingSpinner.FullPage message="Loading album…" />
         </div>
       </div>
@@ -277,8 +279,8 @@ export default function AlbumDetailPage() {
 
   if (!album) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <EmptyState
             icon="album"
             message="We can't find that album"
@@ -290,8 +292,8 @@ export default function AlbumDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-      <div className="max-w-[1600px] mx-auto px-6 py-8">
+    <div className="min-h-screen bg-cream dark:bg-navy-900">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
         <div className="[@media(pointer:coarse)]:[&_a]:inline-flex [@media(pointer:coarse)]:[&_a]:items-center [@media(pointer:coarse)]:[&_a]:min-h-[44px]">
           <Breadcrumbs
             items={[
@@ -303,8 +305,8 @@ export default function AlbumDetailPage() {
         </div>
 
         {isEditMode ? (
-          <div className="card mb-8">
-            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
+          <div className="panel">
+            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white mb-4">
               Edit album
             </h2>
             <form onSubmit={handleUpdateAlbum} className="space-y-4">
@@ -342,19 +344,19 @@ export default function AlbumDetailPage() {
               </div>
 
               {/* Entity Linking Info */}
-              <div className="bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg p-3">
-                <p className="text-sm text-primary-800 dark:text-accent-200">
+              <div className="rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
+                <p className="text-sm text-slate dark:text-dusk-300">
                   <Icon name="lightbulb" size={16} className="align-text-bottom" /> Use the link button in the album header to connect this album to places, activities, and other trip entities.
                 </p>
               </div>
               <div className="flex gap-2">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary btn-sm">
                   Save changes
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditMode(false)}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>
@@ -362,19 +364,20 @@ export default function AlbumDetailPage() {
             </form>
           </div>
         ) : (
-          <div className="card mb-8">
+          <div className="panel">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
               <div className="flex-1 min-w-0">
-                <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray mb-2 break-words">
+                <p className="eyebrow text-primary-700 dark:text-gold">Album</p>
+                <h1 className="font-display text-2xl font-bold text-charcoal dark:text-white mb-2 break-words">
                   {album.name}
                 </h1>
                 {album.description && (
-                  <div className="text-slate dark:text-dusk-400 mb-4">
+                  <div className="text-sm text-slate dark:text-dusk-300 mb-3">
                     <MarkdownRenderer content={album.description} />
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <p className="text-slate dark:text-dusk-400">
+                  <p className="text-sm tabular-nums text-slate dark:text-dusk-300">
                     {photosPagination.total} photo
                     {photosPagination.total !== 1 ? "s" : ""}
                   </p>
@@ -406,26 +409,17 @@ export default function AlbumDetailPage() {
               </div>
               <div className="flex flex-col sm:flex-row gap-2 sm:flex-shrink-0 items-center">
                 <button
+                  type="button"
                   onClick={handleOpenPhotoSelector}
-                  className="btn btn-primary w-full sm:w-auto"
+                  className="btn btn-primary btn-sm w-full sm:w-auto"
                 >
-                  <Icon name="add" size={20} />
+                  <Icon name="add" size={16} />
                   Add photos
                 </button>
-                <LinkButton
-                  tripId={parseInt(tripId!)}
-                  entityType="PHOTO_ALBUM"
-                  entityId={parseInt(albumId!)}
-                  linkSummary={getLinkSummary('PHOTO_ALBUM', parseInt(albumId!))}
-                  onUpdate={() => {
-                    invalidateLinkSummary();
-                    loadAlbum();
-                  }}
-                  size="md"
-                />
                 <button
+                  type="button"
                   onClick={() => setIsEditMode(true)}
-                  className="btn btn-secondary w-full sm:w-auto"
+                  className="btn-ghost-sm w-full sm:w-auto"
                 >
                   Edit album
                 </button>
@@ -435,26 +429,27 @@ export default function AlbumDetailPage() {
         )}
 
         {photosPagination.items.length === 0 ? (
-          <div className="card text-center py-12">
+          <div className="panel text-center py-10">
             <EmptyState.Compact icon="photo" message="No photos in this album yet" />
             <div className="flex gap-3 justify-center">
               <button
+                type="button"
                 onClick={handleOpenPhotoSelector}
-                className="btn btn-primary"
+                className="btn-ghost-sm"
               >
-                <Icon name="add" size={20} />
+                <Icon name="add" size={16} />
                 Add photos
               </button>
               <Link
-                to={`/trips/${tripId}`}
-                className="btn btn-secondary"
+                to={`/trips/${tripId}?tab=photos`}
+                className="btn-link-sm"
               >
-                Go to trip gallery
+                Go to trip photos
               </Link>
             </div>
           </div>
         ) : (
-          <div className="card">
+          <div className="panel">
             <PhotoGallery
               photos={photosPagination.items}
               canEdit={canEditTrip}
@@ -469,7 +464,7 @@ export default function AlbumDetailPage() {
             />
 
             {/* Pagination controls */}
-            <div className="mt-6">
+            <div className="mt-4">
               <Pagination
                 currentPage={photosPagination.currentPage}
                 totalPages={photosPagination.totalPages}
@@ -484,11 +479,6 @@ export default function AlbumDetailPage() {
                 rangeEnd={photosPagination.rangeEnd}
                 total={photosPagination.total}
               />
-            </div>
-
-            {/* Debug info */}
-            <div className="mt-4 text-xs text-slate dark:text-dusk-400 text-center">
-              Page {photosPagination.currentPage}/{photosPagination.totalPages} | Photos: {photosPagination.items.length}/{photosPagination.total}
             </div>
           </div>
         )}
@@ -518,7 +508,7 @@ export default function AlbumDetailPage() {
                 <button
                   type="button"
                   onClick={() => setShowPhotoSelector(false)}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>
@@ -526,7 +516,7 @@ export default function AlbumDetailPage() {
                   type="button"
                   onClick={handleAddSelectedPhotos}
                   disabled={selectedPhotoIds.size === 0 || isAddingPhotos}
-                  className="btn btn-primary"
+                  className="btn btn-primary btn-sm"
                 >
                   {isAddingPhotos
                     ? "Adding…"
@@ -536,7 +526,7 @@ export default function AlbumDetailPage() {
             </div>
           }
         >
-          <p className="mb-4 text-sm text-slate dark:text-dusk-400">
+          <p className="mb-4 text-sm tabular-nums text-slate dark:text-dusk-300">
             {selectedPhotoIds.size} photo{selectedPhotoIds.size !== 1 ? 's' : ''} selected
           </p>
           {availablePhotos.length === 0 ? (

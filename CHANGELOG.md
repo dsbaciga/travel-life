@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Photo timeline, photo map, highlights and album pages match the Chronicle look.** The by-day timeline, the photo map, the highlights view, a single album and the all-albums page now use the same flat panels, serif headings and calm controls as the rest of the app, with consistent loading and error messages. The timeline and highlights show a "Try again" button when they can't load, and the all-albums page uses the shared page header.
+
+### Fixed
+
+- **Clicking a photo on the photo map now opens it** in the full-screen viewer instead of doing nothing.
+- **The album page no longer shows a debug page counter or a duplicate link button**, and its empty-state link goes to the trip's photos.
+
 ## [9.0.2] - 2026-12-04
 
 ### Added

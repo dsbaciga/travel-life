@@ -58,6 +58,7 @@ const Timeline = lazy(() => import("../components/Timeline"));
 const TripMap = lazy(() => import("../components/TripMap"));
 const RoutePlanner = lazy(() => import("../components/route-planner/RoutePlanner"));
 const PhotoTimeline = lazy(() => import("../components/PhotoTimeline"));
+const PhotoMapLightbox = lazy(() => import("../components/trip-detail/PhotoMapLightbox"));
 const ActivityManager = lazy(() => import("../components/ActivityManager"));
 const UnscheduledItems = lazy(() => import("../components/UnscheduledItems"));
 const TransportationManager = lazy(() => import("../components/TransportationManager"));
@@ -90,6 +91,7 @@ export default function TripDetailPage() {
   // Album and photo view state
   const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(null);
   const [filteredPhotos, setFilteredPhotos] = useState<Photo[]>([]);
+  const [mapLightboxPhoto, setMapLightboxPhoto] = useState<Photo | null>(null);
 
   // Initialize activeTab from URL parameter or default to 'dashboard'
   const tabParam = searchParams.get("tab");
@@ -878,8 +880,8 @@ export default function TripDetailPage() {
 
               {/* Photo Map Tab */}
               {activeTab === "photo-map" && (
-                <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-6 animate-fadeIn">
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
+                <div className="panel animate-fadeIn">
+                  <h2 className="font-display mb-4 text-xl font-semibold text-charcoal dark:text-white">
                     Photo map
                   </h2>
                   <ErrorBoundary>
@@ -891,9 +893,12 @@ export default function TripDetailPage() {
                       <PhotosMapView
                         tripId={trip.id}
                         fetchAllPhotos
-                        onPhotoClick={() => {
-                          // TODO: Implement lightbox or photo navigation
-                        }}
+                        onPhotoClick={setMapLightboxPhoto}
+                      />
+                      <PhotoMapLightbox
+                        tripId={trip.id}
+                        photo={mapLightboxPhoto}
+                        onPhotoChange={setMapLightboxPhoto}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -902,8 +907,8 @@ export default function TripDetailPage() {
 
               {/* Photo Timeline Tab */}
               {activeTab === "photo-timeline" && (
-                <div className="bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-primary-100 dark:border-gold/20 p-6 animate-fadeIn">
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
+                <div className="panel animate-fadeIn">
+                  <h2 className="font-display mb-4 text-xl font-semibold text-charcoal dark:text-white">
                     Photo timeline
                   </h2>
                   <ErrorBoundary>
