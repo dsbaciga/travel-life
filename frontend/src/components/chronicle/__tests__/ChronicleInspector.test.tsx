@@ -861,9 +861,9 @@ describe('ChronicleInspector unsaved edits and details', () => {
       ...first,
       key: 'food-5',
       entityType: 'food',
-      legacyTab: 'food',
+      legacyTab: 'food-log',
       rating: 4,
-      raw: { name: 'Ramen shop', notes: null, cost: null, currency: null, dish: 'Tonkotsu' },
+      raw: { name: 'Ramen shop', notes: null, cost: null, currency: null, dish: 'Tonkotsu', start: null },
     });
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('radio', { name: '4 stars' })).toBeChecked();
