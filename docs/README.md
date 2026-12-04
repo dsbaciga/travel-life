@@ -40,7 +40,8 @@ docs/
 │   ├── BUGS.md
 │   ├── CUSTOM_ITEM_SPEC.md
 │   ├── ATLAS_PLANNER_REDESIGN_PLAN.md
-│   └── VISUAL_UX_AUDIT.md
+│   ├── VISUAL_UX_AUDIT.md
+│   └── CHRONICLE_COHESION_REVIEW.md
 ├── guides/                   # How-to guides
 │   ├── BUILD_AND_PUSH.md
 │   ├── DEVELOPMENT_WORKFLOWS.md
