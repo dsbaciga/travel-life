@@ -6,6 +6,9 @@ import { MemoryRouter, useLocation } from 'react-router';
 import KeyboardShortcutsHelp from '../../KeyboardShortcutsHelp';
 import TripChronicleView from '../TripChronicleView';
 import { useTripCommandStore } from '../../../store/tripCommandStore';
+import { useAuthStore } from '../../../store/authStore';
+import { installMemoryLocalStorage } from '../../../test/memoryStorage';
+import type { Transportation } from '../../../types/transportation';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
 import type { Lodging } from '../../../types/lodging';
@@ -135,7 +138,13 @@ function LocationProbe() {
 }
 
 function renderChronicle(
-  props: { activities?: Activity[]; lodging?: Lodging[]; onOpenLegacyTab?: () => void; url?: string } = {}
+  props: {
+    activities?: Activity[];
+    lodging?: Lodging[];
+    transportation?: Transportation[];
+    onOpenLegacyTab?: () => void;
+    url?: string;
+  } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenLegacyTab = props.onOpenLegacyTab ?? vi.fn();
@@ -147,7 +156,7 @@ function renderChronicle(
       <TripChronicleView
         trip={trip}
         activities={props.activities ?? []}
-        transportation={[]}
+        transportation={props.transportation ?? []}
         lodging={props.lodging ?? []}
         locations={[]}
         journalEntries={[]}
@@ -261,7 +270,9 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     expect(within(section).getByText('Triage tray')).toBeInTheDocument();
     expect(await within(section).findByText('Cancel the ryokan')).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Import PDF' })).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: 'Overview' })).toBeInTheDocument();
+    // The Overview tab is not linked from the Chronicle any more.
+    expect(within(section).queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
   });
 
   it('opens the Links section of the Essentials view from the Quick access grid', async () => {
@@ -274,19 +285,62 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['Timeline', 'timeline'],
-    ['Journal', 'journal'],
-    ['Food log', 'food-log'],
-    ['Custom', 'custom'],
-    ['No day yet', 'unscheduled'],
-    ['Photo timeline', 'photo-timeline'],
-  ])('opens the %s view from the Quick access grid', async (label, tab) => {
+  it('still opens the No day yet tab from the Quick access grid', async () => {
     const user = userEvent.setup();
     const { onOpenLegacyTab } = renderChronicle();
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(await screen.findByRole('button', { name: 'No day yet' }));
+    expect(onOpenLegacyTab).toHaveBeenCalledWith('unscheduled');
+  });
+
+  it('has no Timeline entry in the Quick access grid', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await screen.findByRole('button', { name: /^Links \(1\)$/ });
+    expect(screen.queryByRole('button', { name: 'Timeline' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Journal', /^Journal/],
+    ['Food log', /^Meals/],
+    ['Custom', /^Custom/],
+  ])('shows the whole trip through its lens from the %s Quick access entry', async (label, lensName) => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    // Starts in the day view.
+    expect(screen.getAllByRole('radio', { name: 'Day' })[0]).toBeChecked();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: label }));
-    expect(onOpenLegacyTab).toHaveBeenCalledWith(tab);
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('radio', { name: 'Whole trip' })[0]).toBeChecked();
+    expect(screen.getByTestId('chronicle-trip-stream')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: lensName, pressed: true }).length).toBeGreaterThan(0);
+  });
+
+  it('narrows the whole trip to custom items from the Custom Quick access entry', async () => {
+    const user = userEvent.setup();
+    const { view } = renderChronicle({
+      activities: [
+        { id: 1, tripId: 10, name: 'Museum', startTime: '2027-03-01T01:00:00.000Z', endTime: null, allDay: false, timezone: null, category: null } as unknown as Activity,
+      ],
+    });
+    await screen.findAllByText('Museum');
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(await screen.findByRole('button', { name: 'Custom' }));
+    const stream = screen.getByTestId('chronicle-trip-stream');
+    expect(await within(stream).findByText('Tea ceremony')).toBeInTheDocument();
+    expect(view.queryByText('Museum')).not.toBeInTheDocument();
+  });
+
+  it('opens the Photos view from the Photo timeline Quick access entry', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(await screen.findByRole('button', { name: 'Photo timeline' }));
+    expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('?view=photos');
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 });
 
@@ -352,7 +406,7 @@ describe('TripChronicleView whole-trip view, overlaps, attention and print', () 
     await screen.findAllByText('Museum');
 
     await user.click(screen.getByRole('button', { name: 'Print' }));
-    await user.click(screen.getByRole('button', { name: /This day/ }));
+    await user.click(screen.getByRole('button', { name: /^This day \(/ }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     let paper = document.body.querySelector('.print-itinerary-wrapper') as HTMLElement;
     expect(within(paper).getByText('Museum')).toBeInTheDocument();
@@ -1067,5 +1121,112 @@ describe('TripChronicleView browse views', () => {
     act(() => useTripCommandStore.getState().post({ kind: 'goto-day', tripId: 10, day: 2 }));
     await waitFor(() => expect(search()).toBe('?day=2027-03-02'));
     expect(screen.queryByText('Budget workspace')).not.toBeInTheDocument();
+  });
+});
+
+describe('TripChronicleView home time and trip summary', () => {
+  const museum = {
+    id: 1,
+    tripId: 10,
+    name: 'Museum',
+    startTime: '2027-03-01T01:00:00.000Z',
+    endTime: null,
+    allDay: false,
+    timezone: null,
+    category: null,
+  } as unknown as Activity;
+  const hotel = {
+    id: 7,
+    tripId: 10,
+    type: 'hotel',
+    name: 'Hotel Alfama',
+    checkInDate: '2027-03-02T06:00:00.000Z',
+    checkOutDate: '2027-03-03T01:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+  } as unknown as Lodging;
+
+  const setUser = (timezone: string) =>
+    useAuthStore.setState({
+      user: { id: 1, timezone } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    installMemoryLocalStorage();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.validateTrip.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    useAuthStore.setState({ user: null });
+  });
+
+  it('shows home time under each time once the toggle is on, and remembers it', async () => {
+    setUser('America/Los_Angeles');
+    const user = userEvent.setup();
+    const first = renderChronicle({ activities: [museum] });
+    await screen.findAllByText('Museum');
+    expect(screen.queryByTestId('home-time')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Show home time' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    // 10:00 AM in Tokyo is 5:00 PM the day before in Los Angeles.
+    expect(first.view.getByTestId('home-time')).toHaveTextContent('5:00 PM PST');
+    expect(localStorage.getItem('chronicle-show-home-time:1')).toBe('1');
+  });
+
+  it('starts with home time on when it was left on, and shows it in the whole-trip stream', async () => {
+    setUser('America/Los_Angeles');
+    localStorage.setItem('chronicle-show-home-time:1', '1');
+    const user = userEvent.setup();
+    const { view } = renderChronicle({ activities: [museum] });
+    await screen.findAllByText('Museum');
+    expect(screen.getByRole('button', { name: 'Show home time' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0]);
+    expect(within(screen.getByTestId('chronicle-trip-stream')).getByTestId('home-time')).toHaveTextContent('PST');
+    expect(view.getAllByTestId('home-time').length).toBeGreaterThan(0);
+  });
+
+  it('hides the toggle when the trip and every item are in the home zone', async () => {
+    setUser('Asia/Tokyo');
+    renderChronicle({ activities: [museum] });
+    await screen.findAllByText('Museum');
+    expect(screen.queryByRole('button', { name: 'Show home time' })).not.toBeInTheDocument();
+  });
+
+  it('shows the toggle when the trip is at home but one item is in another zone', async () => {
+    setUser('Asia/Tokyo');
+    renderChronicle({ activities: [{ ...museum, timezone: 'Europe/Paris' } as Activity] });
+    await screen.findAllByText('Museum');
+    expect(screen.getByRole('button', { name: 'Show home time' })).toBeInTheDocument();
+  });
+
+  it('opens a Next bookings row on its day in Details', async () => {
+    setUser('America/Los_Angeles');
+    const user = userEvent.setup();
+    renderChronicle({ lodging: [hotel] });
+    const row = (await screen.findAllByRole('button', { name: 'Open Hotel Alfama' }))[0];
+    await user.click(row);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('day=2027-03-02'));
+    expect(screen.getByTestId('location').textContent).toContain('item=');
+    expect((await screen.findAllByText('Hotel Alfama')).length).toBeGreaterThan(0);
+  });
+
+  it('prints this day with maps from the Print menu', async () => {
+    const user = userEvent.setup();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    renderChronicle({ activities: [museum] });
+    await screen.findAllByText('Museum');
+    await user.click(screen.getByRole('button', { name: 'Print' }));
+    await user.click(screen.getByRole('button', { name: /^This day with maps \(/ }));
+    // No mapped items in this trip, so there is no map to wait for: the dialog opens.
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    print.mockRestore();
   });
 });

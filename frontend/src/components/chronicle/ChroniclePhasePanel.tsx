@@ -20,11 +20,26 @@ import type { EssentialsSection } from '../../utils/chronicleUrlState';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
 import { deadlineLabel, upcomingDeadlines } from '../../utils/chronicleDeadlines';
 import { formatDateTimeInTimezone } from '../../utils/timezone';
+import type { Lodging } from '../../types/lodging';
+import type { TripStatusType } from '../../types/trip';
+import type { BookingRow } from '../../utils/nextBookings';
+import WeatherRefreshButton from './WeatherRefreshButton';
+import { LocalClock, TripCountdown, UpcomingBookingsList } from './ChronicleTripSummary';
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
-  /** Go: the trip, for refreshing its flights. */
+  /** Go: the trip, for refreshing its flights and weather. */
   tripId?: number;
+  /** Plan: the trip's first day, for the countdown. No date, no countdown. */
+  tripStartDate?: string | null;
+  /** Plan: the countdown only runs for a Planning or Planned trip. */
+  tripStatus?: TripStatusType;
+  /** Plan: the legs the "Next bookings" block lists. */
+  transportation?: Transportation[];
+  /** Plan: the stays the "Next bookings" block lists. */
+  lodging?: Lodging[];
+  /** Plan: a "Next bookings" row was chosen; the Chronicle opens that item on its day. */
+  onOpenBooking?: (booking: BookingRow) => void;
   tripTimezone: string;
   /** Go: the weather for today in the trip's time zone, if the trip has any. */
   todayWeather?: WeatherDisplay;
@@ -209,27 +224,39 @@ function TriageTray(props: ChroniclePhasePanelProps) {
   );
 }
 
-/** Today's weather for the Pocket reference. Nothing when there is no forecast for today. */
-function PocketWeather({ weather }: { weather: WeatherDisplay | undefined }) {
+/**
+ * Today's weather for the Pocket reference, with a way to ask for a fresh forecast. No forecast row
+ * when there is none for today; the refresh action stays (it needs a trip and a QueryClient).
+ */
+function PocketWeather({ weather, tripId }: { weather: WeatherDisplay | undefined; tripId: number | undefined }) {
   const { formatTemperature } = useUnits();
-  if (!hasWeatherTemperature(weather)) return null;
-  const summary = weatherSummary(weather, (value) => formatTemperature(value));
+  const hasForecast = hasWeatherTemperature(weather);
+  if (!hasForecast && tripId === undefined) return null;
   return (
-    <div className="flex items-center justify-between gap-2" data-testid="pocket-weather">
-      <span className="text-slate dark:text-dusk-400">Today</span>
-      <span
-        className="min-w-0 inline-flex items-center gap-1.5 font-semibold text-charcoal dark:text-white"
-        title={summary}
-      >
-        <Icon name={weather.icon} size={16} />
-        <span className="truncate">
-          {weather.conditions ? `${weather.conditions}, ` : ''}
-          {[weather.high, weather.low]
-            .filter((value): value is number => value !== null)
-            .map((value) => formatTemperature(value))
-            .join(' / ')}
-        </span>
-      </span>
+    <div className="space-y-1">
+      {hasForecast && (
+        <div className="flex items-center justify-between gap-2" data-testid="pocket-weather">
+          <span className="text-slate dark:text-dusk-400">Today</span>
+          <span
+            className="min-w-0 inline-flex items-center gap-1.5 font-semibold text-charcoal dark:text-white"
+            title={weatherSummary(weather, (value) => formatTemperature(value))}
+          >
+            <Icon name={weather.icon} size={16} />
+            <span className="truncate">
+              {weather.conditions ? `${weather.conditions}, ` : ''}
+              {[weather.high, weather.low]
+                .filter((value): value is number => value !== null)
+                .map((value) => formatTemperature(value))
+                .join(' / ')}
+            </span>
+          </span>
+        </div>
+      )}
+      {tripId !== undefined && (
+        <div className="flex justify-end">
+          <WeatherRefreshButton tripId={tripId} />
+        </div>
+      )}
     </div>
   );
 }
@@ -298,7 +325,7 @@ function PocketReference(props: ChroniclePhasePanelProps) {
         <span className="text-slate dark:text-dusk-400">Time zone</span>
         <span className="font-semibold text-charcoal dark:text-white">{friendlyZoneLabel(tripTimezone)}</span>
       </div>
-      <PocketWeather weather={props.todayWeather} />
+      <PocketWeather weather={props.todayWeather} tripId={props.tripId} />
       {props.nextFlight && (
         <PocketFlight tripId={props.tripId} flight={props.nextFlight} tripTimezone={tripTimezone} />
       )}
@@ -340,16 +367,41 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
   );
 }
 
+/** Plan: the countdown and the next bookings. Each shows only when it has something to say. */
+function PlanTripSummary(props: ChroniclePhasePanelProps) {
+  return (
+    <>
+      <TripCountdown tripStartDate={props.tripStartDate} tripStatus={props.tripStatus} />
+      {props.onOpenBooking && (
+        <UpcomingBookingsList
+          transportation={props.transportation ?? []}
+          lodging={props.lodging ?? []}
+          tripTimezone={props.tripTimezone}
+          onOpenBooking={props.onOpenBooking}
+        />
+      )}
+    </>
+  );
+}
+
 /** The phase's side card: the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive). */
 export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
   if (props.phase === 'plan') {
     return (
       <div className="space-y-3">
         {props.attention}
+        <PlanTripSummary {...props} />
         <TriageTray {...props} />
       </div>
     );
   }
-  if (props.phase === 'go') return <PocketReference {...props} />;
+  if (props.phase === 'go') {
+    return (
+      <div className="space-y-3">
+        <LocalClock tripTimezone={props.tripTimezone} />
+        <PocketReference {...props} />
+      </div>
+    );
+  }
   return <MemoriesCard {...props} />;
 }

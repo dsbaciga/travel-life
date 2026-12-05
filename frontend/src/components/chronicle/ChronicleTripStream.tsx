@@ -22,6 +22,8 @@ export interface ChronicleTripStreamProps {
   displayCurrency: string;
   /** The trip's time zone, so a row shows its zone only when it differs. */
   tripTimezone?: string;
+  /** The viewer's home zone while "Show home time" is on; rows show their time there too. */
+  homeTimezone?: string | null;
   /** Narrow screens have no side Details panel: this block's details show under its row. */
   inlineInspectKey: string | null;
   renderInspector: (block: ChronicleBlock) => ReactNode;
@@ -53,6 +55,7 @@ interface DaySectionProps {
   selectedKey: string | null;
   displayCurrency: string;
   tripTimezone?: string;
+  homeTimezone?: string | null;
   inlineInspectKey: string | null;
   renderInspector: (block: ChronicleBlock) => ReactNode;
   showNotes: boolean;
@@ -74,6 +77,7 @@ function DaySection({
   selectedKey,
   displayCurrency,
   tripTimezone,
+  homeTimezone,
   inlineInspectKey,
   renderInspector,
   showNotes,
@@ -149,6 +153,7 @@ function DaySection({
                 showNotes={showNotes}
                 displayCurrency={displayCurrency}
                 tripTimezone={tripTimezone}
+                homeTimezone={homeTimezone}
                 overlapsWith={overlaps?.get(block.key)}
                 onClick={() => onSelectBlock(day, block.key)}
                 inlineInspector={isSelectedDay && inlineInspectKey === block.key ? renderInspector(block) : undefined}
@@ -177,6 +182,7 @@ export default function ChronicleTripStream({
   selectedKey,
   displayCurrency,
   tripTimezone,
+  homeTimezone,
   inlineInspectKey,
   renderInspector,
   onSelectBlock,
@@ -247,6 +253,7 @@ export default function ChronicleTripStream({
           selectedKey={day === selectedDay ? selectedKey : null}
           displayCurrency={displayCurrency}
           tripTimezone={tripTimezone}
+          homeTimezone={homeTimezone}
           inlineInspectKey={day === selectedDay ? inlineInspectKey : null}
           renderInspector={renderInspector}
           showNotes={showNotes}

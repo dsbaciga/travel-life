@@ -15,11 +15,13 @@ const LENS_OPTIONS: Array<{ id: ChronicleLens; label: string }> = [
   { id: 'food', label: 'Meals' },
   { id: 'journal', label: 'Journal' },
   { id: 'money', label: 'Expenses' },
+  { id: 'custom', label: 'Custom' },
 ];
 
 function countForLens(blocks: ChronicleBlock[], lens: ChronicleLens): number {
   if (lens === 'all') return blocks.length;
   if (lens === 'money') return blocks.filter((b) => (b.cost ?? 0) > 0).length;
+  if (lens === 'custom') return blocks.filter((b) => b.entityType === 'custom').length;
   return blocks.filter((b) => b.lens === lens).length;
 }
 

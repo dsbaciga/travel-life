@@ -4,6 +4,8 @@ import type { Lodging } from '../types/lodging';
 export interface BookingRow {
   key: string;
   tab: 'transportation' | 'lodging';
+  /** The booking's id, with `tab` naming its kind, so a caller can open the item itself. */
+  entityId: number;
   title: string;
   detail: string | null;
   at: string;
@@ -30,6 +32,7 @@ export function nextBookings(
     rows.push({
       key: `t-${leg.id}`,
       tab: 'transportation',
+      entityId: leg.id,
       title: from && to ? `${from} to ${to}` : titleCase(leg.type),
       detail:
         [titleCase(leg.type), [leg.carrier, leg.vehicleNumber].filter(Boolean).join(' ')]
@@ -45,6 +48,7 @@ export function nextBookings(
     rows.push({
       key: `l-${stay.id}`,
       tab: 'lodging',
+      entityId: stay.id,
       title: stay.name,
       detail: `${titleCase(stay.type)} · check in`,
       at: stay.checkInDate,

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChronicleLensFilter from '../ChronicleLensFilter';
-import type { ChronicleBlock } from '../../../utils/dayChronicle';
+import { filterChronicleBlocks, type ChronicleBlock } from '../../../utils/dayChronicle';
 
 const sampleBlocks: ChronicleBlock[] = [
   {
@@ -83,5 +83,21 @@ describe('ChronicleLensFilter', () => {
     const resetBtn = screen.getByRole('button', { name: 'Reset' });
     await user.click(resetBtn);
     expect(onChange).toHaveBeenCalledWith('all');
+  });
+
+  it('has a Custom lens that counts and selects custom items only', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const withCustom: ChronicleBlock[] = [
+      ...sampleBlocks,
+      { ...sampleBlocks[0], key: 'custom-9', entityType: 'custom', entityId: 9, title: 'Tea ceremony' },
+    ];
+    render(<ChronicleLensFilter blocks={withCustom} activeLens="all" onChange={onChange} />);
+    const chip = screen.getAllByRole('button', { name: /^Custom/ })[0];
+    expect(chip).toHaveTextContent('1');
+    await user.click(chip);
+    expect(onChange).toHaveBeenCalledWith('custom');
+    // A custom item also sits under Activities, but the Custom lens narrows by kind.
+    expect(filterChronicleBlocks(withCustom, 'custom').map((b) => b.key)).toEqual(['custom-9']);
   });
 });

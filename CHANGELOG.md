@@ -20,10 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Photos, Budget and Essentials open inside the Chronicle.** The Days / Places switch now also offers **Photos**, **Budget** and **Essentials** (on a phone the switch scrolls sideways). Photos is the same workspace the Photos tab has. Budget is the full budget, expenses and settle-up. Essentials puts your checklists (every list, with tick boxes), deadlines, links, companions, emergency card and local norms on one page, with a jump list; links such as "Emergency card" open that section. Each view has its own link, so you can bookmark or share it.
+- **Show home time in the Chronicle.** When some times on a trip are in another zone than your own, a **Show home time** button appears in the toolbar. Turn it on and each time also shows on your home clock, in the day list and the whole-trip view. It is remembered for you.
+- **Print with maps.** The Chronicle's **Print** menu now has **This day with maps** and **Whole trip with maps**, which add a small map of each day's places. The print dialog opens once the maps have loaded.
+- **Refresh weather.** **Refresh weather** sits next to today's weather in the Go phase's Pocket reference, in the Essentials side panel and at the top of the Essentials view.
+- **Countdown, next bookings and local time in the Chronicle.** The Plan phase shows how long until your trip starts and your next three bookings (choose one to open it on its day). The Go phase shows the time at your destination next to the time at home.
+- **A Custom filter** in the Chronicle's filter row shows only your custom items.
 - **Your trip's cover photo shows in the trip header.** A small thumbnail sits beside the trip name, and the full photo is at the top of **Trip details**.
 
 ### Changed
 
+- **Journal, Food log and Custom in the Essentials Quick access list now open the whole trip through a filter** (Journal, Meals, Custom) instead of the old tabs, and **Photo timeline** opens the Photos view. The **Timeline** entry and the two **Overview** buttons are gone.
 - **Clearer auto-linking of photos.** The Photos tab button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).
 
 ## [9.0.3] - 2026-12-05

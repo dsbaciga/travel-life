@@ -94,6 +94,11 @@ import ChronicleWeatherChip from './ChronicleWeatherChip';
 import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
+import { friendlyZoneLabel } from './chronicleOptions';
+import WeatherRefreshButton from './WeatherRefreshButton';
+import { useShowHomeTime } from './useShowHomeTime';
+import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
+import type { BookingRow } from '../../utils/nextBookings';
 
 const TripMap = lazy(() => import('../TripMap'));
 const PhotosMapView = lazy(() => import('../PhotosMapView'));
@@ -160,6 +165,13 @@ const BROWSE_OPTIONS: Array<{ value: BrowseView; label: string }> = [
   { value: 'photos', label: 'Photos' },
   { value: 'budget', label: 'Budget' },
   { value: 'essentials', label: 'Essentials' },
+];
+
+/** Essentials "Quick access" entries that are a lens on the whole trip, not a place of their own. */
+const QUICK_LENS_LINKS: Array<{ lens: ChronicleLens; label: string }> = [
+  { lens: 'journal', label: 'Journal' },
+  { lens: 'food', label: 'Food log' },
+  { lens: 'custom', label: 'Custom' },
 ];
 
 /** Where a sticky bar sits: just under the app header (and the trip's floating header). */
@@ -248,6 +260,10 @@ export default function TripChronicleView({
   const tripTimezone = resolveTz(trip.timezone);
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
   const displayCurrency = budgetData?.currency || baseCurrency;
+  // "Home" is the viewer's own zone (their setting, then their browser's), as the countdown reads it.
+  const homeTimezone = resolveTz();
+  const userId = useAuthStore((state) => state.user?.id);
+  const [showHomeTimePref, setShowHomeTimePref] = useShowHomeTime(userId);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
   // Day, open item, view, highlighted place and phase override live in the URL, so a link or a return
@@ -292,7 +308,11 @@ export default function TripChronicleView({
   // The row to bring into view once it is on screen.
   const [scrollTarget, setScrollTarget] = useState<{ day: string; key: string } | null>(null);
   const [viewMode, setViewMode] = useState<ChronicleViewMode>('day');
-  const [printRequest, setPrintRequest] = useState<{ scope: ChroniclePrintScope; id: number } | null>(null);
+  const [printRequest, setPrintRequest] = useState<{
+    scope: ChroniclePrintScope;
+    id: number;
+    withMaps: boolean;
+  } | null>(null);
   // Mobile has no side Inspector: the tapped block expands its Inspector inline.
   const [mobileInspectKey, setMobileInspectKey] = useState<string | null>(null);
   // Details opened on purpose: moves focus to its heading, and what screen readers are told.
@@ -429,6 +449,20 @@ export default function TripChronicleView({
     () => weatherForChronicleDays(weatherByDisplayKey, days),
     [weatherByDisplayKey, days]
   );
+
+  // The "Show home time" toggle only appears when some time on this trip is not in the home zone.
+  const showHomeTimeToggle = useMemo(
+    () =>
+      tripHasTimesAwayFromHome(homeTimezone, tripTimezone, [
+        ...activities.map((a) => resolveEntityTz(a.timezone)),
+        ...transportation.flatMap((t) => [resolveEntityTz(t.startTimezone), resolveEntityTz(t.endTimezone)]),
+        ...lodging.map((l) => resolveEntityTz(l.timezone)),
+        ...customItems.map((c) => resolveEntityTz(c.timezone)),
+      ]),
+    [homeTimezone, tripTimezone, activities, transportation, lodging, customItems, resolveEntityTz]
+  );
+  // Set only while it is on and worth having; rows and the stream add the home time when it is.
+  const homeTimeZone = showHomeTimeToggle && showHomeTimePref ? homeTimezone : null;
 
   // Days are numbered from the trip's start date; a day before or after the trip gets a label, not a number.
   const dayInfo = useMemo(
@@ -973,6 +1007,29 @@ export default function TripChronicleView({
     else setLens(next);
   };
 
+  // Whole trip, narrowed to one kind of item (Essentials "Quick access"). Works from any view and on a
+  // phone, where the Day / Whole trip toggle can be out of sight: it sets the mode itself.
+  const handleShowLens = (next: ChronicleLens) => {
+    void guardDetailsEdits(
+      () => {
+        setMobileSurface('stream');
+        if (!isDaysView) openView('days');
+        setViewMode('trip');
+        setSelectMode(false);
+        setSelectedBulkKeys(new Set());
+        setLens(next);
+      },
+      { closeInline: true, sidePanel: true }
+    );
+  };
+
+  // A "Next bookings" row: go to the booking's day and open it in Details. A stay opens on its check-in day.
+  const handleOpenBooking = (booking: BookingRow) => {
+    const key = chronicleBlockKey(booking.tab, booking.entityId);
+    const day = dayKeyInTimezone(booking.at, booking.timezone);
+    if (key && day && days.includes(day)) handleJumpToBlock(day, key);
+  };
+
   // Every view but Days replaces the stream and the side panel, so unsaved edits in either would be dropped.
   const handleChangeBrowse = (view: BrowseView, section: EssentialsSection | null = null) => {
     if (view === activeView && section === null) return;
@@ -1442,15 +1499,21 @@ export default function TripChronicleView({
                 {link.label}
               </button>
             ))}
+            {QUICK_LENS_LINKS.map((link) => (
+              <button
+                key={link.lens}
+                type="button"
+                onClick={() => handleShowLens(link.lens)}
+                className="btn-ghost-sm justify-start"
+              >
+                {link.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => handleChangeBrowse('photos')} className="btn-ghost-sm justify-start">
+              Photo timeline
+            </button>
             {(
-              [
-                { tab: 'timeline', label: 'Timeline' },
-                { tab: 'journal', label: 'Journal' },
-                { tab: 'food-log', label: 'Food log' },
-                { tab: 'custom', label: 'Custom' },
-                { tab: 'unscheduled', label: 'No day yet' },
-                { tab: 'photo-timeline', label: 'Photo timeline' },
-              ] as Array<{ tab: TabId; label: string }>
+              [{ tab: 'unscheduled', label: 'No day yet' }] as Array<{ tab: TabId; label: string }>
             ).map((link) => (
               <button
                 key={link.tab}
@@ -1462,6 +1525,9 @@ export default function TripChronicleView({
               </button>
             ))}
           </div>
+          <div className="flex justify-end border-t border-gray-100 pt-2 dark:border-dusk-700">
+            <WeatherRefreshButton tripId={trip.id} />
+          </div>
         </div>
       </div>
     );
@@ -1472,6 +1538,11 @@ export default function TripChronicleView({
       phase={phase}
       tripId={trip.id}
       tripTimezone={tripTimezone}
+      tripStartDate={trip.startDate}
+      tripStatus={trip.status}
+      transportation={transportation}
+      lodging={lodging}
+      onOpenBooking={handleOpenBooking}
       todayWeather={todayKey ? weatherByDay[todayKey] : undefined}
       nextFlight={phase === 'go' ? nextUpcomingFlight(transportation, new Date()) : null}
       dayLabel={activeDayShortLabel}
@@ -1558,9 +1629,25 @@ export default function TripChronicleView({
               {selectMode ? 'Done' : 'Select'}
             </button>
           )}
+          {isDaysView && showHomeTimeToggle && (
+            <button
+              type="button"
+              onClick={() => setShowHomeTimePref(!showHomeTimePref)}
+              aria-pressed={showHomeTimePref}
+              title={`Also show each time on your home clock (${friendlyZoneLabel(homeTimezone)})`}
+              className={`btn-ghost-sm ${
+                showHomeTimePref
+                  ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
+                  : ''
+              }`}
+            >
+              <Icon name="timezone" size={16} />
+              Show home time
+            </button>
+          )}
           <ChroniclePrintMenu
             dayLabel={activeDayShortLabel}
-            onPrint={(scope) => setPrintRequest({ scope, id: Date.now() })}
+            onPrint={(scope, withMaps = false) => setPrintRequest({ scope, id: Date.now(), withMaps })}
           />
           <button type="button" onClick={() => handleChangeBrowse('photos')} className="btn-ghost-sm">
             <Icon name="photos" size={16} />
@@ -1728,12 +1815,7 @@ export default function TripChronicleView({
               onChange={(value) => handleChangeBrowse(value)}
               options={BROWSE_OPTIONS}
             />
-            <div className="flex items-center justify-between">
-              <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
-              <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
-                Overview
-              </button>
-            </div>
+            <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
             {days.length === 0 ? (
               <p className="py-2 text-sm text-slate dark:text-dusk-400">
                 Add trip dates or put an item on a day to build your day list.
@@ -1767,11 +1849,6 @@ export default function TripChronicleView({
             <h2 id="chronicle-essentials-heading" className="sr-only">
               Trip essentials
             </h2>
-            <div className="flex justify-end">
-              <button type="button" onClick={() => onOpenLegacyTab('dashboard')} className="btn-link-sm">
-                Overview
-              </button>
-            </div>
             {phasePanel}
           </section>
         )}
@@ -1944,6 +2021,7 @@ export default function TripChronicleView({
                 selectedKey={selectedBlock?.key ?? null}
                 displayCurrency={displayCurrency}
                 tripTimezone={tripTimezone}
+                homeTimezone={homeTimeZone}
                 inlineInspectKey={mobileInspectKey}
                 renderInspector={renderTripInlineInspector}
                 onSelectBlock={handleTripBlockSelect}
@@ -1982,6 +2060,7 @@ export default function TripChronicleView({
                     showNotes={phase === 'relive'}
                     displayCurrency={displayCurrency}
                     tripTimezone={tripTimezone}
+                    homeTimezone={homeTimeZone}
                     overlapsWith={dayOverlaps.get(block.key)}
                     selectMode={selectMode}
                     onToggleSelect={toggleBulkKey}
@@ -2133,6 +2212,7 @@ export default function TripChronicleView({
           days={printDays}
           unscheduled={printRequest.scope === 'trip' ? unscheduledBlocks : undefined}
           defaultCurrency={displayCurrency}
+          showMaps={printRequest.withMaps}
           onDone={() => setPrintRequest(null)}
         />
       )}

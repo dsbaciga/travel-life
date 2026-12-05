@@ -6,6 +6,7 @@ import { formatDateOnly, formatTimeInTimezone, getTimezoneAbbreviation } from '.
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
 import { chronicleSubtitle, chronicleTypeLabel, splitAlsoToday } from './chronicleTypes';
 import { friendlyZoneLabel } from './chronicleOptions';
+import PrintMiniMap from './PrintMiniMap';
 
 export interface ChroniclePrintDay {
   /** YYYY-MM-DD. */
@@ -25,6 +26,21 @@ export interface ChroniclePrintableProps {
   unscheduled?: ChronicleBlock[];
   /** Currency for a cost that has none of its own. */
   defaultCurrency: string;
+  /** Print a small map under each day's heading, with a pin for each of its mapped items. */
+  showMaps?: boolean;
+}
+
+/** Most pins one day's map carries: the static-map URL grows with every pin. */
+const MAX_MAP_PINS = 25;
+
+/** A day's mapped blocks as pins (a transport's start and end both count). */
+function dayMapPoints(blocks: ChronicleBlock[]) {
+  const points: Array<{ latitude: number; longitude: number }> = [];
+  for (const block of blocks) {
+    if (block.point) points.push(block.point);
+    if (block.endPoint) points.push(block.endPoint);
+  }
+  return points.slice(0, MAX_MAP_PINS);
 }
 
 /** One instant for print, with the zone abbreviation only when the zone is not the trip's. */
@@ -55,7 +71,14 @@ function printTimeLabel(block: ChronicleBlock, tripTimezone: string): string | n
  * The paper version of the Chronicle: a day's blocks, or every day's, in the same print styles the
  * Timeline and Daily itineraries use. Each time is shown in its own item's zone.
  */
-export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled = [], defaultCurrency }: ChroniclePrintableProps) {
+export function ChroniclePrintable({
+  tripTitle,
+  tripTimezone,
+  days,
+  unscheduled = [],
+  defaultCurrency,
+  showMaps = false,
+}: ChroniclePrintableProps) {
   const labelFor = (d: ChroniclePrintDay) => d.dayLabel ?? (d.dayNumber != null ? `Day ${d.dayNumber}` : '');
   const single = days.length === 1 ? days[0] : null;
   const subtitle = single
@@ -107,12 +130,24 @@ export function ChroniclePrintable({ tripTitle, tripTimezone, days, unscheduled 
       {days.map((printDay) => {
         const { day, blocks } = printDay;
         const { timed, alsoToday } = splitAlsoToday(blocks);
+        const [firstPin, ...otherPins] = showMaps ? dayMapPoints(blocks) : [];
         return (
         <div key={day} className="print-day">
           <div className="print-day-header">
             <span className="print-day-number">{labelFor(printDay)}</span>
             <span className="print-day-date">{formatDateOnly(day)}</span>
           </div>
+          {firstPin && (
+            <div className="print-item-map" data-testid="print-day-map">
+              <PrintMiniMap
+                latitude={firstPin.latitude}
+                longitude={firstPin.longitude}
+                extraPoints={otherPins}
+                label={labelFor(printDay) || formatDateOnly(day) || undefined}
+                loading="eager"
+              />
+            </div>
+          )}
           {blocks.length === 0 ? (
             <div className="print-day-empty">Nothing planned.</div>
           ) : (
@@ -161,6 +196,22 @@ export function ChroniclePrintMount(printable: ChroniclePrintableProps) {
   );
 }
 
+/** How long a print waits for its map images before printing without them. */
+export const MAP_LOAD_TIMEOUT_MS = 8000;
+
+/** One promise per print-map image that is still loading; each resolves on load or on error. */
+function pendingMapImages(): Promise<void>[] {
+  return Array.from(document.querySelectorAll<HTMLImageElement>('.print-itinerary-wrapper img.print-mini-map-image'))
+    .filter((img) => !img.complete)
+    .map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+        })
+    );
+}
+
 export interface ChroniclePrintHostProps extends ChroniclePrintableProps {
   /** Called once the print dialog has closed, so the host can unmount. */
   onDone: () => void;
@@ -175,9 +226,22 @@ export default function ChroniclePrintHost({ onDone, ...printable }: ChroniclePr
   useEffect(() => {
     const finish = () => onDone();
     window.addEventListener('afterprint', finish, { once: true });
-    // Let the portal paint before the dialog snapshots the page.
-    const frame = requestAnimationFrame(() => window.print());
+    let cancelled = false;
+    let frame = 0;
+    // Let the portal paint before the dialog snapshots the page. Map images come over the network,
+    // so they get a moment to load first (a failed or slow one must not block printing).
+    const pending = pendingMapImages();
+    if (pending.length === 0) {
+      frame = requestAnimationFrame(() => window.print());
+    } else {
+      const timeout = new Promise((resolve) => setTimeout(resolve, MAP_LOAD_TIMEOUT_MS));
+      void Promise.race([Promise.all(pending), timeout]).then(() => {
+        if (cancelled) return;
+        frame = requestAnimationFrame(() => window.print());
+      });
+    }
     return () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       window.removeEventListener('afterprint', finish);
     };
