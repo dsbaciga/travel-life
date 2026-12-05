@@ -56,7 +56,7 @@ import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
 import MarkdownRenderer from '../MarkdownRenderer';
-import StarRating from './StarRating';
+import StarRating from '../ui/StarRating';
 import EmptyState from '../EmptyState';
 import { CHRONICLE_TYPES, chronicleSubtitle } from './chronicleTypes';
 import FieldError from './FieldError';

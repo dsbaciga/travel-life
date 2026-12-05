@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import userService from '../services/user.service';
 import type { SmtpSettingsResponse } from '../services/user.service';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
+import Switch from './ui/Switch';
 
 type SmtpProvider = 'gmail' | 'outlook' | 'sendgrid' | 'mailgun' | 'other';
 
@@ -23,9 +26,9 @@ const PROVIDER_PRESETS: Record<SmtpProvider, ProviderPreset> = {
     host: 'smtp.gmail.com',
     port: 587,
     secure: false,
-    userLabel: 'Gmail Address',
+    userLabel: 'Gmail address',
     userPlaceholder: 'you@gmail.com',
-    passwordLabel: 'App Password',
+    passwordLabel: 'App password',
     instructions: [
       'Go to your Google Account > Security',
       'Enable 2-Step Verification if not already enabled',
@@ -39,7 +42,7 @@ const PROVIDER_PRESETS: Record<SmtpProvider, ProviderPreset> = {
     host: 'smtp.office365.com',
     port: 587,
     secure: false,
-    userLabel: 'Email Address',
+    userLabel: 'Email address',
     userPlaceholder: 'you@outlook.com',
     passwordLabel: 'Password',
     instructions: [
@@ -55,7 +58,7 @@ const PROVIDER_PRESETS: Record<SmtpProvider, ProviderPreset> = {
     secure: false,
     userLabel: 'Username',
     userPlaceholder: '',
-    passwordLabel: 'API Key',
+    passwordLabel: 'API key',
     fixedUser: 'apikey',
     instructions: [
       'Log into your SendGrid account',
@@ -69,9 +72,9 @@ const PROVIDER_PRESETS: Record<SmtpProvider, ProviderPreset> = {
     host: 'smtp.mailgun.org',
     port: 587,
     secure: false,
-    userLabel: 'SMTP Username',
+    userLabel: 'SMTP username',
     userPlaceholder: 'postmaster@your-domain.mailgun.org',
-    passwordLabel: 'SMTP Password',
+    passwordLabel: 'SMTP password',
     instructions: [
       'Log into your Mailgun dashboard',
       'Go to Sending > Domains and select your domain',
@@ -174,7 +177,7 @@ export default function SmtpSettings() {
 
   const handleSave = async () => {
     if (!canSave()) {
-      setMessage({ type: 'error', text: 'Fill in all required fields' });
+      setMessage({ type: 'error', text: 'Fill in the required fields.' });
       return;
     }
 
@@ -262,56 +265,45 @@ export default function SmtpSettings() {
     }
   };
 
+
+  const title = 'Email (SMTP)';
+  const description = 'Send trip invitation emails through your own email provider.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading email settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading email settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Email (SMTP) Settings</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Configure SMTP to send invitation emails. Choose your email provider for automatic setup, or select "Other" for custom SMTP servers.
-      </p>
-
-      {settings?.smtpConfigured && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700 rounded-lg">
-          <p className="text-green-800 dark:text-green-200 font-medium">
-            &#10003; Email is configured
-            {settings.smtpHost && <span className="font-normal text-sm ml-2">({settings.smtpHost})</span>}
-          </p>
-        </div>
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={settings?.smtpConfigured ? { label: 'Connected', tone: 'on' } : { label: 'Not set up', tone: 'off' }}
+    >
+      {settings?.smtpConfigured && settings.smtpHost && (
+        <p className="mb-4 text-xs text-slate dark:text-dusk-400">Sending through {settings.smtpHost}</p>
       )}
 
       {message && (
-        <div className={`mb-4 p-4 rounded-lg ${
-          message.type === 'success'
-            ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-            : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-        }`}>
-          <p className={message.type === 'success'
-            ? 'text-green-800 dark:text-green-200'
-            : 'text-red-800 dark:text-red-200'
-          }>
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
       <div className="space-y-4">
         {/* Provider selector */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+          <label className="label" htmlFor="smtp-provider">
             Email provider
           </label>
           <select
+            id="smtp-provider"
             value={provider}
             onChange={(e) => handleProviderChange(e.target.value as SmtpProvider)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           >
             {Object.entries(PROVIDER_PRESETS).map(([key, p]) => (
               <option key={key} value={key}>{p.label}</option>
@@ -322,135 +314,124 @@ export default function SmtpSettings() {
         {/* Host (only for "Other") */}
         {isOther && (
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-              SMTP Host *
+            <label className="label" htmlFor="smtp-host">
+              SMTP host *
             </label>
             <input
+              id="smtp-host"
               type="text"
               value={host}
               onChange={(e) => setHost(e.target.value)}
               placeholder="smtp.example.com"
-              className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+              className="input"
             />
           </div>
         )}
 
         {/* Port and Secure (only for "Other") */}
         {isOther && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+              <label className="label" htmlFor="smtp-port">
                 Port *
               </label>
               <input
+                id="smtp-port"
                 type="number"
                 value={port}
                 onChange={(e) => setPort(parseInt(e.target.value, 10) || 587)}
                 min={1}
                 max={65535}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+                className="input"
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                Use SSL/TLS
-              </label>
-              <div className="flex items-center h-[42px]">
-                <button
-                  type="button"
-                  onClick={() => setSecure(!secure)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    secure ? 'bg-blue-600' : 'bg-gray-300 dark:bg-dusk-600'
-                  }`}
-                  role="switch"
-                  aria-checked={secure}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      secure ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-                <span className="ml-2 text-sm text-gray-600 dark:text-dusk-400">
-                  {secure ? 'On (port 465)' : 'Off (port 587)'}
-                </span>
-              </div>
-            </div>
+            <Switch
+              checked={secure}
+              onChange={setSecure}
+              label="Use SSL/TLS"
+              description={secure ? 'On (port 465)' : 'Off (port 587)'}
+            />
           </div>
         )}
 
         {/* Username (hidden for SendGrid which uses fixed "apikey") */}
         {!preset.fixedUser && (
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+            <label className="label" htmlFor="smtp-user">
               {preset.userLabel} *
             </label>
             <input
+              id="smtp-user"
               type="text"
               value={user}
               onChange={(e) => setUser(e.target.value)}
               placeholder={preset.userPlaceholder}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+              className="input"
             />
           </div>
         )}
 
         {/* Password / API Key */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+          <label className="label" htmlFor="smtp-password">
             {preset.passwordLabel} *
           </label>
           <input
+            id="smtp-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder={settings?.smtpPasswordSet ? `Enter new ${preset.passwordLabel.toLowerCase()} to update` : `Enter your ${preset.passwordLabel.toLowerCase()}`}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
         </div>
 
         {/* From address (always shown) */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+          <label className="label" htmlFor="smtp-from">
             From address
           </label>
           <input
+            id="smtp-from"
             type="text"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
             placeholder='Travel Life <noreply@example.com>'
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             The "From" address shown on sent emails. Leave blank to use your SMTP username.
           </p>
         </div>
 
         {/* Action buttons */}
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving || !canSave()}
+            className="btn btn-primary btn-sm"
+          >
+            {isSaving ? 'Saving…' : 'Save'}
+          </button>
+
           {settings?.smtpConfigured && (
             <button
+              type="button"
               onClick={handleTest}
               disabled={isTesting || isSaving}
-              className="px-4 py-2 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-ghost-sm"
             >
               {isTesting ? 'Sending…' : 'Send test email'}
             </button>
           )}
 
-          <button
-            onClick={handleSave}
-            disabled={isSaving || !canSave()}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            {isSaving ? 'Saving…' : 'Save settings'}
-          </button>
-
           {settings?.smtpConfigured && (
             <button
+              type="button"
               onClick={handleClear}
               disabled={isSaving}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
               Clear settings
             </button>
@@ -459,18 +440,18 @@ export default function SmtpSettings() {
       </div>
 
       {/* Provider-specific instructions */}
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          Setup Instructions ({preset.label}):
-        </h3>
-        <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-decimal list-inside">
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          How to set up {preset.label}
+        </summary>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
           {preset.instructions.map((step, i) => (
             <li key={i}>{step}</li>
           ))}
         </ol>
-      </div>
+      </details>
 
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

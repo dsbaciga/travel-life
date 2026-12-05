@@ -4,6 +4,8 @@ import userService, {
   type LinkIngestSettingsResponse,
 } from "../services/user.service";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
+import SettingsPanel from "./settings/SettingsPanel";
+import Notice from "./ui/Notice";
 
 /**
  * Settings card for saved-link email ingest.
@@ -67,7 +69,7 @@ export default function LinkIngestSettings() {
     if (!address) return;
 
     if (address === settings.accountEmail.toLowerCase()) {
-      toast.error("Your account email is always trusted — no need to add it");
+      toast.error("Your account email is always trusted, so there's no need to add it.");
       return;
     }
     if (settings.linkIngestSenders.includes(address)) {
@@ -99,49 +101,53 @@ export default function LinkIngestSettings() {
     if (ok) toast.success("Trusted sender removed");
   };
 
+  const title = "Link ingest";
+  const description =
+    "Forward a link to the ingest mailbox and it appears in your saved-links inbox.";
+
   if (loading) {
     return (
-      <div className="card">
-        <div className="animate-pulse h-5 w-40 bg-gray-200 dark:bg-dusk-700 rounded" />
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading…</p>
+      </SettingsPanel>
     );
   }
 
   if (!settings) return null;
 
   return (
-    <div className="card space-y-4">
-      <div>
-        <h3 className="text-lg font-display font-semibold text-charcoal dark:text-dusk-100">
-          Link ingest
-        </h3>
-        <p className="text-sm text-slate dark:text-dusk-400 mt-1">
-          Forward a link to the ingest mailbox and it appears in your saved-links
-          inbox.
-        </p>
-      </div>
-
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={
+        settings.ingestEnabled
+          ? { label: "Connected", tone: "on" }
+          : { label: "Not set up", tone: "off" }
+      }
+    >
       {!settings.ingestEnabled ? (
-        <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-3">
-          <p className="text-sm text-amber-800 dark:text-amber-200">
+        <Notice tone="warning" className="mb-4">
+          <p>
             Email ingest is not configured on the server. Set{" "}
             <code className="font-mono text-xs">IMAP_USER</code> and{" "}
             <code className="font-mono text-xs">IMAP_PASSWORD</code> to enable it.
           </p>
-        </div>
+        </Notice>
       ) : (
-        <div className="rounded-lg bg-parchment dark:bg-navy-900/50 p-3">
+        <div className="mb-4 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
           <p className="eyebrow text-slate dark:text-dusk-400">
             Forward links to
           </p>
-          <p className="font-mono text-sm text-charcoal dark:text-dusk-100 mt-1 break-all">
+          <p className="font-mono text-xs text-charcoal dark:text-white mt-1 break-all">
             {settings.ingestMailbox}
           </p>
         </div>
       )}
 
       <div>
-        <p className="label">Trusted senders</p>
+        <label className="label" htmlFor="link-ingest-sender">
+          Trusted senders
+        </label>
         <p className="text-xs text-slate dark:text-dusk-400 mb-2">
           Mail is only accepted from these addresses. Your account address (
           <span className="font-mono break-all">{settings.accountEmail}</span>) is always
@@ -153,14 +159,14 @@ export default function LinkIngestSettings() {
             {settings.linkIngestSenders.map((address) => (
               <li
                 key={address}
-                className="flex items-center justify-between gap-3 rounded-lg border border-primary-100 dark:border-gold/20 px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-1 dark:border-dusk-700"
               >
-                <span className="font-mono text-sm text-charcoal dark:text-dusk-200 break-all">
+                <span className="font-mono text-xs text-charcoal dark:text-warm-gray break-all">
                   {address}
                 </span>
                 <button
                   type="button"
-                  className="text-xs text-red-600 dark:text-red-400 hover:underline flex-shrink-0"
+                  className="btn-link-danger-sm flex-shrink-0"
                   onClick={() => handleRemove(address)}
                   disabled={saving}
                 >
@@ -175,6 +181,7 @@ export default function LinkIngestSettings() {
           <input
             type="email"
             className="input flex-1"
+            id="link-ingest-sender"
             placeholder="work-address@example.com"
             value={newSender}
             onChange={(e) => setNewSender(e.target.value)}
@@ -187,7 +194,7 @@ export default function LinkIngestSettings() {
           />
           <button
             type="button"
-            className="btn-secondary whitespace-nowrap"
+            className="btn btn-primary btn-sm"
             onClick={handleAdd}
             disabled={saving || !newSender.trim()}
           >
@@ -196,12 +203,12 @@ export default function LinkIngestSettings() {
         </div>
       </div>
 
-      <p className="text-xs text-slate dark:text-dusk-400">
+      <p className="mt-4 text-xs text-slate dark:text-dusk-400">
         A From address can be forged, so treat the mailbox address itself as the
         real secret and avoid sharing it.
       </p>
 
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

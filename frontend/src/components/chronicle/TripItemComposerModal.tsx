@@ -48,7 +48,7 @@ import type { ReceiptScanResult } from '../../services/receiptScan.service';
 import type { Activity } from '../../types/activity';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
-import StarRating from './StarRating';
+import StarRating from '../ui/StarRating';
 import {
   EXPENSE_CATEGORY_OPTIONS,
   STAY_TYPE_OPTIONS,

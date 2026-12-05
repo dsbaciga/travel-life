@@ -1,7 +1,8 @@
-import Icon from './ui/Icon';
 import { useState, useEffect } from 'react';
 import userService from '../services/user.service';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 export default function WeatherSettings() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -82,104 +83,91 @@ export default function WeatherSettings() {
     }
   };
 
+  const title = 'Weather';
+  const description = 'Add your OpenWeatherMap key to show the forecast on each day of a trip.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading weather settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading weather settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Weather settings</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Configure your OpenWeatherMap One Call API 3.0 key to enable weather data for your trips. Weather information will be displayed in the timeline for each day of your trip.
-      </p>
-
-      <div className="mb-4 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-lg">
-        <p className="text-sm text-yellow-800 dark:text-yellow-200">
-          <strong>Note:</strong> This feature requires the <strong>One Call API 3.0</strong> subscription (separate from the free tier).
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={settings?.weatherApiKeySet ? { label: 'Connected', tone: 'on' } : { label: 'Not set up', tone: 'off' }}
+    >
+      <Notice tone="warning" className="mb-4">
+        <p>
+          This needs the <strong>One Call API 3.0</strong> subscription (separate from the free tier).
           It includes 1,000 complimentary daily calls. Historical weather data for past trips requires a paid subscription.
         </p>
-      </div>
-
-      {settings?.weatherApiKeySet && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700 rounded-lg">
-          <p className="text-green-800 dark:text-green-200 font-medium">
-            <Icon name="check" size={16} className="align-text-bottom" /> Weather API key is configured
-          </p>
-        </div>
-      )}
+      </Notice>
 
       {message && (
-        <div className={`mb-4 p-4 rounded-lg ${
-          message.type === 'success'
-            ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-            : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-        }`}>
-          <p className={message.type === 'success'
-            ? 'text-green-800 dark:text-green-200'
-            : 'text-red-800 dark:text-red-200'
-          }>
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-            OpenWeatherMap API Key *
+          <label className="label" htmlFor="weather-api-key">
+            OpenWeatherMap API key *
           </label>
           <input
+            id="weather-api-key"
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={settings?.weatherApiKeySet ? "Enter new API key to update" : "Enter your API key"}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             Your OpenWeatherMap API key (free tier is sufficient)
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={isSaving || !apiKey}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+            className="btn btn-primary btn-sm"
           >
-            {isSaving ? 'Saving…' : 'Save API Key'}
+            {isSaving ? 'Saving…' : 'Save'}
           </button>
 
           {settings?.weatherApiKeySet && (
             <button
+              type="button"
               onClick={handleClearSettings}
               disabled={isSaving}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
-              Clear API Key
+              Clear API key
             </button>
           )}
         </div>
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          How to get your OpenWeatherMap One Call API 3.0 Key:
-        </h3>
-        <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-decimal list-inside">
-          <li>Go to <a href="https://openweathermap.org/api/one-call-3" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-600">openweathermap.org/api/one-call-3</a></li>
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          How to get a key
+        </summary>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
+          <li>Go to <a href="https://openweathermap.org/api/one-call-3" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-teal-300 underline">openweathermap.org/api/one-call-3</a></li>
           <li>Click "Subscribe" and select the One Call API 3.0 plan</li>
           <li>Complete the subscription process (1,000 free daily calls included)</li>
           <li>Navigate to "API keys" in your account dashboard</li>
           <li>Copy your API key and paste it above</li>
           <li>Note: It may take a few minutes for a new API key to become active</li>
         </ol>
-      </div>
+      </details>
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

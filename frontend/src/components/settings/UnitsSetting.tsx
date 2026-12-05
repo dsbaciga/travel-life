@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import toast from "react-hot-toast";
 import userService from "../../services/user.service";
 import { useUpdateUser } from "../../store/authStore";
 import { useUnits } from "../../hooks/useUnits";
 import type { MeasurementSystem } from "../../utils/units";
+import SettingsPanel from "./SettingsPanel";
 
 const OPTIONS: Array<{ value: MeasurementSystem; label: string; hint: string }> = [
   { value: "imperial", label: "Imperial", hint: "Miles and °F" },
@@ -19,7 +20,6 @@ export default function UnitsSetting() {
   const { system } = useUnits();
   const updateUser = useUpdateUser();
   const [saving, setSaving] = useState(false);
-  const groupId = useId();
 
   const choose = async (next: MeasurementSystem) => {
     if (next === system || saving) return;
@@ -36,21 +36,18 @@ export default function UnitsSetting() {
   };
 
   return (
-    <div className="card">
-      <h2 id={groupId} className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-        Units
-      </h2>
-      <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-        How distances and temperatures are shown. Your trips are stored the same either way.
-      </p>
-      <div role="radiogroup" aria-labelledby={groupId} className="flex flex-wrap gap-3">
+    <SettingsPanel
+      title="Units"
+      description="How distances and temperatures are shown. Your trips are stored the same either way."
+    >
+      <div role="radiogroup" aria-label="Units" className="flex flex-wrap gap-3">
         {OPTIONS.map((option) => (
           <label
             key={option.value}
-            className={`flex items-center gap-3 min-h-[44px] px-4 rounded-lg border cursor-pointer ${
+            className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border px-4 ${
               system === option.value
-                ? "border-primary-500 bg-primary-50 dark:border-gold dark:bg-gold/10"
-                : "border-warm-gray dark:border-dusk-600"
+                ? "border-primary-500/50 bg-primary-50 dark:border-gold/40 dark:bg-gold/15"
+                : "border-gray-200 dark:border-dusk-700"
             }`}
           >
             <input
@@ -62,12 +59,12 @@ export default function UnitsSetting() {
               onChange={() => void choose(option.value)}
             />
             <span>
-              <span className="block font-medium text-charcoal dark:text-warm-gray">{option.label}</span>
-              <span className="block text-sm text-slate dark:text-dusk-400">{option.hint}</span>
+              <span className="block text-sm font-medium text-charcoal dark:text-warm-gray">{option.label}</span>
+              <span className="block text-xs text-slate dark:text-dusk-400">{option.hint}</span>
             </span>
           </label>
         ))}
       </div>
-    </div>
+    </SettingsPanel>
   );
 }

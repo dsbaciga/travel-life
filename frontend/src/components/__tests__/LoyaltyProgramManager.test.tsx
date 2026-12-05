@@ -100,10 +100,10 @@ describe('LoyaltyProgramManager', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: /Add program|\+ Add/ }))[0]);
     const dialog = await screen.findByRole('dialog');
 
-    await userEvent.type(within(dialog).getByLabelText('Program Name *'), 'SkyMiles');
-    await userEvent.type(within(dialog).getByLabelText('Airline / Hotel / Brand *'), 'Delta Air Lines');
+    await userEvent.type(within(dialog).getByLabelText('Program name *'), 'SkyMiles');
+    await userEvent.type(within(dialog).getByLabelText('Airline, hotel or brand *'), 'Delta Air Lines');
     await userEvent.type(within(dialog).getByLabelText('Other names'), 'Delta, ,DL');
-    await userEvent.type(within(dialog).getByLabelText('Membership Number *'), '9876543210');
+    await userEvent.type(within(dialog).getByLabelText('Membership number *'), '9876543210');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add program' }));
 
     await waitFor(() => expect(loyaltyProgramService.create).toHaveBeenCalled());
@@ -129,7 +129,7 @@ describe('LoyaltyProgramManager', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Edit SkyMiles' }));
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).getByLabelText('Membership Number *')).toHaveValue('9876543210');
+    expect(within(dialog).getByLabelText('Membership number *')).toHaveValue('9876543210');
     const tier = within(dialog).getByLabelText('Status tier');
     await userEvent.clear(tier);
     await userEvent.type(tier, 'Platinum');

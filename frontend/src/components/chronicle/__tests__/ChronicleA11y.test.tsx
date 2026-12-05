@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import StarRating from '../StarRating';
+import StarRating from '../../ui/StarRating';
 import ChronicleDayList from '../ChronicleDayList';
 import KeyboardShortcutsHelp from '../../KeyboardShortcutsHelp';
 import { useKeyboardShortcuts, useRegisterShortcuts } from '../../../hooks/useKeyboardShortcuts';

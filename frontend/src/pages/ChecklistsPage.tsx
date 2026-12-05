@@ -222,7 +222,7 @@ export default function ChecklistsPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-cream dark:bg-navy-900">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <LoadingSpinner.FullPage message="Loading checklists…" />
         </div>
       </div>
@@ -231,11 +231,12 @@ export default function ChecklistsPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
           title="Checklists"
           subtitle="Track your travel achievements"
           backLink={LIBRARY_BACK_LINK}
+          size="compact"
           action={{
             label: showCreateForm ? 'Cancel' : 'Create custom list',
             icon: showCreateForm ? 'close' : 'add',
@@ -245,8 +246,8 @@ export default function ChecklistsPage() {
         />
 
         {showCreateForm && (
-          <div className="card mb-8">
-            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
+          <div className="panel mb-6">
+            <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4">
               Create custom checklist
             </h2>
             <form onSubmit={handleCreateChecklist}>
@@ -299,13 +300,13 @@ export default function ChecklistsPage() {
                 </p>
               </div>
               <div className="flex gap-2">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary btn-sm">
                   Create checklist
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCreateForm(false)}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>
@@ -323,23 +324,23 @@ export default function ChecklistsPage() {
             onAction={handleInitializeDefaults}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {checklists.map((checklist) => (
               <Link
                 key={checklist.id}
                 to={`/checklists/${checklist.id}`}
-                className="card-interactive block focus-ring"
+                className="panel block focus-ring transition-colors hover:border-primary-300 dark:hover:border-dusk-500"
               >
                 <div>
                   <div className="flex justify-between items-start mb-4">
                     <div className="flex items-center gap-2">
-                      <Icon name={getChecklistIcon(checklist.type)} size={32} />
+                      <Icon name={getChecklistIcon(checklist.type)} size={28} />
                       <div>
-                        <h3 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray">
+                        <h3 className="font-display text-base font-semibold text-charcoal dark:text-white">
                           {checklist.name}
                         </h3>
                         {checklist.description && (
-                          <p className="text-sm text-slate dark:text-dusk-400 mt-1">
+                          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
                             {checklist.description}
                           </p>
                         )}
@@ -352,18 +353,18 @@ export default function ChecklistsPage() {
                           e.stopPropagation();
                           handleDeleteChecklist(checklist.id);
                         }}
-                        className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
+                        className="btn-link-danger-sm min-w-[36px] justify-center"
                         title="Delete checklist"
                         aria-label="Delete checklist"
                       >
-                        <Icon name="delete" size={20} />
+                        <Icon name="delete" size={18} />
                       </button>
                     )}
                   </div>
 
                   {checklist.stats && (
                     <div className="mt-4">
-                      <div className="flex justify-between text-sm text-slate dark:text-dusk-400 mb-2">
+                      <div className="flex justify-between text-xs tabular-nums text-slate dark:text-dusk-400 mb-2">
                         <span>
                           {checklist.stats.checked} / {checklist.stats.total} completed
                         </span>
@@ -389,7 +390,7 @@ export default function ChecklistsPage() {
           <div className="mt-8 pt-6 border-t border-warm-gray dark:border-dusk-700">
             <button
               onClick={handleOpenRemoveModal}
-              className="focus-ring inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm text-slate dark:text-dusk-400 hover:text-red-600 dark:hover:text-red-400"
+              className="btn-link-danger-sm"
             >
               Remove default checklists
             </button>

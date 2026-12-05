@@ -494,7 +494,7 @@ choices instead of `window.confirm`:
 `PageHeader` (`src/components/PageHeader.tsx`) is the standard page title block:
 `title`, `subtitle`, `backLink` (`{ label, href }`), `action` and `secondaryActions`
 (each `{ label, onClick | href, variant: 'primary' | 'secondary' | 'danger', icon, disabled, title }`)
-and `rightContent`. The title is `text-3xl font-bold`; actions render as
+and `rightContent`. The title is the trip header's size (`text-xl sm:text-2xl font-semibold`, display face); actions render as
 `btn btn-primary` / `btn-secondary` / `btn-danger`. `PageHeader.Section` is the compact
 variant for cards and sections.
 
@@ -698,6 +698,27 @@ instead: gold text on a gold wash, `.chip-active`, a gold border.
 - Arrow keys, Home and End move between segments. The active segment is tinted, never solid.
 
 The trip page's view switch (Days, Places, Photos, Budget, Essentials) is a `toggle` in the toolbar; the side panel's tabs are the `tabs` variant ([Tabs](#tabs)).
+
+**Where it applies.** Workspace density now also covers the Library pages and Settings, not only the
+trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes and the shared pieces below.
+
+#### Shared building blocks
+
+- `PageHeader` (`components/PageHeader.tsx`) takes `size="compact"` to render its `action` and
+  `secondaryActions` as `btn-sm` buttons with 16px icons. The title is the same size either way. Its back link
+  matches `LibraryBackLink`.
+- `Notice` (`components/ui/Notice.tsx`) is a flat, tinted inline message: `tone` is `info`, `warning`,
+  `success` or `error`, with an optional bold `title`. Success has `role="status"` and error has
+  `role="alert"` by default; info and warning have none. A passed `role` wins.
+- `Switch` (`components/ui/Switch.tsx`) is a labelled on/off setting: `checked`, `onChange(next)`,
+  `label`, optional `description`, `disabled` and `id`. It has a 44px touch target and the on state is
+  primary (gold in dark mode), matching the old hand-built switches.
+- `SettingsPanel` (`components/settings/SettingsPanel.tsx`) is a `.panel` section labelled by its
+  heading (`title`, optional `description`, `headingLevel` 2 or 3). `status` (`{ label, tone: 'on' | 'off' | 'warning' }`)
+  renders a small non-interactive pill and `actions` sits beside it.
+  Pass `collapsible` (or wrap a list of panels in `SettingsPanelCollapsibleContext`, as the
+  Integrations tab does) to draw it as a row that opens on click: title and status stay visible, the
+  description and body show when open. The body stays mounted while closed.
 
 **Chronicle row anatomy** (`components/chronicle/ChronicleBlockRow.tsx`), left to right:
 

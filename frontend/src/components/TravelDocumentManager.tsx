@@ -5,11 +5,11 @@ import type {
   TravelDocument,
   DocumentType,
   CreateTravelDocumentInput,
+  ExpirationStatus,
 } from '../types/travelDocument';
 import {
   DOCUMENT_TYPES,
   DOCUMENT_TYPE_LABELS,
-  getExpirationStatusClasses,
   getExpirationStatusLabel,
   getDocumentTypeIcon,
 } from '../types/travelDocument';
@@ -19,6 +19,9 @@ import { useSubmitLock } from "../hooks/useSubmitLock";
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import Modal from './Modal';
 import EmptyState from './EmptyState';
+import LoadingSpinner from './LoadingSpinner';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 interface DocumentFormData {
   type: DocumentType;
@@ -65,6 +68,24 @@ const COMMON_COUNTRIES = [
   'South Korea',
   'Netherlands',
 ];
+
+/** Tinted pill for a document's expiry status. */
+function expirationPillClasses(status: ExpirationStatus | undefined): string {
+  switch (status) {
+    case 'expired':
+    case 'critical':
+      return 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-200';
+    case 'warning':
+    case 'caution':
+      return 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200';
+    case 'valid':
+    default:
+      return 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-200';
+  }
+}
+
+const CHECKBOX_CLASSES =
+  'rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dusk-600 dark:bg-navy-900 dark:focus:ring-gold/60';
 
 export default function TravelDocumentManager() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -203,33 +224,37 @@ export default function TravelDocumentManager() {
   }, {} as Record<DocumentType, TravelDocument[]>);
 
   if (loading) {
-    return <div className="text-center py-4">Loading documents…</div>;
+    return (
+      <SettingsPanel title="Travel documents">
+        <LoadingSpinner label="Loading documents…" className="py-6" />
+      </SettingsPanel>
+    );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-          Travel documents
-        </h2>
-        {documents.length > 0 && (
-        <button onClick={openCreateForm} className="btn btn-primary text-sm sm:text-base whitespace-nowrap">
-          <span className="sm:hidden">+ Add</span>
-          <span className="hidden sm:inline">+ Add document</span>
-        </button>
-        )}
-      </div>
-
+    <SettingsPanel
+      title="Travel documents"
+      actions={
+        documents.length > 0 ? (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className="btn btn-primary whitespace-nowrap btn-sm"
+          >
+            <Icon name="add" size={16} />
+            <span className="sm:hidden">Add</span>
+            <span className="hidden sm:inline">Add document</span>
+          </button>
+        ) : undefined
+      }
+    >
       {/* Privacy notice */}
-      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-1">
-          Privacy note
-        </h3>
-        <p className="text-sm text-blue-800 dark:text-blue-200">
+      <Notice title="Privacy note" className="mb-4">
+        <p>
           Document numbers are optional and stored securely. Only the last 4 characters are ever
           displayed in the interface.
         </p>
-      </div>
+      </Notice>
 
       {/* Document Form Modal */}
       <Modal
@@ -259,8 +284,8 @@ export default function TravelDocumentManager() {
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="doc-type" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                Document Type *
+              <label htmlFor="doc-type" className="label">
+                Document type *
               </label>
               <select
                 id="doc-type"
@@ -277,8 +302,8 @@ export default function TravelDocumentManager() {
               </select>
             </div>
             <div>
-              <label htmlFor="doc-country" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-                Issuing Country *
+              <label htmlFor="doc-country" className="label">
+                Issuing country *
               </label>
               <input
                 type="text"
@@ -300,8 +325,8 @@ export default function TravelDocumentManager() {
           </div>
 
           <div>
-            <label htmlFor="doc-name" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-              Name / Description *
+            <label htmlFor="doc-name" className="label">
+              Name or description *
             </label>
             <input
               type="text"
@@ -309,15 +334,15 @@ export default function TravelDocumentManager() {
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               className="input"
-              placeholder="e.g., Main Passport, Schengen Visa"
+              placeholder="e.g., Main passport, Schengen visa"
               maxLength={500}
               required
             />
           </div>
 
           <div>
-            <label htmlFor="doc-number" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-              Document Number (optional)
+            <label htmlFor="doc-number" className="label">
+              Document number (optional)
             </label>
             <input
               type="text"
@@ -329,7 +354,7 @@ export default function TravelDocumentManager() {
               maxLength={255}
               disabled={formData.clearDocumentNumber}
             />
-            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+            <p className="mt-1 text-xs text-slate dark:text-dusk-400">
               Only the last 4 characters will be displayed for privacy.
             </p>
             {editingDocumentId && (
@@ -344,9 +369,9 @@ export default function TravelDocumentManager() {
                       documentNumber: e.target.checked ? '' : formData.documentNumber,
                     })
                   }
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-dusk-600 dark:bg-dusk-700 dark:focus:ring-blue-400"
+                  className={CHECKBOX_CLASSES}
                 />
-                <span className="ml-2 text-xs text-gray-700 dark:text-dusk-300">
+                <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
                   Remove the saved document number
                 </span>
               </label>
@@ -355,7 +380,7 @@ export default function TravelDocumentManager() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="doc-issue-date" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+              <label htmlFor="doc-issue-date" className="label">
                 Issue date
               </label>
               <input
@@ -367,7 +392,7 @@ export default function TravelDocumentManager() {
               />
             </div>
             <div>
-              <label htmlFor="doc-expiry-date" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+              <label htmlFor="doc-expiry-date" className="label">
                 Expiry date
               </label>
               <input
@@ -381,7 +406,7 @@ export default function TravelDocumentManager() {
           </div>
 
           <div>
-            <label htmlFor="doc-alert-days" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+            <label htmlFor="doc-alert-days" className="label">
               Alert days before expiry
             </label>
             <select
@@ -400,7 +425,7 @@ export default function TravelDocumentManager() {
           </div>
 
           <div>
-            <label htmlFor="doc-notes" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+            <label htmlFor="doc-notes" className="label">
               Notes
             </label>
             <textarea
@@ -420,13 +445,13 @@ export default function TravelDocumentManager() {
                 type="checkbox"
                 checked={formData.isPrimary}
                 onChange={(e) => setFormData({ ...formData, isPrimary: e.target.checked })}
-                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-dusk-600 dark:bg-dusk-700 dark:focus:ring-blue-400"
+                className={CHECKBOX_CLASSES}
               />
-              <span className="ml-2 text-sm text-gray-700 dark:text-dusk-300">
+              <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
                 Primary document of this type
               </span>
             </label>
-            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1 ml-6">
+            <p className="mt-1 ml-6 text-xs text-slate dark:text-dusk-400">
               Primary documents are used for trip validation checks.
             </p>
           </div>
@@ -445,87 +470,87 @@ export default function TravelDocumentManager() {
       ) : (
         <div className="space-y-6">
           {(Object.entries(groupedDocuments) as [DocumentType, TravelDocument[]][]).map(([type, docs]) => (
-            <div key={type} className="bg-white dark:bg-dusk-800 rounded-lg shadow p-4">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Icon name={getDocumentTypeIcon(type)} />
+            <div key={type}>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-charcoal dark:text-white">
+                <Icon name={getDocumentTypeIcon(type)} size={16} />
                 {DOCUMENT_TYPE_LABELS[type]}s
-                <span className="text-sm font-normal text-gray-500 dark:text-dusk-400">
+                <span className="font-normal tabular-nums text-slate dark:text-dusk-400">
                   ({docs.length})
                 </span>
               </h3>
-              <div className="space-y-3">
+              <ul className="mt-2 divide-y divide-gray-200 dark:divide-dusk-700">
                 {docs.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className={`border rounded-lg p-4 ${
-                      doc.isPrimary
-                        ? 'border-blue-300 dark:border-blue-700 bg-blue-50/50 dark:bg-blue-900/10'
-                        : 'border-gray-200 dark:border-dusk-700'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap mb-2">
-                          <h4 className="font-semibold text-gray-900 dark:text-white break-words min-w-0">{doc.name}</h4>
+                  <li key={doc.id} className="py-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <h4 className="min-w-0 break-words font-display text-base font-semibold text-charcoal dark:text-white">
+                            {doc.name}
+                          </h4>
                           {doc.isPrimary && (
-                            <span className="text-xs bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full">
+                            <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 dark:bg-gold/15 dark:text-gold">
                               Primary
                             </span>
                           )}
                           <span
-                            className={`text-xs px-2 py-0.5 rounded-full ${getExpirationStatusClasses(doc.expirationStatus)}`}
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${expirationPillClasses(doc.expirationStatus)}`}
                           >
                             {getExpirationStatusLabel(doc.expirationStatus, doc.daysUntilExpiry)}
                           </span>
                         </div>
-                        <div className="text-sm text-gray-600 dark:text-dusk-400 space-y-1">
+                        <div className="space-y-1 text-sm text-charcoal dark:text-warm-gray">
                           <p>
                             <span className="font-medium">Country:</span> {doc.issuingCountry}
                           </p>
                           {doc.documentNumber && (
                             <p>
-                              <span className="font-medium">Number:</span> {doc.documentNumber}
+                              <span className="font-medium">Number:</span>{' '}
+                              <span className="tabular-nums">{doc.documentNumber}</span>
                             </p>
                           )}
                           {doc.expiryDate && (
                             <p>
                               <span className="font-medium">Expires:</span>{' '}
-                              {new Date(doc.expiryDate + 'T00:00:00').toLocaleDateString()}
+                              <span className="tabular-nums">
+                                {new Date(doc.expiryDate + 'T00:00:00').toLocaleDateString()}
+                              </span>
                             </p>
                           )}
                           {doc.notes && (
-                            <p className="text-gray-500 dark:text-dusk-400 mt-1 line-clamp-2">
+                            <p className="mt-1 line-clamp-2 text-xs text-slate dark:text-dusk-400">
                               {doc.notes}
                             </p>
                           )}
                         </div>
                       </div>
-                      <div className="flex gap-2 flex-shrink-0">
+                      <div className="flex flex-shrink-0 gap-1">
                         <button
+                          type="button"
                           onClick={() => startEdit(doc)}
-                          className="px-3 py-1 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800"
+                          className="btn-link-sm"
                           aria-label={`Edit ${doc.name}`}
                         >
                           Edit
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(doc)}
-                          className="px-3 py-1 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800"
+                          className="btn-link-danger-sm"
                           aria-label={`Delete ${doc.name}`}
                         >
                           Delete
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ))}
         </div>
       )}
 
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

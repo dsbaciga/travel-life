@@ -131,8 +131,8 @@ export default function ChecklistDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <LoadingSpinner.FullPage message="Loading checklist…" />
         </div>
       </div>
@@ -141,8 +141,8 @@ export default function ChecklistDetailPage() {
 
   if (!checklist) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <EmptyState
             icon="checklist"
             message="We can't find that checklist"
@@ -174,30 +174,30 @@ export default function ChecklistDetailPage() {
   const renderItem = (item: ChecklistItem, isChecked: boolean) => (
     <div
       key={item.id}
-      className={`flex items-start gap-3 p-4 rounded-lg transition-colors ${
+      className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
         isChecked
-          ? "bg-primary-50 dark:bg-gold/10"
-          : "bg-white dark:bg-dusk-700"
-      } hover:shadow-md`}
+          ? "border-primary-500/30 bg-primary-50 hover:border-primary-500/50 dark:border-gold/30 dark:bg-gold/10 dark:hover:border-gold/50"
+          : "border-gray-200 bg-white hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-800 dark:hover:border-dusk-500"
+      }`}
     >
       <input
         type="checkbox"
         checked={item.isChecked}
         onChange={() => handleToggleItem(item)}
-        className="w-5 h-5 text-primary-600 rounded focus:ring-primary-500 dark:focus:ring-gold mt-0.5"
+        className="focus-ring w-5 h-5 text-primary-600 rounded mt-0.5"
         aria-label={`Toggle ${item.name}`}
       />
       <div className="flex-1 min-w-0">
-        <div className="font-medium text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere]">
+        <div className="text-sm font-medium text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere]">
           {item.name}
         </div>
         {item.description && (
-          <div className="text-sm text-slate dark:text-dusk-400 mt-1 break-words [overflow-wrap:anywhere]">
+          <div className="text-xs text-slate dark:text-dusk-400 mt-1 break-words [overflow-wrap:anywhere]">
             {item.description}
           </div>
         )}
         {item.checkedAt && (
-          <div className="text-xs text-slate dark:text-dusk-400 mt-1">
+          <div className="text-xs tabular-nums text-slate dark:text-dusk-400 mt-1">
             Checked: {new Date(item.checkedAt).toLocaleDateString()}
           </div>
         )}
@@ -205,20 +205,20 @@ export default function ChecklistDetailPage() {
       {!item.isDefault && (
         <button
           onClick={() => handleDeleteItem(item.id)}
-          className="focus-ring inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
+          className="btn-link-danger-sm min-w-[36px] flex-shrink-0 justify-center"
           title="Delete item"
           aria-label="Delete item"
         >
-          <Icon name="delete" size={20} />
+          <Icon name="delete" size={18} />
         </button>
       )}
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-      <div className="max-w-[1600px] mx-auto px-6 py-8">
-        <div className="mb-8">
+    <div className="min-h-screen bg-cream dark:bg-navy-900">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+        <div className="mb-6">
           <Breadcrumbs
             items={[
               { label: 'Checklists', href: '/checklists' },
@@ -234,13 +234,13 @@ export default function ChecklistDetailPage() {
                     type="text"
                     value={checklistName}
                     onChange={(e) => setChecklistName(e.target.value)}
-                    className="input text-xl sm:text-3xl font-bold sm:flex-1 min-w-0"
+                    className="input text-xl sm:text-2xl font-semibold sm:flex-1 min-w-0"
                     autoFocus
                     aria-label="Checklist name"
                     placeholder="Enter checklist name"
                   />
                   <div className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
-                    <button onClick={handleSaveName} className="btn btn-primary">
+                    <button onClick={handleSaveName} className="btn btn-primary btn-sm">
                       Save
                     </button>
                     <button
@@ -248,7 +248,7 @@ export default function ChecklistDetailPage() {
                         setEditingName(false);
                         setChecklistName(checklist.name);
                       }}
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm"
                     >
                       Cancel
                     </button>
@@ -256,13 +256,13 @@ export default function ChecklistDetailPage() {
                 </div>
               ) : (
                 <div className="flex gap-2 items-center min-w-0">
-                  <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere] min-w-0">
+                  <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere] min-w-0">
                     {checklist.name}
                   </h1>
                   {!checklist.isDefault && (
                     <button
                       onClick={() => setEditingName(true)}
-                      className="focus-ring inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200"
+                      className="focus-ring inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white"
                       aria-label="Edit name"
                     >
                       <Icon name="edit" size={20} />
@@ -271,7 +271,7 @@ export default function ChecklistDetailPage() {
                 </div>
               )}
               {checklist.description && (
-                <p className="text-slate dark:text-dusk-400 mt-2 break-words [overflow-wrap:anywhere]">
+                <p className="text-sm text-slate dark:text-dusk-400 mt-2 break-words [overflow-wrap:anywhere]">
                   {checklist.description}
                 </p>
               )}
@@ -279,8 +279,8 @@ export default function ChecklistDetailPage() {
           </div>
 
           {checklist.stats && (
-            <div className="card mt-4 p-4">
-              <div className="flex justify-between text-sm text-slate dark:text-dusk-400 mb-2">
+            <div className="panel mt-4">
+              <div className="flex justify-between text-sm tabular-nums text-slate dark:text-dusk-400 mb-2">
                 <span>
                   {checklist.stats.checked} / {checklist.stats.total} completed
                 </span>
@@ -298,7 +298,7 @@ export default function ChecklistDetailPage() {
           )}
         </div>
 
-        <div className="card mb-6">
+        <div className="panel mb-6">
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
             <input
               type="text"
@@ -312,9 +312,9 @@ export default function ChecklistDetailPage() {
             {(isAirports || !showAddForm) && (
               <button
                 onClick={() => setShowAddForm(!showAddForm)}
-                className="btn btn-primary"
+                className="btn btn-primary btn-sm"
               >
-                <Icon name={showAddForm ? "close" : "add"} size={20} className="mr-1 align-text-bottom" />
+                <Icon name={showAddForm ? "close" : "add"} size={16} />
                 {showAddForm
                   ? "Cancel"
                   : isAirports
@@ -335,7 +335,7 @@ export default function ChecklistDetailPage() {
           {showAddForm && !isAirports && (
             <form
               onSubmit={handleAddItem}
-              className="mb-6 p-4 bg-parchment dark:bg-dusk-700 rounded-lg"
+              className="mb-6 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900"
             >
               <div className="mb-3">
                 <label className="label">
@@ -363,13 +363,13 @@ export default function ChecklistDetailPage() {
                 />
               </div>
               <div className="flex gap-2">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary btn-sm">
                   Add item
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>
@@ -390,12 +390,12 @@ export default function ChecklistDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Unchecked Items Column */}
               <div className="min-w-0">
-                <h2 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray mb-3">
+                <h2 className="font-display text-lg font-semibold tabular-nums text-charcoal dark:text-white mb-3">
                   To do ({unchecked.length})
                 </h2>
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {unchecked.length === 0 ? (
-                    <div className="text-center py-8 text-slate dark:text-dusk-400">
+                    <div className="text-center py-8 text-sm text-slate dark:text-dusk-400">
                       All items checked!
                     </div>
                   ) : (
@@ -406,12 +406,12 @@ export default function ChecklistDetailPage() {
 
               {/* Checked Items Column */}
               <div className="min-w-0">
-                <h2 className="font-display text-lg font-semibold text-charcoal dark:text-warm-gray mb-3">
+                <h2 className="font-display text-lg font-semibold tabular-nums text-charcoal dark:text-white mb-3">
                   Completed ({checked.length})
                 </h2>
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {checked.length === 0 ? (
-                    <div className="text-center py-8 text-slate dark:text-dusk-400">
+                    <div className="text-center py-8 text-sm text-slate dark:text-dusk-400">
                       No completed items yet
                     </div>
                   ) : (

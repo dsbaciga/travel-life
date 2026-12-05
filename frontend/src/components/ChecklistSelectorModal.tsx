@@ -118,7 +118,7 @@ export default function ChecklistSelectorModal({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-sm"
             >
               Cancel
             </button>
@@ -126,7 +126,7 @@ export default function ChecklistSelectorModal({
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting || selectedTypes.size === 0}
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
             >
               {isSubmitting
                 ? mode === 'add'
@@ -156,10 +156,10 @@ export default function ChecklistSelectorModal({
           {filteredChecklists.map((checklist) => (
             <label
               key={checklist.type}
-              className={`block min-h-[44px] cursor-pointer rounded-lg border p-4 transition-colors ${
+              className={`focus-ring block min-h-[44px] cursor-pointer rounded-xl border p-3 transition-colors ${
                 selectedTypes.has(checklist.type)
-                  ? 'border-primary-500 bg-primary-50 dark:border-gold dark:bg-gold/10'
-                  : 'border-warm-gray dark:border-dusk-700 hover:border-dusk-300 dark:hover:border-dusk-600'
+                  ? 'border-primary-500/50 bg-primary-50 dark:border-gold/40 dark:bg-gold/15'
+                  : 'border-gray-200 bg-cream hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-900 dark:hover:border-dusk-500'
               }`}
             >
               <div className="flex items-start gap-3">
@@ -172,11 +172,11 @@ export default function ChecklistSelectorModal({
                 <div className="flex-1">
                   <div className="mb-1 flex items-center gap-2">
                     <Icon name={getChecklistIcon(checklist.type)} size={24} />
-                    <span className="font-semibold text-charcoal dark:text-warm-gray">
+                    <span className="font-display text-base font-semibold text-charcoal dark:text-white">
                       {checklist.name}
                     </span>
                   </div>
-                  <p className="text-sm text-slate dark:text-dusk-400">
+                  <p className="text-xs text-slate dark:text-dusk-400">
                     {checklist.description}
                   </p>
                 </div>

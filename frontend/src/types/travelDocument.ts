@@ -128,7 +128,7 @@ export function getExpirationStatusLabel(status: ExpirationStatus | undefined, d
     case 'critical':
       return `${daysUntilExpiry} day${daysUntilExpiry === 1 ? '' : 's'} left`;
     case 'warning':
-      return `${Math.ceil(daysUntilExpiry / 30)} month${daysUntilExpiry > 60 ? 's' : ''} left`;
+      return `${Math.ceil(daysUntilExpiry / 30)} month${Math.ceil(daysUntilExpiry / 30) === 1 ? '' : 's'} left`;
     case 'caution':
       return `${Math.ceil(daysUntilExpiry / 30)} months left`;
     case 'valid':

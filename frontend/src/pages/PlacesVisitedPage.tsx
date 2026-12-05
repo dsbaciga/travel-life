@@ -148,13 +148,13 @@ export default function PlacesVisitedPage() {
     // the bottom nav is hidden.
     <div className="h-[calc(100vh-8.25rem)] h-[calc(100dvh-8.25rem-env(safe-area-inset-bottom))] sm:h-[calc(100vh-9.25rem)] sm:h-[calc(100dvh-9.25rem-env(safe-area-inset-bottom))] md:h-[calc(100vh-5rem)] md:h-[calc(100dvh-5rem)] flex flex-col">
       {/* Header — compact on mobile so the map keeps the screen */}
-      <div className="bg-white dark:bg-dusk-800 border-b border-warm-gray dark:border-dusk-700 px-4 py-2 md:py-4">
+      <div className="bg-white dark:bg-navy-800 border-b border-gray-200 dark:border-dusk-700 px-4 py-2 md:py-4">
         <div className="max-w-[1600px] mx-auto">
           {/* Small and tight here: this header is kept short so the map keeps the screen. */}
           <LibraryBackLink className="text-sm !mb-0 md:!mb-1" />
           <div className="flex justify-between items-center gap-3">
             <div className="min-w-0">
-              <h1 className="font-display text-xl md:text-3xl font-bold text-charcoal dark:text-warm-gray truncate">
+              <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray truncate">
                 Places
               </h1>
               <p className="text-sm md:text-base text-slate dark:text-dusk-400 md:mt-1 truncate tabular-nums">
@@ -242,7 +242,7 @@ export default function PlacesVisitedPage() {
                 }
               />
               {displayedLocations.length === 0 && !allLoading && (
-                <div className="pointer-events-auto absolute inset-x-4 bottom-6 z-[400] mx-auto w-fit max-w-sm rounded-xl bg-white/95 dark:bg-navy-800/95 border border-primary-500/15 dark:border-navy-700 px-4 py-3 text-center shadow-sm">
+                <div className="pointer-events-auto absolute inset-x-4 bottom-6 z-[400] mx-auto w-fit max-w-sm rounded-xl bg-white/95 dark:bg-navy-800/95 border border-gray-200 dark:border-dusk-700 px-4 py-3 text-center">
                   <p className="text-sm text-charcoal dark:text-white font-medium">
                     No places mapped yet
                   </p>
@@ -251,7 +251,7 @@ export default function PlacesVisitedPage() {
                   </p>
                   <Link
                     to="/trips"
-                    className="mt-2 inline-block text-sm font-medium text-primary-600 dark:text-gold hover:underline"
+                    className="mt-2 inline-block text-sm font-medium text-primary-700 dark:text-teal-300 hover:underline"
                   >
                     Go to trips
                   </Link>
@@ -263,7 +263,7 @@ export default function PlacesVisitedPage() {
 
         {/* Sidebar - Selected Location Details */}
         {selectedLocation && (
-          <div className="w-80 bg-white dark:bg-dusk-800 border-l border-warm-gray dark:border-dusk-700 overflow-y-auto p-6">
+          <div className="w-80 bg-white dark:bg-navy-800 border-l border-gray-200 dark:border-dusk-700 overflow-y-auto p-6">
             <div className="flex justify-between items-start mb-4">
               <h2 className="font-display text-xl font-bold text-charcoal dark:text-warm-gray">
                 Place details

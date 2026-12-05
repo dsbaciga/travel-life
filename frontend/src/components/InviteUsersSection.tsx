@@ -6,6 +6,10 @@ import toast from 'react-hot-toast';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import PendingInvitations from './PendingInvitations';
 import Icon from './ui/Icon';
+import Notice from './ui/Notice';
+import SettingsPanel from './settings/SettingsPanel';
+import LoadingSpinner from './LoadingSpinner';
+import EmptyState from './EmptyState';
 
 export default function InviteUsersSection() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -67,7 +71,7 @@ export default function InviteUsersSection() {
       if (invitation.emailSent) {
         toast.success('Invitation sent');
       } else {
-        toast.success('Invitation created! Email will be sent when SMTP is configured.');
+        toast.success('Invitation created. The email is sent once SMTP is configured.');
       }
     } catch (error: unknown) {
       if (isAxiosError(error)) {
@@ -112,7 +116,7 @@ export default function InviteUsersSection() {
       if (invitation.emailSent) {
         toast.success('Invitation resent');
       } else {
-        toast.success('Invitation updated! Email will be sent when SMTP is configured.');
+        toast.success('Invitation updated. The email is sent once SMTP is configured.');
       }
     } catch (error: unknown) {
       if (isAxiosError(error)) {
@@ -134,69 +138,53 @@ export default function InviteUsersSection() {
   };
 
   const getStatusBadge = (status: string) => {
-    const badges: Record<string, { bg: string; text: string; label: string }> = {
+    const badges: Record<string, { classes: string; label: string }> = {
       PENDING: {
-        bg: 'bg-yellow-100 dark:bg-yellow-900/30',
-        text: 'text-yellow-800 dark:text-yellow-200',
+        classes: 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200',
         label: 'Pending',
       },
       ACCEPTED: {
-        bg: 'bg-green-100 dark:bg-green-900/30',
-        text: 'text-green-800 dark:text-green-200',
+        classes: 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-200',
         label: 'Accepted',
       },
       DECLINED: {
-        bg: 'bg-red-100 dark:bg-red-900/30',
-        text: 'text-red-800 dark:text-red-200',
+        classes: 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-200',
         label: 'Declined',
       },
       EXPIRED: {
-        bg: 'bg-gray-100 dark:bg-dusk-700',
-        text: 'text-gray-800 dark:text-dusk-200',
+        classes: 'bg-gray-100 text-slate dark:bg-dusk-700 dark:text-dusk-300',
         label: 'Expired',
       },
     };
 
     const badge = badges[status] || badges.PENDING;
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${badge.bg} ${badge.text}`}>
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.classes}`}>
         {badge.label}
       </span>
     );
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Received Trip Collaboration Invitations */}
       <PendingInvitations onUpdate={loadInvitations} />
 
       {/* Email Configuration Warning */}
       {!emailConfigured && (
-        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-          <div className="flex">
-            <Icon name="alert" className="text-yellow-400 mr-2" />
-            <div>
-              <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                Email not configured
-              </h3>
-              <p className="mt-1 text-sm text-yellow-700 dark:text-yellow-300">
-                SMTP is not configured on the server. Invitations will be created but emails won't be sent.
-                Contact your administrator to configure email settings.
-              </p>
-            </div>
-          </div>
-        </div>
+        <Notice tone="warning" title="Email not configured">
+          <p>
+            SMTP is not configured on the server. Invitations will be created but emails won't be sent.
+            Contact your administrator to configure email settings.
+          </p>
+        </Notice>
       )}
 
       {/* Send Invitation Form */}
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-          Invite Someone to Travel Life
-        </h2>
-        <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
-          Send an invitation to someone you'd like to join Travel Life. They'll receive an email with a link to create their account.
-        </p>
-
+      <SettingsPanel
+        title="Invite someone to Travel Life"
+        description="Send an invitation to someone you'd like to join Travel Life. They'll receive an email with a link to create their account."
+      >
         <form onSubmit={handleSendInvitation} className="space-y-4">
           <div>
             <label htmlFor={emailInputId} className="label">
@@ -215,7 +203,7 @@ export default function InviteUsersSection() {
 
           <div>
             <label htmlFor={messageInputId} className="label">
-              Personal Message (optional)
+              Personal message (optional)
             </label>
             <textarea
               id={messageInputId}
@@ -225,66 +213,58 @@ export default function InviteUsersSection() {
               className="input w-full max-w-md h-24 resize-none"
               maxLength={1000}
             />
-            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+            <p className="mt-1 text-xs tabular-nums text-slate dark:text-dusk-400">
               {message.length}/1000 characters
             </p>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={sending}>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={sending}>
             {sending ? (
               <>
-                <Icon name="spinner" size={16} className="animate-spin -ml-1 mr-2 text-white" />
+                <Icon name="spinner" size={16} className="animate-spin" />
                 Sending…
               </>
             ) : (
               <>
-                <Icon name="mail" size={16} className="mr-2 align-text-bottom" />
+                <Icon name="mail" size={16} />
                 Send invitation
               </>
             )}
           </button>
         </form>
-      </div>
+      </SettingsPanel>
 
       {/* Sent Invitations List */}
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-          Sent invitations
-        </h2>
-
+      <SettingsPanel title="Sent invitations">
         {/* Accessibility: aria-live region for status updates */}
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {loading ? 'Loading invitations…' : `${invitations.length} invitation${invitations.length !== 1 ? 's' : ''} loaded`}
         </div>
 
         {loading ? (
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="text-gray-500 dark:text-dusk-400 mt-2">Loading invitations…</p>
-          </div>
+          <LoadingSpinner label="Loading invitations…" className="py-6" />
         ) : invitations.length === 0 ? (
-          <div className="text-center py-8">
-            <Icon name="mail" size={48} className="text-gray-400 mx-auto mb-3" />
-            <p className="text-gray-500 dark:text-dusk-400">
-              No invitations sent yet. Invite someone to get started!
-            </p>
-          </div>
+          <EmptyState.Compact
+            icon="mail"
+            message="No invitations sent yet. Invite someone above to get started."
+          />
         ) : (
-          <ul role="list" aria-label="Sent invitations" className="space-y-3">
+          <ul
+            role="list"
+            aria-label="Sent invitations"
+            className="divide-y divide-gray-200 dark:divide-dusk-700"
+          >
             {invitations.map((invitation) => (
-              <li
-                key={invitation.id}
-                className="bg-gray-50 dark:bg-dusk-700 rounded-lg p-4"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-gray-900 dark:text-white truncate">
+              <li key={invitation.id} className="py-3 first:pt-0 last:pb-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
                         {invitation.email}
                       </span>
                       {getStatusBadge(invitation.status)}
                     </div>
-                    <div className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+                    <div className="mt-1 text-xs tabular-nums text-slate dark:text-dusk-400">
                       Sent {formatDate(invitation.createdAt)}
                       {invitation.status === 'PENDING' && (
                         <span className="ml-2">
@@ -298,7 +278,7 @@ export default function InviteUsersSection() {
                       )}
                     </div>
                     {invitation.message && (
-                      <p className="mt-2 text-sm text-gray-600 dark:text-dusk-300 italic">
+                      <p className="mt-2 text-sm italic text-charcoal dark:text-warm-gray">
                         "{invitation.message}"
                       </p>
                     )}
@@ -306,12 +286,12 @@ export default function InviteUsersSection() {
 
                   {/* Actions */}
                   {(invitation.status === 'PENDING' || invitation.status === 'EXPIRED') && (
-                    <div className="flex items-center gap-2 ml-4 flex-shrink-0">
+                    <div className="flex flex-shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleResendInvitation(invitation.id)}
                         disabled={resendingId === invitation.id}
-                        className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium disabled:opacity-50"
+                        className="btn-link-sm"
                       >
                         {resendingId === invitation.id ? 'Resending…' : 'Resend'}
                       </button>
@@ -319,7 +299,7 @@ export default function InviteUsersSection() {
                         <button
                           type="button"
                           onClick={() => handleCancelInvitation(invitation.id)}
-                          className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 text-sm font-medium"
+                          className="btn-link-danger-sm"
                         >
                           Cancel
                         </button>
@@ -331,7 +311,7 @@ export default function InviteUsersSection() {
             ))}
           </ul>
         )}
-      </div>
+      </SettingsPanel>
 
       <ConfirmDialogComponent />
     </div>

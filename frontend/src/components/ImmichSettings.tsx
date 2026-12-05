@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import immichService from '../services/immich.service';
 import type { ImmichSettings } from '../types/immich';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import Icon from './ui/Icon';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 export default function ImmichSettings() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -33,7 +34,7 @@ export default function ImmichSettings() {
 
   const handleTestConnection = async () => {
     if (!apiUrl || !apiKey) {
-      setMessage({ type: 'error', text: 'Enter both API URL and API Key' });
+      setMessage({ type: 'error', text: 'Enter both the API URL and the API key.' });
       return;
     }
 
@@ -57,7 +58,7 @@ export default function ImmichSettings() {
 
   const handleSave = async () => {
     if (!apiUrl || !apiKey) {
-      setMessage({ type: 'error', text: 'Enter both API URL and API Key' });
+      setMessage({ type: 'error', text: 'Enter both the API URL and the API key.' });
       return;
     }
 
@@ -112,100 +113,89 @@ export default function ImmichSettings() {
     }
   };
 
+  const title = 'Immich';
+  const description = 'Browse your self-hosted Immich photos and link them to trips without uploading duplicates.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading Immich settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading Immich settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Immich integration</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Connect your self-hosted Immich instance to browse and link photos to your trips without uploading duplicates.
-      </p>
-
-      {settings?.immichConfigured && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700 rounded-lg">
-          <p className="flex items-center gap-1.5 text-green-800 dark:text-green-200 font-medium">
-            <Icon name="check" size={16} /> Immich is connected and configured
-          </p>
-        </div>
-      )}
-
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={settings?.immichConfigured ? { label: 'Connected', tone: 'on' } : { label: 'Not set up', tone: 'off' }}
+    >
       {message && (
-        <div className={`mb-4 p-4 rounded-lg ${
-          message.type === 'success'
-            ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-            : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-        }`}>
-          <p className={message.type === 'success'
-            ? 'text-green-800 dark:text-green-200'
-            : 'text-red-800 dark:text-red-200'
-          }>
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+          <label className="label" htmlFor="immich-api-url">
             Immich API URL *
           </label>
           <input
+            id="immich-api-url"
             type="url"
             value={apiUrl}
             onChange={(e) => setApiUrl(e.target.value)}
             placeholder="https://immich.example.com/api"
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             The base URL of your Immich instance API (e.g., https://immich.example.com/api)
           </p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-            Immich API Key *
+          <label className="label" htmlFor="immich-api-key">
+            Immich API key *
           </label>
           <input
+            id="immich-api-key"
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="Enter your Immich API key"
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             Your Immich API key (found in Account Settings → API Keys in Immich)
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
           <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving || !apiUrl || !apiKey}
+            className="btn btn-primary btn-sm"
+          >
+            {isSaving ? 'Saving…' : 'Save'}
+          </button>
+
+          <button
+            type="button"
             onClick={handleTestConnection}
             disabled={isTesting || !apiUrl || !apiKey}
-            className="px-4 py-2 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+            className="btn-ghost-sm"
           >
             {isTesting ? 'Testing…' : 'Test connection'}
           </button>
 
-          <button
-            onClick={handleSave}
-            disabled={isSaving || !apiUrl || !apiKey}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            {isSaving ? 'Saving…' : 'Save settings'}
-          </button>
-
           {settings?.immichConfigured && (
             <button
+              type="button"
               onClick={handleClearSettings}
               disabled={isSaving}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
               Clear settings
             </button>
@@ -213,11 +203,11 @@ export default function ImmichSettings() {
         </div>
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          How to get your Immich API Key:
-        </h3>
-        <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-decimal list-inside">
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          How to get a key
+        </summary>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
           <li>Log into your Immich instance</li>
           <li>Go to Account Settings (click your profile picture)</li>
           <li>Navigate to the "API Keys" section</li>
@@ -225,8 +215,8 @@ export default function ImmichSettings() {
           <li>Give it a name (e.g., "Travel Life")</li>
           <li>Copy the generated API key and paste it above</li>
         </ol>
-      </div>
+      </details>
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

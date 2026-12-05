@@ -321,8 +321,8 @@ export default function AlbumsPage() {
 
   if (albumPagination.isLoadingInitial) {
     return (
-      <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-        <div className="max-w-[1600px] mx-auto px-6 py-8">
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <LoadingSpinner.FullPage message="Loading albums…" />
         </div>
       </div>
@@ -330,9 +330,10 @@ export default function AlbumsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-parchment dark:bg-dusk-900">
-      <div className="max-w-[1600px] mx-auto px-6 py-8">
+    <div className="min-h-screen bg-cream dark:bg-navy-900">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
+          size="compact"
           title="Photo albums"
           backLink={{ label: "← Back to trip", href: `/trips/${tripId}` }}
           action={{
@@ -343,8 +344,8 @@ export default function AlbumsPage() {
         />
 
         {showCreateForm && (
-          <div className="card mb-8">
-            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">Create new album</h2>
+          <div className="panel mb-4">
+            <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4">Create new album</h2>
             <form onSubmit={handleCreateAlbum} className="space-y-4">
               <div>
                 <label htmlFor="album-name" className="label">
@@ -375,7 +376,7 @@ export default function AlbumsPage() {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary btn-sm">
               Create album
             </button>
           </form>
@@ -392,14 +393,14 @@ export default function AlbumsPage() {
         />
       ) : (
         <>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {albumPagination.items.map((album) => (
             <div
               key={album.id}
-              className="card overflow-hidden p-0"
+              className="panel !p-0 overflow-hidden"
             >
               <div
-                className="h-48 bg-warm-gray dark:bg-dusk-700 cursor-pointer relative"
+                className="h-48 bg-cream dark:bg-navy-900 cursor-pointer relative focus-ring focus-visible:ring-inset"
                 role="button"
                 tabIndex={0}
                 onClick={() => navigate(`/trips/${tripId}/albums/${album.id}`)}
@@ -443,11 +444,11 @@ export default function AlbumsPage() {
 
               <div className="p-4">
                 <h3
-                  className="font-display font-semibold text-lg text-charcoal dark:text-warm-gray mb-1 break-words line-clamp-2"
+                  className="font-display font-semibold text-base text-charcoal dark:text-white mb-1 break-words line-clamp-2"
                 >
                   <button
                     type="button"
-                    className="cursor-pointer hover:text-primary-600 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit text-inherit"
+                    className="focus-ring rounded cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit text-inherit"
                     onClick={() => navigate(`/trips/${tripId}/albums/${album.id}`)}
                   >
                     {album.name}
@@ -458,14 +459,14 @@ export default function AlbumsPage() {
                     {stripMarkdown(album.description)}
                   </p>
                 )}
-                <p className="text-slate dark:text-dusk-400 text-sm mb-4">
+                <p className="text-slate dark:text-dusk-400 text-sm tabular-nums mb-4">
                   {album._count?.photoAssignments || 0} photos
                 </p>
 
                 <div className="flex flex-col gap-2">
                   <button
                     onClick={() => navigate(`/trips/${tripId}/albums/${album.id}`)}
-                    className="btn btn-secondary w-full"
+                    className="btn btn-secondary btn-sm w-full"
                   >
                     View album
                   </button>
@@ -492,7 +493,7 @@ export default function AlbumsPage() {
                     </button>
                     <button
                       onClick={() => handleDeleteAlbum(album.id)}
-                      className="btn btn-danger"
+                      className="btn-link-danger-sm"
                     >
                       Delete
                     </button>
@@ -530,7 +531,7 @@ export default function AlbumsPage() {
           title="Set cover photo"
           maxWidth="4xl"
           footer={
-            <button type="button" onClick={closeCoverSelector} className="btn btn-secondary">
+            <button type="button" onClick={closeCoverSelector} className="btn btn-secondary btn-sm">
               Cancel
             </button>
           }
@@ -573,7 +574,7 @@ export default function AlbumsPage() {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="w-full h-full bg-warm-gray dark:bg-dusk-700 flex items-center justify-center">
+                      <div className="w-full h-full bg-cream dark:bg-navy-900 flex items-center justify-center">
                         <LoadingSpinner size="sm" />
                       </div>
                     )}

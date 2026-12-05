@@ -4,6 +4,8 @@ import type { CalendarTokenInfo } from '../services/calendarFeed.service';
 import { getAssetBaseUrl } from '../lib/config';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getApiErrorMessage } from '../lib/errors';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 /**
  * Build the absolute feed URL from the server-relative feed path.
@@ -115,102 +117,100 @@ export default function CalendarFeedSettings() {
     }
   };
 
+  const title = 'Calendar feed';
+  const description =
+    'Subscribe to your trips from Google Calendar, Apple Calendar, Outlook or any calendar app. The feed is a read-only iCal (.ics) URL with your trips, flights, other transport and stays, and your calendar app refreshes it automatically.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading calendar feed settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading calendar feed settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Calendar feed</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Subscribe to your trips from Google Calendar, Apple Calendar, Outlook, or any calendar app.
-        The feed is a read-only iCal (.ics) URL containing your trips, flights and other
-        transport and stays. Your calendar app refreshes it automatically.
-      </p>
-
-      <div className="mb-4 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-lg">
-        <p className="text-sm text-yellow-800 dark:text-yellow-200">
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={hasFeed ? { label: 'On', tone: 'on' } : { label: 'Off', tone: 'off' }}
+    >
+      <Notice tone="warning" className="mb-4">
+        <p>
           <strong>Keep this URL private.</strong> Anyone who has it can see your trip schedule. If
-          it leaks, rotate it — rotating immediately invalidates the old URL.
+          it leaks, rotate it. Rotating immediately invalidates the old URL.
         </p>
-      </div>
+      </Notice>
 
       {message && (
-        <div
-          className={`mb-4 p-4 rounded-lg ${
-            message.type === 'success'
-              ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-              : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-          }`}
-        >
-          <p
-            className={
-              message.type === 'success'
-                ? 'text-green-800 dark:text-green-200'
-                : 'text-red-800 dark:text-red-200'
-            }
-          >
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
       {hasFeed && feedUrl && (
         <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+          <label className="label" htmlFor="calendar-feed-url">
             Your secret feed URL
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
+              id="calendar-feed-url"
               type="text"
               readOnly
               value={feedUrl}
               onFocus={(e) => e.target.select()}
-              className="flex-1 px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-gray-50 dark:bg-dusk-700 text-gray-900 dark:text-white font-mono text-sm"
+              className="input flex-1 font-mono text-xs"
             />
             <button
               onClick={handleCopy}
               type="button"
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors whitespace-nowrap"
+              className="btn-ghost-sm"
             >
-              {copied ? 'Copied!' : 'Copy URL'}
+              {copied ? 'Copied' : 'Copy URL'}
             </button>
           </div>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-3 pt-2">
-        <button
-          onClick={handleGenerate}
-          disabled={isWorking}
-          type="button"
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
-        >
-          {isWorking ? 'Working…' : hasFeed ? 'Rotate Feed URL' : 'Enable calendar feed'}
-        </button>
+      <div className="flex flex-wrap items-center gap-2 pt-2">
+        {hasFeed ? (
+          <button
+            onClick={handleGenerate}
+            disabled={isWorking}
+            type="button"
+            className="btn-ghost-sm"
+          >
+            {isWorking ? 'Working…' : 'Rotate feed URL'}
+          </button>
+        ) : (
+          <button
+            onClick={handleGenerate}
+            disabled={isWorking}
+            type="button"
+            className="btn btn-primary btn-sm"
+          >
+            {isWorking ? 'Working…' : 'Enable calendar feed'}
+          </button>
+        )}
 
         {hasFeed && (
           <button
             onClick={handleRevoke}
             disabled={isWorking}
             type="button"
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+            className="btn-link-danger-sm"
           >
             Disable feed
           </button>
         )}
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          How to subscribe:
-        </h3>
-        <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-disc list-inside">
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          How to subscribe
+        </summary>
+        <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-slate dark:text-dusk-400">
           <li>
             <strong>Google Calendar:</strong> Settings → Add calendar → From URL → paste the feed
             URL (Google refreshes subscribed calendars every 12–24 hours)
@@ -223,8 +223,8 @@ export default function CalendarFeedSettings() {
             <strong>Outlook:</strong> Add calendar → Subscribe from web → paste the feed URL
           </li>
         </ul>
-      </div>
+      </details>
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

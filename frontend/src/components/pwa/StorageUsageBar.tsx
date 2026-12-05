@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import Icon from '../ui/Icon';
+import Notice from '../ui/Notice';
 import storageManager, {
   type StorageBreakdown,
   type StorageUsage,
@@ -31,9 +32,6 @@ const Icons = {
   ),
   Check: ({ className }: { className?: string }) => (
     <Icon name="check" className={className} />
-  ),
-  Warning: ({ className }: { className?: string }) => (
-    <Icon name="alert" className={className} />
   ),
 };
 
@@ -92,8 +90,8 @@ const CATEGORY_CONFIG: Record<CategoryKey, {
   },
   other: {
     label: 'Other',
-    color: 'bg-navy-400 dark:bg-navy-500',
-    textColor: 'text-navy-500 dark:text-navy-400',
+    color: 'bg-slate dark:bg-dusk-400',
+    textColor: 'text-slate dark:text-dusk-400',
     icon: Icons.Folder,
   },
 };
@@ -238,11 +236,11 @@ export default function StorageUsageBar({
                   : 'text-primary-500 dark:text-gold'
             }`}
           />
-          <span className="font-medium text-charcoal dark:text-warm-gray">
+          <span className="font-medium tabular-nums text-charcoal dark:text-warm-gray">
             {formatBytes(usage.used)} used
           </span>
         </div>
-        <span className="text-slate dark:text-dusk-400">
+        <span className="tabular-nums text-slate dark:text-dusk-400">
           {formatBytes(usage.quota)} available
         </span>
       </div>
@@ -261,8 +259,12 @@ export default function StorageUsageBar({
         aria-valuemax={100}
         aria-label={`Storage usage: ${Math.round(usage.percentUsed)}% used`}
       >
-        {/* Category segments */}
-        <div className="absolute inset-0 flex">
+        {/* Category segments share the filled part of the bar, which is as wide as the quota used
+            (at least 1% once anything is stored, so it stays visible). */}
+        <div
+          className="absolute inset-y-0 left-0 flex"
+          style={{ width: `${segments.length > 0 ? Math.min(100, Math.max(1, usage.percentUsed)) : 0}%` }}
+        >
           {segments.map((segment) => (
             <div
               key={segment.key}
@@ -289,7 +291,6 @@ export default function StorageUsageBar({
               bg-navy-800 dark:bg-navy-900
               text-white text-xs font-medium
               whitespace-nowrap
-              shadow-lg
               pointer-events-none
               animate-fade-in
             "
@@ -303,7 +304,7 @@ export default function StorageUsageBar({
       {/* Percentage indicator */}
       <div className="flex justify-between items-center text-xs">
         <span
-          className={`font-medium ${
+          className={`font-medium tabular-nums ${
             isCritical
               ? 'text-red-600 dark:text-red-400'
               : isWarning
@@ -353,7 +354,7 @@ export default function StorageUsageBar({
                   <span className="text-xs font-medium text-charcoal dark:text-warm-gray truncate">
                     {segment.label}
                   </span>
-                  <span className="text-xs text-slate dark:text-dusk-400">
+                  <span className="text-xs tabular-nums text-slate dark:text-dusk-400">
                     {formatBytes(segment.size)}
                   </span>
                 </div>
@@ -365,20 +366,14 @@ export default function StorageUsageBar({
 
       {/* Warning messages */}
       {isCritical && (
-        <div className="flex items-start gap-2 p-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
-          <Icons.Warning className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-red-700 dark:text-red-300">
-            Storage is almost full. Clear some data to continue using offline features.
-          </p>
-        </div>
+        <Notice tone="error">
+          <p>Storage is almost full. Clear some data to continue using offline features.</p>
+        </Notice>
       )}
       {isWarning && !isCritical && (
-        <div className="flex items-start gap-2 p-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-          <Icons.Warning className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-amber-700 dark:text-amber-300">
-            Storage is running low. Consider clearing old cached data.
-          </p>
-        </div>
+        <Notice tone="warning">
+          <p>Storage is running low. Consider clearing old data saved for offline use.</p>
+        </Notice>
       )}
     </div>
   );

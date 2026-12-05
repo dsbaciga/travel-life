@@ -541,6 +541,7 @@ export default function GlobalAlbumsPage() {
                   key={tag.id}
                   type="button"
                   onClick={() => toggleTag(tag.id)}
+                  aria-pressed={selectedTagIds.includes(tag.id)}
                   className={`focus-ring px-3 py-1.5 rounded-full text-sm font-medium transition-all border ${
                     selectedTagIds.includes(tag.id)
                       ? "ring-2 ring-offset-2 ring-primary-500 dark:ring-gold dark:ring-offset-navy-800 border-transparent"

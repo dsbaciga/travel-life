@@ -124,11 +124,11 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
   return (
     <div className="overflow-x-auto">
       {/* Day headers */}
-      <div className="grid grid-cols-7 gap-px bg-gray-200 dark:bg-navy-700 rounded-t-lg overflow-hidden">
+      <div className="grid grid-cols-7 gap-px bg-gray-200 dark:bg-dusk-700 rounded-t-xl overflow-hidden">
         {DAY_NAMES.map((name) => (
           <div
             key={name}
-            className="bg-gray-50 dark:bg-navy-800 py-2 text-center text-sm font-medium text-gray-600 dark:text-dusk-400"
+            className="bg-cream dark:bg-navy-900 py-2 text-center eyebrow text-slate dark:text-dusk-400"
           >
             {name}
           </div>
@@ -136,7 +136,7 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
       </div>
 
       {/* Week rows */}
-      <div className="bg-gray-200 dark:bg-navy-700 rounded-b-lg overflow-hidden">
+      <div className="bg-gray-200 dark:bg-dusk-700 rounded-b-xl overflow-hidden">
         {weeks.map((week, weekIndex) => (
           <div key={weekIndex} className="relative">
             {/* Day cells */}
@@ -146,16 +146,16 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
                   key={dayIndex}
                   className={`
                     min-h-[80px] bg-white dark:bg-navy-800 p-1
-                    ${day === 0 ? 'bg-gray-50 dark:bg-navy-900/50' : ''}
+                    ${day === 0 ? 'bg-cream dark:bg-navy-900' : ''}
                   `}
                 >
                   {day !== 0 && (
                     <span
                       className={`
-                        inline-flex items-center justify-center w-7 h-7 text-sm rounded-full
+                        inline-flex items-center justify-center w-7 h-7 text-sm tabular-nums rounded-full
                         ${isToday(day)
                           ? 'bg-primary-600 text-white font-bold'
-                          : 'text-gray-700 dark:text-dusk-300'
+                          : 'text-charcoal dark:text-warm-gray'
                         }
                       `}
                     >
@@ -188,7 +188,7 @@ export default function MonthlyCalendarView({ year, month, trips }: MonthlyCalen
                       role="button"
                       tabIndex={0}
                       aria-label={`${bar.trip.title}: ${formatDateOnly(bar.trip.startDate)} to ${formatDateOnly(bar.trip.endDate)}`}
-                      className="absolute pointer-events-auto cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-1 transition-all"
+                      className="absolute pointer-events-auto cursor-pointer focus-ring hover:brightness-110 transition-all"
                       style={{
                         left: `calc(${leftPercent}% + 2px)`,
                         width: `calc(${widthPercent}% - 4px)`,

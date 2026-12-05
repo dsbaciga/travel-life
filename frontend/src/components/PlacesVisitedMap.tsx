@@ -27,20 +27,20 @@ const PlacesVisitedMap = ({ locations, transportation }: PlacesVisitedMapProps) 
             >
               <Popup>
                 <div className="p-2">
-                  <h3 className="font-semibold text-gray-900 mb-1">
+                  <h3 className="place-name font-semibold text-charcoal mb-1">
                     {location.name}
                   </h3>
                   {location.address && (
-                    <p className="text-sm text-gray-600 mb-2">
+                    <p className="text-sm text-slate mb-2">
                       {location.address}
                     </p>
                   )}
                   {location.trip && (
                     <Link
                       to={`/trips/${location.trip.id}`}
-                      className="text-sm text-blue-600 hover:text-blue-800"
+                      className="text-sm text-primary-700 hover:underline"
                     >
-                      View Trip: {location.trip.title}
+                      View trip: {location.trip.title}
                     </Link>
                   )}
                 </div>
@@ -86,14 +86,14 @@ const PlacesVisitedMap = ({ locations, transportation }: PlacesVisitedMapProps) 
           >
             <Popup>
               <div className="p-2">
-                <h3 className="font-semibold text-gray-900 mb-1 capitalize">
+                <h3 className="font-semibold text-charcoal mb-1 capitalize">
                   {t.type}
                 </h3>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-slate">
                   {t.route.from.name} → {t.route.to.name}
                 </p>
                 {t.carrier && (
-                  <p className="text-sm text-gray-600 mt-1">
+                  <p className="text-sm text-slate mt-1">
                     {t.carrier}
                   </p>
                 )}

@@ -111,7 +111,7 @@ export default function TripCalendarWidget() {
 
   if (isLoading) {
     return (
-      <div className="card">
+      <div className="panel">
         <div className="flex items-center gap-3 mb-6">
           <Skeleton className="w-10 h-10 rounded-xl" />
           <Skeleton className="h-6 w-48 rounded" />
@@ -122,14 +122,14 @@ export default function TripCalendarWidget() {
   }
 
   return (
-    <div className="card">
+    <div className="panel">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary-50 dark:bg-navy-700/80 flex items-center justify-center text-primary-600 dark:text-gold flex-none">
-            <Icon name="calendar" size={22} />
+          <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-navy-900 flex items-center justify-center text-primary-700 dark:text-teal-300 flex-none">
+            <Icon name="calendar" size={20} />
           </div>
-          <h2 className="text-xl font-display font-bold text-charcoal dark:text-white">
+          <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white">
             Trip calendar
           </h2>
         </div>
@@ -150,21 +150,21 @@ export default function TripCalendarWidget() {
       <div className="flex items-center justify-between mb-4">
         <button
           onClick={handlePrevious}
-          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-700 text-gray-600 dark:text-dusk-400 transition-colors"
+          className="btn-ghost-sm !px-2"
           aria-label="Previous"
         >
-          <Icon name="chevronLeft" className="w-5 h-5" />
+          <Icon name="chevronLeft" size={16} />
         </button>
 
         <div className="flex items-center gap-3">
-          <h4 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h3 className="font-display text-lg font-semibold tabular-nums text-charcoal dark:text-white">
             {viewMode === 'monthly'
               ? `${getMonthName(currentMonth)} ${currentYear}`
               : currentYear}
-          </h4>
+          </h3>
           <button
             onClick={handleToday}
-            className="px-3 py-1 text-sm font-medium text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-md transition-colors"
+            className="btn-ghost-sm"
           >
             Today
           </button>
@@ -173,15 +173,11 @@ export default function TripCalendarWidget() {
         <button
           onClick={handleNext}
           disabled={!canGoNext}
-          className={`p-2 rounded-lg transition-colors ${
-            canGoNext
-              ? 'hover:bg-gray-100 dark:hover:bg-navy-700 text-gray-600 dark:text-dusk-400'
-              : 'text-gray-300 dark:text-dusk-600 cursor-not-allowed'
-          }`}
+          className="btn-ghost-sm !px-2"
           aria-label="Next"
           title={!canGoNext ? `Cannot navigate beyond ${maxYear}` : undefined}
         >
-          <Icon name="chevronRight" className="w-5 h-5" />
+          <Icon name="chevronRight" size={16} />
         </button>
       </div>
 
@@ -193,9 +189,9 @@ export default function TripCalendarWidget() {
       )}
 
       {/* Legend - only show trips visible in current view */}
-      <div className="mt-4 pt-4 border-t border-gray-200 dark:border-navy-700">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600 dark:text-dusk-400">
-          <span className="font-medium">Trips:</span>
+      <div className="mt-4 pt-4 border-t border-gray-200 dark:border-dusk-700">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate dark:text-dusk-400">
+          <span className="eyebrow">Trips</span>
           {legendTrips.slice(0, 6).map((trip) => (
             <div key={trip.id} className="flex items-center gap-1.5">
               <div
@@ -206,10 +202,10 @@ export default function TripCalendarWidget() {
             </div>
           ))}
           {legendTrips.length > 6 && (
-            <span className="text-gray-500">+{legendTrips.length - 6} more</span>
+            <span className="tabular-nums">+{legendTrips.length - 6} more</span>
           )}
           {legendTrips.length === 0 && (
-            <span className="text-gray-500 italic">No trips to display</span>
+            <span className="italic">No trips to display</span>
           )}
         </div>
       </div>

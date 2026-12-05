@@ -10,6 +10,8 @@ import LoadingSpinner from "../LoadingSpinner";
 import ErrorBoundary from "../ErrorBoundary";
 import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
 import { getApiErrorMessage } from "../../lib/errors";
+import Switch from "../ui/Switch";
+import SettingsPanel from "./SettingsPanel";
 
 const TravelPartnerSettings = lazy(() => import("../TravelPartnerSettings"));
 
@@ -152,15 +154,9 @@ export default function AccountSettingsSection({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Name */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Name
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-          Change your name (must be 3-50 characters).
-        </p>
+      <SettingsPanel title="Name" description="Change your name (must be 3-50 characters).">
         <form onSubmit={handleUpdateUsername} className="space-y-4">
           <div>
             <label className="label" htmlFor={currentUsernameId}>
@@ -191,22 +187,16 @@ export default function AccountSettingsSection({
           </div>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             disabled={!newUsername.trim() || newUsername === username}
           >
             Update name
           </button>
         </form>
-      </div>
+      </SettingsPanel>
 
       {/* Password */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Change password
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-          Update your password (minimum 8 characters).
-        </p>
+      <SettingsPanel title="Change password" description="Update your password (minimum 8 characters).">
         <form onSubmit={handleUpdatePassword} className="space-y-4">
           <div>
             <label className="label" htmlFor={currentPasswordId}>
@@ -249,20 +239,14 @@ export default function AccountSettingsSection({
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary btn-sm">
             Update password
           </button>
         </form>
-      </div>
+      </SettingsPanel>
 
       {/* Timezone Setting */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Timezone
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-          Set your home timezone to ensure dates are displayed correctly.
-        </p>
+      <SettingsPanel title="Timezone" description="Set your home timezone to ensure dates are displayed correctly.">
         <label htmlFor={timezoneSelectId} className="sr-only">
           Timezone
         </label>
@@ -282,21 +266,18 @@ export default function AccountSettingsSection({
           <button
             onClick={onSaveSettings}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
           >
             Save timezone
           </button>
         </div>
-      </div>
+      </SettingsPanel>
 
       <UnitsSetting />
 
       {/* Home Currency Setting */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Home currency
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Home currency">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Trip budgets and expenses recorded in other currencies are converted
           to this currency, using the exchange rate from the day each amount was
           spent. Leave it unset to report each trip in its own budget currency.
@@ -321,20 +302,17 @@ export default function AccountSettingsSection({
           <button
             onClick={handleSaveBaseCurrency}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             disabled={savingBaseCurrency}
           >
             {savingBaseCurrency ? "Saving…" : "Save home currency"}
           </button>
         </div>
-      </div>
+      </SettingsPanel>
 
       {/* Dietary Preferences */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Dietary preferences
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Dietary preferences">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Select your dietary needs. Activities matching these preferences will
           be highlighted when browsing dining options.
         </p>
@@ -349,12 +327,12 @@ export default function AccountSettingsSection({
           <button
             onClick={handleSaveDietaryPreferences}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
           >
             Save dietary preferences
           </button>
         </div>
-      </div>
+      </SettingsPanel>
 
       {/* Travel Partner */}
       <ErrorBoundary>
@@ -368,79 +346,27 @@ export default function AccountSettingsSection({
       </ErrorBoundary>
 
       {/* Appearance */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Appearance
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-          Customize the visual appearance of the application.
-        </p>
-        <div className="space-y-4">
+      <SettingsPanel title="Appearance" description="Customize the visual appearance of the application.">
+        <div className="divide-y divide-gray-200 dark:divide-dusk-700">
           {/* Theme Toggle */}
-          <div className="flex items-center justify-between py-3 border-b border-warm-gray dark:border-dusk-700">
-            <div>
-              <h3 className="text-sm font-medium text-charcoal dark:text-warm-gray">
-                Dark mode
-              </h3>
-              <p className="text-sm text-slate dark:text-dusk-400">
-                Switch between light and dark color schemes
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={`
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent
-                transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold focus:ring-offset-2
-                ${theme === "dark" ? "bg-primary-600 dark:bg-gold" : "bg-warm-gray dark:bg-dusk-600"}
-              `}
-              role="switch"
-              aria-checked={theme === "dark" ? "true" : "false"}
-              aria-label="Toggle dark mode"
-            >
-              <span
-                className={`
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0
-                  transition duration-200 ease-in-out
-                  ${theme === "dark" ? "translate-x-5" : "translate-x-0"}
-                `}
-              />
-            </button>
+          <div>
+            <Switch
+              checked={theme === 'dark'}
+              onChange={() => toggleTheme()}
+              label="Dark mode"
+              description="Switch between light and dark color schemes"
+            />
           </div>
 
           {/* Custom Map Style Toggle */}
-          <div className="flex items-center justify-between py-3">
-            <div>
-              <h3 className="text-sm font-medium text-charcoal dark:text-warm-gray">
-                Custom map style
-              </h3>
-              <p className="text-sm text-slate dark:text-dusk-400">
-                Use softer grey map tiles in light mode. Dark mode always uses the full-colour map.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleToggleCustomMapStyle}
-              className={`
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent
-                transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold focus:ring-offset-2
-                ${useCustomMapStyle ? "bg-primary-600 dark:bg-gold" : "bg-warm-gray dark:bg-dusk-600"}
-              `}
-              role="switch"
-              aria-checked={useCustomMapStyle ? "true" : "false"}
-              aria-label="Toggle custom map style"
-            >
-              <span
-                className={`
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0
-                  transition duration-200 ease-in-out
-                  ${useCustomMapStyle ? "translate-x-5" : "translate-x-0"}
-                `}
-              />
-            </button>
-          </div>
+          <Switch
+            checked={useCustomMapStyle}
+            onChange={handleToggleCustomMapStyle}
+            label="Custom map style"
+            description="Use softer grey map tiles in light mode. Dark mode always uses the full-colour map."
+          />
         </div>
-      </div>
+      </SettingsPanel>
     </div>
   );
 }

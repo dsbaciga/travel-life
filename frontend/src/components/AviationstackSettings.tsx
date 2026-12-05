@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import userService from '../services/user.service';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import Icon from './ui/Icon';
-
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 export default function AviationstackSettings() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [settings, setSettings] = useState<{ aviationstackApiKeySet: boolean } | null>(null);
@@ -82,97 +82,84 @@ export default function AviationstackSettings() {
     }
   };
 
+  const title = 'Aviationstack';
+  const description = 'Add your Aviationstack key to show live flight tracking on each flight.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading Aviationstack settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading Aviationstack settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Aviationstack settings</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Configure your Aviationstack API key to enable real-time flight tracking data for your trips. Flight information will be displayed in the timeline for each flight.
-      </p>
-
-      {settings?.aviationstackApiKeySet && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700 rounded-lg">
-          <p className="text-green-800 dark:text-green-200 font-medium">
-            <Icon name="check" size={16} className="align-text-bottom" /> Aviationstack API key is configured
-          </p>
-        </div>
-      )}
-
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={settings?.aviationstackApiKeySet ? { label: 'Connected', tone: 'on' } : { label: 'Not set up', tone: 'off' }}
+    >
       {message && (
-        <div className={`mb-4 p-4 rounded-lg ${
-          message.type === 'success'
-            ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-            : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-        }`}>
-          <p className={message.type === 'success'
-            ? 'text-green-800 dark:text-green-200'
-            : 'text-red-800 dark:text-red-200'
-          }>
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-            Aviationstack API Key *
+          <label className="label" htmlFor="aviationstack-api-key">
+            Aviationstack API key *
           </label>
           <input
+            id="aviationstack-api-key"
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={settings?.aviationstackApiKeySet ? "Enter new API key to update" : "Enter your API key"}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             Your Aviationstack API key (free tier includes 100 requests/month)
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={isSaving || !apiKey}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+            className="btn btn-primary btn-sm"
           >
-            {isSaving ? 'Saving…' : 'Save API Key'}
+            {isSaving ? 'Saving…' : 'Save'}
           </button>
 
           {settings?.aviationstackApiKeySet && (
             <button
+              type="button"
               onClick={handleClearSettings}
               disabled={isSaving}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
-              Clear API Key
+              Clear API key
             </button>
           )}
         </div>
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          How to get your Aviationstack API Key:
-        </h3>
-        <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-decimal list-inside">
-          <li>Go to <a href="https://aviationstack.com/product" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-600">aviationstack.com</a></li>
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          How to get a key
+        </summary>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
+          <li>Go to <a href="https://aviationstack.com/product" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-teal-300 underline">aviationstack.com</a></li>
           <li>Click "Sign up" or "Get Free API Key"</li>
           <li>Complete the registration process</li>
           <li>Navigate to your dashboard</li>
           <li>Copy your API key and paste it above</li>
           <li>Note: Free tier includes 100 requests per month</li>
         </ol>
-      </div>
+      </details>
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }
