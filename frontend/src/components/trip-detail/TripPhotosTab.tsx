@@ -331,11 +331,11 @@ export default function TripPhotosTab({
             <button
               type="button"
               onClick={() => setShowAutoLinkModal(true)}
-              title="Match photos to activities by the time they were taken"
+              title="Suggests an activity for each photo from the time it was taken. You review before anything is linked."
               className="btn-ghost-sm"
             >
               <Icon name="link" size={16} />
-              Link to activities
+              Auto-link to activities
             </button>
           )}
           {canEdit && trip.coverPhoto && (

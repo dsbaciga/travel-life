@@ -192,10 +192,10 @@ describe('PhotoActivityAutoLinkModal', () => {
     );
     renderModal();
 
-    expect(await screen.findByText('No photos to link')).toBeInTheDocument();
+    expect(await screen.findByText('No matches found')).toBeInTheDocument();
     expect(
       screen.getByText(
-        '2 photos not taken around any activity · 3 photos with no capture time · 1 activity with no start time.'
+        '2 photos not taken around any activity · 3 photos with no capture time · 1 activity with no start time. To link photos yourself, select them in the gallery and choose Link.'
       )
     ).toBeInTheDocument();
   });
