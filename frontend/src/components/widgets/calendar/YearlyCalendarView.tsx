@@ -86,10 +86,10 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
       {months.map(({ name, monthIndex, dayCells }) => (
         <div
           key={monthIndex}
-          className="bg-gray-50 dark:bg-navy-900/50 rounded-lg p-2 w-full max-w-xs min-[480px]:max-w-none mx-auto"
+          className="rounded-xl border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900 p-2 w-full max-w-xs min-[480px]:max-w-none mx-auto"
         >
           {/* Month name */}
-          <h4 className="text-sm font-semibold text-gray-700 dark:text-dusk-300 mb-2 text-center">
+          <h4 className="font-display text-base font-semibold text-charcoal dark:text-white mb-2 text-center">
             {name}
           </h4>
 
@@ -98,7 +98,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
             {DAY_ABBREVS.map((abbrev, i) => (
               <div
                 key={i}
-                className="text-center text-[10px] text-gray-400 dark:text-dusk-400"
+                className="text-center text-[10px] text-slate dark:text-dusk-400"
               >
                 {abbrev}
               </div>
@@ -116,7 +116,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
                 <div
                   key={cellIndex}
                   className={`
-                    relative aspect-square flex items-center justify-center text-[10px] rounded-sm
+                    focus-ring relative aspect-square flex items-center justify-center text-[10px] tabular-nums rounded-sm
                     ${cell.day === 0 ? '' : 'cursor-pointer'}
                     ${hasTrips ? 'hover:ring-1 hover:ring-white/50' : ''}
                     ${isToday(monthIndex, cell.day) && !hasTrips
@@ -124,7 +124,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
                       : ''
                     }
                     ${!hasTrips && cell.day !== 0
-                      ? 'text-gray-600 dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-navy-800'
+                      ? 'text-slate dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-navy-800'
                       : ''
                     }
                   `}
@@ -166,7 +166,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
                     </span>
                   )}
                   {multipleTrips && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-white dark:bg-navy-200 rounded-full text-[6px] text-gray-800 dark:text-navy-900 flex items-center justify-center">
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-white dark:bg-navy-200 rounded-full text-[6px] text-charcoal dark:text-navy-900 flex items-center justify-center">
                       {cell.trips.length}
                     </span>
                   )}

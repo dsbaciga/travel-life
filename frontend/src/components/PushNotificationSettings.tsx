@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import pushService, { urlBase64ToUint8Array } from '../services/push.service';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 function isPushSupported(): boolean {
   return (
@@ -132,57 +134,53 @@ export default function PushNotificationSettings() {
   };
 
   let content: React.ReactNode;
+  let status: { label: string; tone: 'on' | 'off' | 'warning' } | undefined;
   if (!supported) {
     content = (
-      <p className="text-sm text-gray-500 dark:text-dusk-400">
+      <Notice tone="info">
         Push notifications are not supported in this browser.
-      </p>
+      </Notice>
     );
   } else if (loading) {
     content = (
-      <p className="text-sm text-gray-500 dark:text-dusk-400">Loading…</p>
+      <p className="text-sm text-slate dark:text-dusk-400">Loading…</p>
     );
   } else if (!serverConfigured) {
+    status = { label: 'Not set up', tone: 'off' };
     content = (
-      <p className="text-sm text-gray-500 dark:text-dusk-400">
+      <Notice tone="warning">
         Push notifications are not configured on this server. Set the{' '}
-        <code className="font-mono">VAPID_PUBLIC_KEY</code>,{' '}
-        <code className="font-mono">VAPID_PRIVATE_KEY</code>, and{' '}
-        <code className="font-mono">VAPID_SUBJECT</code> environment variables on
+        <code className="font-mono text-xs">VAPID_PUBLIC_KEY</code>,{' '}
+        <code className="font-mono text-xs">VAPID_PRIVATE_KEY</code>, and{' '}
+        <code className="font-mono text-xs">VAPID_SUBJECT</code> environment variables on
         the backend to enable them.
-      </p>
+      </Notice>
     );
   } else if (permission === 'denied') {
+    status = { label: 'Blocked', tone: 'warning' };
     content = (
-      <p className="text-sm text-red-600 dark:text-red-400">
+      <Notice tone="warning">
         Notifications are blocked for this site. Allow notifications in your
         browser settings, then reload this page.
-      </p>
+      </Notice>
     );
   } else {
+    status = subscribed ? { label: 'On', tone: 'on' } : { label: 'Off', tone: 'off' };
     content = (
       <div className="space-y-4">
-        <div className="flex items-center gap-2 text-sm">
-          <span
-            className={`inline-block h-2.5 w-2.5 rounded-full ${
-              subscribed ? 'bg-green-500' : 'bg-gray-400 dark:bg-dusk-500'
-            }`}
-            aria-hidden="true"
-          />
-          <span className="text-gray-700 dark:text-dusk-300">
-            {subscribed
-              ? 'Push notifications are enabled on this device.'
-              : 'Push notifications are disabled on this device.'}
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
+        <p className="text-sm text-charcoal dark:text-warm-gray">
+          {subscribed
+            ? 'Push notifications are enabled on this device.'
+            : 'Push notifications are disabled on this device.'}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
           {subscribed ? (
             <>
               <button
                 type="button"
                 onClick={handleSendTest}
                 disabled={busy}
-                className="btn btn-primary"
+                className="btn-ghost-sm"
               >
                 Send test notification
               </button>
@@ -190,7 +188,7 @@ export default function PushNotificationSettings() {
                 type="button"
                 onClick={handleDisable}
                 disabled={busy}
-                className="btn btn-secondary"
+                className="btn-link-danger-sm"
               >
                 Disable
               </button>
@@ -200,7 +198,7 @@ export default function PushNotificationSettings() {
               type="button"
               onClick={handleEnable}
               disabled={busy}
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
             >
               Enable push notifications
             </button>
@@ -211,15 +209,12 @@ export default function PushNotificationSettings() {
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-        Push notifications
-      </h2>
-      <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
-        Get notified on this device about upcoming trips and tracked flight
-        status changes, even when the app is closed.
-      </p>
+    <SettingsPanel
+      title="Push notifications"
+      description="Get notified on this device about upcoming trips and tracked flight status changes, even when the app is closed."
+      status={status}
+    >
       {content}
-    </div>
+    </SettingsPanel>
   );
 }

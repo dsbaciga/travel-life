@@ -166,7 +166,7 @@ export default function TravelStatsWidget() {
 
   if (isLoading) {
     return (
-      <div className="card">
+      <div className="panel">
         <div className="flex items-center justify-between gap-3 mb-5">
           <Skeleton className="h-6 w-36 rounded" />
           <Skeleton className="h-9 w-40 rounded-lg" />
@@ -181,14 +181,14 @@ export default function TravelStatsWidget() {
   }
 
   return (
-    <section aria-labelledby="lifetime-stats-heading" className="card space-y-5">
+    <section aria-labelledby="lifetime-stats-heading" className="panel space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="eyebrow text-slate dark:text-dusk-400">Lifetime totals</p>
           <h2
             id="lifetime-stats-heading"
-            className="text-xl font-display font-bold text-charcoal dark:text-white"
+            className="font-display text-lg font-semibold text-charcoal dark:text-white"
           >
             Across every trip
           </h2>
@@ -198,7 +198,7 @@ export default function TravelStatsWidget() {
           type="button"
           onClick={handleRecalculateDistances}
           disabled={isRecalculating || trips.length === 0}
-          className="btn btn-secondary inline-flex items-center gap-2 text-sm disabled:opacity-50"
+          className="btn-ghost-sm"
         >
           <Icon
             name={isRecalculating ? 'spinner' : 'refresh'}
@@ -215,17 +215,17 @@ export default function TravelStatsWidget() {
           <Link
             key={stat.label}
             to={stat.to}
-            className="group rounded-xl p-4 bg-cream/70 dark:bg-navy-900/50 border border-primary-500/10 dark:border-navy-700 hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
+            className="group focus-ring rounded-xl border border-gray-200 bg-cream p-3 transition-colors hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-900 dark:hover:border-dusk-500"
           >
             <div className="flex items-center justify-between gap-2 text-slate dark:text-dusk-400 mb-2">
-              <span className="text-xs font-medium">{stat.label}</span>
+              <span className="eyebrow">{stat.label}</span>
               <Icon
                 name={stat.icon}
                 size={18}
                 className="text-primary-600/80 dark:text-gold/80 group-hover:text-primary-600 dark:group-hover:text-gold transition-colors"
               />
             </div>
-            <div className="text-2xl sm:text-3xl font-display font-bold text-charcoal dark:text-white tabular-nums leading-tight">
+            <div className="text-2xl font-display font-semibold text-charcoal dark:text-white tabular-nums leading-tight">
               {stat.valueDisplay}
             </div>
             {stat.subtext && (
@@ -239,7 +239,7 @@ export default function TravelStatsWidget() {
 
       {/* Trip status breakdown */}
       {(stats.inProgressTrips > 0 || stats.plannedTrips > 0 || stats.dreamTrips > 0) && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 border-t border-primary-500/10 dark:border-navy-700 text-sm text-slate dark:text-dusk-300 tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 border-t border-gray-200 dark:border-dusk-700 text-sm text-slate dark:text-dusk-300 tabular-nums">
           {stats.inProgressTrips > 0 && (
             <span className="inline-flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />

@@ -15,7 +15,8 @@ interface NoticeProps {
 
 const TONES: Record<NoticeTone, { box: string; icon: IconName }> = {
   info: {
-    box: 'border-primary-200 bg-primary-50 text-primary-900 dark:border-primary-400/30 dark:bg-primary-400/10 dark:text-primary-100',
+    // Neutral, not the primary tint: primary is gold here and would read as a warning.
+    box: 'border-gray-200 bg-cream text-charcoal dark:border-dusk-700 dark:bg-navy-900 dark:text-warm-gray',
     icon: 'info',
   },
   warning: {
@@ -45,7 +46,7 @@ export default function Notice({ tone = 'info', title, children, className = '',
       role={role ?? DEFAULT_ROLE[tone]}
       className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${box} ${className}`}
     >
-      <Icon name={icon} size={16} className="mt-0.5 flex-shrink-0" />
+      <Icon name={icon} size={16} className={`mt-0.5 flex-shrink-0 ${tone === 'info' ? 'text-teal-700 dark:text-teal-300' : ''}`} />
       <div className="min-w-0">
         {title && <p className="font-semibold">{title}</p>}
         {children}

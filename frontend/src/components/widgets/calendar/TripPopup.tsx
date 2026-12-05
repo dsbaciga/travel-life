@@ -128,7 +128,7 @@ export default function TripPopup({ trip, position, day, onClose }: TripPopupPro
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-popup-title"
-      className="fixed z-50 w-72 bg-white dark:bg-navy-800 rounded-xl shadow-2xl border border-gray-200 dark:border-navy-700 overflow-hidden animate-scale-in"
+      className="fixed z-50 w-72 bg-white dark:bg-navy-800 rounded-2xl shadow-lg border border-gray-200 dark:border-dusk-700 overflow-hidden animate-scale-in"
       style={popupStyle}
     >
       {/* Cover photo or color bar */}
@@ -143,12 +143,12 @@ export default function TripPopup({ trip, position, day, onClose }: TripPopupPro
 
       <div className="p-4">
         {/* Title */}
-        <h4 id="trip-popup-title" className="font-display font-bold text-gray-900 dark:text-white text-lg mb-1 line-clamp-1">
+        <h4 id="trip-popup-title" className="font-display font-semibold text-charcoal dark:text-white text-base mb-1 line-clamp-1">
           {trip.title}
         </h4>
 
         {/* Dates */}
-        <p className="text-sm text-gray-600 dark:text-dusk-400 mb-3">{formatDateRange()}</p>
+        <p className="text-xs tabular-nums text-slate dark:text-dusk-400 mb-3">{formatDateRange()}</p>
 
         {/* Status badge */}
         <div className="flex items-center gap-2 mb-3">
@@ -173,7 +173,7 @@ export default function TripPopup({ trip, position, day, onClose }: TripPopupPro
               </span>
             ))}
             {trip.tagAssignments.length > 3 && (
-              <span className="px-2 py-0.5 rounded-full text-xs bg-gray-100 dark:bg-navy-700 text-gray-600 dark:text-dusk-400">
+              <span className="px-2 py-0.5 rounded-full text-xs bg-cream dark:bg-navy-900 text-slate dark:text-dusk-400 tabular-nums">
                 +{trip.tagAssignments.length - 3}
               </span>
             )}
@@ -183,7 +183,7 @@ export default function TripPopup({ trip, position, day, onClose }: TripPopupPro
         {/* View Details link */}
         <Link
           to={tripLinks.dayUrl(trip.id, day)}
-          className="block w-full text-center py-2 px-4 bg-primary-500 hover:bg-primary-600 text-white rounded-lg text-sm font-medium transition-colors"
+          className="btn btn-primary btn-sm w-full"
           onClick={onClose}
         >
           View details

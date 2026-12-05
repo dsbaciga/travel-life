@@ -26,7 +26,7 @@ export default function IntegrationsSection() {
           <LoadingSpinner.FullPage message="Loading integrations…" />
         }
       >
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Email (SMTP) Settings */}
           <SmtpSettings />
 

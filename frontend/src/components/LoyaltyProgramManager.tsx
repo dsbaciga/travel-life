@@ -19,6 +19,9 @@ import { useSubmitLock } from '../hooks/useSubmitLock';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import Modal from './Modal';
 import EmptyState from './EmptyState';
+import LoadingSpinner from './LoadingSpinner';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 interface ProgramFormData {
   name: string;
@@ -47,7 +50,7 @@ const initialFormState: ProgramFormData = {
   notes: '',
 };
 
-const labelClass = 'block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1';
+const labelClass = 'label';
 
 function parseAliases(raw: string): string[] {
   return raw
@@ -165,35 +168,45 @@ export default function LoyaltyProgramManager() {
   };
 
   if (isLoading) {
-    return <div className="text-center py-4">Loading loyalty programs…</div>;
+    return (
+      <SettingsPanel title="Loyalty programs">
+        <LoadingSpinner label="Loading loyalty programs…" className="py-6" />
+      </SettingsPanel>
+    );
   }
 
   if (isError) {
-    return <div className="text-center py-4 text-red-600">Couldn't load loyalty programs. Try again.</div>;
+    return (
+      <SettingsPanel title="Loyalty programs">
+        <Notice tone="error">Couldn't load loyalty programs. Try again.</Notice>
+      </SettingsPanel>
+    );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-          Loyalty programs
-        </h2>
-        {programs.length > 0 && (
-        <button onClick={openCreateForm} className="btn btn-primary text-sm sm:text-base whitespace-nowrap">
-          <span className="sm:hidden">+ Add</span>
-          <span className="hidden sm:inline">+ Add program</span>
-        </button>
-        )}
-      </div>
-
-      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-1">Privacy note</h3>
-        <p className="text-sm text-blue-800 dark:text-blue-200">
+    <SettingsPanel
+      title="Loyalty programs"
+      actions={
+        programs.length > 0 ? (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className="btn btn-primary whitespace-nowrap btn-sm"
+          >
+            <Icon name="add" size={16} />
+            <span className="sm:hidden">Add</span>
+            <span className="hidden sm:inline">Add program</span>
+          </button>
+        ) : undefined
+      }
+    >
+      <Notice title="Privacy note" className="mb-4">
+        <p>
           Membership numbers are private to your account. They are never shown to people you share a
           trip with and never appear on public share pages. Flights, trains and stays offer to use a
           matching program when you add them.
         </p>
-      </div>
+      </Notice>
 
       <Modal
         isOpen={showForm}
@@ -242,7 +255,7 @@ export default function LoyaltyProgramManager() {
             </div>
             <div>
               <label htmlFor="lp-name" className={labelClass}>
-                Program Name *
+                Program name *
               </label>
               <input
                 type="text"
@@ -260,7 +273,7 @@ export default function LoyaltyProgramManager() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label htmlFor="lp-provider" className={labelClass}>
-                Airline / Hotel / Brand *
+                Airline, hotel or brand *
               </label>
               <input
                 type="text"
@@ -272,13 +285,13 @@ export default function LoyaltyProgramManager() {
                 maxLength={255}
                 required
               />
-              <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+              <p className="mt-1 text-xs text-slate dark:text-dusk-400">
                 Matched against the carrier or hotel name on your bookings.
               </p>
             </div>
             <div>
               <label htmlFor="lp-code" className={labelClass}>
-                IATA Code
+                IATA code
               </label>
               <input
                 type="text"
@@ -324,7 +337,7 @@ export default function LoyaltyProgramManager() {
 
           <div>
             <label htmlFor="lp-number" className={labelClass}>
-              Membership Number *
+              Membership number *
             </label>
             <input
               type="text"
@@ -395,37 +408,34 @@ export default function LoyaltyProgramManager() {
           onAction={openCreateForm}
         />
       ) : (
-        <div className="space-y-3">
+        <ul className="divide-y divide-gray-200 dark:divide-dusk-700">
           {programs.map((program) => {
             const revealed = revealedIds.has(program.id);
             return (
-              <div
-                key={program.id}
-                className="border border-gray-200 dark:border-dusk-700 rounded-lg p-4 bg-white dark:bg-dusk-800"
-              >
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-2">
-                      <Icon name={getLoyaltyProgramTypeIcon(program.type)} />
-                      <h4 className="font-semibold text-gray-900 dark:text-white break-words min-w-0">
+              <li key={program.id} className="py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <Icon name={getLoyaltyProgramTypeIcon(program.type)} size={16} />
+                      <h4 className="min-w-0 break-words font-display text-base font-semibold text-charcoal dark:text-white">
                         {program.providerName} - {program.name}
                       </h4>
                       {program.tier && (
-                        <span className="text-xs bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300 px-2 py-0.5 rounded-full">
+                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
                           {program.tier}
                         </span>
                       )}
                     </div>
-                    <div className="text-sm text-gray-600 dark:text-dusk-400 space-y-1">
-                      <p className="flex items-center gap-2 flex-wrap">
+                    <div className="space-y-1 text-sm text-charcoal dark:text-warm-gray">
+                      <p className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">Number:</span>
-                        <span className="font-mono break-all">
+                        <span className="break-all font-mono tabular-nums">
                           {revealed ? program.membershipNumber : maskMembershipNumber(program.membershipNumber)}
                         </span>
                         <button
                           type="button"
                           onClick={() => toggleReveal(program.id)}
-                          className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                          className="focus-ring rounded text-xs font-semibold text-primary-700 hover:underline dark:text-teal-300"
                           aria-label={`${revealed ? 'Hide' : 'Show'} membership number for ${program.name}`}
                         >
                           {revealed ? 'Hide' : 'Show'}
@@ -433,7 +443,8 @@ export default function LoyaltyProgramManager() {
                       </p>
                       {program.pointsBalance !== null && (
                         <p>
-                          <span className="font-medium">Points:</span> {program.pointsBalance.toLocaleString()}
+                          <span className="font-medium">Points:</span>{' '}
+                          <span className="tabular-nums">{program.pointsBalance.toLocaleString()}</span>
                         </p>
                       )}
                       {program.alliance && (
@@ -442,34 +453,36 @@ export default function LoyaltyProgramManager() {
                         </p>
                       )}
                       {program.notes && (
-                        <p className="text-gray-500 dark:text-dusk-400 mt-1 line-clamp-2">{program.notes}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-slate dark:text-dusk-400">{program.notes}</p>
                       )}
                     </div>
                   </div>
-                  <div className="flex gap-2 flex-shrink-0">
+                  <div className="flex flex-shrink-0 gap-1">
                     <button
+                      type="button"
                       onClick={() => startEdit(program)}
-                      className="px-3 py-1 text-sm bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800"
+                      className="btn-link-sm"
                       aria-label={`Edit ${program.name}`}
                     >
                       Edit
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDelete(program)}
-                      className="px-3 py-1 text-sm bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800"
+                      className="btn-link-danger-sm"
                       aria-label={`Delete ${program.name}`}
                     >
                       Delete
                     </button>
                   </div>
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

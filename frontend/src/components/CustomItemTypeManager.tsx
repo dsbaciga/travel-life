@@ -95,9 +95,9 @@ export default function CustomItemTypeManager({ onUpdate }: CustomItemTypeManage
   };
 
   return (
-    <div className="card space-y-4">
+    <div className="space-y-4">
       <div>
-        <h3 className="font-medium text-charcoal dark:text-dusk-100">Item types</h3>
+        <h3 className="text-sm font-semibold text-charcoal dark:text-white">Item types</h3>
         <p className="text-xs text-slate dark:text-dusk-400">
           Shared across all your trips. Deleting a type never deletes its items.
         </p>
@@ -125,7 +125,7 @@ export default function CustomItemTypeManager({ onUpdate }: CustomItemTypeManage
           <input
             id="custom-item-type-color"
             type="color"
-            className="h-10 w-16 rounded border border-primary-200 dark:border-gold/30 bg-transparent"
+            className="h-9 w-16 rounded-lg border border-gray-200 bg-transparent dark:border-dusk-700"
             value={color}
             onChange={(e) => setColor(e.target.value)}
           />
@@ -135,7 +135,7 @@ export default function CustomItemTypeManager({ onUpdate }: CustomItemTypeManage
           {editingId !== null && (
             <button
               type="button"
-              className="btn-secondary"
+              className="btn btn-secondary btn-sm"
               onClick={reset}
               disabled={saving}
             >
@@ -144,7 +144,7 @@ export default function CustomItemTypeManager({ onUpdate }: CustomItemTypeManage
           )}
           <button
             type="button"
-            className="btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={handleSave}
             disabled={saving}
           >
@@ -162,24 +162,24 @@ export default function CustomItemTypeManager({ onUpdate }: CustomItemTypeManage
           {types.map((type) => (
             <li
               key={type.id}
-              className="flex items-center gap-2 rounded-full border border-primary-100 dark:border-gold/20 px-3 py-1"
+              className="flex items-center gap-2 rounded-full border border-gray-200 py-0.5 pl-3 pr-1 dark:border-dusk-700"
             >
               <span
                 className="w-3 h-3 rounded-full flex-shrink-0"
                 style={{ backgroundColor: type.color ?? DEFAULT_COLOR }}
                 aria-hidden="true"
               />
-              <span className="text-sm text-charcoal dark:text-dusk-200">{type.name}</span>
+              <span className="text-sm text-charcoal dark:text-warm-gray">{type.name}</span>
               <button
                 type="button"
-                className="text-xs text-slate dark:text-dusk-400 hover:text-primary-600 dark:hover:text-gold"
+                className="btn-link-sm"
                 onClick={() => startEdit(type)}
               >
                 Edit
               </button>
               <button
                 type="button"
-                className="text-xs text-red-600 dark:text-red-400 hover:underline"
+                className="btn-link-danger-sm"
                 onClick={() => handleDelete(type)}
               >
                 Delete
