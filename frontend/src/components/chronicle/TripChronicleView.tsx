@@ -57,7 +57,9 @@ import {
   type EssentialsSection,
 } from '../../utils/chronicleUrlState';
 import { findChronicleNextUp } from '../../utils/chronicleNextUp';
-import { CITY_ITEM_TABS, type CityItemRef } from '../../utils/tripCities';
+import { type CityItemRef } from '../../utils/tripCities';
+import { applySchedulePlan } from '../../lib/applySchedulePlan';
+import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { planBulkMove } from '../../utils/chronicleBulkMove';
 import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
@@ -320,6 +322,9 @@ export default function TripChronicleView({
   const [composerType, setComposerType] = useState<ComposerItemType>('activity');
   const [composerTitle, setComposerTitle] = useState('');
   const [composerNotes, setComposerNotes] = useState('');
+  const [composerNoDay, setComposerNoDay] = useState(false);
+  // Go and Relive tuck the items with no day yet behind a count; this is whether that disclosure is open.
+  const [noDayOpen, setNoDayOpen] = useState(false);
   // Unsaved edits in Details or the composer: leaving the page asks first.
   // Details can be on screen twice (the side panel and, under a row, inline), so each reports for itself.
   const [sideDirty, setSideDirty] = useState(false);
@@ -686,6 +691,7 @@ export default function TripChronicleView({
       setSelectedKey(unscheduled.key);
       setRightTab('inspector');
       setMobileInspectKey(unscheduled.key);
+      setNoDayOpen(true);
     }
   }, [
     urlItem,
@@ -717,8 +723,12 @@ export default function TripChronicleView({
     [dayBlocks, selectedBulkKeys]
   );
 
-  const openComposer = (type: ComposerItemType = 'activity', prefill?: { title?: string; notes?: string }) => {
+  const openComposer = (
+    type: ComposerItemType = 'activity',
+    prefill?: { title?: string; notes?: string; noDay?: boolean }
+  ) => {
     setComposerType(type);
+    setComposerNoDay(prefill?.noDay ?? false);
     setComposerTitle(prefill?.title ?? '');
     setComposerNotes(prefill?.notes ?? '');
     setComposerOpen(true);
@@ -785,9 +795,27 @@ export default function TripChronicleView({
   };
 
   // An item clicked in the Places view: jump to its day and select its block (which opens the
-  // Inspector). Items with no day or no block (custom items) open their full form instead.
+  // Inspector). An item with no day opens from the "No day yet" tray instead.
   const handleOpenCityItem = ({ type, id, dayKey }: CityItemRef & { dayKey: string | null }) => {
     const key = chronicleBlockKey(type, id);
+    const noDayBlock = key ? unscheduledBlocks.find((b) => b.key === key) : undefined;
+    if (noDayBlock) {
+      // Back to Days, with the tray on screen (the phase surface on a phone) and the item in Details.
+      void guardDetailsEdits(
+        () => {
+          setSelectedKey(noDayBlock.key);
+          setRightTab('inspector');
+          setMobileSurface('phase');
+          setMobileInspectKey(noDayBlock.key);
+          setNoDayOpen(true);
+          announceDetails(unscheduledTitle(noDayBlock));
+          // One URL write: the view and the open item together.
+          updateUrl({ view: null, place: null, section: null, item: blockKeyToItem(noDayBlock.key) });
+        },
+        { closeInline: true, sidePanel: true }
+      );
+      return;
+    }
     let day = dayKey;
     if (type === 'transportation') {
       // A leg's block sits on its departure day, even when the clicked row is where it arrives.
@@ -795,7 +823,7 @@ export default function TripChronicleView({
       day = leg?.departureTime ? dayKeyInTimezone(leg.departureTime, resolveEntityTz(leg.startTimezone)) : null;
     }
     if (!key || !day || !days.includes(day)) {
-      onOpenLegacyTab(CITY_ITEM_TABS[type], id);
+      toast.error("Couldn't open that item. Reload the page and try again.");
       return;
     }
     setLens('all');
@@ -1018,40 +1046,28 @@ export default function TripChronicleView({
       setMobileInspectKey((prev) => (prev === block.key ? null : block.key));
     });
 
-  // 1-click schedule an unscheduled item onto the active day. Activities and custom items go on as
-  // all-day; transport has no all-day, so it starts at midnight and the toast says so.
-  const handleQuickSchedule = (block: ChronicleBlock) => guardDetailsEdits(() => scheduleOnActiveDay(block));
-  const scheduleOnActiveDay = async (block: ChronicleBlock) => {
-    const plan = planScheduleOnDay(block, selectedDay);
+  // Put an item with no day yet on a day: the one on screen (the tray's one-tap default) or any other.
+  // Activities and custom items go on as all-day; transport has no all-day, so it starts at midnight
+  // and the toast says so. `planScheduleOnDay` decides what is saved for each type.
+  const handleQuickSchedule = (block: ChronicleBlock) => guardDetailsEdits(() => scheduleOnDay(block, selectedDay));
+  const handleScheduleOnDay = (block: ChronicleBlock, day: string) =>
+    guardDetailsEdits(() => scheduleOnDay(block, day));
+  const scheduleOnDay = async (block: ChronicleBlock, day: string) => {
+    const plan = planScheduleOnDay(block, day);
     if (!plan) return;
     const title = unscheduledTitle(block);
+    const dayShortLabel = tripDayShortLabel(dayInfo(day));
     try {
-      if (plan.kind === 'activity') {
-        await activityService.updateActivity(plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['activities', trip.id] });
-      } else if (plan.kind === 'custom') {
-        await customItemService.updateCustomItem(plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] });
-      } else if (plan.kind === 'transportation') {
-        await transportationService.updateTransportation(plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] });
-      } else if (plan.kind === 'food') {
-        await foodLogService.updateEntry(trip.id, plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['food-log'] });
-      } else if (plan.kind === 'journal') {
-        await journalEntryService.updateJournalEntry(plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['journal', trip.id] });
-      } else if (plan.kind === 'expense') {
-        await expenseService.updateExpense(trip.id, plan.id, plan.data);
-        await queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] });
-      }
+      await applySchedulePlan(trip.id, plan);
+      await invalidateTripItems(queryClient, trip.id);
       if (plan.needsTime) {
         // The item now sits on the day: open it so its time can be set.
-        selectKey(block.key);
+        if (day === selectedDay) selectKey(block.key);
+        else jumpTo(day, block.key);
         setRightTab('inspector');
-        toast.success(`Scheduled "${title}" on ${activeDayShortLabel}. Set its time in Details.`);
+        toast.success(`Scheduled "${title}" on ${dayShortLabel}. Set its time in Details.`);
       } else {
-        toast.success(`Scheduled "${title}" on ${activeDayShortLabel} as all-day.`);
+        toast.success(`Scheduled "${title}" on ${dayShortLabel} as all-day.`);
       }
       setMobileInspectKey(null);
       // The Schedule button left the tray with the item.
@@ -1448,7 +1464,6 @@ export default function TripChronicleView({
                 { tab: 'journal', label: 'Journal' },
                 { tab: 'food-log', label: 'Food log' },
                 { tab: 'custom', label: 'Custom' },
-                { tab: 'unscheduled', label: 'No day yet' },
                 { tab: 'photo-timeline', label: 'Photo timeline' },
               ] as Array<{ tab: TabId; label: string }>
             ).map((link) => (
@@ -1485,6 +1500,12 @@ export default function TripChronicleView({
       renderInspector={renderInlineInspector}
       onInspect={handleInspectUnscheduled}
       onSchedule={handleQuickSchedule}
+      days={days}
+      getDayLabel={getDayLabel}
+      onScheduleOnDay={handleScheduleOnDay}
+      onAddNoDay={() => openComposer('activity', { noDay: true })}
+      noDayOpen={noDayOpen}
+      onNoDayOpenChange={setNoDayOpen}
       onUseSavedLink={(link) =>
         openComposer('activity', {
           title: link.title || '',
@@ -2072,6 +2093,7 @@ export default function TripChronicleView({
         initialType={composerType}
         initialTitle={composerTitle}
         initialNotes={composerNotes}
+        initialNoDay={composerNoDay}
         defaultCurrency={displayCurrency}
       />
 

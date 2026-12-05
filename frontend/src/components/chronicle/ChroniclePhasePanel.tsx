@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { Transportation } from '../../types/transportation';
@@ -19,7 +19,8 @@ import type { BookingDeadline } from '../../types/bookingDeadline';
 import type { EssentialsSection } from '../../utils/chronicleUrlState';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
 import { deadlineLabel, upcomingDeadlines } from '../../utils/chronicleDeadlines';
-import { formatDateTimeInTimezone } from '../../utils/timezone';
+import { formatDateOnly, formatDateTimeInTimezone } from '../../utils/timezone';
+import ChroniclePlaceChip from './ChroniclePlaceChip';
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
@@ -45,7 +46,18 @@ export interface ChroniclePhasePanelProps {
   inlineInspectKey: string | null;
   renderInspector: (block: ChronicleBlock) => ReactNode;
   onInspect: (block: ChronicleBlock) => void;
+  /** Puts the item on the day on screen: the tray's one-tap default. */
   onSchedule: (block: ChronicleBlock) => void;
+  /** The trip's days (YYYY-MM-DD), for putting an item on one other than the day on screen. */
+  days: string[];
+  /** What a day is called ("Day 3", "Before the trip"). */
+  getDayLabel: (day: string) => string;
+  onScheduleOnDay: (block: ChronicleBlock, day: string) => void;
+  /** Opens the composer with "No day yet" already chosen. */
+  onAddNoDay: () => void;
+  /** Go and Relive: whether the "No day yet" disclosure is open. Plan always shows the tray. */
+  noDayOpen: boolean;
+  onNoDayOpenChange: (open: boolean) => void;
   onUseSavedLink: (link: SavedLink) => void;
   onImportPdf: () => void;
   /** Opens a section of the Chronicle's Essentials view (deadlines, emergency card, local norms). */
@@ -101,10 +113,56 @@ function DeadlinesList({
   );
 }
 
-function TriageTray(props: ChroniclePhasePanelProps) {
+/** One row's way to pick a day other than the one on screen: a choice and a button, like ScheduleOnDay. */
+function PickDay({
+  block,
+  title,
+  days,
+  getDayLabel,
+  onScheduleOnDay,
+}: Pick<ChroniclePhasePanelProps, 'days' | 'getDayLabel' | 'onScheduleOnDay'> & {
+  block: ChronicleBlock;
+  title: string;
+}) {
+  const [day, setDay] = useState('');
+  const selectId = useId();
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-1">
+      <label className="sr-only" htmlFor={selectId}>
+        Day for {title}
+      </label>
+      <select
+        id={selectId}
+        value={day}
+        onChange={(e) => setDay(e.target.value)}
+        className="input !w-auto min-h-[44px] min-w-0 flex-1 text-sm"
+      >
+        <option value="">Choose a day</option>
+        {days.map((key) => (
+          <option key={key} value={key}>
+            {getDayLabel(key)} · {formatDateOnly(key, { weekday: 'short', month: 'short', day: 'numeric' })}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => day && onScheduleOnDay(block, day)}
+        disabled={!day}
+        aria-label={`Put ${title} on the chosen day`}
+        className="btn btn-secondary min-h-[44px] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Put on day
+      </button>
+    </div>
+  );
+}
+
+/** The items with no day yet, each with a way onto the day on screen or any other day, and a way to add one. */
+function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean }) {
   const {
     unscheduled,
     savedLinks,
+    withSavedLinks,
     activeDayIndex = 0,
     dayLabel: dayLabelProp,
     inspectedKey,
@@ -113,19 +171,14 @@ function TriageTray(props: ChroniclePhasePanelProps) {
     onInspect,
     onSchedule,
     onUseSavedLink,
-    onImportPdf,
+    onAddNoDay,
   } = props;
   const dayLabel = dayLabelProp ?? `Day ${activeDayIndex + 1}`;
+  const [pickerKey, setPickerKey] = useState<string | null>(null);
+  const links = withSavedLinks ? savedLinks : [];
   return (
-    <div className={`${cardClass} space-y-2.5`}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="eyebrow text-primary-700 dark:text-gold">Triage tray</h3>
-        <button type="button" onClick={onImportPdf} className="btn-link-sm">
-          <Icon name="add" size={16} />
-          Import PDF
-        </button>
-      </div>
-      {unscheduled.length === 0 && savedLinks.length === 0 ? (
+    <>
+      {unscheduled.length === 0 && links.length === 0 ? (
         <EmptyState.Compact
           icon="checklist"
           message="Nothing with no day yet. Import a PDF or save a link to fill this tray."
@@ -135,6 +188,8 @@ function TriageTray(props: ChroniclePhasePanelProps) {
         <ul role="list" aria-label="Items with no day yet" className="space-y-2 max-h-[320px] overflow-y-auto pr-1" data-testid="triage-items">
           {unscheduled.map((block) => {
             const title = unscheduledTitle(block);
+            const category = block.entityType === 'activity' ? block.raw?.category : null;
+            const pickerOpen = pickerKey === block.key;
             return (
               <li key={block.key} className="space-y-2">
                 <div
@@ -149,20 +204,49 @@ function TriageTray(props: ChroniclePhasePanelProps) {
                   >
                     <div className="text-xs font-semibold text-slate dark:text-dusk-400">
                       {chronicleTypeLabel(block.entityType)}
+                      {category ? ` · ${category}` : ''}
                     </div>
                     <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">{title}</div>
+                    {(block.place || block.endPlace) && (
+                      <div className="mt-1">
+                        <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
+                      </div>
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onSchedule(block)}
-                    className={pillButtonClass}
-                    title={`Schedule on ${dayLabel}`}
-                    aria-label={`Schedule ${title} on ${dayLabel}`}
-                  >
-                    <Icon name="add" size={16} />
-                    {dayLabel}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onSchedule(block)}
+                      className={pillButtonClass}
+                      title={`Schedule on ${dayLabel}`}
+                      aria-label={`Schedule ${title} on ${dayLabel}`}
+                    >
+                      <Icon name="add" size={16} />
+                      {dayLabel}
+                    </button>
+                    {props.days.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPickerKey(pickerOpen ? null : block.key)}
+                        className="btn-ghost-sm min-w-[44px] !px-2"
+                        title="Choose another day"
+                        aria-label={`Choose another day for ${title}`}
+                        aria-expanded={pickerOpen}
+                      >
+                        <Icon name={pickerOpen ? 'collapse' : 'calendar'} size={16} />
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {pickerOpen && (
+                  <PickDay
+                    block={block}
+                    title={title}
+                    days={props.days}
+                    getDayLabel={props.getDayLabel}
+                    onScheduleOnDay={props.onScheduleOnDay}
+                  />
+                )}
                 {inlineInspectKey === block.key && (
                   <div className="lg:hidden rounded-2xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 p-2">
                     {renderInspector(block)}
@@ -171,7 +255,7 @@ function TriageTray(props: ChroniclePhasePanelProps) {
               </li>
             );
           })}
-          {savedLinks.map((link) => (
+          {links.map((link) => (
             <li key={`sl-${link.id}`} className={rowClass}>
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-slate dark:text-dusk-400">Saved link</div>
@@ -198,12 +282,56 @@ function TriageTray(props: ChroniclePhasePanelProps) {
           time in Details.
         </p>
       )}
+      <button type="button" onClick={onAddNoDay} className="btn-ghost-sm w-full justify-center">
+        <Icon name="add" size={16} />
+        Add item with no day
+      </button>
+    </>
+  );
+}
+
+function TriageTray(props: ChroniclePhasePanelProps) {
+  const { onImportPdf } = props;
+  return (
+    <div className={`${cardClass} space-y-2.5`}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="eyebrow text-primary-700 dark:text-gold">Triage tray</h3>
+        <button type="button" onClick={onImportPdf} className="btn-link-sm">
+          <Icon name="add" size={16} />
+          Import PDF
+        </button>
+      </div>
+      <NoDayItems {...props} withSavedLinks />
       <div>
         <DeadlinesList
           deadlines={props.deadlines}
           tripTimezone={props.tripTimezone}
           onOpenView={props.onOpenView}
         />
+      </div>
+    </div>
+  );
+}
+
+/** Go and Relive: the items with no day yet, tucked behind a count so they do not crowd the panel. */
+function NoDayDisclosure(props: ChroniclePhasePanelProps) {
+  const { unscheduled, noDayOpen, onNoDayOpenChange } = props;
+  const bodyId = useId();
+  if (unscheduled.length === 0) return null;
+  return (
+    <div className={`${cardClass} space-y-2.5`} data-testid="no-day-disclosure">
+      <button
+        type="button"
+        onClick={() => onNoDayOpenChange(!noDayOpen)}
+        aria-expanded={noDayOpen}
+        aria-controls={bodyId}
+        className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg text-left"
+      >
+        <h3 className="eyebrow text-primary-700 dark:text-gold">No day yet ({unscheduled.length})</h3>
+        <Icon name={noDayOpen ? 'collapse' : 'expand'} size={20} />
+      </button>
+      <div id={bodyId} hidden={!noDayOpen} className="space-y-2.5">
+        {noDayOpen && <NoDayItems {...props} withSavedLinks={false} />}
       </div>
     </div>
   );
@@ -340,7 +468,10 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
   );
 }
 
-/** The phase's side card: the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive). */
+/**
+ * The phase's side card: the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive).
+ * Go and Relive also list the items with no day yet, in a disclosure that is left out when there are none.
+ */
 export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
   if (props.phase === 'plan') {
     return (
@@ -350,6 +481,10 @@ export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
       </div>
     );
   }
-  if (props.phase === 'go') return <PocketReference {...props} />;
-  return <MemoriesCard {...props} />;
+  return (
+    <div className="space-y-3">
+      {props.phase === 'go' ? <PocketReference {...props} /> : <MemoriesCard {...props} />}
+      <NoDayDisclosure {...props} />
+    </div>
+  );
 }

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Photos, Budget and Essentials open inside the Chronicle.** The Days / Places switch now also offers **Photos**, **Budget** and **Essentials** (on a phone the switch scrolls sideways). Photos is the same workspace the Photos tab has. Budget is the full budget, expenses and settle-up. Essentials puts your checklists (every list, with tick boxes), deadlines, links, companions, emergency card and local norms on one page, with a jump list; links such as "Emergency card" open that section. Each view has its own link, so you can bookmark or share it.
 - **Your trip's cover photo shows in the trip header.** A small thumbnail sits beside the trip name, and the full photo is at the top of **Trip details**.
 
+- **Items with no day yet are on screen in every phase, and you can put them on any day.** Go and Relive now list them under a "No day yet" count (it opens and closes; it is left out when nothing is waiting). Each row in the Triage tray still has a one-tap button for the day on screen, and a new calendar button to choose any other day of the trip. **Add item with no day** in the tray opens the composer with "No day yet" already chosen. Opening an item with no day from the Places view now shows it in the tray and Details instead of jumping to the old tab, and the "No day yet" shortcut is gone from Essentials.
+
 ### Changed
 
 - **Clearer auto-linking of photos.** The Photos tab button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).

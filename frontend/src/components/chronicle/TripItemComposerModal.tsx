@@ -59,6 +59,8 @@ interface TripItemComposerModalProps {
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
+  /** Start with "No day yet" chosen (for the types that can wait with no day). */
+  initialNoDay?: boolean;
   /** Currency for costs. Falls back to the signed-in user's base currency. */
   defaultCurrency?: string;
   /** Reports whether the open form holds edits that are not saved, so the page can guard leaving. */
@@ -154,6 +156,7 @@ export default function TripItemComposerModal({
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
+  initialNoDay = false,
   defaultCurrency,
   onDirtyChange,
 }: TripItemComposerModalProps) {
@@ -240,7 +243,7 @@ export default function TripItemComposerModal({
     setRating(5);
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(initialType));
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
@@ -255,7 +258,7 @@ export default function TripItemComposerModal({
     setArrivalTimezone('');
     setErrors({});
     setBaselineTick((tick) => tick + 1);
-  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
+  }, [isOpen, initialType, initialTitle, initialNotes, initialNoDay, dayKey, fallbackCurrency]);
 
   // Everything the user can type or pick. The item type is left out: switching it alone is not work to lose.
   const values = {
@@ -329,7 +332,8 @@ export default function TripItemComposerModal({
     setCost('');
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    // "No day yet" stays for a type that can also wait with no day; a stay needs one.
+    if (!CAN_SKIP_DAY.includes(next)) setNoDay(false);
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');

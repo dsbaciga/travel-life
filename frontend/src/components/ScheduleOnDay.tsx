@@ -2,43 +2,15 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripService from '../services/trip.service';
-import activityService from '../services/activity.service';
-import transportationService from '../services/transportation.service';
-import customItemService from '../services/customItem.service';
-import foodLogService from '../services/foodLog.service';
-import journalEntryService from '../services/journalEntry.service';
-import expenseService from '../services/expense.service';
 import { invalidateTripItems } from '../lib/invalidateTripItems';
+import { applySchedulePlan } from '../lib/applySchedulePlan';
 import { getApiErrorMessage } from '../lib/errors';
 import { useSubmitLock } from '../hooks/useSubmitLock';
-import { planScheduleOnDay, type SchedulePlan } from '../utils/chronicleSchedule';
+import { planScheduleOnDay } from '../utils/chronicleSchedule';
 import { unscheduledTitle, type ChronicleBlock } from '../utils/dayChronicle';
 import { tripDayKeys } from '../utils/dayAgenda';
 import { createTripDayResolver, tripDayShortLabel } from '../utils/tripDayNumber';
 import { formatDateOnly } from '../utils/timezone';
-
-async function applyPlan(tripId: number, plan: SchedulePlan): Promise<void> {
-  switch (plan.kind) {
-    case 'activity':
-      await activityService.updateActivity(plan.id, plan.data);
-      break;
-    case 'custom':
-      await customItemService.updateCustomItem(plan.id, plan.data);
-      break;
-    case 'transportation':
-      await transportationService.updateTransportation(plan.id, plan.data);
-      break;
-    case 'food':
-      await foodLogService.updateEntry(tripId, plan.id, plan.data);
-      break;
-    case 'journal':
-      await journalEntryService.updateJournalEntry(plan.id, plan.data);
-      break;
-    case 'expense':
-      await expenseService.updateExpense(tripId, plan.id, plan.data);
-      break;
-  }
-}
 
 interface ScheduleOnDayProps {
   tripId: number;
@@ -80,7 +52,7 @@ export default function ScheduleOnDay({ tripId, block, onScheduled }: ScheduleOn
       if (!plan) return;
       const label = tripDayShortLabel(dayInfo(day));
       try {
-        await applyPlan(tripId, plan);
+        await applySchedulePlan(tripId, plan);
         await invalidateTripItems(queryClient, tripId);
         setDay('');
         onScheduled?.();
