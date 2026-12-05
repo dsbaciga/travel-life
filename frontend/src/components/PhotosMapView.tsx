@@ -13,6 +13,7 @@ import { getFullAssetUrl } from '../lib/config';
 import { getAccessToken } from '../lib/axios';
 import photoService from '../services/photo.service';
 import Icon from './ui/Icon';
+import LoadingSpinner from './LoadingSpinner';
 import {
   usePhotoLocations,
   type PhotoWithResolvedLocation,
@@ -75,7 +76,7 @@ function LocationSourceLegend({ stats }: { stats: LocationResolutionStats }) {
   if (!hasAnyLocations) return null;
 
   return (
-    <div className="flex flex-wrap gap-3 text-xs text-gray-600 dark:text-dusk-400 mb-3">
+    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs tabular-nums text-slate dark:text-dusk-300 mb-3">
       {stats.exif > 0 && (
         <span className="flex items-center gap-1.5">
           <span
@@ -91,7 +92,7 @@ function LocationSourceLegend({ stats }: { stats: LocationResolutionStats }) {
             className="w-3 h-3 rounded-full border-2"
             style={{ borderColor: SOURCE_RING_COLORS.linked_location }}
           />
-          <span>{stats.linkedLocation} linked to location</span>
+          <span>{stats.linkedLocation} linked to a place</span>
         </span>
       )}
       {stats.albumLocation > 0 && (
@@ -104,8 +105,8 @@ function LocationSourceLegend({ stats }: { stats: LocationResolutionStats }) {
         </span>
       )}
       {stats.noLocation > 0 && (
-        <span className="text-gray-400 dark:text-dusk-400">
-          ({stats.noLocation} without location)
+        <span className="text-slate/70 dark:text-dusk-400">
+          ({stats.noLocation} without a place)
         </span>
       )}
     </div>
@@ -126,14 +127,14 @@ function LocationSourceIndicator({ source, locationName }: { source: LocationSou
       return (
         <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-dusk-400">
           <Icon name="place" size={12} />
-          <span>Linked to {locationName || 'location'}</span>
+          <span>Linked to {locationName || 'a place'}</span>
         </div>
       );
     case 'album_location':
       return (
         <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-dusk-400">
           <Icon name="album" size={12} />
-          <span>Album at {locationName || 'location'}</span>
+          <span>Album at {locationName || 'a place'}</span>
         </div>
       );
     default:
@@ -325,9 +326,8 @@ export default function PhotosMapView({
   // Loading state
   if (isLoading) {
     return (
-      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} bg-gray-100 dark:bg-navy-800 rounded-lg`}>
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mb-4" />
-        <p className="text-gray-500 dark:text-dusk-400">Loading photo locations…</p>
+      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} rounded-2xl border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900`}>
+        <LoadingSpinner size="lg" label="Loading photo places…" />
       </div>
     );
   }
@@ -335,12 +335,12 @@ export default function PhotosMapView({
   // Empty state
   if (geotaggedPhotos.length === 0) {
     return (
-      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} bg-gray-100 dark:bg-navy-800 rounded-lg`}>
-        <Icon name="map" size={64} className="text-gray-400 dark:text-dusk-400 mb-4" />
-        <p className="text-gray-500 dark:text-dusk-400 text-lg font-medium">No photos with locations</p>
-        <p className="text-gray-400 dark:text-dusk-400 text-sm mt-1 text-center max-w-md px-4">
-          Photos will appear on the map if they have GPS data, are linked to a location, or belong to an album linked
-          to a location.
+      <div className={`flex flex-col items-center justify-center ${fill ? 'h-full' : 'h-96'} rounded-2xl border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900`}>
+        <Icon name="map" size={48} className="mb-3 text-primary-700 dark:text-gold" />
+        <p className="font-display text-lg font-semibold text-charcoal dark:text-white">No photos with locations</p>
+        <p className="mt-1 max-w-md px-4 text-center text-sm text-slate dark:text-dusk-300">
+          Photos show up on the map when they have GPS data, are linked to a place, or belong to an album linked to a
+          place.
         </p>
       </div>
     );
@@ -359,7 +359,7 @@ export default function PhotosMapView({
       <div
         className={`${
           fill ? 'flex-1 min-h-0' : 'h-64 sm:h-80 md:h-96 lg:h-[500px]'
-        } rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700`}
+        } rounded-2xl overflow-hidden border border-gray-200 dark:border-dusk-700`}
       >
         <MapContainer center={[centerLat, centerLng]} zoom={10} className="h-full w-full" scrollWheelZoom={true}>
           <AppTileLayer />
@@ -413,7 +413,7 @@ export default function PhotosMapView({
                         <button
                           type="button"
                           onClick={() => onPhotoClick?.(photo)}
-                          className="mt-2 text-xs text-primary-600 hover:text-primary-700 font-medium"
+                          className="mt-2 text-xs font-semibold text-primary-700 hover:underline"
                         >
                           View full size
                         </button>

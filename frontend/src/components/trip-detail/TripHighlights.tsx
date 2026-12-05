@@ -4,6 +4,7 @@ import photoService from "../../services/photo.service";
 import { highlightsKey, favoritePhotosKey } from "../../hooks/useFavoritePhotos";
 import { useTripEditAccess } from "../../hooks/useTripEditAccess";
 import EmptyState from "../EmptyState";
+import LoadingSpinner from "../LoadingSpinner";
 import { Skeleton } from "../Skeleton";
 
 const PhotoGallery = lazy(() => import("../PhotoGallery"));
@@ -32,7 +33,7 @@ export default function TripHighlights({
   const { canEdit } = useTripEditAccess(tripId);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [...highlightsKey(tripId), sortOrder],
     queryFn: () =>
       photoService.getPhotosByTrip(tripId, {
@@ -50,14 +51,20 @@ export default function TripHighlights({
   };
 
   if (isLoading) {
-    return <Skeleton className="h-64 w-full" />;
+    return <LoadingSpinner.FullPage message="Loading highlights…" />;
   }
 
   if (isError) {
     return (
-      <p role="alert" className="py-10 text-center text-sm text-red-600 dark:text-red-400">
-        Failed to load highlights.
-      </p>
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200"
+      >
+        <p>Couldn&apos;t load your highlights. Check your connection and try again.</p>
+        <button type="button" onClick={() => refetch()} className="btn-ghost-sm">
+          Try again
+        </button>
+      </div>
     );
   }
 

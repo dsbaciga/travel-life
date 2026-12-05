@@ -17,6 +17,8 @@ import { formatTripDates } from "../utils/dateFormat";
 import LinkButton from "../components/LinkButton";
 import { stripMarkdown } from "../utils/stripMarkdown";
 import Icon from "../components/ui/Icon";
+import PageHeader from "../components/PageHeader";
+import LoadingSpinner from "../components/LoadingSpinner";
 
 type SortOption =
   | "tripDate-desc"
@@ -388,44 +390,37 @@ export default function GlobalAlbumsPage() {
 
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
-      <div className="max-w-[1600px] mx-auto px-4 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 py-4 sm:py-6">
         <LibraryBackLink />
         {/* Header */}
-        <div className="mb-8">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 dark:from-sky dark:to-primary-500 flex items-center justify-center shadow-lg">
-                <Icon name="photo" size={24} className="text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-charcoal dark:text-warm-gray font-display">
-                  Photo albums
-                </h1>
-                {!isInitialLoading && (
-                  <p className="text-slate dark:text-warm-gray/70">
-                    {totalAlbums} album{totalAlbums !== 1 ? "s" : ""} •{" "}
-                    {totalPhotos.toLocaleString()} photo
-                    {totalPhotos !== 1 ? "s" : ""} • {tripCount} trip
-                    {tripCount !== 1 ? "s" : ""}
-                  </p>
-                )}
-              </div>
-            </div>
+        <PageHeader
+          className="[&_p]:tabular-nums"
+          title="Photo albums"
+          subtitle={
+            isInitialLoading
+              ? undefined
+              : `${totalAlbums} ${totalAlbums === 1 ? "album" : "albums"} · ${totalPhotos.toLocaleString()} ${totalPhotos === 1 ? "photo" : "photos"} · ${tripCount} ${tripCount === 1 ? "trip" : "trips"}`
+          }
+          rightContent={
             <button
               type="button"
               onClick={() => setShowCreateForm(!showCreateForm)}
-              className="btn btn-primary whitespace-nowrap self-start sm:self-auto"
+              className={
+                showCreateForm
+                  ? "btn-ghost-sm self-start sm:self-auto"
+                  : "btn btn-primary btn-sm whitespace-nowrap self-start sm:self-auto"
+              }
             >
-              <Icon name={showCreateForm ? "close" : "add"} size={20} className="mr-1 align-text-bottom" />
+              <Icon name={showCreateForm ? "close" : "add"} size={16} />
               {showCreateForm ? "Cancel" : "Create album"}
             </button>
-          </div>
-        </div>
+          }
+        />
 
         {/* Create Album Form */}
         {showCreateForm && (
-          <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 p-6 mb-6">
-            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
+          <div className="panel mb-4">
+            <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white mb-4">
               Create new album
             </h2>
             <form onSubmit={handleCreateAlbum} className="space-y-4">
@@ -444,7 +439,7 @@ export default function GlobalAlbumsPage() {
                       e.target.value ? parseInt(e.target.value) : null
                     )
                   }
-                  className="w-full px-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
+                  className="input"
                   required
                 >
                   <option value="">Choose a trip…</option>
@@ -457,34 +452,36 @@ export default function GlobalAlbumsPage() {
               </div>
 
               <div>
-                <label className="label">
-                  Album Name *
+                <label htmlFor="album-name" className="label">
+                  Album name *
                 </label>
                 <input
+                  id="album-name"
                   type="text"
                   value={albumName}
                   onChange={(e) => setAlbumName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray placeholder-slate/50 dark:placeholder-warm-gray/50 border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
-                  placeholder="Summer Adventures"
+                  className="input"
+                  placeholder="Summer adventures"
                   required
                 />
               </div>
 
               <div>
-                <label className="label">
+                <label htmlFor="album-description" className="label">
                   Description
                 </label>
                 <textarea
+                  id="album-description"
                   value={albumDescription}
                   onChange={(e) => setAlbumDescription(e.target.value)}
                   rows={3}
-                  className="w-full px-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray placeholder-slate/50 dark:placeholder-warm-gray/50 border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors resize-none"
+                  className="input resize-none"
                   placeholder="A collection of our best summer moments…"
                 />
               </div>
 
               <div className="flex gap-3">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary btn-sm">
                   Create album
                 </button>
                 <button
@@ -495,7 +492,7 @@ export default function GlobalAlbumsPage() {
                     setAlbumDescription("");
                     setSelectedTripId(null);
                   }}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                 >
                   Cancel
                 </button>
@@ -505,17 +502,18 @@ export default function GlobalAlbumsPage() {
         )}
 
         {/* Search and Sort Bar */}
-        <div className="bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 mb-6">
+        <div className="panel-tight mb-4">
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Search Input */}
             <div className="relative flex-1">
-              <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate/50 dark:text-warm-gray/50" />
+              <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate/60 dark:text-warm-gray/60" />
               <input
                 type="text"
                 placeholder="Search albums or trips…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray placeholder-slate/50 dark:placeholder-warm-gray/50 border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
+                aria-label="Search albums"
+                className="input pl-10"
               />
             </div>
 
@@ -524,12 +522,12 @@ export default function GlobalAlbumsPage() {
               value={sortOption}
               onChange={(e) => setSortOption(e.target.value as SortOption)}
               aria-label="Sort albums by"
-              className="px-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors cursor-pointer"
+              className="input w-auto cursor-pointer"
             >
               <option value="tripDate-desc">Newest trips first</option>
               <option value="tripDate-asc">Oldest trips first</option>
-              <option value="name-asc">Album Name A-Z</option>
-              <option value="name-desc">Album Name Z-A</option>
+              <option value="name-asc">Album name A to Z</option>
+              <option value="name-desc">Album name Z to A</option>
               <option value="photos-desc">Most photos</option>
               <option value="photos-asc">Fewest photos</option>
             </select>
@@ -543,9 +541,9 @@ export default function GlobalAlbumsPage() {
                   key={tag.id}
                   type="button"
                   onClick={() => toggleTag(tag.id)}
-                  className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all border ${
+                  className={`focus-ring px-3 py-1.5 rounded-full text-sm font-medium transition-all border ${
                     selectedTagIds.includes(tag.id)
-                      ? "ring-2 ring-offset-2 ring-primary-500 dark:ring-sky border-transparent"
+                      ? "ring-2 ring-offset-2 ring-primary-500 dark:ring-gold dark:ring-offset-navy-800 border-transparent"
                       : "border-transparent opacity-80 hover:opacity-100"
                   }`}
                   style={{
@@ -560,7 +558,7 @@ export default function GlobalAlbumsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedTagIds([])}
-                  className="px-3 py-1.5 rounded-full text-sm font-medium bg-parchment dark:bg-navy-700 text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-600 transition-colors border border-primary-500/20 dark:border-sky/20"
+                  className="chip"
                 >
                   Clear tags
                 </button>
@@ -571,20 +569,14 @@ export default function GlobalAlbumsPage() {
 
         {/* Results Count */}
         {!isInitialLoading && searchQuery && (
-          <div className="mb-4 text-sm text-slate dark:text-warm-gray/70">
-            Found {filteredAlbums.length} album
-            {filteredAlbums.length !== 1 ? "s" : ""} matching "{searchQuery}"
+          <div className="mb-4 text-sm tabular-nums text-slate dark:text-dusk-300">
+            {filteredAlbums.length} {filteredAlbums.length === 1 ? "album matches" : "albums match"} “{searchQuery}”
           </div>
         )}
 
         {/* Content */}
         {isInitialLoading ? (
-          <div className="text-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 dark:border-sky mx-auto"></div>
-            <p className="mt-4 text-slate dark:text-warm-gray">
-              Loading albums…
-            </p>
-          </div>
+          <LoadingSpinner.FullPage message="Loading albums…" />
         ) : totalAlbums === 0 ? (
           <EmptyState
             icon={<EmptyIllustrations.NoPhotos />}
@@ -594,19 +586,19 @@ export default function GlobalAlbumsPage() {
             onAction={() => setShowCreateForm(true)}
           />
         ) : filteredAlbums.length === 0 ? (
-          <div className="text-center py-12 px-6 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm rounded-2xl border-2 border-primary-500/10 dark:border-sky/10">
-            <Icon name="search" size={48} className="mb-4 text-slate dark:text-warm-gray/70" />
-            <p className="text-charcoal dark:text-warm-gray text-lg font-medium mb-2">
+          <div className="panel text-center py-10">
+            <Icon name="search" size={40} className="mx-auto mb-3 text-slate dark:text-warm-gray/70" />
+            <p className="font-display text-lg font-semibold text-charcoal dark:text-white mb-1">
               No albums match your search
             </p>
-            <p className="text-slate dark:text-warm-gray/70 text-sm mb-4">
-              Try a different search term
+            <p className="text-slate dark:text-dusk-300 text-sm mb-4">
+              Try a different search term.
             </p>
             <div className="flex gap-2 justify-center flex-wrap">
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="btn btn-secondary"
+                className="btn-ghost-sm"
               >
                 Clear search
               </button>
@@ -614,18 +606,18 @@ export default function GlobalAlbumsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedTagIds([])}
-                  className="btn btn-secondary"
+                  className="btn-ghost-sm"
                 >
                   Clear tags
                 </button>
               )}
-              <Link to="/trips" className="btn btn-primary">
-                Go to Trips
+              <Link to="/trips" className="btn-link-sm">
+                Go to trips
               </Link>
             </div>
           </div>
         ) : (
-          <div className="space-y-8">
+          <div className="space-y-4">
             {albumsByTrip.map(({ trip, albums: tripAlbums }) => {
               const isCollapsed = collapsedTrips.has(trip.id);
               const tripPhotoCount = tripAlbums.reduce(
@@ -636,7 +628,7 @@ export default function GlobalAlbumsPage() {
               return (
                 <div
                   key={trip.id}
-                  className="bg-white/60 dark:bg-navy-800/60 backdrop-blur-sm rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 overflow-hidden"
+                  className="panel !p-0 overflow-hidden"
                 >
                   {/* Trip Header */}
                   <button
@@ -644,20 +636,20 @@ export default function GlobalAlbumsPage() {
                     onClick={() => toggleTripCollapse(trip.id)}
                     {...{ "aria-expanded": !isCollapsed }}
                     aria-controls={`${tripSectionIdPrefix}-${trip.id}`}
-                    className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 hover:bg-primary-50/50 dark:hover:bg-navy-700/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:focus-visible:ring-sky focus-visible:ring-inset"
+                    className="focus-ring w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-cream dark:hover:bg-navy-700 transition-colors focus-visible:ring-inset"
                   >
                     <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-primary-400 to-primary-600 dark:from-sky/80 dark:to-primary-500 flex items-center justify-center shadow-md">
-                        <Icon name="flight" className="text-white" />
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:bg-gold/15 dark:text-gold">
+                        <Icon name="flight" />
                       </div>
                       <div className="text-left min-w-0">
-                        <h2 className="text-lg sm:text-xl break-words [overflow-wrap:anywhere] font-semibold text-charcoal dark:text-warm-gray font-display">
+                        <h2 className="text-base sm:text-lg break-words [overflow-wrap:anywhere] font-semibold text-charcoal dark:text-white font-display">
                           {trip.title}
                         </h2>
-                        <p className="text-sm text-slate dark:text-warm-gray/70">
-                          {formatDateRange(trip.startDate, trip.endDate)} •{" "}
+                        <p className="text-xs tabular-nums text-slate dark:text-dusk-300">
+                          {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
                           {tripAlbums.length} album
-                          {tripAlbums.length !== 1 ? "s" : ""} •{" "}
+                          {tripAlbums.length !== 1 ? "s" : ""} ·{" "}
                           {tripPhotoCount} photo
                           {tripPhotoCount !== 1 ? "s" : ""}
                         </p>
@@ -667,7 +659,7 @@ export default function GlobalAlbumsPage() {
                       <Link
                         to={`/trips/${trip.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-sm text-primary-600 dark:text-sky hover:text-primary-700 dark:hover:text-sky/80 font-medium whitespace-nowrap inline-flex items-center min-h-[44px]"
+                        className="btn-link-sm whitespace-nowrap"
                       >
                         View trip
                       </Link>
@@ -684,7 +676,7 @@ export default function GlobalAlbumsPage() {
                   {!isCollapsed && (
                     <div
                       id={`${tripSectionIdPrefix}-${trip.id}`}
-                      className="px-6 pb-6"
+                      className="px-4 pb-4"
                     >
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-4">
                         {tripAlbums.map((album) => {
@@ -707,7 +699,7 @@ export default function GlobalAlbumsPage() {
                               className="group text-left focus:outline-none cursor-pointer"
                             >
                               {/* Album Cover */}
-                              <div className="aspect-square rounded-xl overflow-hidden bg-parchment dark:bg-navy-700 shadow-md group-hover:shadow-xl group-focus-visible:shadow-xl group-focus-visible:ring-2 group-focus-visible:ring-primary-500 dark:group-focus-visible:ring-sky transition-all duration-300 group-hover:scale-[1.02] group-focus-visible:scale-[1.02] relative">
+                              <div className="aspect-square rounded-xl overflow-hidden border border-gray-200 bg-cream dark:border-dusk-700 dark:bg-navy-900 group-hover:border-primary-300 dark:group-hover:border-dusk-500 group-focus-visible:ring-2 group-focus-visible:ring-primary-500/60 dark:group-focus-visible:ring-gold/60 transition-colors relative">
                                 {coverUrl ? (
                                   <img
                                     src={coverUrl}
@@ -715,8 +707,8 @@ export default function GlobalAlbumsPage() {
                                     className="w-full h-full object-cover"
                                   />
                                 ) : loadingCovers && album.coverPhoto ? (
-                                  <div className="w-full h-full flex items-center justify-center bg-parchment dark:bg-navy-700">
-                                    <div className="w-8 h-8 border-2 border-primary-200 dark:border-sky/30 border-t-primary-500 dark:border-t-sky rounded-full animate-spin" />
+                                  <div className="w-full h-full flex items-center justify-center">
+                                    <LoadingSpinner size="sm" />
                                   </div>
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-slate/30 dark:text-warm-gray/30">
@@ -728,7 +720,7 @@ export default function GlobalAlbumsPage() {
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
                                 {/* Photo Count Badge */}
-                                <div className="absolute bottom-2 right-2 px-2 py-1 bg-black/60 backdrop-blur-sm rounded-md text-white text-xs font-medium">
+                                <div className="absolute bottom-2 right-2 px-2 py-1 bg-black/60 rounded-md text-white text-xs font-medium tabular-nums">
                                   {photoCount} photo
                                   {photoCount !== 1 ? "s" : ""}
                                 </div>
@@ -752,10 +744,10 @@ export default function GlobalAlbumsPage() {
 
                               {/* Album Info */}
                               <div className="mt-2 px-1 h-12">
-                                <h3 className="font-medium text-charcoal dark:text-warm-gray truncate group-hover:text-primary-600 dark:group-hover:text-sky group-focus-visible:text-primary-600 dark:group-focus-visible:text-sky transition-colors">
+                                <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-teal-300 group-focus-visible:text-primary-700 dark:group-focus-visible:text-teal-300 transition-colors">
                                   {album.name}
                                 </h3>
-                                <p className="text-sm text-slate dark:text-warm-gray/70 line-clamp-1 h-5">
+                                <p className="text-sm text-slate dark:text-dusk-300 line-clamp-1 h-5">
                                   {album.description ? stripMarkdown(album.description) : "\u00A0"}
                                 </p>
                               </div>

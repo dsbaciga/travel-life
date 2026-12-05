@@ -10,6 +10,7 @@ import EmptyState, { EmptyIllustrations } from './EmptyState';
 import toast from 'react-hot-toast';
 import { formatDateOnly } from '../utils/timezone';
 import Icon from './ui/Icon';
+import LoadingSpinner from './LoadingSpinner';
 
 interface PhotoTimelineProps {
   tripId: number;
@@ -40,6 +41,7 @@ export default function PhotoTimeline({
 }: PhotoTimelineProps) {
   const [dayGroups, setDayGroups] = useState<DayGroupState[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [totalWithDates, setTotalWithDates] = useState(0);
   const [totalWithoutDates, setTotalWithoutDates] = useState(0);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
@@ -71,6 +73,7 @@ export default function PhotoTimeline({
   // Load date groupings (lightweight - just dates and counts)
   const loadDateGroupings = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       // Pass timezone to get correct date groupings
       const result = await photoService.getPhotoDateGroupings(tripId, tripTimezone);
@@ -97,7 +100,7 @@ export default function PhotoTimeline({
       setFailedImages(new Set());
     } catch (error) {
       console.error('Error loading date groupings:', error);
-      toast.error("Couldn't load photo timeline. Try again.");
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -308,9 +311,20 @@ export default function PhotoTimeline({
 
   if (loading) {
     return (
-      <div className="text-center py-8 text-gray-900 dark:text-white">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-        <p>Loading photo timeline…</p>
+      <LoadingSpinner className="py-10" label="Loading photo timeline…" />
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200"
+      >
+        <p>Couldn&apos;t load the photo timeline. Check your connection and try again.</p>
+        <button type="button" onClick={loadDateGroupings} className="btn-ghost-sm">
+          Try again
+        </button>
       </div>
     );
   }
@@ -330,36 +344,28 @@ export default function PhotoTimeline({
   return (
     <div className="photo-timeline">
       {/* Controls */}
-      <div className="flex items-center justify-between mb-4 pb-4 border-b border-gray-200 dark:border-dusk-700">
-        <div className="text-sm text-gray-600 dark:text-dusk-400">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm tabular-nums text-slate dark:text-dusk-300">
           {totalWithDates} {totalWithDates === 1 ? 'photo' : 'photos'} across{' '}
           {dayGroups.length} {dayGroups.length === 1 ? 'day' : 'days'}
           {totalWithoutDates > 0 && (
-            <span className="ml-2 text-gray-400">
-              ({totalWithoutDates} undated)
+            <span className="ml-2 text-slate/70 dark:text-dusk-400">
+              ({totalWithoutDates} without a date)
             </span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={expandAllDays}
-            className="px-3 py-1.5 text-sm text-gray-600 dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors"
-          >
+          <button type="button" onClick={expandAllDays} className="btn-ghost-sm">
             Expand all
           </button>
-          <button
-            type="button"
-            onClick={collapseAllDays}
-            className="px-3 py-1.5 text-sm text-gray-600 dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors"
-          >
+          <button type="button" onClick={collapseAllDays} className="btn-ghost-sm">
             Collapse all
           </button>
         </div>
       </div>
 
       {/* Day Groups */}
-      <div className="space-y-6">
+      <div className="space-y-3">
         {dayGroups.map((dayGroup) => {
           const isExpanded = expandedDays.has(dayGroup.rawDate);
           const dayContentId = `day-content-${dayGroup.rawDate}`;
@@ -367,7 +373,7 @@ export default function PhotoTimeline({
           return (
             <div
               key={dayGroup.rawDate}
-              className="bg-white dark:bg-dusk-800 rounded-xl shadow-sm border border-gray-200 dark:border-dusk-700 overflow-hidden"
+              className="panel-tight !p-0 overflow-hidden"
             >
               {/* Day Header */}
               <button
@@ -375,25 +381,27 @@ export default function PhotoTimeline({
                 onClick={() => toggleDay(dayGroup.rawDate)}
                 {...{ 'aria-expanded': isExpanded }}
                 aria-controls={dayContentId}
-                className="w-full bg-gradient-to-r from-gray-50 to-gray-100 dark:from-dusk-800 dark:to-dusk-700 border-b border-gray-200 dark:border-dusk-700 px-4 py-3 text-left hover:from-gray-100 hover:to-gray-150 dark:hover:from-dusk-700 dark:hover:to-dusk-700 transition-colors"
+                className={`focus-ring flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-cream dark:hover:bg-navy-700 ${
+                  isExpanded ? 'rounded-b-none border-b border-gray-200 dark:border-dusk-700' : ''
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                      {dayGroup.dayNumber && dayGroup.dayNumber > 0
-                        ? `Day ${dayGroup.dayNumber} - `
-                        : ''}
-                      {dayGroup.dateKey}
-                    </h3>
-                    <p className="text-sm text-gray-500 dark:text-dusk-400 mt-0.5">
-                      {dayGroup.count} {dayGroup.count === 1 ? 'photo' : 'photos'}
+                <div className="min-w-0">
+                  {dayGroup.dayNumber && dayGroup.dayNumber > 0 ? (
+                    <p className="eyebrow text-primary-700 dark:text-gold">
+                      Day {dayGroup.dayNumber}
                     </p>
-                  </div>
+                  ) : null}
+                  <h3 className="font-display text-base font-semibold text-charcoal dark:text-white">
+                    {dayGroup.dateKey}
+                  </h3>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="text-xs tabular-nums text-slate dark:text-dusk-300">
+                    {dayGroup.count} {dayGroup.count === 1 ? 'photo' : 'photos'}
+                  </span>
                   <div className="flex items-center gap-2">
-                    {dayGroup.loading && (
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                    )}
-                    <Icon name="expand" className={`text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                    {dayGroup.loading && <LoadingSpinner size="sm" />}
+                    <Icon name="expand" className={`text-slate transition-transform dark:text-dusk-400 ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>
                 </div>
               </button>
@@ -402,21 +410,21 @@ export default function PhotoTimeline({
               {isExpanded && (
                 <div id={dayContentId} className="p-4">
                   {dayGroup.loading && !dayGroup.photos && (
-                    <div className="text-center py-8 text-gray-500">
-                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mx-auto mb-2"></div>
-                      <p className="text-sm">Loading photos…</p>
-                    </div>
+                    <LoadingSpinner size="sm" className="py-8" label="Loading photos…" />
                   )}
 
                   {dayGroup.error && (
-                    <div className="text-center py-8 text-red-500">
-                      <p className="text-sm">Couldn't load photos. Try again.</p>
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200"
+                    >
+                      <p>Couldn&apos;t load these photos. Try again.</p>
                       <button
                         type="button"
                         onClick={() => loadPhotosForDay(dayGroup.rawDate)}
-                        className="mt-2 text-sm text-blue-600 hover:underline"
+                        className="btn-ghost-sm"
                       >
-                        Retry
+                        Try again
                       </button>
                     </div>
                   )}
@@ -434,7 +442,7 @@ export default function PhotoTimeline({
                             tabIndex={0}
                             onClick={() => handlePhotoClick(photo)}
                             onKeyDown={(e) => handlePhotoKeyDown(e, photo)}
-                            className="group relative aspect-square bg-gray-100 dark:bg-dusk-700 rounded-lg overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none transition-transform"
+                            className="focus-ring group relative aspect-square cursor-pointer overflow-hidden rounded-xl border border-gray-200 bg-cream transition-colors hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-900 dark:hover:border-dusk-500"
                             aria-label={photo.caption || `Photo from ${dayGroup.dateKey}${timeDisplay ? ` at ${timeDisplay}` : ''}`}
                           >
                             <img
@@ -450,7 +458,7 @@ export default function PhotoTimeline({
                             {/* Time overlay */}
                             {timeDisplay && !hasFailed && (
                               <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5">
-                                <span className="text-xs text-white font-medium">
+                                <span className="text-xs font-medium tabular-nums text-white">
                                   {timeDisplay}
                                 </span>
                               </div>
@@ -471,8 +479,8 @@ export default function PhotoTimeline({
                   )}
 
                   {dayGroup.photos && dayGroup.photos.length === 0 && (
-                    <div className="text-center py-8 text-gray-500">
-                      <p className="text-sm">No photos for this day</p>
+                    <div className="py-8 text-center text-slate dark:text-dusk-300">
+                      <p className="text-sm">Nothing here for this day.</p>
                     </div>
                   )}
 
@@ -481,7 +489,7 @@ export default function PhotoTimeline({
                     <button
                       type="button"
                       onClick={() => toggleDay(dayGroup.rawDate)}
-                      className="w-full mt-4 py-2 text-sm text-gray-500 dark:text-dusk-400 hover:text-gray-700 dark:hover:text-dusk-300 hover:bg-gray-100 dark:hover:bg-dusk-700 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                      className="btn-link-sm mt-3 w-full justify-center"
                     >
                       <Icon name="collapse" size={16} />
                       Collapse day
