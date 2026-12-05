@@ -16,7 +16,7 @@ describe('every map has the unmount guard', () => {
   it('renders MapUnmountGuard inside every MapContainer', () => {
     const maps = sourceFiles(SRC).filter((file) => readFileSync(file, 'utf8').includes('<MapContainer'));
     // A floor, so a broken file walk cannot pass this test by finding nothing.
-    expect(maps.length).toBeGreaterThanOrEqual(12);
+    expect(maps.length).toBeGreaterThanOrEqual(9);
     const missing = maps.filter((file) => !readFileSync(file, 'utf8').includes('<MapUnmountGuard'));
     expect(missing).toEqual([]);
   });

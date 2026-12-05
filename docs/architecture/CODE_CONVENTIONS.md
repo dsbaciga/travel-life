@@ -79,7 +79,7 @@ Rules that fall out of the layering:
 | Pure helper | `utils/<name>.ts` | `formatCurrency.ts` |
 | Infrastructure / singletons | `lib/<name>.ts` | `axios.ts`, `entityConfig.ts` |
 | Zustand store | `store/<name>Store.ts` | `authStore.ts` |
-| Test | `<dir>/__tests__/<Name>.test.tsx` | `components/__tests__/ActivityManager.test.tsx` |
+| Test | `<dir>/__tests__/<Name>.test.tsx` | `components/__tests__/BudgetManager.deepLink.test.tsx` |
 
 - Components use **default export** (132/132 do). Add a named export only if something
   already imports it that way.
@@ -437,7 +437,7 @@ Use these instead of reinventing them; each exists because a plain implementatio
 | Place plus a same-named activity/lodging | `useLinkedCreate` + `forms/AlsoCreatePlaceOption` | Creates and links the pair in one flow |
 | Closing a form warns about unsaved changes | `useUnsavedChangesWarning`; don't count pre-filled defaults as edits | Pre-filled "previous entry" values once triggered false warnings |
 | Modal footers | `shared/FormModalFooter` inside `FormModal` | Consistent Cancel / Add / Add Another buttons |
-| Manager list + form state | `useManagerCRUD` with `useManagerFormWrapper` | Removes ~150 lines of boilerplate per manager |
+| Manager list + form state | `useManagerCRUD` | Removes ~150 lines of boilerplate per manager |
 
 Rules of thumb: a dialog must not be rendered *inside* a menu that unmounts when it closes
 (the dialog dies with it; this is how the PDF import button broke on phones, see

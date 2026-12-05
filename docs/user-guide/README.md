@@ -122,8 +122,8 @@ item it belongs to, and see all of them grouped by city.
 
 ### Seeing places by city
 
-Open the **Places** tab (under **Lists**), or choose **Places** in the Chronicle's
-**Days / Places** switch. Places are grouped by city, and each city lists its places and the items at each one. A place that
+Choose **Places** in the switch at the top of the trip page (**Days**, **Places**, **Photos**,
+**Budget**, **Essentials**). Places are grouped by city, and each city lists its places and the items at each one. A place that
 nothing points at yet appears under **Saved places**; use **Saved place** to add one without an item.
 Older links that say `?tab=locations` open this view.
 
@@ -139,8 +139,8 @@ Create custom categories in **Settings > Tags & Categories**:
 
 ### Uploading Photos
 
-1. Go to the **Photos** tab
-2. Click **Upload** or drag files
+1. Choose **Photos** in the switch at the top of the trip page
+2. Click **Add photos**, or drop files anywhere on the page
 3. Photos are automatically:
    - Geotagged (if EXIF data present)
    - Timestamped
@@ -155,7 +155,7 @@ Upload multiple photos at once:
 
 ### Creating Albums
 
-1. Go to the **Albums** tab
+1. In **Photos**, open the albums list (the **Albums** button on a phone)
 2. Click **+ New Album**
 3. Give it a name and description
 4. Add photos to the album
@@ -166,7 +166,7 @@ If you use Immich for photo management:
 
 1. Go to **Settings > Integrations** and find the Immich section
 2. Enter your Immich server URL and API key
-3. In a trip's Photos tab, click **Import from Immich**
+3. In a trip's **Photos** view, click **Import from Immich**
 4. Select photos to import
 
 ---
@@ -175,8 +175,8 @@ If you use Immich for photo management:
 
 ### Adding Transportation
 
-1. Go to the **Transport** tab (or use **Add to Day** in the Chronicle)
-2. Click **+ Add Transportation**
+1. Click **Add to Day** in the trip page
+2. Choose **Transport**
 3. Select type:
    - Flight, Train, Bus, Ferry, Car, Rideshare, Walk, Bike
 
@@ -208,8 +208,8 @@ For car, bike, and walking:
 
 ### Adding Accommodations
 
-1. Go to the **Stays** tab (or use **Add to Day** in the Chronicle)
-2. Click **+ Add Lodging**
+1. Click **Add to Day** in the trip page
+2. Choose **Stay**
 3. Enter:
    - **Type**: Hotel, Airbnb, Hostel, Camping, etc.
    - **Name**: Property name
@@ -227,8 +227,8 @@ Lodging automatically appears on the timeline for each day from check-in to chec
 
 ### Adding Activities
 
-1. Go to the **Activities** tab
-2. Click **+ Add Activity**
+1. Click **Add to Day** in the trip page
+2. Choose **Activity**
 3. Enter:
    - **Name**: Activity name
    - **Category**: Sightseeing, Dining, Adventure, etc.
@@ -259,18 +259,17 @@ Create hierarchical activities:
 ### Trip-Level Journals
 
 For overall trip reflections:
-1. Go to **Journal** tab
-2. Click **+ New Entry**
-3. Select **Trip Journal**
+1. Click **Add to Day** in the trip page
+2. Choose **Journal**
+3. Leave the day as **No day yet** for a note about the whole trip
 4. Write your entry
 
 ### Daily Journals
 
 For day-by-day documentation:
-1. Click **+ New Entry**
-2. Select **Daily Journal**
-3. Choose the date
-4. Add:
+1. Select the day, then click **Add to Day**
+2. Choose **Journal**
+3. Add:
    - Content (rich text supported)
    - Mood
    - Weather notes
@@ -287,35 +286,29 @@ The journal supports:
 
 ## Timeline View
 
-### Viewing the Timeline
+The day-by-day view of a trip is the **Days** view, described under [Trip Page and Itinerary Views](#trip-page-and-itinerary-views).
 
-1. Open a trip
-2. Click the **Timeline** tab
-3. See all events chronologically
+### Viewing a trip over time
+
+1. Open a trip and stay on **Days**
+2. Pick a day in the day list, or choose **Whole trip** to see every day under its own heading
 
 ### Dual Timezone Display
 
 Events show times in:
 - **Trip timezone**: Local time at the destination
-- **Home timezone**: Your configured timezone
+- **Home timezone**: Your configured timezone, when you turn on **Show home time**
 
 This helps when planning across time zones.
 
-### Filtering the Timeline
+### Filtering
 
-Filter by event type:
-- Transportation
-- Lodging
-- Activities
-- Places
-
-### Compact View
-
-Toggle compact view for a denser timeline display.
+Use the filter row above the day's items to show only one kind of item (for example Transport, Stays,
+Activities, Meals, Journal or Custom). In the whole-trip view the filter is kept in the address.
 
 ### Printable Itinerary
 
-1. Click **Print Itinerary**
+1. Click **Print** and choose this day or the whole trip, with or without maps
 2. A print-friendly version opens
 3. Print or save as PDF
 
@@ -364,7 +357,7 @@ Organize trips with tags:
 Track who you travel with:
 1. Open **Library > Companions**
 2. Add companions (family, friends, etc.)
-3. Assign companions to trips (a trip's **Companions** tab lists who is on it)
+3. Assign companions to trips (a trip's **Companions** section, under **Essentials**, lists who is on it)
 
 ---
 
@@ -430,11 +423,10 @@ and companions. On desktop it is a dropdown; on a phone it opens a hub page.
 
 ### One layout
 
-A trip page is the Chronicle: the trip as one story, a day at a time, with a side panel. Every other
-view (Photos, Budget, Timeline and the rest) is still there. Open it from the links in the
-Chronicle, such as **Open full form** or the Quick access list in the Essentials panel. It opens in
-the **full editor** for that visit, with a tab strip along the top. Choose **Back to Chronicle** to
-return.
+A trip page is the Chronicle: the trip as one story, a day at a time, with a side panel. A switch at
+the top of the page changes the view: **Days**, **Places**, **Photos**, **Budget** and **Essentials**.
+**Photos**, **Budget** and **Essentials** use the whole width of the page. A link from an older
+version of Travel Life (one with `?tab=` in it) opens the matching part of the trip page.
 
 ### The Chronicle
 
@@ -444,7 +436,7 @@ tags, checklists and jet lag calculator, and a **More trip actions** menu.
 - **Phases.** **1. Plan**, **2. Go** and **3. Relive** change what the side panel offers: items to
   place on a day, a pocket reference for the road, and trip memories. The phase follows the trip's
   dates unless you pick one.
-- **Days and Places.** The day list sits beside the day's items. Each row shows the time, an icon for
+- **Days and Places.** The day list sits beside the day's items. Photos, Budget and Essentials have no day list. Each row shows the time, an icon for
   what it is, the title and small facts such as the place, rating or confirmation number. Items with
   no time of day are grouped under **Also today**. Days are numbered from the trip's first day; a day
   outside the trip's dates is **Before the trip** or **After the trip**. **Places** shows places
@@ -456,30 +448,29 @@ tags, checklists and jet lag calculator, and a **More trip actions** menu.
 - **Add to Day.** Adds an activity, transport leg, stay, meal and more to the selected day.
 - **Select.** Pick several items to move them to another day or delete them.
 - **Print.** Print this day or the whole trip.
-- **Map, Budget and Essentials** sit in the side panel beside **Details**.
+- **Side panel.** **Map**, **Details**, **Spend** (the day's spend, with a link to the full budget and settle-up) and **Checklists** (your first checklists and quick links to deadlines, links, companions and more).
 
 The address in your browser records the day, open item, Days or Places view and phase, so you can
 copy it, bookmark it, or come back to it with the browser's back button.
 
-### Tabs and sections
+### Views and sections
 
-In the full editor, a trip's tabs are grouped:
-
-| Group | Tabs |
-|-------|------|
-| Overview | Overview |
-| Itinerary | Timeline, Trip map, Route planner |
-| Photos | Photos, Photo map, Photo timeline |
-| Lists | Places, Activities, No day yet, Transport, Stays, Links, Custom |
-| Journal | Journal, Food log |
-| Essentials | Budget, Deadlines, Companions, Emergency, Local norms |
+| View | What is in it |
+|------|---------------|
+| Days | The day's items (or the whole trip) with the map and **Details** beside them |
+| Places | Places grouped by city, with the items at each |
+| Photos | The photo workspace: gallery, by day, map, highlights and albums |
+| Budget | The budget, expenses and settle-up |
+| Essentials | Checklists, deadlines, links, companions, the emergency card and local norms, with a jump list |
 
 **No day yet** lists the items that have no day: activities and custom items with no start, transport
-with no start time, meals and expenses with no date, and journal entries not tied to a day. Each has
-a way to put it on a day. The Chronicle's Plan panel lists the same items.
+with no start time, meals and expenses with no date, and journal entries not tied to a day. It sits in
+the Plan panel (and under a **No day yet** count in Go and Relive), and each item has a way to put it on
+a day.
 
-The Day plan and Day by day tabs are gone: the Trip Chronicle shows one day beside a map, or the
-whole trip day by day. Old links to them open the Chronicle. **Timeline** is the chronological view described above.
+The Day plan, Day by day, Timeline and per-type list tabs are gone: the Chronicle shows one day beside a
+map, or the whole trip day by day, and the filter row narrows it to one kind of item. Old links to them
+open the matching part of the trip page.
 
 ---
 
@@ -487,7 +478,7 @@ whole trip day by day. Old links to them open the Chronicle. **Timeline** is the
 
 Record dishes you ate and rate them.
 
-1. Open a trip and go to **Journal > Food Log**
+1. Open a trip, click **Add to Day** and choose **Meal** (to see every meal, choose **Food log** in **Essentials** quick access)
 2. Add an entry: **Restaurant**, **Dish**, **Rating**, an **Order again** checkbox,
    optional **Notes** and photos
 3. Optionally link the entry to one of the trip's activities or places
@@ -502,7 +493,7 @@ marked order again.
 
 Track dates you must not miss, such as the end of free cancellation.
 
-1. Open a trip and go to **Essentials > Deadlines**
+1. Open a trip and choose **Essentials**, then **Deadlines**
 2. Click **Add Deadline**
 3. Choose the **Type**: Free cancellation ends, Online check-in opens, Payment due, or
    Other deadline
@@ -515,7 +506,7 @@ Deadlines that are due soon, including overdue ones, appear on **Today**.
 
 ## Emergency Info
 
-The **Emergency** tab (under Essentials) is a printable card for when something goes wrong.
+The **Emergency** section (under **Essentials**) is a printable card for when something goes wrong.
 
 - **Local emergency numbers** for the destination country. The country is worked out from
   the trip's places and can be changed. Numbers are only listed when known
