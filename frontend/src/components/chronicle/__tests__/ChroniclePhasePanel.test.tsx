@@ -71,7 +71,7 @@ function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
     onSchedule: vi.fn(),
     onUseSavedLink: vi.fn(),
     onImportPdf: vi.fn(),
-    onOpenLegacyTab: vi.fn(),
+    onOpenView: vi.fn(),
     onShare: vi.fn(),
     ...overrides,
   };
@@ -143,7 +143,7 @@ describe('Triage tray', () => {
     expect(rows[1]).toHaveTextContent('Cancel the Kyoto ryokan');
     expect(list.queryByText('Already passed')).toBeNull();
     await user.click(list.getByRole('button', { name: 'All deadlines' }));
-    expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
+    expect(props.onOpenView).toHaveBeenCalledWith('deadlines');
   });
 });
 
@@ -157,9 +157,9 @@ describe('Pocket reference', () => {
     await user.click(screen.getByRole('button', { name: 'Emergency card' }));
     await user.click(screen.getByRole('button', { name: 'Local norms and tips' }));
     await user.click(screen.getByRole('button', { name: 'All deadlines' }));
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(1, 'emergency');
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(2, 'local-norms');
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(3, 'deadlines');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(1, 'emergency');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(2, 'local-norms');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(3, 'deadlines');
   });
 });
 

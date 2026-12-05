@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import KeyboardShortcutsHelp from '../../KeyboardShortcutsHelp';
 import TripChronicleView from '../TripChronicleView';
+import { useTripCommandStore } from '../../../store/tripCommandStore';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
 import type { Lodging } from '../../../types/lodging';
@@ -28,6 +29,19 @@ vi.mock('../../../services/weather.service', () => ({
   default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
 }));
 vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Places list</div> }));
+// The heavy views are stood in for: these tests are about which one the Chronicle shows.
+vi.mock('../views/ChroniclePhotosView', () => ({ default: () => <div>Photos workspace</div> }));
+vi.mock('../views/ChronicleBudgetView', () => ({ default: () => <div>Budget workspace</div> }));
+vi.mock('../views/ChronicleEssentialsView', () => ({
+  default: ({ section, onSectionChange }: { section: string | null; onSectionChange: (s: 'emergency') => void }) => (
+    <div>
+      Essentials workspace ({section ?? 'top'})
+      <button type="button" onClick={() => onSectionChange('emergency')}>
+        jump to emergency
+      </button>
+    </div>
+  ),
+}));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 // Stands in for the composer: shows when it is open and can report unsaved edits.
@@ -250,12 +264,14 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     expect(within(section).getByRole('button', { name: 'Overview' })).toBeInTheDocument();
   });
 
-  it('puts Links in the Quick access grid', async () => {
+  it('opens the Links section of the Essentials view from the Quick access grid', async () => {
     const user = userEvent.setup();
     const { onOpenLegacyTab } = renderChronicle();
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
-    expect(onOpenLegacyTab).toHaveBeenCalledWith('links');
+    expect(await screen.findByText('Essentials workspace (links)')).toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('?view=essentials&section=links');
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -967,5 +983,89 @@ describe('TripChronicleView side panel guards and accessibility (desktop)', () =
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('item='));
     expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeInTheDocument();
+  });
+});
+
+describe('TripChronicleView browse views', () => {
+  const search = () => screen.getByTestId('location').textContent;
+  const browse = () => screen.getByRole('radiogroup', { name: 'Browse the trip by' });
+  const phone = () => screen.getByRole('radiogroup', { name: 'Show on this screen' });
+
+  it('CHV-001: offers Days, Places, Photos, Budget and Essentials on desktop and phone', async () => {
+    renderChronicle();
+    const labels = (group: HTMLElement) => within(group).getAllByRole('radio').map((r) => r.textContent);
+    expect(labels(browse())).toEqual(['Days', 'Places', 'Photos', 'Budget', 'Essentials']);
+    expect(labels(phone())).toEqual(expect.arrayContaining(['Days', 'Places', 'Photos', 'Budget', 'Essentials', 'Map']));
+  });
+
+  it.each([
+    ['Photos', 'photos', 'Photos workspace'],
+    ['Budget', 'budget', 'Budget workspace'],
+    ['Essentials', 'essentials', 'Essentials workspace (top)'],
+  ])('CHV-002: the %s view replaces the day stream and the side panel', async (label, view, text) => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(within(browse()).getByRole('radio', { name: label }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(search()).toBe(`?view=${view}`);
+    expect(screen.queryByRole('complementary', { name: 'Details, map, budget and essentials' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Whole trip' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
+    await user.click(within(browse()).getByRole('radio', { name: 'Days' }));
+    expect(search()).toBe('');
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
+  it('CHV-003: the phone switch opens the same views', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(within(phone()).getByRole('radio', { name: 'Photos' }));
+    expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
+    await user.click(within(phone()).getByRole('radio', { name: 'Budget' }));
+    expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
+    expect(search()).toBe('?view=budget');
+  });
+
+  it('CHV-004: opens straight onto a view and a section from the URL', async () => {
+    renderChronicle({ url: '/trips/10?view=essentials&section=deadlines' });
+    expect(await screen.findByText('Essentials workspace (deadlines)')).toBeInTheDocument();
+  });
+
+  it('CHV-005: a jump link in Essentials writes the section to the URL', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ url: '/trips/10?view=essentials' });
+    await user.click(await screen.findByRole('button', { name: 'jump to emergency' }));
+    expect(search()).toBe('?view=essentials&section=emergency');
+  });
+
+  it('CHV-006: drops section outside Essentials and an unknown view', async () => {
+    renderChronicle({ url: '/trips/10?view=budget&section=links' });
+    expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
+    await waitFor(() => expect(search()).toBe('?view=budget'));
+  });
+
+  it('CHV-007: the toolbar Photos button opens the Photos view, not the full editor', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    await user.click(screen.getByRole('button', { name: /^Photos \(0\)$/ }));
+    expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
+  });
+
+  it('CHV-008: the Budget panel link opens the Budget view', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(await screen.findByRole('button', { name: /Full budget and settle-up/ }));
+    expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
+  });
+
+  it('CHV-009: a palette "Go to day" command from another view returns to Days on that day', async () => {
+    renderChronicle({ url: '/trips/10?view=budget' });
+    expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
+    act(() => useTripCommandStore.getState().post({ kind: 'goto-day', tripId: 10, day: 2 }));
+    await waitFor(() => expect(search()).toBe('?day=2027-03-02'));
+    expect(screen.queryByText('Budget workspace')).not.toBeInTheDocument();
   });
 });

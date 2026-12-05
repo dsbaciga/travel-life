@@ -6,7 +6,6 @@ import {
 } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import photoService from "../services/photo.service";
 import userService from "../services/user.service";
 import checklistService from "../services/checklist.service";
 import TripSeriesNav from "../components/TripSeriesNav";
@@ -15,7 +14,7 @@ import type { Photo } from "../types/photo";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "../components/ErrorBoundary";
 import FloatingTripHeader from "../components/FloatingTripHeader";
-import { usePagedPagination } from "../hooks/usePagedPagination";
+import { useTripPhotosWorkspace } from "../hooks/useTripPhotosWorkspace";
 import { useScrollToHighlight } from "../hooks/useScrollToHighlight";
 import { useRecordTripView } from "../hooks/useRecordTripView";
 import Breadcrumbs from "../components/Breadcrumbs";
@@ -81,9 +80,6 @@ export default function TripDetailPage() {
 
   const [userTimezone, setUserTimezone] = useState<string>("");
 
-  // Album and photo view state
-  const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(null);
-  const [filteredPhotos, setFilteredPhotos] = useState<Photo[]>([]);
   const [mapLightboxPhoto, setMapLightboxPhoto] = useState<Photo | null>(null);
 
   // Initialize activeTab from URL parameter or default to 'dashboard'
@@ -93,20 +89,6 @@ export default function TripDetailPage() {
   const editParam = searchParams.get("edit");
   const editItemId =
     editParam != null && /^\d+$/.test(editParam) ? Number(editParam) : null;
-  // `?photo=<id>` deep link (global search): opens that photo in the lightbox.
-  const photoParam = searchParams.get("photo");
-  const openPhotoId =
-    photoParam != null && /^\d+$/.test(photoParam) ? Number(photoParam) : null;
-  const handleOpenPhotoHandled = useCallback(() => {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("photo");
-        return next;
-      },
-      { replace: true }
-    );
-  }, [setSearchParams]);
   // `?day=YYYY-MM-DD`: the Chronicle's selected day, and the day the Timeline tab scrolls to.
   const rawDayParam = searchParams.get("day");
   const dayParam =
@@ -203,10 +185,6 @@ export default function TripDetailPage() {
     companionsCount,
   } = useTripDetailQueries(tripId);
 
-  // Photo sorting state
-  const sortByRef = useRef<string>("date");
-  const sortOrderRef = useRef<string>("desc");
-
   // Ref for floating header observation
   const tripHeaderRef = useRef<HTMLDivElement>(null);
 
@@ -234,94 +212,6 @@ export default function TripDetailPage() {
     window.setTimeout(scrollToTabs, 800);
   }, [tripLoaded, searchParams]);
 
-  // Pagination hooks - using paged pagination for memory efficiency
-  const photosPagination = usePagedPagination<Photo>(
-    async (skip, take) => {
-      if (!trip) return { items: [], total: 0, hasMore: false };
-      const result = await photoService.getPhotosByTrip(trip.id, {
-        skip,
-        take,
-        sortBy: sortByRef.current,
-        sortOrder: sortOrderRef.current,
-      });
-      return {
-        items: result.photos,
-        total: result.total || 0,
-        hasMore: result.hasMore,
-      };
-    },
-    { pageSize: 40 }
-  );
-
-  const unsortedPagination = usePagedPagination<Photo>(
-    async (skip, take) => {
-      if (!trip) return { items: [], total: 0, hasMore: false };
-      const result = await photoService.getUnsortedPhotosByTrip(trip.id, {
-        skip,
-        take,
-        sortBy: sortByRef.current,
-        sortOrder: sortOrderRef.current,
-      });
-      return {
-        items: result.photos,
-        total: result.total || 0,
-        hasMore: result.hasMore,
-      };
-    },
-    { pageSize: 40 }
-  );
-
-  const albumPhotosPagination = usePagedPagination<Photo>(
-    async (skip, take) => {
-      if (!selectedAlbumId || selectedAlbumId <= 0)
-        return { items: [], total: 0, hasMore: false };
-      const result = await photoService.getAlbumById(selectedAlbumId, {
-        skip,
-        take,
-        sortBy: sortByRef.current,
-        sortOrder: sortOrderRef.current,
-      });
-      const albumPhotos = result.photos.map((p) => p.photo);
-      return {
-        items: albumPhotos,
-        total: result.total || 0,
-        hasMore: result.hasMore || false,
-      };
-    },
-    { pageSize: 40 }
-  );
-
-  // State for existing Immich asset IDs to exclude from Immich browser
-  const [existingImmichAssetIds, setExistingImmichAssetIds] = useState<
-    Set<string>
-  >(new Set());
-
-  const loadImmichAssetIds = useCallback(async (targetTripId: number) => {
-    try {
-      const assetIds = await photoService.getImmichAssetIdsByTrip(targetTripId);
-      setExistingImmichAssetIds(new Set(assetIds));
-    } catch (error) {
-      console.error("Failed to load Immich asset IDs:", error);
-    }
-  }, []);
-
-  // Handle photo sort change
-  const handlePhotoSortChange = (sortBy: string, sortOrder: string) => {
-    sortByRef.current = sortBy;
-    sortOrderRef.current = sortOrder;
-
-    if (selectedAlbumId === null) {
-      photosPagination.clear();
-      photosPagination.loadInitial();
-    } else if (selectedAlbumId === -1) {
-      unsortedPagination.clear();
-      unsortedPagination.loadInitial();
-    } else if (selectedAlbumId > 0) {
-      albumPhotosPagination.clear();
-      albumPhotosPagination.loadInitial();
-    }
-  };
-
   useEffect(() => {
     let cancelled = false;
     userService
@@ -336,25 +226,6 @@ export default function TripDetailPage() {
       cancelled = true;
     };
   }, []);
-
-  // Only load Immich asset IDs when the user visits the Photos tab
-  useEffect(() => {
-    let cancelled = false;
-    if (tripId && !isNaN(tripId) && activeTab === "photos") {
-      photoService
-        .getImmichAssetIdsByTrip(tripId)
-        .then((assetIds) => {
-          if (!cancelled) setExistingImmichAssetIds(new Set(assetIds));
-        })
-        .catch((error) => {
-          if (!cancelled)
-            console.error("Failed to load Immich asset IDs:", error);
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [tripId, activeTab]);
 
   // Function to change tabs and update URL
   const changeTab = useCallback(
@@ -384,51 +255,26 @@ export default function TripDetailPage() {
     companionsCount,
   });
 
-  // Only load paginated photos when on a tab that displays them (dashboard or photos)
-  const shouldLoadPhotos =
-    Boolean(trip?.id) && (activeTab === "dashboard" || activeTab === "photos");
-
-  useEffect(() => {
-    if (!trip || !shouldLoadPhotos) return;
-
-    // Clear filtered photos IMMEDIATELY to prevent thumbnail loading race condition
-    setFilteredPhotos([]);
-
-    // Clear non-active pagination states when switching views
-    if (selectedAlbumId === null) {
-      unsortedPagination.clear();
-      albumPhotosPagination.clear();
-      photosPagination.loadInitial();
-    } else if (selectedAlbumId === -1) {
-      photosPagination.clear();
-      albumPhotosPagination.clear();
-      unsortedPagination.loadInitial();
-    } else if (selectedAlbumId > 0) {
-      photosPagination.clear();
-      unsortedPagination.clear();
-      albumPhotosPagination.loadInitial();
-    }
-    // The three pagination objects are intentionally omitted because their
-    // loadFunction is an inline arrow and loadPage depends on currentPage, so
-    // loadInitial gets a new identity every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldLoadPhotos, selectedAlbumId, trip?.id]);
-
-  // Update filtered photos based on selected album
-  useEffect(() => {
-    if (selectedAlbumId === null) {
-      setFilteredPhotos(photosPagination.items);
-    } else if (selectedAlbumId === -1) {
-      setFilteredPhotos(unsortedPagination.items);
-    } else {
-      setFilteredPhotos(albumPhotosPagination.items);
-    }
-  }, [
+  // Photos load only on a tab that displays them (dashboard or photos); the Immich ids only on Photos
+  const {
     selectedAlbumId,
-    photosPagination.items,
-    unsortedPagination.items,
-    albumPhotosPagination.items,
-  ]);
+    setSelectedAlbumId,
+    filteredPhotos,
+    photosPagination,
+    unsortedPagination,
+    albumPhotosPagination,
+    handlePhotoSortChange,
+    sortBy: photoSortBy,
+    sortOrder: photoSortOrder,
+    existingImmichAssetIds,
+    refreshImmichAssetIds,
+    openPhotoId,
+    handleOpenPhotoHandled,
+  } = useTripPhotosWorkspace({
+    tripId: trip?.id,
+    enabled: Boolean(trip?.id) && (activeTab === "dashboard" || activeTab === "photos"),
+    loadImmichAssetIds: Boolean(tripId) && !isNaN(tripId) && activeTab === "photos",
+  });
 
   const handleToggleChecklistItem = async (
     _checklistId: number,
@@ -789,10 +635,10 @@ export default function TripDetailPage() {
                       unsortedPagination={unsortedPagination}
                       albumPhotosPagination={albumPhotosPagination}
                       onPhotoSortChange={handlePhotoSortChange}
-                      initialSortBy={sortByRef.current}
-                      initialSortOrder={sortOrderRef.current}
+                      initialSortBy={photoSortBy}
+                      initialSortOrder={photoSortOrder}
                       existingImmichAssetIds={existingImmichAssetIds}
-                      onRefreshImmichAssetIds={() => loadImmichAssetIds(trip.id)}
+                      onRefreshImmichAssetIds={refreshImmichAssetIds}
                       confirm={confirm}
                       openPhotoId={openPhotoId}
                       onOpenPhotoHandled={handleOpenPhotoHandled}

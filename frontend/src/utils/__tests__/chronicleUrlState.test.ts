@@ -22,23 +22,41 @@ describe('parseChronicleUrlState', () => {
       item: { type: 'lodging', id: 12 },
       view: 'places',
       place: 7,
+      section: null,
       phase: 'go',
     });
     expect(invalid).toEqual([]);
   });
 
+  it('reads the Photos, Budget and Essentials views and an Essentials section', () => {
+    for (const view of ['photos', 'budget', 'essentials'] as const) {
+      expect(parseChronicleUrlState(params(`view=${view}`)).state.view).toBe(view);
+    }
+    for (const section of ['checklists', 'deadlines', 'links', 'companions', 'emergency', 'local-norms'] as const) {
+      const { state, invalid } = parseChronicleUrlState(params(`view=essentials&section=${section}`));
+      expect(state.section).toBe(section);
+      expect(invalid).toEqual([]);
+    }
+  });
+
+  it('lists an unknown section as invalid', () => {
+    const { state, invalid } = parseChronicleUrlState(params('view=essentials&section=packing'));
+    expect(state.section).toBeNull();
+    expect(invalid).toEqual(['section']);
+  });
+
   it('is all null for a bare URL', () => {
     const { state, invalid } = parseChronicleUrlState(params('tab=chronicle'));
-    expect(state).toEqual({ day: null, item: null, view: null, place: null, phase: null });
+    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, phase: null });
     expect(invalid).toEqual([]);
   });
 
   it('lists unusable values and drops them', () => {
     const { state, invalid } = parseChronicleUrlState(
-      params('day=2026-02-30&item=hotel-3&view=map&place=abc&phase=later')
+      params('day=2026-02-30&item=hotel-3&view=map&place=abc&section=x&phase=later')
     );
-    expect(state).toEqual({ day: null, item: null, view: null, place: null, phase: null });
-    expect(invalid).toEqual(['day', 'item', 'view', 'place', 'phase']);
+    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, phase: null });
+    expect(invalid).toEqual(['day', 'item', 'view', 'place', 'section', 'phase']);
   });
 
   it('rejects malformed items', () => {
@@ -80,8 +98,26 @@ describe('applyChronicleUrlState', () => {
   });
 
   it('round-trips through parse', () => {
-    const state = { day: '2026-12-05', item: { type: 'food' as const, id: 2 }, view: 'places' as const, place: 9, phase: 'plan' as const };
+    const state = {
+      day: '2026-12-05',
+      item: { type: 'food' as const, id: 2 },
+      view: 'places' as const,
+      place: 9,
+      section: null,
+      phase: 'plan' as const,
+    };
     expect(parseChronicleUrlState(applyChronicleUrlState(params(''), state)).state).toEqual(state);
+    const essentials = { ...state, view: 'essentials' as const, place: null, section: 'emergency' as const };
+    expect(parseChronicleUrlState(applyChronicleUrlState(params(''), essentials)).state).toEqual(essentials);
+  });
+
+  it('sets and clears the section, and keeps a photo link when the view is Photos', () => {
+    const next = applyChronicleUrlState(params('view=essentials'), { section: 'links' });
+    expect(next.toString()).toBe('view=essentials&section=links');
+    expect(applyChronicleUrlState(next, { view: null, section: null }).toString()).toBe('');
+    expect(applyChronicleUrlState(params('view=photos&photo=12'), { day: '2026-12-05' }).toString()).toBe(
+      'view=photos&photo=12&day=2026-12-05'
+    );
   });
 
   it('removes named params', () => {

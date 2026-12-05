@@ -14,6 +14,11 @@ import type { Trip } from '../../../types/trip';
 import type { TripTag } from '../../../types/tag';
 import { installMemoryLocalStorage } from '../../../test/memoryStorage';
 
+const coverMock = vi.hoisted(() => ({ resolve: vi.fn() }));
+vi.mock('../../../lib/tripCover', () => ({
+  resolveTripCoverUrl: (...args: unknown[]) => coverMock.resolve(...args),
+}));
+
 vi.mock('../../../services/trip.service', () => ({
   default: { updateTrip: vi.fn().mockResolvedValue({}) },
 }));
@@ -53,7 +58,7 @@ function wrap(ui: React.ReactElement) {
   );
 }
 
-function renderCompact() {
+function renderCompact(tripOverride: Trip = trip) {
   const props = {
     onManageTags: vi.fn(),
     onShare: vi.fn(),
@@ -61,7 +66,7 @@ function renderCompact() {
   };
   wrap(
     <TripCompactHeader
-      trip={trip}
+      trip={tripOverride}
       tags={tags}
       checklists={[]}
       userTimezone="UTC"
@@ -73,7 +78,41 @@ function renderCompact() {
 }
 
 describe('TripCompactHeader', () => {
-  beforeEach(() => installMemoryLocalStorage());
+  beforeEach(() => {
+    installMemoryLocalStorage();
+    coverMock.resolve.mockReset();
+    coverMock.resolve.mockResolvedValue({ url: null, blobUrl: null });
+  });
+
+  it('CHD-001: shows no cover when the trip has none, even with the details open', async () => {
+    localStorage.setItem(TRIP_DETAILS_OPEN_KEY, '1');
+    renderCompact();
+    expect(await screen.findByText('Temples and tea houses.')).toBeInTheDocument();
+    expect(screen.queryByTestId('trip-cover-thumbnail')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
+  });
+
+  it('CHD-002: shows the cover as a decorative thumbnail beside the title, and not in full while closed', async () => {
+    coverMock.resolve.mockResolvedValue({ url: 'https://img.test/kyoto.jpg', blobUrl: null });
+    renderCompact();
+    const thumb = await screen.findByTestId('trip-cover-thumbnail');
+    expect(thumb).toHaveAttribute('src', 'https://img.test/kyoto.jpg');
+    expect(thumb).toHaveAttribute('alt', '');
+    expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
+  });
+
+  it('CHD-003: shows the full cover at the top of Trip details', async () => {
+    const user = userEvent.setup();
+    coverMock.resolve.mockResolvedValue({ url: 'https://img.test/kyoto.jpg', blobUrl: null });
+    renderCompact({ ...trip, description: null });
+    await screen.findByTestId('trip-cover-thumbnail');
+    await user.click(screen.getByRole('button', { name: 'Trip details' }));
+    const full = await screen.findByTestId('trip-cover-full');
+    expect(full).toHaveAttribute('src', 'https://img.test/kyoto.jpg');
+    expect(full).toHaveAttribute('alt', '');
+    const panel = document.getElementById('trip-details-panel');
+    expect(panel?.firstElementChild).toBe(full);
+  });
 
   it('shows title, status and dates, with the description tucked away', () => {
     renderCompact();
