@@ -10,6 +10,7 @@ import LoadingSpinner from "../LoadingSpinner";
 import ErrorBoundary from "../ErrorBoundary";
 import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
 import { getApiErrorMessage } from "../../lib/errors";
+import Switch from "../ui/Switch";
 
 const TravelPartnerSettings = lazy(() => import("../TravelPartnerSettings"));
 
@@ -377,68 +378,22 @@ export default function AccountSettingsSection({
         </p>
         <div className="space-y-4">
           {/* Theme Toggle */}
-          <div className="flex items-center justify-between py-3 border-b border-warm-gray dark:border-dusk-700">
-            <div>
-              <h3 className="text-sm font-medium text-charcoal dark:text-warm-gray">
-                Dark mode
-              </h3>
-              <p className="text-sm text-slate dark:text-dusk-400">
-                Switch between light and dark color schemes
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={`
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent
-                transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold focus:ring-offset-2
-                ${theme === "dark" ? "bg-primary-600 dark:bg-gold" : "bg-warm-gray dark:bg-dusk-600"}
-              `}
-              role="switch"
-              aria-checked={theme === "dark" ? "true" : "false"}
-              aria-label="Toggle dark mode"
-            >
-              <span
-                className={`
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0
-                  transition duration-200 ease-in-out
-                  ${theme === "dark" ? "translate-x-5" : "translate-x-0"}
-                `}
-              />
-            </button>
+          <div className="border-b border-warm-gray dark:border-dusk-700">
+            <Switch
+              checked={theme === 'dark'}
+              onChange={() => toggleTheme()}
+              label="Dark mode"
+              description="Switch between light and dark color schemes"
+            />
           </div>
 
           {/* Custom Map Style Toggle */}
-          <div className="flex items-center justify-between py-3">
-            <div>
-              <h3 className="text-sm font-medium text-charcoal dark:text-warm-gray">
-                Custom map style
-              </h3>
-              <p className="text-sm text-slate dark:text-dusk-400">
-                Use softer grey map tiles in light mode. Dark mode always uses the full-colour map.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleToggleCustomMapStyle}
-              className={`
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent
-                transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold focus:ring-offset-2
-                ${useCustomMapStyle ? "bg-primary-600 dark:bg-gold" : "bg-warm-gray dark:bg-dusk-600"}
-              `}
-              role="switch"
-              aria-checked={useCustomMapStyle ? "true" : "false"}
-              aria-label="Toggle custom map style"
-            >
-              <span
-                className={`
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0
-                  transition duration-200 ease-in-out
-                  ${useCustomMapStyle ? "translate-x-5" : "translate-x-0"}
-                `}
-              />
-            </button>
-          </div>
+          <Switch
+            checked={useCustomMapStyle}
+            onChange={handleToggleCustomMapStyle}
+            label="Custom map style"
+            description="Use softer grey map tiles in light mode. Dark mode always uses the full-colour map."
+          />
         </div>
       </div>
     </div>

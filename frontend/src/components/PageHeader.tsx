@@ -37,6 +37,8 @@ interface PageHeaderProps {
   rightContent?: ReactNode;
   /** Additional class names */
   className?: string;
+  /** `compact` uses workspace-density action buttons (`btn-sm`); the title size is unchanged */
+  size?: 'default' | 'compact';
 }
 
 const variantClasses = {
@@ -75,12 +77,14 @@ export default function PageHeader({
   backLink,
   rightContent,
   className = '',
+  size = 'default',
 }: PageHeaderProps) {
+  const compact = size === 'compact';
   const renderAction = (actionConfig: ActionButton, key?: string | number) => {
-    const classes = variantClasses[actionConfig.variant ?? 'primary'];
+    const classes = `${variantClasses[actionConfig.variant ?? 'primary']}${compact ? ' btn-sm' : ''}`;
     const content = (
       <>
-        {actionConfig.icon && <Icon name={actionConfig.icon} size={20} className="mr-1" />}
+        {actionConfig.icon && <Icon name={actionConfig.icon} size={compact ? 16 : 20} className="mr-1" />}
         {actionConfig.label}
       </>
     );
@@ -111,9 +115,9 @@ export default function PageHeader({
       {backLink && (
         <Link
           to={backLink.href}
-          className="text-primary-600 dark:text-gold hover:text-primary-800 dark:hover:text-gold/80 mb-2 inline-flex items-center gap-1"
+          className="text-primary-600 dark:text-gold hover:text-primary-800 dark:hover:text-gold/80 mb-2 inline-flex items-center min-h-[44px]"
         >
-          <Icon name="back" size={16} />
+          <Icon name="back" size={16} className="mr-1" />
           {backLink.label.replace(/^←\s*/, '')}
         </Link>
       )}

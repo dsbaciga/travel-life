@@ -8,7 +8,7 @@ import Icon from '../ui/Icon';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
 import FlightStatusBadge from '../FlightStatusBadge';
-import { StarRatingDisplay } from './StarRating';
+import { StarRatingDisplay } from '../ui/StarRating';
 import { useIsDesktop } from './useIsDesktop';
 import { CHRONICLE_TYPES, chronicleSubtitle, splitAlsoToday } from './chronicleTypes';
 

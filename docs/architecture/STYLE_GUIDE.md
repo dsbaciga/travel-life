@@ -699,6 +699,24 @@ instead: gold text on a gold wash, `.chip-active`, a gold border.
 
 The trip page's view switch (Days, Places, Photos, Budget, Essentials) is a `toggle` in the toolbar; the side panel's tabs are the `tabs` variant ([Tabs](#tabs)).
 
+**Where it applies.** Workspace density now also covers the Library pages and Settings, not only the
+trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes and the shared pieces below.
+
+#### Shared building blocks
+
+- `PageHeader` (`components/PageHeader.tsx`) takes `size="compact"` to render its `action` and
+  `secondaryActions` as `btn-sm` buttons with 16px icons. The title stays `text-3xl`. Its back link
+  matches `LibraryBackLink`.
+- `Notice` (`components/ui/Notice.tsx`) is a flat, tinted inline message: `tone` is `info`, `warning`,
+  `success` or `error`, with an optional bold `title`. Success has `role="status"` and error has
+  `role="alert"` by default; info and warning have none. A passed `role` wins.
+- `Switch` (`components/ui/Switch.tsx`) is a labelled on/off setting: `checked`, `onChange(next)`,
+  `label`, optional `description`, `disabled` and `id`. It has a 44px touch target and the on state is
+  primary (gold in dark mode), matching the old hand-built switches.
+- `SettingsPanel` (`components/settings/SettingsPanel.tsx`) is a `.panel` section labelled by its
+  heading (`title`, optional `description`, `headingLevel` 2 or 3). `status` (`{ label, tone: 'on' | 'off' | 'warning' }`)
+  renders a small non-interactive pill and `actions` sits beside it.
+
 **Chronicle row anatomy** (`components/chronicle/ChronicleBlockRow.tsx`), left to right:
 
 1. Time column: the time on one line, with the zone beneath it when it is not the trip's. The map
