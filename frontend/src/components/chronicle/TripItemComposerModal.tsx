@@ -67,6 +67,8 @@ interface TripItemComposerModalProps {
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
+  /** Start with "No day yet" chosen (for the types that can wait with no day). */
+  initialNoDay?: boolean;
   /** Currency for costs. Falls back to the signed-in user's base currency. */
   defaultCurrency?: string;
   /** Reports whether the open form holds edits that are not saved, so the page can guard leaving. */
@@ -165,6 +167,7 @@ export default function TripItemComposerModal({
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
+  initialNoDay = false,
   defaultCurrency,
   onDirtyChange,
 }: TripItemComposerModalProps) {
@@ -331,7 +334,7 @@ export default function TripItemComposerModal({
     setRating(5);
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(initialType));
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
@@ -357,7 +360,7 @@ export default function TripItemComposerModal({
     setBaselineTick((tick) => tick + 1);
     // Reset only when the dialog opens or its starting values change; `applyChain` reads what it needs fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
+  }, [isOpen, initialType, initialTitle, initialNotes, initialNoDay, dayKey, fallbackCurrency]);
 
   // The trip's legs and stays can arrive after the dialog opens. Chain then, if nothing was typed.
   const chainReady = itemType === 'transportation' ? legs !== undefined : itemType === 'lodging' ? stays !== undefined : false;
@@ -452,7 +455,8 @@ export default function TripItemComposerModal({
     setCost('');
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    // "No day yet" stays for a type that can also wait with no day; a stay needs one.
+    if (!CAN_SKIP_DAY.includes(next)) setNoDay(false);
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');

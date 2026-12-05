@@ -9,11 +9,13 @@ import { useTripCommandStore } from '../../../store/tripCommandStore';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
 import type { Lodging } from '../../../types/lodging';
+import type { Transportation } from '../../../types/transportation';
 import type { CustomItem } from '../../../types/customItem';
 import type { TripExpense } from '../../../types/expense';
 
 const mocks = vi.hoisted(() => ({
   updateActivity: vi.fn(),
+  updateTransportation: vi.fn(),
   updateLodging: vi.fn(),
   updateCustomItem: vi.fn(),
   getCustomItems: vi.fn(),
@@ -28,7 +30,23 @@ vi.mock('../../../services/trip.service', () => ({
 vi.mock('../../../services/weather.service', () => ({
   default: { getWeatherForTrip: vi.fn().mockResolvedValue([]) },
 }));
-vi.mock('../../cities/TripCitiesView', () => ({ default: () => <div>Places list</div> }));
+vi.mock('../../cities/TripCitiesView', () => ({
+  default: ({
+    onOpenItem,
+  }: {
+    onOpenItem: (item: { type: 'activity' | 'custom'; id: number; dayKey: string | null }) => void;
+  }) => (
+    <div>
+      Places list
+      <button type="button" onClick={() => onOpenItem({ type: 'activity', id: 3, dayKey: null })}>
+        open Hike from Places
+      </button>
+      <button type="button" onClick={() => onOpenItem({ type: 'custom', id: 9, dayKey: null })}>
+        open Spa day from Places
+      </button>
+    </div>
+  ),
+}));
 // The heavy views are stood in for: these tests are about which one the Chronicle shows.
 vi.mock('../views/ChroniclePhotosView', () => ({ default: () => <div>Photos workspace</div> }));
 vi.mock('../views/ChronicleBudgetView', () => ({ default: () => <div>Budget workspace</div> }));
@@ -46,9 +64,17 @@ vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 // Stands in for the composer: shows when it is open and can report unsaved edits.
 vi.mock('../TripItemComposerModal', () => ({
-  default: ({ isOpen, onDirtyChange }: { isOpen: boolean; onDirtyChange?: (dirty: boolean) => void }) =>
+  default: ({
+    isOpen,
+    initialNoDay,
+    onDirtyChange,
+  }: {
+    isOpen: boolean;
+    initialNoDay?: boolean;
+    onDirtyChange?: (dirty: boolean) => void;
+  }) =>
     isOpen ? (
-      <button type="button" onClick={() => onDirtyChange?.(true)}>
+      <button type="button" data-no-day={String(Boolean(initialNoDay))} onClick={() => onDirtyChange?.(true)}>
         composer open
       </button>
     ) : null,
@@ -58,7 +84,7 @@ vi.mock('../../../services/activity.service', () => ({
   default: { updateActivity: mocks.updateActivity, deleteActivity: vi.fn() },
 }));
 vi.mock('../../../services/transportation.service', () => ({
-  default: { updateTransportation: vi.fn(), deleteTransportation: vi.fn() },
+  default: { updateTransportation: (...args: unknown[]) => mocks.updateTransportation(...args), deleteTransportation: vi.fn() },
 }));
 vi.mock('../../../services/lodging.service', () => ({
   default: { updateLodging: mocks.updateLodging, deleteLodging: vi.fn() },
@@ -135,7 +161,13 @@ function LocationProbe() {
 }
 
 function renderChronicle(
-  props: { activities?: Activity[]; lodging?: Lodging[]; onOpenLegacyTab?: () => void; url?: string } = {}
+  props: {
+    activities?: Activity[];
+    transportation?: Transportation[];
+    lodging?: Lodging[];
+    onOpenLegacyTab?: () => void;
+    url?: string;
+  } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenLegacyTab = props.onOpenLegacyTab ?? vi.fn();
@@ -147,7 +179,7 @@ function renderChronicle(
       <TripChronicleView
         trip={trip}
         activities={props.activities ?? []}
-        transportation={[]}
+        transportation={props.transportation ?? []}
         lodging={props.lodging ?? []}
         locations={[]}
         journalEntries={[]}
@@ -193,6 +225,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
       },
     ]);
     mocks.updateActivity.mockResolvedValue({});
+    mocks.updateTransportation.mockResolvedValue({});
     mocks.updateLodging.mockResolvedValue({});
     mocks.updateCustomItem.mockResolvedValue({});
   });
@@ -279,7 +312,6 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     ['Journal', 'journal'],
     ['Food log', 'food-log'],
     ['Custom', 'custom'],
-    ['No day yet', 'unscheduled'],
     ['Photo timeline', 'photo-timeline'],
   ])('opens the %s view from the Quick access grid', async (label, tab) => {
     const user = userEvent.setup();
@@ -287,6 +319,143 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: label }));
     expect(onOpenLegacyTab).toHaveBeenCalledWith(tab);
+  });
+
+  it('no longer lists "No day yet" in Quick access: the tray is on screen in every phase', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await screen.findByRole('button', { name: 'Timeline' });
+    expect(screen.queryByRole('button', { name: 'No day yet' })).toBeNull();
+  });
+});
+
+describe('TripChronicleView: items with no day yet', () => {
+  const hike = { id: 3, tripId: 10, name: 'Hike', startTime: null, endTime: null, allDay: false, timezone: null } as Activity;
+  const leg = {
+    id: 5,
+    tripId: 10,
+    type: 'train',
+    departureTime: null,
+    startTimezone: null,
+    fromLocationName: 'Tokyo',
+    toLocationName: 'Kyoto',
+  } as unknown as Transportation;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([
+      custom({ id: 9, name: 'Spa day', startTime: null, cost: null, currency: null }),
+    ]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    mocks.updateActivity.mockResolvedValue({});
+    mocks.updateTransportation.mockResolvedValue({});
+    mocks.updateCustomItem.mockResolvedValue({});
+  });
+
+  it.each([
+    ['go', 'Pocket reference'],
+    ['relive', 'Trip memories'],
+  ])('shows them behind a count in the %s phase', async (phase, heading) => {
+    const user = userEvent.setup();
+    renderChronicle({ activities: [hike], url: `/trips/10?phase=${phase}` });
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+    const toggle = await screen.findByRole('button', { name: 'No day yet (2)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('triage-items')).toBeNull();
+    await user.click(toggle);
+    const tray = await screen.findByTestId('triage-items');
+    expect(within(tray).getByRole('button', { name: 'Open Hike' })).toBeInTheDocument();
+    expect(within(tray).getByRole('button', { name: 'Open Spa day' })).toBeInTheDocument();
+  });
+
+  it('shows nothing about them in the Go phase when every item has a day', async () => {
+    mocks.getCustomItems.mockResolvedValue([custom({})]);
+    renderChronicle({ url: '/trips/10?phase=go' });
+    expect(await screen.findByText('Pocket reference')).toBeInTheDocument();
+    expect(screen.queryByTestId('no-day-disclosure')).toBeNull();
+  });
+
+  it('schedules an activity on a day picked from the trip days, as all-day', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ activities: [hike] });
+    const tray = await screen.findByTestId('triage-items');
+    await user.click(within(tray).getByRole('button', { name: 'Choose another day for Hike' }));
+    await user.selectOptions(within(tray).getByLabelText('Day for Hike'), '2027-03-03');
+    await user.click(within(tray).getByRole('button', { name: 'Put Hike on the chosen day' }));
+    // Midnight in Tokyo on 2027-03-03.
+    await waitFor(() =>
+      expect(mocks.updateActivity).toHaveBeenCalledWith(3, {
+        startTime: '2027-03-02T15:00:00.000Z',
+        allDay: true,
+        timezone: 'Asia/Tokyo',
+      })
+    );
+  });
+
+  it('schedules a custom item on a picked day, as all-day', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    const tray = await screen.findByTestId('triage-items');
+    await user.click(await within(tray).findByRole('button', { name: 'Choose another day for Spa day' }));
+    await user.selectOptions(within(tray).getByLabelText('Day for Spa day'), '2027-03-02');
+    await user.click(within(tray).getByRole('button', { name: 'Put Spa day on the chosen day' }));
+    await waitFor(() =>
+      expect(mocks.updateCustomItem).toHaveBeenCalledWith(9, {
+        startTime: '2027-03-01T15:00:00.000Z',
+        allDay: true,
+      })
+    );
+  });
+
+  it('schedules transport on a picked day at the start of the day, then opens it to set the time', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ transportation: [leg] });
+    const tray = await screen.findByTestId('triage-items');
+    await user.click(await within(tray).findByRole('button', { name: /Choose another day for/ }));
+    const select = within(tray).getByLabelText(/^Day for /);
+    await user.selectOptions(select, '2027-03-02');
+    await user.click(within(tray).getByRole('button', { name: /^Put .* on the chosen day$/ }));
+    await waitFor(() =>
+      expect(mocks.updateTransportation).toHaveBeenCalledWith(5, {
+        departureTime: '2027-03-01T15:00:00.000Z',
+        startTimezone: 'Asia/Tokyo',
+      })
+    );
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('day=2027-03-02'));
+    expect(screen.getByTestId('location').textContent).toContain('item=transportation-5');
+  });
+
+  it('opens the composer with "No day yet" chosen from the tray', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(await screen.findByRole('button', { name: 'Add item with no day' }));
+    expect(await screen.findByRole('button', { name: 'composer open' })).toHaveAttribute('data-no-day', 'true');
+  });
+
+  it('opens an item with no day from the Places view in the tray, not the old tab', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle({ activities: [hike], url: '/trips/10?phase=go&view=places' });
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'open Hike from Places' }));
+    // Back on Days, with the "No day yet" disclosure open and the item in Details. The phone's phase
+    // surface and the desktop aside both hold the tray (CSS shows one), so the first is checked.
+    const [tray] = await screen.findAllByTestId('triage-items');
+    expect(within(tray).getByRole('button', { name: 'Open Hike' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getAllByRole('button', { name: /^No day yet \(/ })[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('heading', { name: 'Hike' }).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('location').textContent).toBe('?phase=go&item=activity-3');
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
+  });
+
+  it('does the same for a custom item, in the Plan phase', async () => {
+    const user = userEvent.setup();
+    const { onOpenLegacyTab } = renderChronicle({ url: '/trips/10?phase=plan&view=places' });
+    await user.click(await screen.findByRole('button', { name: 'open Spa day from Places' }));
+    const [tray] = await screen.findAllByTestId('triage-items');
+    expect(within(tray).getByRole('button', { name: 'Open Spa day' })).toHaveAttribute('aria-current', 'true');
+    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 });
 
