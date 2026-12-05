@@ -11,7 +11,7 @@ interface ChroniclePhotosViewProps {
 }
 
 /**
- * The Chronicle's Photos view: the same workspace the Photos tab has (gallery, by day, map,
+ * The Chronicle's Photos view: the trip's photo workspace (gallery, by day, map,
  * highlights, albums and the Immich browser), shown in place of the day stream.
  */
 export default function ChroniclePhotosView({ trip, totalPhotosCount }: ChroniclePhotosViewProps) {

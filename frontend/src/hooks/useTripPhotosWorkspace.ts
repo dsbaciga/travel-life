@@ -18,8 +18,8 @@ interface UseTripPhotosWorkspaceOptions {
  * (the whole trip, "No album yet" and one album), the sort, the Immich asset ids already in the
  * trip, and the `?photo=<id>` lightbox and `?album=<id>` album deep links.
  *
- * One copy serves the Chronicle's Photos view and the full editor's Photos tab (which also feeds
- * `photosPagination.items` to the dashboard), so both load and sort the same way.
+ * The Chronicle's Photos view is the one place that uses it, so photos load and sort the same way
+ * wherever they are shown.
  *
  * @param options.enabled - false until a surface that shows photos is on screen
  * @param options.loadImmichAssetIds - true only where the Immich browser can open

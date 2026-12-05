@@ -1,7 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import ContourBackdrop from './ContourBackdrop';
-import RouteSegment from './RouteSegment';
 import EmptyState from '../EmptyState';
 
 describe('ContourBackdrop', () => {
@@ -21,16 +20,6 @@ describe('ContourBackdrop', () => {
       );
     expect(paths('trip-1')).toEqual(paths('trip-1'));
     expect(paths('trip-1')).not.toEqual(paths('trip-2'));
-  });
-});
-
-describe('RouteSegment', () => {
-  it('marks solid and dashed legs', () => {
-    const solid = render(<RouteSegment style="solid" />).container.firstElementChild;
-    const dashed = render(<RouteSegment style="dashed" />).container.firstElementChild;
-    expect(solid?.getAttribute('data-route-segment')).toBe('solid');
-    expect(dashed?.getAttribute('data-route-segment')).toBe('dashed');
-    expect(dashed?.getAttribute('aria-hidden')).toBe('true');
   });
 });
 

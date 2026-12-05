@@ -5,7 +5,6 @@
  * - UNS-001: Settings shows the user's current system and a user with none stored sees the default
  * - UNS-002: Choosing metric saves it and updates the session without a reload
  * - UNS-003: A failed save leaves the session unchanged and reports it
- * - UNS-004: An existing page (transportation stats) shows distance in the chosen system
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -18,11 +17,9 @@ vi.mock('../../services/user.service', () => ({
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 import UnitsSetting from '../settings/UnitsSetting';
-import TransportationStats from '../TransportationStats';
 import userService from '../../services/user.service';
 import { useAuthStore } from '../../store/authStore';
 import { useUnits } from '../../hooks/useUnits';
-import type { Transportation } from '../../types/transportation';
 
 const setSystem = (measurementSystem?: 'imperial' | 'metric' | null) =>
   useAuthStore.setState({
@@ -80,30 +77,5 @@ describe('UnitsSetting', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save units. Try again."));
     expect(useAuthStore.getState().user?.measurementSystem).toBe('imperial');
     expect(screen.getByRole('radio', { name: /Imperial/ })).toBeChecked();
-  });
-
-  it('UNS-004: transportation stats show distance in the chosen system', () => {
-    const flight = {
-      id: 1,
-      tripId: 1,
-      type: 'flight',
-      calculatedDistance: 1000,
-      isUpcoming: false,
-    } as unknown as Transportation;
-
-    setSystem('metric');
-    const metric = render(<TransportationStats transportation={[flight]} />);
-    const headline = () =>
-      Array.from(document.querySelectorAll('.text-2xl.font-bold')).map((el) => el.textContent);
-    expect(headline()).toContain('1,000 km');
-    expect(headline()).not.toContain('621 mi');
-    expect(screen.getAllByText('621 mi').length).toBeGreaterThan(0); // the other system, as a hint
-    metric.unmount();
-
-    setSystem('imperial');
-    render(<TransportationStats transportation={[flight]} />);
-    expect(headline()).toContain('621 mi');
-    expect(headline()).not.toContain('1,000 km');
-    expect(screen.getAllByText('1,000 km').length).toBeGreaterThan(0); // hint
   });
 });

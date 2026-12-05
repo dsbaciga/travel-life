@@ -8,11 +8,10 @@ Applied to `frontend/` and `mobile/` in the "Apply the voice and tone guide to t
 
 Decisions taken: Transportation and Lodging are now **Transport** and **Stays** in all user-visible text (code, routes and API fields keep their names); the sign-in button stays "Begin your journey" (sentence case); the "Login successful" toast is gone; registering says "Welcome to Travel Life."
 
-The Chronicle cohesion work (see [the review's Status](../development/CHRONICLE_COHESION_REVIEW.md#status-2026-12-04)) settled names for the trip page; they are in the [word list](VOICE_AND_TONE.md#word-list). The two rows for `TimelineEditModal.tsx` were removed because the file is gone. Counts and row numbers below were not recomputed. Strings still on the old wording outside the Chronicle: "Unscheduled activities" in `ActivityManager.tsx` and `timeline/TimelineDaySection.tsx`, and "Unscheduled items" in `timeline/PrintableItinerary.tsx`; they should read "No day yet".
+The Chronicle cohesion work (see [the review's Status](../development/CHRONICLE_COHESION_REVIEW.md#status-2026-12-04)) settled names for the trip page; they are in the [word list](VOICE_AND_TONE.md#word-list). The two rows for `TimelineEditModal.tsx` were removed because the file is gone. Counts and row numbers below were not recomputed. The old tab views (`ActivityManager`, `TransportationManager`, `LodgingManager`, `JournalManager`, `FoodLogManager`, `CustomItemsManager`, `UnscheduledItems`, `Timeline` and the rest) are deleted, and so are their rows below.
 
 Rows not applied as written:
 
-- `fe:hooks/useBulkOperations.ts` plural fix: the proposed `selectedIds.length == 1 ? 's' : ''` is inverted; the code now picks the singular or plural noun properly.
 - `mob:lib/apiClient.ts` "Token refresh failed": the proposal says the session expired, but that error is thrown for server trouble, where the session is deliberately kept. It reads "The server couldn't refresh your sign-in (error N). Try again." instead.
 - `fe:components/ImmichAlbumPanel.tsx` and `ImmichBulkImportDialog.tsx` keep Immich's own error text (a test pins "shows Immich's permission error as returned"); only the fallback wording changed.
 - Em dashes in running UI text outside the strings above were left alone.
@@ -59,7 +58,7 @@ P1 and P2 rows are listed in full below (467). P3 rows (360) are summarised by p
 
 - **No network-error message.** `getApiErrorMessage(err, fallback)` in `frontend/src/lib/errors.ts` falls back to the per-call string when the request never got a response, so a dropped connection says "Failed to save budget". Add one shared offline/network branch: *"Can't reach the server. Check your connection and try again."* (or, when the PWA knows it is offline, *"You're offline. This will save when you reconnect."*). That is the single highest-value change here.
 - **Local copies of `getApiErrorMessage`.** `CalendarFeedSettings` and `MobilePairingSettings` each define their own local version that returns raw `err.message` (for network errors that is "Network Error"). Point them at the shared helper.
-- **Raw `error.message` reaches the user** in `InlineEdit`, `CustomItemsManager`, `SavedLinksManager`, `GeneralEntityPickerModal`, `LinkEditModal`, and mobile `scan.tsx`, `share.tsx`, `sync.tsx`. Route these through the shared helper so they get the same wording.
+- **Raw `error.message` reaches the user** in `InlineEdit`, `SavedLinksManager`, `GeneralEntityPickerModal`, `LinkEditModal`, and mobile `scan.tsx`, `share.tsx`, `sync.tsx`. Route these through the shared helper so they get the same wording.
 - **Native `window.confirm`/`alert`** (listed under Native dialogs) cannot be styled, cannot name the action on the button, and block the page. Move them to `useConfirmDialog`.
 - **One confirm helper is already good.** `useManagerCRUD` and `useBulkOperations` generate many confirms and toasts from one template, so editing those two files fixes dozens of screens.
 
@@ -69,21 +68,11 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:282` | Failed to add activity | Couldn't add activity. Try again. |  |
-| P1 | `fe:components/ActivityManager.tsx:381` | Failed to delete some activities | Couldn't delete some activities. Try again. |  |
-| P1 | `fe:components/ActivityManager.tsx:402` | Failed to update some activities | Couldn't update some activities. Try again. |  |
 | P1 | `fe:components/ErrorBoundary.tsx:50` | Something went wrong | This section didn't load | yes (errors.test.ts) |
 | P1 | `fe:components/ErrorBoundary.tsx:53` | An error occurred while loading this content. | We couldn't show this section. Try again, or reload the page if it keeps happening. |  |
 | P1 | `fe:components/ErrorBoundary.tsx:75` | Try Again | Try again |  |
 | P1 | `fe:components/InlineEdit.tsx:106` | Failed to save | Couldn't save. Try again. |  |
 | P1 | `fe:components/InlineEdit.tsx:271` | Failed to save | Couldn't save. Try again. |  |
-| P1 | `fe:components/LodgingManager.tsx:520` | Failed to add lodging | Couldn't add lodging. Try again. |  |
-| P1 | `fe:components/Timeline.tsx:255` | Failed to delete ${TIMELINE_TYPE_LABELS[item.type].toLowerCase()} | Couldn't delete ${TIMELINE_TYPE_LABELS[item.type].toLowerCase()}. Try again. |  |
-| P1 | `fe:components/Timeline.tsx:815` | Failed to load timeline data | Couldn't load timeline data. Try again. |  |
-| P1 | `fe:components/Timeline.tsx:1310` | Failed to refresh weather data | Couldn't refresh weather data. Try again. |  |
-| P1 | `fe:components/Timeline.tsx:1373` | Error loading timeline. Please refresh the page. | Couldn't load the timeline. Refresh the page to try again. |  |
-| P1 | `fe:components/TransportationManager.tsx:949` | Failed to delete some transportation items | Couldn't delete some transportation items. Try again. |  |
-| P1 | `fe:components/TransportationManager.tsx:970` | Failed to update some transportation items | Couldn't update some transportation items. Try again. |  |
 | P1 | `fe:components/trip-detail/DuplicateTripModal.tsx:77` | Failed to duplicate trip | Couldn't duplicate trip. Try again. |  |
 | P1 | `fe:components/trip-detail/TripHighlights.tsx:59` | Failed to load highlights. | Couldn't load highlights. Try again. |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:167` | Failed to update album | Couldn't update album. Try again. |  |
@@ -91,14 +80,7 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:194` | Failed to delete album | Couldn't delete album. Try again. |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:354` | Failed to remove cover photo | Couldn't remove cover photo. Try again. |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:406` | Failed to set cover photo | Couldn't set cover photo. Try again. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:187` | Failed to load data | Couldn't load data. Try again. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:314` | Failed to save activity | Couldn't save activity. Try again. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:330` | Failed to delete activity | Couldn't delete activity. Try again. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:508` | Failed to save transportation | Couldn't save transportation. Try again. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:585` | Failed to save lodging | Couldn't save lodging. Try again. |  |
 | P1 | `fe:components/widgets/TravelStatsWidget.tsx:159` | Failed to recalculate distances | Couldn't recalculate distances. Try again. |  |
-| P1 | `fe:hooks/useBulkOperations.ts:107` | Failed to delete some ${entityName}s | Couldn't delete some ${entityName}s. Try again. |  |
-| P1 | `fe:hooks/useBulkOperations.ts:134` | Failed to update some ${entityName}s | Couldn't update some ${entityName}s. Try again. |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:74` | Failed to load ${itemName}s | Couldn't load ${itemName}s. Try again. |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:94` | Failed to add ${itemName} | Couldn't add ${itemName}. Try again. |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:124` | Failed to update ${itemName} | Couldn't update ${itemName}. Try again. |  |
@@ -128,7 +110,6 @@ Rule: "Failed to X" becomes "Couldn't X. Try again." (drop "Please", never blame
 | P2 | `fe:components/EmergencyCard.tsx:178` | Failed to save emergency details | Couldn't save emergency details. Try again. |  |
 | P2 | `fe:components/EmergencyCard.tsx:200` | Failed to clear emergency details | Couldn't clear emergency details. Try again. |  |
 | P2 | `fe:components/EmergencyCard.tsx:224` | Failed to save medical details | Couldn't save medical details. Try again. |  |
-| P2 | `fe:components/JournalManager.tsx:381` | Couldn't generate a draft. Please try again. | Couldn't generate a draft. Try again. |  |
 | P2 | `fe:components/PhotoGallery.tsx:698` | Failed to add to favorites | Couldn't add to favorites. Try again. |  |
 | P2 | `fe:components/PhotoGallery.tsx:698` | Failed to remove from favorites | Couldn't remove from favorites. Try again. |  |
 | P2 | `fe:components/PhotoGallery.tsx:718` | Failed to delete photo | Couldn't delete photo. Try again. |  |
@@ -217,12 +198,10 @@ Rule: drop "Please"; say what to enter. "Please select a PDF file" becomes "Choo
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
 | P1 | `fe:components/trip-detail/DuplicateTripModal.tsx:63` | Please enter a title for the duplicated trip | Enter a title for the duplicated trip |  |
-| P1 | `fe:components/UnscheduledItems.tsx:449` | Please select a valid transportation type | Select a valid transportation type |  |
-| P1 | `fe:components/UnscheduledItems.tsx:525` | Please select a valid lodging type | Select a valid lodging type |  |
 | P2 | `fe:pages/AcceptInvitePage.tsx:78` | Please enter a username | Enter a username |  |
 | P2 | `mob:app/receipt.tsx:237` | The total was hard to read — please check the amount. | The total was hard to read. Check the amount. |  |
 
-P3 (17 rows, not listed): same rule applied to settings, integrations and admin screens. Examples: `fe:components/AviationstackSettings.tsx:31` "Please enter an API key" to "Enter an API key"; `fe:components/BulkEditModal.tsx:113` "Please fill in at least one field to update" to "Fill in at least one field to update"; `fe:components/ImmichSettings.tsx:35` "Please enter both API URL and API Key" to "Enter both API URL and API Key"; `fe:components/ImmichSettings.tsx:59` "Please enter both API URL and API Key" to "Enter both API URL and API Key". Regenerate the full list with the search terms in "How to read this".
+P3 (17 rows, not listed): same rule applied to settings, integrations and admin screens. Examples: `fe:components/AviationstackSettings.tsx:31` "Please enter an API key" to "Enter an API key"; `fe:components/ImmichSettings.tsx:35` "Please enter both API URL and API Key" to "Enter both API URL and API Key"; `fe:components/ImmichSettings.tsx:59` "Please enter both API URL and API Key" to "Enter both API URL and API Key". Regenerate the full list with the search terms in "How to read this".
 
 ## Success toasts
 
@@ -230,12 +209,7 @@ Rule: drop "successfully" and trailing "!"; say what happened ("Activity added")
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:264` | Activity added successfully | Activity added | yes (BookingDeadlinesInForms.test.tsx) |
-| P1 | `fe:components/LodgingManager.tsx:485` | Lodging added successfully | Lodging added |  |
-| P1 | `fe:components/Timeline.tsx:1307` | Weather data refreshed successfully (${weather?.length \|\| 0} days) | Weather updated for ${weather?.length \|\| 0} days |  |
 | P1 | `fe:components/trip-detail/DuplicateTripModal.tsx:72` | Trip duplicated successfully! | Trip duplicated |  |
-| P1 | `fe:hooks/useBulkOperations.ts:101` | Deleted ${selectedIds.length} ${entityName}${selectedIds.length !== 1 ? 's' : ''} | Deleted ${selectedIds.length} ${entityName}${selectedIds.length == 1 ? 's' : ''} |  |
-| P1 | `fe:hooks/useBulkOperations.ts:127` | Updated ${selectedIds.length} ${entityName}${selectedIds.length !== 1 ? 's' : ''} | Updated ${selectedIds.length} ${entityName}${selectedIds.length == 1 ? 's' : ''} |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:88` | ${capitalize(itemName)} added successfully | ${capitalize(itemName)} added | yes (BookingDeadlinesInForms.test.tsx) |
 | P1 | `fe:hooks/useManagerCRUD.ts:118` | ${capitalize(itemName)} updated successfully | ${capitalize(itemName)} updated |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:139` | ${capitalize(itemName)} deleted successfully | ${capitalize(itemName)} deleted | yes (AppToaster.test.tsx) |
@@ -263,11 +237,6 @@ Rule: sentence case; the title names the action and the thing ("Delete activity"
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:350` | Delete Activity | Delete activity |  |
-| P1 | `fe:components/ActivityManager.tsx:365` | Delete Activities | Delete activities |  |
-| P1 | `fe:components/LodgingManager.tsx:527` | Delete Lodging | Delete lodging |  |
-| P1 | `fe:components/TransportationManager.tsx:918` | Delete Transportation | Delete transportation |  |
-| P1 | `fe:components/TransportationManager.tsx:933` | Delete Transportation | Delete transportation |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:175` | Delete Album | Delete album |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:338` | Remove Cover Photo | Remove cover photo |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:340` | Are you sure you want to remove the cover photo from this trip? | Remove the cover photo from this trip? The photo stays in your library. |  |
@@ -277,8 +246,6 @@ Rule: sentence case; the title names the action and the thing ("Delete activity"
 | P2 | `fe:components/BudgetManager.tsx:268` | Remove Budget | Remove budget |  |
 | P2 | `fe:components/BudgetManager.tsx:489` | Delete Expense | Delete expense |  |
 | P2 | `fe:components/DeadlinesManager.tsx:180` | Delete Deadline | Delete deadline |  |
-| P2 | `fe:components/FoodLogManager.tsx:297` | Delete Entry | Delete entry |  |
-| P2 | `fe:components/JournalManager.tsx:433` | Delete Journal Entry | Delete journal entry |  |
 | P2 | `fe:components/PhotoGallery.tsx:705` | Delete Photo | Delete photo |  |
 | P2 | `fe:components/PhotoGallery.tsx:707` | Are you sure you want to delete this photo? This action cannot be undone. | Delete this photo? It's removed from the trip, albums and map. You can't undo this. |  |
 | P2 | `fe:components/PhotoGallery.tsx:874` | Remove Photos | Remove photos |  |
@@ -308,14 +275,6 @@ Rule: replace "This action cannot be undone." with "You can't undo this." and st
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:351` | Delete this activity and all its sub-activities? This action cannot be undone. | Delete this activity and all its sub-activities? You can't undo this. |  |
-| P1 | `fe:components/ActivityManager.tsx:366` | Delete ${selectedIds.length} selected activities? This action cannot be undone. | Delete ${selectedIds.length} selected activities? You can't undo this. |  |
-| P1 | `fe:components/LodgingManager.tsx:528` | Delete this lodging? This action cannot be undone. | Delete this lodging? You can't undo this. |  |
-| P1 | `fe:components/TransportationManager.tsx:919` | Delete this transportation? This action cannot be undone. | Delete this transportation? You can't undo this. |  |
-| P1 | `fe:components/TransportationManager.tsx:934` | Delete ${selectedIds.length} selected transportation items? This action cannot be undone. | Delete ${selectedIds.length} selected transportation items? You can't undo this. |  |
-| P1 | `fe:components/UnscheduledItems.tsx:321` | Delete this activity? This action cannot be undone. | Delete this activity? You can't undo this. |  |
-| P1 | `fe:hooks/useBulkOperations.ts:92` | Delete ${selectedIds.length} selected ${entityName}${selectedIds.length !== 1 ? 's' : ''}? This action cannot be undone. | Delete ${count} ${entityName}s? You can't undo this. |  |
-| P2 | `fe:components/JournalManager.tsx:434` | Delete this journal entry? This action cannot be undone. | Delete this journal entry? You can't undo this. |  |
 | P2 | `fe:components/pwa/ConflictsList.tsx:336` | This action cannot be undone. | You can't undo this. |  |
 | P2 | `fe:components/TravelDocumentManager.tsx:165` | Delete "${doc.name}"? This action cannot be undone. | Delete "${doc.name}"? You can't undo this. |  |
 | P2 | `fe:pages/SavedLinksInboxPage.tsx:134` | Delete ${ids.length} selected link${ids.length === 1 ? "" : "s"}? This action cannot be undone. | Delete ${ids.length} selected link${ids.length === 1 ? "" : "s"}? You can't undo this. |  |
@@ -328,14 +287,8 @@ Rule: the button repeats the action and the thing ("Delete activity", "Delete 3 
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:352` | Delete | Delete activity |  |
-| P1 | `fe:components/ActivityManager.tsx:367` | Delete All | Delete N activities (count in label) |  |
-| P1 | `fe:components/LodgingManager.tsx:529` | Delete | Delete lodging |  |
-| P1 | `fe:components/TransportationManager.tsx:920` | Delete | Delete transportation |  |
-| P1 | `fe:components/TransportationManager.tsx:935` | Delete All | Delete N transportation (count in label) |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:177` | Delete | Delete album |  |
 | P1 | `fe:components/trip-detail/TripPhotosTab.tsx:341` | Remove | Remove cover photo |  |
-| P1 | `fe:hooks/useBulkOperations.ts:93` | Delete All | Delete ${count} ${entityName}s |  |
 | P1 | `fe:hooks/useManagerCRUD.ts:159` | Delete | Delete ${itemName} |  |
 | P1 | `fe:pages/TripsPage.tsx:353` | Delete Trip | Delete trip |  |
 | P2 | `fe:components/BudgetManager.tsx:270` | Remove | Remove budget |  |
@@ -343,8 +296,6 @@ Rule: the button repeats the action and the thing ("Delete activity", "Delete 3 
 | P2 | `fe:components/CompanionManager.tsx:147` | Remove | Remove from trip |  |
 | P2 | `fe:components/DeadlinesManager.tsx:182` | Delete | Delete deadline |  |
 | P2 | `fe:components/EmergencyCard.tsx:189` | Clear | Clear emergency details |  |
-| P2 | `fe:components/FoodLogManager.tsx:299` | Delete | Delete entry |  |
-| P2 | `fe:components/JournalManager.tsx:435` | Delete | Delete journal entry |  |
 | P2 | `fe:components/PhotoGallery.tsx:708` | Delete | Delete photo |  |
 | P2 | `fe:components/PhotoGallery.tsx:876` | Remove | Remove photos |  |
 | P2 | `fe:components/PhotoGallery.tsx:906` | Delete | Delete photos |  |
@@ -360,7 +311,7 @@ Rule: the button repeats the action and the thing ("Delete activity", "Delete 3 
 | P2 | `fe:pages/SavedLinksInboxPage.tsx:135` | Delete All | Delete N links (count in label) |  |
 | P2 | `fe:pages/SavedLinksInboxPage.tsx:164` | Delete All | Delete ${total} unassigned links |  |
 
-P3 (20 rows, not listed): same rule applied to settings, integrations and admin screens. Examples: `fe:components/AviationstackSettings.tsx:58` "Remove" to "Remove aviationstack API key"; `fe:components/CollaboratorsManager.tsx:90` "Remove" to "Remove collaborator"; `fe:components/CustomItemsManager.tsx:233` "Delete" to "Delete custom item"; `fe:components/CustomItemsManager.tsx:254` "Delete All" to "Delete N custom items (count in label)". Regenerate the full list with the search terms in "How to read this".
+P3 (20 rows, not listed): same rule applied to settings, integrations and admin screens. Examples: `fe:components/AviationstackSettings.tsx:58` "Remove" to "Remove aviationstack API key"; `fe:components/CollaboratorsManager.tsx:90` "Remove" to "Remove collaborator". Regenerate the full list with the search terms in "How to read this".
 
 ## Native browser dialogs (window.confirm, alert)
 
@@ -368,12 +319,6 @@ Rule: replace with `useConfirmDialog`, using the destructive pattern.
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:638` | You have unsaved changes. Are you sure you want to close? | useConfirmDialog: title "Discard unsaved changes?", message "Your edits to this form will be lost.", confirm "Discard changes", cancel "Keep editing" |  |
-| P1 | `fe:components/LodgingManager.tsx:600` | You have unsaved changes. Are you sure you want to close? | useConfirmDialog: title "Discard unsaved changes?", message "Your edits to this form will be lost.", confirm "Discard changes", cancel "Keep editing" |  |
-| P1 | `fe:components/Timeline.tsx:227` | Are you sure you want to delete "${item.title}"? | confirm({ title: "Delete ${type}?", message: '"${item.title}" comes off your timeline. You can't undo this.', confirmLabel: "Delete ${type}" }) via useConfirmDialog |  |
-| P1 | `fe:components/TransportationManager.tsx:1105` | You have unsaved changes. Are you sure you want to close? | useConfirmDialog: title "Discard unsaved changes?", message "Your edits to this form will be lost.", confirm "Discard changes", cancel "Keep editing" |  |
-| P2 | `fe:components/JournalManager.tsx:354` | const replace = window.confirm( | Replace with useConfirmDialog using the destructive confirm pattern (name the thing, state the consequence, button says the action) |  |
-| P2 | `fe:components/JournalManager.tsx:449` | You have unsaved changes. Are you sure you want to close? | useConfirmDialog: title "Discard unsaved changes?", message "Your edits to this form will be lost.", confirm "Discard changes", cancel "Keep editing" |  |
 | P2 | `fe:components/pwa/OfflineDownloadButton.tsx:96` | Remove offline data for this trip? You will need to download again to access offline. | Replace with useConfirmDialog using the destructive confirm pattern (name the thing, state the consequence, button says the action) |  |
 | P2 | `fe:pages/AcceptInvitePage.tsx:123` | const confirmed = window.confirm( | useConfirmDialog: title "Decline invitation?", message "You'd need a new invitation to join this trip later.", confirm "Decline invitation" |  |
 
@@ -394,7 +339,6 @@ Rule: "No X found" becomes "No X match" for a search, or "No X yet" for an empty
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/Timeline.tsx:1360` | No timeline items yet. Add activities, transportation, lodging, or journal entries to see them here. | Nothing on the timeline yet. Add an activity, a leg, a stay or a journal entry and it shows up here. |  |
 | P1 | `fe:pages/DashboardPage.tsx:204` | Nothing is scheduled for today. | Nothing planned today. Enjoy the free time. |  |
 | P1 | `fe:pages/DashboardPage.tsx:221` | No dates set yet | No dates yet |  |
 | P1 | `mob:app/(tabs)/trip.tsx:225` | No trip selected | Pick a trip first (message: "Choose a trip to see its plan here.") |  |
@@ -416,20 +360,12 @@ Rule: sentence-case headline that says what is empty ("No stays yet"), one line 
 
 | Pri | Location | Current | Proposed | Tests (text match) |
 | --- | -------- | ------- | -------- | ------------------ |
-| P1 | `fe:components/ActivityManager.tsx:788` | What Will You Discover? | No activities yet |  |
-| P1 | `fe:components/ActivityManager.tsx:789` | Plan your adventures - from guided tours and museum visits to local dining experiences and outdoor excursions. Every activity tells a story... | Add a tour, a museum visit, a dinner booking, anything you want to do on this trip. |  |
-| P1 | `fe:components/LodgingManager.tsx:935` | Where Will You Stay? | No stays yet |  |
-| P1 | `fe:components/LodgingManager.tsx:936` | From boutique hotels and cozy Airbnbs to camping under the stars - add your accommodations to keep all your booking details in one place. | Add a hotel, rental or campsite to keep your booking details in one place. |  |
-| P1 | `fe:components/TransportationManager.tsx:1614` | Plan Your Journey | No transport yet |  |
-| P1 | `fe:components/TransportationManager.tsx:1615` | How will you get there? Add flights, trains, road trips, and more. Track departure times, booking confirmations, and never miss a co... | Add flights, trains, rentals and other legs, with times and confirmation numbers. |  |
 | P1 | `fe:pages/TripsPage.tsx:778` | Your Adventure Begins Here | No trips yet |  |
 | P1 | `fe:pages/TripsPage.tsx:779` | Every great journey starts with a single step. Create your first trip to start planning, dreaming, and documenting your travels. From dream destinations to detailed itineraries - it all begins now. | Start with a name and some dates. Add stops, stays and photos as you go. |  |
 | P1 | `fe:pages/TripsPage.tsx:780` | Plan Your First Adventure | Plan your first trip |  |
 | P1 | `fe:pages/TripsPage.tsx:786` | No Trips Match Your Filters | No trips match these filters |  |
 | P1 | `fe:pages/TripsPage.tsx:787` | Try adjusting your search terms, status filter, or selected tags to find what you're looking for. | Try a different search, status or tag. |  |
 | P1 | `fe:pages/TripsPage.tsx:788` | Clear All Filters | Clear filters |  |
-| P2 | `fe:components/JournalManager.tsx:650` | Tell Your Story | No journal entries yet |  |
-| P2 | `fe:components/JournalManager.tsx:651` | Every journey has a story worth telling. Write about your experiences, capture the emotions, and preserve the small moments... | Write down what happened today while you still remember the details. |  |
 | P2 | `fe:components/PhotoGallery.tsx:1027` | Your Photo Journey Begins Here | No photos yet |  |
 | P2 | `fe:components/PhotoGallery.tsx:1028` | Upload photos to capture your travel memories. You can link photos to locations, add them to albums, and create a visual story of your advent... | Upload photos or import them from Immich, then link them to places and days. |  |
 | P2 | `fe:components/SouvenirManager.tsx:593` | No Souvenirs Yet | No souvenirs yet |  |
@@ -594,7 +530,6 @@ P3 (57 rows, not listed): same rule applied to settings, integrations and admin 
 Files and lines:
 
 - `fe:pages/TripDetailPage.tsx`: 423, 524, 566, 601, 636, 671, 691, 714, ... (24 lines)
-- `fe:components/UnscheduledItems.tsx`: 779, 824, 1118
 - `fe:pages/CompanionsPage.tsx`: 336, 631, 705
 - `fe:pages/SettingsPage.tsx`: 326, 341, 358
 - `fe:pages/TripSeriesPage.tsx`: 201, 250, 293

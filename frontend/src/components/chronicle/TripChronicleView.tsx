@@ -130,7 +130,8 @@ interface TripChronicleViewProps {
   onShare: () => void;
 }
 
-type ContextTab = 'map' | 'inspector' | 'budget' | 'essentials';
+/** The side panel's tabs. Named apart from the page's Budget and Essentials views. */
+type ContextTab = 'map' | 'inspector' | 'spend' | 'checklists';
 /** What a phone shows besides a browse view: the day stream, the phase panel or the map. */
 type MobileSurface = 'stream' | 'phase' | 'map';
 /** What the browse switch shows: the day stream, or one of the other views. */
@@ -148,8 +149,8 @@ const PHASE_OPTIONS: Array<{ value: TripPhase; label: string }> = [
 const CONTEXT_TABS: Array<{ value: ContextTab; label: string }> = [
   { value: 'map', label: 'Map' },
   { value: 'inspector', label: 'Details' },
-  { value: 'budget', label: 'Budget' },
-  { value: 'essentials', label: 'Essentials' },
+  { value: 'spend', label: 'Spend' },
+  { value: 'checklists', label: 'Checklists' },
 ];
 
 const MAP_SCOPES: Array<{ value: MapScope; label: string }> = [
@@ -299,6 +300,12 @@ export default function TripChronicleView({
   const activeView: BrowseView = urlState.view ?? 'days';
   const isDaysView = activeView === 'days';
   const showPlaces = activeView === 'places';
+  // Photos, Budget and Essentials have their own primary action and use the full width: no day list, no "Add to Day".
+  const isFullWidthView = activeView === 'photos' || activeView === 'budget' || activeView === 'essentials';
+  // The view switch in the toolbar carries the photo count the old Photos button showed.
+  const browseOptions = BROWSE_OPTIONS.map((option) =>
+    option.value === 'photos' && totalPhotosCount > 0 ? { ...option, label: `Photos (${totalPhotosCount})` } : option
+  );
   const openView = (view: BrowseView, section: EssentialsSection | null = null) =>
     updateUrl({ view: view === 'days' ? null : view, place: null, section: view === 'essentials' ? section : null });
   // An item opened from the Places view: select its block once the stream is on its day.
@@ -1435,7 +1442,7 @@ export default function TripChronicleView({
       return renderInspector(selectedBlock);
     }
 
-    if (tab === 'budget') {
+    if (tab === 'spend') {
       const totalSpent = budgetData?.spent ?? 0;
       const totalBudget = budgetData?.budget ?? null;
       const currency = displayCurrency;
@@ -1483,7 +1490,7 @@ export default function TripChronicleView({
       );
     }
 
-    // Essentials tab
+    // Checklists tab: the first checklists and quick access
     return (
       <div className="space-y-3 text-sm">
         <div className="panel space-y-2.5">
@@ -1627,8 +1634,18 @@ export default function TripChronicleView({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: phase, Day / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
+      {/* Toolbar: the page's view switch (desktop), phase, Day / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
       <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3">
+        {/* A phone has its own switch below, with the phase panel and the map in it */}
+        <div className="hidden lg:block">
+          <SegmentedControl
+            ariaLabel="Browse the trip by"
+            size="sm"
+            value={activeView}
+            onChange={(value) => handleChangeBrowse(value)}
+            options={browseOptions}
+          />
+        </div>
         <SegmentedControl
           ariaLabel="Trip lifecycle phase"
           options={PHASE_OPTIONS}
@@ -1684,11 +1701,7 @@ export default function TripChronicleView({
             dayLabel={activeDayShortLabel}
             onPrint={(scope, withMaps = false) => setPrintRequest({ scope, id: Date.now(), withMaps })}
           />
-          <button type="button" onClick={() => handleChangeBrowse('photos')} className="btn-ghost-sm">
-            <Icon name="photos" size={16} />
-            <span>Photos ({totalPhotosCount})</span>
-          </button>
-          {isDesktop && addButton}
+          {isDesktop && !isFullWidthView && addButton}
         </div>
       </div>
 
@@ -1831,52 +1844,46 @@ export default function TripChronicleView({
             Today
           </button>
         )}
-        {!isDesktop && <div className="ml-auto shrink-0">{addButton}</div>}
+        {!isDesktop && !isFullWidthView && <div className="ml-auto shrink-0">{addButton}</div>}
       </div>
 
       {/* Main 3-pane workspace */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* LEFT PANE: the day list + the phase's card (desktop) */}
-        <aside
-          aria-label="Days and trip essentials"
-          className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
-        >
-          <div className="panel space-y-3">
-            <SegmentedControl
-              ariaLabel="Browse the trip by"
-              size="sm"
-              fullWidth
-              value={activeView}
-              onChange={(value) => handleChangeBrowse(value)}
-              options={BROWSE_OPTIONS}
-            />
-            <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
-            {days.length === 0 ? (
-              <p className="py-2 text-sm text-slate dark:text-dusk-400">
-                Add trip dates or put an item on a day to build your day list.
-              </p>
-            ) : (
-              <ChronicleDayList
-                days={days}
-                selectedDay={selectedDay}
-                todayKey={todayKey}
-                getDayLabel={getDayLabel}
-                scrollable
-                onSelect={(d) => {
-                  if (!isDaysView) {
-                    updateUrl({ day: d, item: null, view: null, place: null, section: null });
-                    setSelectedKey(null);
-                  } else {
-                    requestDay(d);
-                  }
-                }}
-              />
-            )}
-          </div>
+        {/* LEFT PANE: the day list + the phase's card (desktop). Days and Places only: the other views use the full width. */}
+        {!isFullWidthView && (
+          <aside
+            aria-label="Days and trip essentials"
+            className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
+          >
+            <div className="panel space-y-3">
+              <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
+              {days.length === 0 ? (
+                <p className="py-2 text-sm text-slate dark:text-dusk-400">
+                  Add trip dates or put an item on a day to build your day list.
+                </p>
+              ) : (
+                <ChronicleDayList
+                  days={days}
+                  selectedDay={selectedDay}
+                  todayKey={todayKey}
+                  getDayLabel={getDayLabel}
+                  scrollable
+                  onSelect={(d) => {
+                    if (!isDaysView) {
+                      updateUrl({ day: d, item: null, view: null, place: null, section: null });
+                      setSelectedKey(null);
+                    } else {
+                      requestDay(d);
+                    }
+                  }}
+                />
+              )}
+            </div>
 
-          {/* The phase's card */}
-          {phasePanel}
-        </aside>
+            {/* The phase's card */}
+            {phasePanel}
+          </aside>
+        )}
 
         {/* Phase surface on a phone: the left aside's essentials, which the desktop aside hides below lg */}
         {isDaysView && mobileSurface === 'phase' && (
@@ -1905,7 +1912,7 @@ export default function TripChronicleView({
 
         {/* Photos, Budget and Essentials: also in place of the day stream and its side panel */}
         {activeView === 'photos' && (
-          <section className="min-w-0 lg:col-span-9" aria-label="Photos">
+          <section className="min-w-0 lg:col-span-12" aria-label="Photos">
             <ErrorBoundary>
               <Suspense fallback={<LoadingSpinner label="Loading photos…" className="py-12" />}>
                 <ChroniclePhotosView trip={trip} totalPhotosCount={totalPhotosCount} />
@@ -1914,7 +1921,7 @@ export default function TripChronicleView({
           </section>
         )}
         {activeView === 'budget' && (
-          <section className="min-w-0 lg:col-span-9" aria-label="Budget">
+          <section className="min-w-0 lg:col-span-12" aria-label="Budget">
             <ErrorBoundary>
               <Suspense fallback={<LoadingSpinner label="Loading budget…" className="py-12" />}>
                 <ChronicleBudgetView trip={trip} />
@@ -1923,7 +1930,7 @@ export default function TripChronicleView({
           </section>
         )}
         {activeView === 'essentials' && (
-          <section className="min-w-0 lg:col-span-9" aria-label="Essentials">
+          <section className="min-w-0 lg:col-span-12" aria-label="Essentials">
             <ErrorBoundary>
               <Suspense fallback={<LoadingSpinner label="Loading essentials…" className="py-12" />}>
                 <ChronicleEssentialsView
@@ -2112,7 +2119,7 @@ export default function TripChronicleView({
         {/* RIGHT PANE: the side panel (desktop) and the phone's map surface */}
         {isDaysView && (
           <aside
-            aria-label="Details, map, budget and essentials"
+            aria-label="Details, map, spend and checklists"
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
               mobileSurface === 'map' ? '' : 'hidden lg:block'
             }`}

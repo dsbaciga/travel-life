@@ -7,7 +7,7 @@ interface AgendaListProps {
   activeKey?: string | null;
   /** Hover or focus on a row; null when it leaves. Drives the map highlight. */
   onActiveChange?: (key: string | null) => void;
-  /** Activating a row, e.g. to open the item in its trip tab. */
+  /** Activating a row, e.g. to open the item in the trip page. */
   onOpen?: (item: AgendaItem) => void;
   /** Shown when the day has no items. */
   emptyMessage?: string;

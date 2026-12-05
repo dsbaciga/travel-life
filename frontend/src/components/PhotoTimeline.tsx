@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Photo } from '../types/photo';
 import type { PhotoDateGrouping } from '../services/photo.service';
 import photoService from '../services/photo.service';
-import { formatTime, getDayNumber } from './timeline/utils';
 import { getFullAssetUrl } from '../lib/config';
 import { useImmichThumbnailCache, isImmichPhoto } from '../hooks/useImmichThumbnail';
 import PhotoLightbox from './PhotoLightbox';
@@ -11,6 +10,51 @@ import toast from 'react-hot-toast';
 import { formatDateOnly } from '../utils/timezone';
 import Icon from './ui/Icon';
 import LoadingSpinner from './LoadingSpinner';
+
+/**
+ * Format time in a specific timezone
+ */
+function formatTime(date: Date, timezone?: string): string {
+  if (timezone) {
+    return date.toLocaleTimeString('en-US', {
+      timeZone: timezone,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+/**
+ * Get day number from trip start date
+ */
+function getDayNumber(dateString: string, tripStartDate?: string): number | null {
+  if (!tripStartDate) return null;
+
+  const match = tripStartDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let startDate: Date;
+  if (match) {
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    startDate = new Date(year, month, day, 0, 0, 0, 0);
+  } else {
+    startDate = new Date(tripStartDate);
+    startDate.setHours(0, 0, 0, 0);
+  }
+
+  const itemDate = new Date(dateString);
+  itemDate.setHours(0, 0, 0, 0);
+
+  const diffTime = itemDate.getTime() - startDate.getTime();
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  return diffDays + 1;
+}
 
 interface PhotoTimelineProps {
   tripId: number;

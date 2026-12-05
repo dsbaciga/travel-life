@@ -32,7 +32,6 @@ function block(partial: Partial<ChronicleBlock> & Pick<ChronicleBlock, 'entityTy
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     ...partial,
   } as ChronicleBlock;
 }

@@ -14,7 +14,7 @@ interface ResultGroupDef {
   icon: IconName;
 }
 
-/** Display order of the groups. Icons match the trip tabs. */
+/** Display order of the groups. Icons match the trip page. */
 export const RESULT_GROUP_DEFS: readonly ResultGroupDef[] = [
   { type: 'trip', label: 'Trips', icon: 'trip' },
   { type: 'activity', label: 'Activities', icon: 'activity' },

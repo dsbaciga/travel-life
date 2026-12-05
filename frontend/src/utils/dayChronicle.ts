@@ -15,7 +15,6 @@ import {
 } from './agendaPoints';
 import type { AgendaItem } from './dayAgenda';
 import { dayKeyInTimezone } from './timezone';
-import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
 export type ChronicleLens =
   | 'all'
@@ -73,8 +72,6 @@ export interface ChronicleBlock {
   toName?: string | null;
   /** Flight transport only: the live status (gate, terminal, delays, baggage) the trip already loaded. */
   flightTracking?: FlightTracking | null;
-  /** Legacy trip tab for fallback editing/deep-linking. */
-  legacyTab: TabId;
   /** Lodging only: which part of the stay this block shows. */
   stayRole?: StayRole;
   /** True for an item with no day yet. Never part of a day's stream; the Triage tray lists these. */
@@ -240,7 +237,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(activity.locationId, activity.location),
     endPlace: null,
-    legacyTab: 'activities',
     raw: {
       name: activity.name,
       notes: activity.notes ?? null,
@@ -293,7 +289,6 @@ function createDraftFactories({
       place: placeOf(leg.fromLocationId, leg.fromLocation),
       endPlace: placeOf(leg.toLocationId, leg.toLocation),
       flightTracking: leg.type === 'flight' ? (leg.flightTracking ?? null) : null,
-      legacyTab: 'transportation',
       raw: {
         name: '',
         notes: leg.notes ?? null,
@@ -341,7 +336,6 @@ function createDraftFactories({
       endPoint: null,
       place: placeOf(stay.locationId, stay.location),
       endPlace: null,
-      legacyTab: 'lodging',
       stayRole,
       raw: {
         name: stay.name,
@@ -382,7 +376,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(item.locationId, item.location),
     endPlace: null,
-    legacyTab: 'custom',
     raw: {
       name: item.name,
       notes: item.notes ?? null,
@@ -424,7 +417,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(meal.locationId, meal.location),
     endPlace: null,
-    legacyTab: 'food-log',
     raw: {
       name: meal.restaurantName,
       dish: meal.dish,
@@ -461,7 +453,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(entry.locationId, entry.location),
     endPlace: null,
-    legacyTab: 'journal',
     raw: {
       name: entry.title ?? '',
       notes: entry.content || null,
@@ -494,7 +485,6 @@ function createDraftFactories({
     endPoint: null,
     place: null,
     endPlace: null,
-    legacyTab: 'budget',
     raw: {
       name: expense.description,
       notes: expense.notes ?? null,
@@ -764,7 +754,6 @@ export function chronicleBlocksToAgendaItems(blocks: ChronicleBlock[]): AgendaIt
     allDay: b.allDay,
     point: b.point,
     endPoint: b.endPoint,
-    tab: b.legacyTab,
     fromName: b.fromName ?? null,
     toName: b.toName ?? null,
   }));

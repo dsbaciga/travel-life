@@ -149,7 +149,7 @@ export default function TripCoverImageField({ tripId, cover, onChange }: TripCov
           <p className="text-sm text-gray-600 dark:text-dusk-400 mt-2">
             {isGalleryPhoto
               ? "This trip's cover comes from a photo in its gallery. Uploading an image here replaces it."
-              : 'Uploaded cover images are not added to the trip’s photos or memories. You can swap in a real trip photo later from the Photos tab.'}
+              : 'Uploaded cover images are not added to the trip’s photos or memories. You can swap in a real trip photo later from the Photos view.'}
           </p>
         </div>
       </div>

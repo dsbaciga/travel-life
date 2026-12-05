@@ -1,6 +1,5 @@
 /**
- * TripCompactHeader: the Chronicle's trip header, and the contrast with the
- * full hero a full-editor visit keeps.
+ * TripCompactHeader: the trip page header.
  */
 import { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TripCompactHeader, { TRIP_DETAILS_OPEN_KEY } from '../TripCompactHeader';
-import TripHeroHeader from '../TripHeroHeader';
 import type { Trip } from '../../../types/trip';
 import type { TripTag } from '../../../types/tag';
 import { installMemoryLocalStorage } from '../../../test/memoryStorage';
@@ -198,24 +196,5 @@ describe('TripCompactHeader', () => {
     } finally {
       spy.mockRestore();
     }
-  });
-});
-
-describe('TripHeroHeader (full-editor visits)', () => {
-  it('still shows the description inline, with no Trip details disclosure', async () => {
-    wrap(
-      <TripHeroHeader
-        trip={trip}
-        tags={tags}
-        checklists={[]}
-        userTimezone="UTC"
-        headerRef={createRef<HTMLDivElement>()}
-        onManageTags={vi.fn()}
-        onShare={vi.fn()}
-        onDuplicate={vi.fn()}
-      />
-    );
-    expect(await screen.findByText('Temples and tea houses.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Trip details' })).not.toBeInTheDocument();
   });
 });

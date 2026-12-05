@@ -8,8 +8,10 @@
  *
  * The active segment is tinted (gold text on a gold wash), never a solid fill: solid gold is for
  * the one primary action on a screen. Arrow keys, Home and End move between segments.
+ * A `fullWidth` control wider than its container scrolls sideways, and keeps the active segment in
+ * view when it changes and on first render.
  */
-import { useId, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import Icon, { type IconName } from './Icon';
 import { segmentedPanelId, segmentedTabId } from './segmentedIds';
 
@@ -55,6 +57,18 @@ export default function SegmentedControl<T extends string>({
   const base = idBase ?? `seg${generatedId.replace(/:/g, '')}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const isTabs = variant === 'tabs';
+
+  // A control that scrolls sideways must not hide the active segment (e.g. landing on the last one).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || root.scrollWidth <= root.clientWidth) return;
+    const active = root.querySelector<HTMLElement>('button[data-segment][aria-checked="true"], button[data-segment][aria-selected="true"]');
+    if (!active) return;
+    const rootBox = root.getBoundingClientRect();
+    const box = active.getBoundingClientRect();
+    if (box.left >= rootBox.left && box.right <= rootBox.right) return;
+    root.scrollLeft += box.left - rootBox.left - (root.clientWidth - box.width) / 2;
+  }, [value]);
 
   const move = (event: KeyboardEvent<HTMLButtonElement>, current: T) => {
     const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];

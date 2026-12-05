@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CurrencySelect from '../CurrencySelect';
-import CostCurrencyFields from '../CostCurrencyFields';
 import { CONVERTIBLE_CURRENCIES } from '../../constants/currencies';
 
 const optionValues = (select: HTMLElement) =>
@@ -40,16 +39,5 @@ describe('CurrencySelect', () => {
   it('has no empty choice when a currency is required and one is set', () => {
     render(<CurrencySelect aria-label="Currency" value="USD" onChange={() => {}} allowEmpty={false} />);
     expect(optionValues(screen.getByLabelText('Currency'))).not.toContain('');
-  });
-});
-
-describe('CostCurrencyFields', () => {
-  it('uses the picker for currency, not a text box', async () => {
-    const onCurrencyChange = vi.fn();
-    render(<CostCurrencyFields cost="" currency="" onCostChange={() => {}} onCurrencyChange={onCurrencyChange} />);
-    const currency = screen.getByLabelText('Currency');
-    expect(currency.tagName).toBe('SELECT');
-    await userEvent.selectOptions(currency, 'EUR');
-    expect(onCurrencyChange).toHaveBeenCalledWith('EUR');
   });
 });

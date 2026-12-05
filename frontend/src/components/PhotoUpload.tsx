@@ -697,7 +697,7 @@ interface PhotoUploadModalProps extends Omit<PhotoUploadProps, "embedded" | "onC
   onClose: () => void;
 }
 
-/** The upload form in a dialog: the Photos tab's "Add photos" window. */
+/** The upload form in a dialog: the trip's Photos view "Add photos" window. */
 export function PhotoUploadModal({
   isOpen,
   onClose,

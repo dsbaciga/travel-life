@@ -179,7 +179,6 @@ describe('Inspector flight status', () => {
   const flightBlock = testBlock('transportation-5', {
     title: 'Tokyo → Osaka',
     entityType: 'transportation',
-    legacyTab: 'transportation',
     flightTracking: tracking,
     raw: { name: '', notes: null, cost: null, currency: null, start: '2027-03-02T09:00:00.000Z' },
   });

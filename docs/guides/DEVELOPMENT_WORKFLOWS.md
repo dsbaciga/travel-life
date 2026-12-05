@@ -219,73 +219,45 @@ See [docs/development/IMPLEMENTATION_STATUS.md](../development/IMPLEMENTATION_ST
 
 ## Adding a trip item type or a trip tab
 
-A new kind of trip item (or a new tab) touches more than its own manager. Walk this list after the
+A new kind of trip item (or a new trip page view) touches more than its own manager. Walk this list after the
 backend and the item's own service and form exist:
 
 1. **Chronicle type and options.** Add the kind to `CHRONICLE_TYPES` in
    `frontend/src/components/chronicle/chronicleTypes.ts` (label, icon, badge) and its labels and
    choices to `chronicleOptions.ts`. Both are keyed by the type unions, so a missing entry fails
-   `tsc`. Type labels shared with the full form belong in `lib/entityConfig.ts`.
+   `tsc`. Type labels shared with other screens belong in `lib/entityConfig.ts`.
 2. **Day model.** Add a block factory in `frontend/src/utils/dayChronicle.ts` and call it from
    `buildDayChronicle` (and `buildUnscheduledChronicle` if the item can have no day). Titles and
-   times come from here, so the Chronicle, the dashboard Today list, the No day yet tab and
+   times come from here, so the Chronicle, the Home page's Today list, the Triage tray and
    print all pick it up. Pass the new lists in from `useTripDetailQueries` and the dashboard hooks.
 3. **Details panel and composer.** Add the fields to `inspectorForm.ts` and
    `InspectorExtraFields.tsx`, and a case in `utils/chronicleSchedule.ts` (`planScheduleOnDay`) so
    "Put it on a day" works.
-4. **Links.** Add the type to `ChronicleItemType` (or `TabOnlyItemType`) and its tab in
-   `utils/tripLinks.ts`. Build every link with the builders or `tripLinks`. If the Chronicle opens it, also add
+4. **Links.** Add the type to `ChronicleItemType` (or `ViewOnlyItemType`, for a type with no block
+   in the day stream) in `utils/tripLinks.ts`. Build every link with the builders or `tripLinks`. If the Chronicle opens it, also add
    it to the item types in `utils/chronicleUrlState.ts`.
 5. **Invalidation.** Add the type's query key to `lib/invalidateTripItems.ts` and call
    `invalidateTripItems(queryClient, tripId)` after every create, update, move and delete.
-6. **A new tab.** Add the id to `TabId` and the valid-id set in
-   `components/trip-detail/tripDetailTabs.tsx`, give it a place in `useTripTabGroups` (with its count),
-   and render it in `TripDetailPage`. Use the settled name from
+6. **A new view.** Add the id to `CHRONICLE_VIEWS` in `utils/chronicleUrlState.ts`, an option to
+   `BROWSE_OPTIONS` in `components/chronicle/TripChronicleView.tsx` and a view under
+   `components/chronicle/views/`. Say in the view whether it keeps the day list (Days and Places do) or
+   takes the full width. Name it differently from the side panel's tabs. Use the settled name from
    [Voice and Tone](VOICE_AND_TONE.md#word-list).
 7. **Docs and tests.** Add the helper or component to the [Feature Map](../architecture/FEATURE_MAP.md)
    and run `npx tsc -b` and `npm run test:run` in `frontend/`.
 
 The layout and URL rules behind these steps are in
-[Frontend Architecture: the trip page](../architecture/FRONTEND_ARCHITECTURE.md#the-trip-page-layouts-url-and-one-day-model).
+[Frontend Architecture: the trip page](../architecture/FRONTEND_ARCHITECTURE.md#the-trip-page-chronicle-url-and-one-day-model).
 
-## Working with Timeline and Printable Itinerary
+## Working with the printable itinerary
 
-**Timeline Features**:
+**Printing a day or the whole trip**:
 
-The Timeline component displays all trip events chronologically with dual timezone support (trip timezone + home timezone).
-
-**Printable Itinerary (Added v4.0.1)**:
-
-- Export button in Timeline component generates print-ready itinerary document
-- Uses `PrintableItinerary` component (`frontend/src/components/timeline/PrintableItinerary.tsx`)
-- Renders in hidden div, opens print dialog, cleans up automatically
-- Day-by-day breakdown with all events (transportation, lodging, activities, locations)
-- Includes unscheduled items section at the end
-- Print-optimized CSS in `src/index.css` with `@media print` styles
-- Events grouped by date with formatted times and timezone information
-
-**Implementation Pattern**:
-
-```typescript
-// Create ref for printable content
-const printableRef = useRef<HTMLDivElement>(null);
-
-// Render hidden printable component
-<div style={{ display: 'none' }}>
-  <PrintableItinerary
-    ref={printableRef}
-    tripTitle={trip.title}
-    dayGroups={dayGroups}
-    unscheduled={unscheduledData}
-  />
-</div>
-
-// Print handler
-const handlePrint = () => {
-  const printWindow = window.open('', '', 'width=800,height=600');
-  // Copy styles and content, trigger print dialog
-};
-```
+- The toolbar's **Print** menu (`components/chronicle/ChroniclePrintMenu.tsx`) offers this day or the whole trip, with or without maps
+- `ChroniclePrintable` renders the paper version from the same day blocks the screen uses (`utils/dayChronicle.ts`), so times, zones and titles agree
+- `ChroniclePrintHost` mounts it under `.print-itinerary-wrapper` only while printing and, for "with maps", waits for the `PrintMiniMap` images before calling `window.print()`
+- Print-optimised CSS is in `src/index.css` under `@media print`
+- A whole-trip print lists the items with no day yet after the last day
 
 ## Working with Album Pagination
 
@@ -393,14 +365,9 @@ The Trip Health Check system automatically validates trips and identifies potent
 | TRANSPORTATION | Gaps between segments, missing connections |
 | COMPLETENESS | Missing required information |
 
-**Frontend - TripHealthCheck Component**:
+**Frontend - ChronicleAttentionCard**:
 
-```typescript
-<TripHealthCheck
-  tripId={tripId}
-  onIssueClick={(issue) => navigateToEntity(issue)}
-/>
-```
+The health check shows in the Plan panel as `components/chronicle/ChronicleAttentionCard.tsx`. Each issue links to the item, day, filter or view that fixes it (`utils/chronicleAttention.ts`), and can be dismissed.
 
 **Issue Dismissal**:
 
@@ -550,36 +517,6 @@ const {
 )}
 ```
 
-## Working with Auto-Save Drafts
+## Form drafts
 
-Auto-Save Drafts prevents data loss by automatically saving form state to localStorage.
-
-**Frontend - useAutoSaveDraft Hook**:
-
-```typescript
-const {
-  draftExists,
-  restoreDraft,
-  clearDraft,
-  saveDraft
-} = useAutoSaveDraft({
-  key: `trip-form-${tripId}`,
-  data: formData,
-  interval: 5000, // Save every 5 seconds
-});
-
-// Show restore prompt if draft exists
-{draftExists && (
-  <div className="bg-amber-50 p-3 rounded">
-    <p>You have an unsaved draft. Would you like to restore it?</p>
-    <button onClick={restoreDraft}>Restore</button>
-    <button onClick={clearDraft}>Discard</button>
-  </div>
-)}
-
-// Clear draft on successful save
-const handleSubmit = async () => {
-  await service.save(formData);
-  clearDraft();
-};
-```
+Form drafts (autosave of a half-filled form, and the prompt to restore it) were removed with the old tab forms. `utils/draftStorage.ts` only clears the expired drafts that older versions left in the browser.
