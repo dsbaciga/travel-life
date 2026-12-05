@@ -143,6 +143,10 @@ export interface ChronicleRawValues {
   parentId?: number | null;
   /** Activity only. */
   dietaryTags?: string[] | null;
+  /** Expense only: the whole stored expense (payer, split, receipt, conversion, linked booking). */
+  expense?: TripExpense;
+  /** Food only: the whole stored entry (its photos and the dining stop it points at). */
+  meal?: FoodLogEntry;
 }
 
 export interface DayChronicleInput {
@@ -430,6 +434,7 @@ function createDraftFactories({
       dateOnly: day,
       locationId: meal.locationId ?? null,
       orderAgain: meal.orderAgain ?? false,
+      meal,
     },
   });
 
@@ -497,6 +502,7 @@ function createDraftFactories({
       start: null,
       dateOnly: day,
       category: expense.category,
+      expense,
     },
   });
 

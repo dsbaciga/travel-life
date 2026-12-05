@@ -1253,7 +1253,6 @@ export default function TripChronicleView({
       dayKey={selectedDay}
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
-      onOpenLegacyTab={onOpenLegacyTab}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}

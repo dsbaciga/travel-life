@@ -97,7 +97,7 @@ function block(key: string, extra: Partial<ChronicleBlock> = {}): ChronicleBlock
   };
 }
 
-function renderInspector(current: ChronicleBlock, onOpenLegacyTab = vi.fn()) {
+function renderInspector(current: ChronicleBlock) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -106,11 +106,9 @@ function renderInspector(current: ChronicleBlock, onOpenLegacyTab = vi.fn()) {
         block={current}
         dayKey="2026-10-14"
         defaultCurrency="USD"
-        onOpenLegacyTab={onOpenLegacyTab}
       />
     </QueryClientProvider>
   );
-  return { onOpenLegacyTab };
 }
 
 const edit = async (current: ChronicleBlock) => {
@@ -247,7 +245,6 @@ describe('Details panel: booking deadlines', () => {
           block={current}
           dayKey="2026-10-14"
           defaultCurrency="USD"
-          onOpenLegacyTab={vi.fn()}
         />
       </QueryClientProvider>
     );
@@ -314,7 +311,6 @@ describe('Details panel: linked items, dietary badges and the full form', () => 
             block={current}
             dayKey="2026-10-14"
             defaultCurrency="USD"
-            onOpenLegacyTab={vi.fn()}
           />
         </QueryClientProvider>
       );
@@ -350,7 +346,9 @@ describe('Details panel: linked items, dietary badges and the full form', () => 
     ['lodging-3', 'lodging'],
     ['journal-4', 'journal'],
     ['custom-5', 'custom'],
-  ] as const)('hides "Open full form" for %s', (key, entityType) => {
+    ['food-6', 'food'],
+    ['expense-7', 'expense'],
+  ] as const)('has no "Open full form" button for %s', (key, entityType) => {
     renderInspector(block(key, { entityType }));
     expect(screen.queryByRole('button', { name: /Open full form/ })).toBeNull();
   });
@@ -358,10 +356,9 @@ describe('Details panel: linked items, dietary badges and the full form', () => 
   it.each([
     ['food-6', 'food'],
     ['expense-7', 'expense'],
-  ] as const)('keeps "Open full form" for %s until a later step', (key, entityType) => {
-    const { onOpenLegacyTab } = renderInspector(block(key, { entityType, legacyTab: 'food-log' }));
-    fireEvent.click(screen.getByRole('button', { name: /Open full form/ }));
-    expect(onOpenLegacyTab).toHaveBeenCalledWith('food-log', Number(key.split('-')[1]));
+  ] as const)('offers no Links button for %s, which the entity link system does not cover', (key, entityType) => {
+    renderInspector(block(key, { entityType }));
+    expect(screen.queryByRole('button', { name: 'Links' })).toBeNull();
   });
 });
 

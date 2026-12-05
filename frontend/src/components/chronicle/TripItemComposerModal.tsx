@@ -36,6 +36,16 @@ import { isTransportationType, type Transportation, type TransportationType } fr
 import { isLodgingType, type Lodging, type LodgingType } from '../../types/lodging';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../../types/expense';
 import { ActivityCategoryField } from './InspectorExtraFields';
+import { ExpenseReceiptField, ExpenseSplitSection } from './ExpenseDetailFields';
+import { useParticipantKeys } from '../../hooks/useExpenseParticipants';
+import { MealActivityField, MealPhotosField } from './MealDetailFields';
+import ReceiptScanButton, { ScanBadge } from '../ReceiptScanButton';
+import { useMealPhotos, mealPhotoFailureMessage } from '../../hooks/useMealPhotos';
+import { invalidateTripItems } from '../../lib/invalidateTripItems';
+import { buildSplitInput, emptySplitState, type SplitFormState } from '../../utils/expenseSplit';
+import { receiptToExpenseForm, type ScannedField } from '../../utils/receiptPrefill';
+import type { ReceiptScanResult } from '../../services/receiptScan.service';
+import type { Activity } from '../../types/activity';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import StarRating from './StarRating';
@@ -202,6 +212,16 @@ export default function TripItemComposerModal({
   const [lodgingType, setLodgingType] = useState<LodgingType>('hotel');
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('food');
   const [rating, setRating] = useState<number>(5);
+  // Meal: the dining stop it belongs to, the "would order again" flag and its photos.
+  const [activityId, setActivityId] = useState<number | null>(null);
+  const [orderAgain, setOrderAgain] = useState(false);
+  const mealPhotos = useMealPhotos();
+  // Expense: who paid and the split, the receipt photo, and which fields a receipt scan filled in.
+  const [splitForm, setSplitForm] = useState<SplitFormState>(emptySplitState);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [scanned, setScanned] = useState<ScannedField[]>([]);
+  const [currencyDefaulted, setCurrencyDefaulted] = useState(false);
+  const participantKeys = useParticipantKeys(tripId, isOpen && itemType === 'expense');
   const [notes, setNotes] = useState(initialNotes);
   // Save with no day: the item waits in the Triage tray until it is scheduled.
   const [noDay, setNoDay] = useState(false);
@@ -329,6 +349,13 @@ export default function TripItemComposerModal({
     setLodgingType('hotel');
     setExpenseCategory('food');
     setRating(5);
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setPlaceId(null);
     setEndPlaceId(null);
     setNoDay(false);
@@ -384,6 +411,11 @@ export default function TripItemComposerModal({
     lodgingType,
     expenseCategory,
     rating,
+    activityId,
+    orderAgain,
+    mealPhotos: [...mealPhotos.newFiles.map((f) => `${f.name}:${f.size}`), ...mealPhotos.immichAssets.map((a) => a.id)],
+    split: splitForm,
+    receipt: receiptFile ? `${receiptFile.name}:${receiptFile.size}` : '',
     notes,
     noDay,
     customTypeId,
@@ -448,6 +480,13 @@ export default function TripItemComposerModal({
     if (next === itemType) return;
     chainedFor.current = null;
     setItemType(next);
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setSecondary('');
     setCost('');
     setPlaceId(null);
@@ -477,6 +516,13 @@ export default function TripItemComposerModal({
   };
 
   const resetFields = () => {
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setTitle('');
     setSecondary('');
     setCost('');
@@ -497,6 +543,34 @@ export default function TripItemComposerModal({
     applyChain(itemType, { title: '', placeId: null, date, time, timezone });
     setBaselineTick((tick) => tick + 1);
   };
+
+  // Picking a dining stop fills in the restaurant and place, but never over what was typed or picked.
+  const pickDiningStop = (activity: Activity | null) => {
+    setActivityId(activity?.id ?? null);
+    if (!activity) return;
+    if (!title.trim()) setTitle(activity.name);
+    if (placeId == null && activity.locationId != null) setPlaceId(activity.locationId);
+  };
+
+  // A scanned receipt fills in what it could read. Nothing is saved until the user submits.
+  const handleReceiptScanned = (result: ReceiptScanResult, file: File) => {
+    const prefill = receiptToExpenseForm(result, { category: expenseCategory, currency });
+    if (prefill.scanned.includes('description')) setTitle(prefill.description);
+    if (prefill.scanned.includes('category')) setExpenseCategory(prefill.category);
+    if (prefill.scanned.includes('amount')) setCost(prefill.amount);
+    setCurrency(prefill.currency);
+    if (prefill.scanned.includes('date')) {
+      setDate(prefill.date);
+      setNoDay(false);
+      clearError('date');
+    }
+    clearError('title');
+    setScanned(prefill.scanned);
+    setCurrencyDefaulted(prefill.currencyDefaulted);
+    // The photo is kept in memory and uploaded once the expense is saved.
+    setReceiptFile(file);
+  };
+  const isScanned = (field: ScannedField) => itemType === 'expense' && scanned.includes(field);
 
   // A place picked for a stop, meal or stay names it when the title is still blank.
   const handlePlaceChange = (nextId: number | null) => {
@@ -562,6 +636,14 @@ export default function TripItemComposerModal({
     }
     // A deadline typed but not yet added is added now, or stops the save with a note on its row.
     if (deadlineType && !deadlines.flushEditor()) return;
+    // Built before saving so a bad split is refused without creating a half-saved expense.
+    const splitResult =
+      itemType === 'expense' ? buildSplitInput(splitForm, participantKeys, cost.trim() ? Number(cost) : 0, false) : null;
+    if (splitResult && !splitResult.ok) {
+      toast.error(splitResult.error);
+      return;
+    }
+    const splitInput = splitResult && splitResult.ok ? splitResult.input : null;
     setErrors({});
 
     return run(async () => {
@@ -654,17 +736,24 @@ export default function TripItemComposerModal({
           await queryClient.invalidateQueries({ queryKey: ['customItems', tripId] });
         } else if (itemType === 'food') {
           // The meal belongs to the selected day (a calendar date, not an instant).
-          await foodLogService.createEntry(tripId, {
+          const meal = await foodLogService.createEntry(tripId, {
             restaurantName: title.trim(),
             dish: secondary.trim() || title.trim(),
             rating,
+            orderAgain,
             ...(skipDay ? {} : { date }),
+            activityId,
             locationId: placeId,
             notes: notes.trim() || undefined,
           });
+          // The meal is saved by now; a photo that fails is reported and does not undo it.
+          if (mealPhotos.dirty) {
+            const failures = await mealPhotos.sync(tripId, meal.id);
+            if (failures > 0) toast.error(mealPhotoFailureMessage(failures));
+          }
           await queryClient.invalidateQueries({ queryKey: ['food-log'] });
         } else if (itemType === 'expense') {
-          await expenseService.createExpense(tripId, {
+          const created = await expenseService.createExpense(tripId, {
             description: title.trim(),
             category: expenseCategory,
             amount: numericCost ?? 0,
@@ -672,6 +761,21 @@ export default function TripItemComposerModal({
             ...(skipDay ? {} : { date }),
             notes: notes.trim() || undefined,
           });
+          // Each follow-up runs on its own: one failing never skips the other or loses the expense.
+          if (splitInput) {
+            try {
+              await expenseService.setExpenseSplit(tripId, created.id, splitInput);
+            } catch {
+              toast.error("The expense was saved, but the split couldn't be saved. Edit the expense and try again.");
+            }
+          }
+          if (receiptFile) {
+            try {
+              await expenseService.uploadReceipt(tripId, created.id, receiptFile);
+            } catch {
+              toast.error("The expense was saved, but the receipt photo wasn't attached. Edit the expense and try again.");
+            }
+          }
           await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
         } else if (itemType === 'journal') {
           await journalEntryService.createJournalEntry({
@@ -686,6 +790,11 @@ export default function TripItemComposerModal({
         }
 
         if (itemType !== 'expense') invalidatePlaces();
+        // Meals and expenses refresh everything that reads them: the Budget view, totals and settle-up.
+        if (itemType === 'food' || itemType === 'expense') {
+          await invalidateTripItems(queryClient, tripId);
+          await queryClient.invalidateQueries({ queryKey: ['settle-up', tripId] });
+        }
 
         if (numericCost != null || itemType === 'expense') {
           await queryClient.invalidateQueries({ queryKey: ['budget-summary', tripId] });
@@ -829,10 +938,37 @@ export default function TripItemComposerModal({
             })}
           </div>
 
+          {itemType === 'expense' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ReceiptScanButton tripId={tripId} disabled={isSubmitting} onScanned={handleReceiptScanned} />
+              <span className="text-sm text-slate dark:text-dusk-400">Fill this in from a photo of the receipt.</span>
+            </div>
+          )}
+          {itemType === 'expense' && scanned.length > 0 && (
+            <p
+              role="status"
+              className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-charcoal dark:text-warm-gray"
+            >
+              Filled in from your receipt. It was read automatically and can be wrong, so check it before saving.
+              {currencyDefaulted && ' The receipt showed no currency, so check the currency too.'}
+            </p>
+          )}
+
+          {itemType === 'food' && (
+            <MealActivityField
+              id="composer-dining-stop"
+              tripId={tripId}
+              value={activityId}
+              onChange={pickDiningStop}
+              labelClassName={labelClass}
+            />
+          )}
+
           {/* Title */}
           <div>
             <label htmlFor="composer-title" className={`${labelClass} label-required`}>
               {titleLabel}
+              {isScanned('description') && <ScanBadge />}
             </label>
             <input
               id="composer-title"
@@ -971,6 +1107,7 @@ export default function TripItemComposerModal({
               <div>
                 <label htmlFor="composer-category" className={labelClass}>
                   Category
+                  {isScanned('category') && <ScanBadge />}
                 </label>
                 <select
                   id="composer-category"
@@ -1201,6 +1338,7 @@ export default function TripItemComposerModal({
                 <div>
                   <label htmlFor="composer-cost" className={labelClass}>
                     Cost
+                    {isScanned('amount') && <ScanBadge />}
                   </label>
                   <input
                     id="composer-cost"
@@ -1216,6 +1354,7 @@ export default function TripItemComposerModal({
                 <div>
                   <label htmlFor="composer-currency" className={labelClass}>
                     Currency
+                    {isScanned('currency') && <ScanBadge />}
                   </label>
                   <CurrencySelect
                     id="composer-currency"
@@ -1228,6 +1367,27 @@ export default function TripItemComposerModal({
               </>
             )}
           </div>
+
+          {itemType === 'expense' && (
+            <>
+              <ExpenseSplitSection
+                tripId={tripId}
+                state={splitForm}
+                onChange={setSplitForm}
+                total={Number(cost) || 0}
+                currency={currency}
+              />
+              <ExpenseReceiptField
+                idPrefix="composer"
+                title={title.trim() || 'this expense'}
+                existingPath={null}
+                file={receiptFile}
+                removed={false}
+                onPick={setReceiptFile}
+                onRemove={() => setReceiptFile(null)}
+              />
+            </>
+          )}
 
           {/* The less common fields, the same ones the Inspector offers */}
           {showMoreDetails && (
@@ -1300,6 +1460,21 @@ export default function TripItemComposerModal({
               compact
             />
           </div>
+
+          {itemType === 'food' && (
+            <>
+              <label className="flex items-center gap-2 cursor-pointer text-sm">
+                <input
+                  type="checkbox"
+                  checked={orderAgain}
+                  onChange={(e) => setOrderAgain(e.target.checked)}
+                  className="focus-ring rounded accent-primary-600 dark:accent-gold"
+                />
+                <span className="font-semibold text-slate dark:text-dusk-300">Would order again</span>
+              </label>
+              <MealPhotosField idPrefix="composer" tripId={tripId} photos={mealPhotos} disabled={isSubmitting} />
+            </>
+          )}
 
           {deadlineType && (
             <BookingDeadlinesSection

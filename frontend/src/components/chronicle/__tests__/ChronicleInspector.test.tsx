@@ -132,7 +132,6 @@ function renderInspector(block: ChronicleBlock) {
         block={block}
         dayKey="2026-10-17"
         defaultCurrency="USD"
-        onOpenLegacyTab={vi.fn()}
       />
     </QueryClientProvider>
   );
@@ -786,7 +785,6 @@ describe('ChronicleInspector unsaved edits and details', () => {
           block={current}
           dayKey="2026-10-14"
           defaultCurrency="USD"
-          onOpenLegacyTab={vi.fn()}
           {...extra}
         />
       </QueryClientProvider>
@@ -933,7 +931,6 @@ describe('ChronicleInspector accessibility', () => {
           block={block}
           dayKey="2026-10-14"
           defaultCurrency="USD"
-          onOpenLegacyTab={vi.fn()}
           headingLevel={headingLevel}
         />
       </QueryClientProvider>

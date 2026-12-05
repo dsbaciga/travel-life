@@ -50,6 +50,8 @@ export interface InspectorFormState {
   allDay: boolean;
   /** Stay: an address saved on an older stay. Only editable while the stay already has one. */
   address: string;
+  /** Meal: the dining stop (an activity) it belongs to, or null. */
+  activityId: number | null;
 }
 
 /** Which inputs a block offers. Only inputs that actually save are shown. */
@@ -84,6 +86,11 @@ export function getFieldSupport(block: ChronicleBlock) {
     address: type === 'lodging',
     deadlines: type === 'activity' || type === 'transportation' || type === 'lodging',
     parent: type === 'activity',
+    // Meals: the dining stop and the photos. Expenses: who paid and the split, and the receipt.
+    diningStop: type === 'food',
+    photos: type === 'food',
+    split: type === 'expense',
+    receipt: type === 'expense',
     // Only where the start is optional in the database and the update path accepts null. A stay's
     // check-in and check-out are required, so a stay always keeps a day.
     clearDay: type === 'activity' || type === 'transportation' || type === 'custom',
@@ -150,6 +157,7 @@ export function buildInitialForm(
     dietaryTags: raw.dietaryTags ?? [],
     allDay: isAllDayType && block.allDay,
     address: raw.address ?? '',
+    activityId: raw.meal?.activityId ?? null,
   };
 }
 
