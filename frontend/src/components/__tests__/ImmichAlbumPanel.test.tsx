@@ -36,6 +36,7 @@ vi.mock('../MarkdownEditor', () => ({ default: () => <div data-testid="markdown-
 
 import ImmichAlbumPanel from '../ImmichAlbumPanel';
 import AlbumModal from '../AlbumModal';
+import { getOpenModalCount } from '../../utils/modalStack';
 
 const album = (over: Partial<PhotoAlbum> = {}): PhotoAlbum => ({
   id: 7,
@@ -206,6 +207,9 @@ describe('ImmichAlbumPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create album in Immich…' }));
     await screen.findByText(/Nothing in Immich is deleted/);
+    // The confirmation takes over the keyboard in an effect, which can run a tick after its
+    // text is in the DOM. Escape before that still belongs to the album modal.
+    await waitFor(() => expect(getOpenModalCount()).toBe(2));
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByText(/Nothing in Immich is deleted/)).not.toBeInTheDocument());
