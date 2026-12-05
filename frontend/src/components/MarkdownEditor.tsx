@@ -21,6 +21,13 @@ function useAutoGrow(): boolean {
 }
 
 interface MarkdownEditorProps {
+  /** Id for the text box, so a caller's own <label htmlFor> can name it. */
+  id?: string;
+  /** Names the text box when the caller shows no label of its own. */
+  ariaLabel?: string;
+  /** Marks the text box as having a problem; pair with `ariaDescribedBy`. */
+  invalid?: boolean;
+  ariaDescribedBy?: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
@@ -33,6 +40,10 @@ interface MarkdownEditorProps {
 }
 
 export default function MarkdownEditor({
+  id,
+  ariaLabel,
+  invalid,
+  ariaDescribedBy,
   value,
   onChange,
   rows = 4,
@@ -96,13 +107,17 @@ export default function MarkdownEditor({
       ) : (
         <textarea
           ref={textareaRef}
+          id={id}
+          aria-label={ariaLabel}
+          aria-invalid={invalid || undefined}
+          aria-describedby={ariaDescribedBy}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           rows={rows}
           placeholder={placeholder}
           required={required}
           disabled={disabled}
-          className={`input w-full ${autoGrow ? 'resize-none overflow-hidden' : ''}`}
+          className={`input w-full ${autoGrow ? 'resize-none overflow-hidden' : ''} ${invalid ? 'input-error' : ''}`}
         />
       )}
 

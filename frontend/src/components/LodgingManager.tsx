@@ -22,6 +22,7 @@ import DraftRestorePrompt from "./DraftRestorePrompt";
 import FormModalFooter from "./shared/FormModalFooter";
 import ExpandableText from "./shared/ExpandableText";
 import { createDateTimeFormatter, convertISOToDateTimeLocal, convertDateTimeLocalToISO } from "../utils/timezone";
+import { chainedStayDefaults } from "../utils/itemChaining";
 import { useTimezoneResolver } from "../hooks/useTimezoneResolver";
 import { useFormFields } from "../hooks/useFormFields";
 import { useFormReset } from "../hooks/useFormReset";
@@ -312,30 +313,16 @@ export default function LodgingManager({
   useEffect(() => {
     // Only when creating (not editing) and form just opened
     if (!manager.editingId && manager.showForm && values.checkInDate === getInitialFormState.checkInDate) {
-      // Find the most recent lodging (by check-out time)
-      const sortedLodgings = [...manager.items]
-        .filter(l => l.checkOutDate)
-        .sort((a, b) => new Date(b.checkOutDate!).getTime() - new Date(a.checkOutDate!).getTime());
-
-      if (sortedLodgings.length > 0) {
-        const lastLodging = sortedLodgings[0];
-        const effectiveTz = resolveTz(lastLodging.timezone, tripTimezone);
-
-        // Convert the last lodging's check-out time to datetime-local format
-        const checkOutDateTime = convertISOToDateTimeLocal(lastLodging.checkOutDate!, effectiveTz);
-
-        // Use check-out as new check-in
-        handleChange('checkInDate', checkOutDateTime);
-
-        // Set check-out to next day at 11:00 AM
-        const checkOutDate = new Date(checkOutDateTime);
-        checkOutDate.setDate(checkOutDate.getDate() + 1);
-        const nextDayCheckOut = `${checkOutDate.toISOString().slice(0, 10)}T11:00`;
-        handleChange('checkOutDate', nextDayCheckOut);
+      // The stay before this one (shared with the Chronicle): check in when it checks out,
+      // check out the next day at 11:00, and keep its time zone.
+      const chained = chainedStayDefaults(manager.items, resolveTz, tripTimezone);
+      if (chained) {
+        handleChange('checkInDate', chained.checkInLocal);
+        handleChange('checkOutDate', chained.checkOutLocal);
 
         // Inherit timezone if set
-        if (lastLodging.timezone && !values.timezone) {
-          handleChange('timezone', lastLodging.timezone);
+        if (chained.timezone && !values.timezone) {
+          handleChange('timezone', chained.timezone);
         }
       }
     }

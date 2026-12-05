@@ -78,6 +78,8 @@ export function useBookingDeadlineDrafts({
   const [editor, setEditorState] = useState<DeadlineEditor | null>(null);
   const editorRef = useRef<DeadlineEditor | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
+  // How many saved rows the user took out, so removing one counts as an unsaved edit.
+  const [removedCount, setRemovedCount] = useState(0);
   const entityTimezoneRef = useRef(entityTimezone);
   entityTimezoneRef.current = entityTimezone;
   const resolveRef = useRef(resolveTz);
@@ -105,6 +107,7 @@ export function useBookingDeadlineDrafts({
       for (const gone of draftsRef.current) {
         if (!kept.has(gone.key) && gone.id !== undefined) removedRef.current.push(gone);
       }
+      setRemovedCount(removedRef.current.length);
       setDrafts(next);
     },
     [setDrafts]
@@ -113,6 +116,7 @@ export function useBookingDeadlineDrafts({
   // Open the form: start empty for a new booking, or with the booking's deadlines.
   useEffect(() => {
     removedRef.current = [];
+    setRemovedCount(0);
     setDrafts([]);
     setEditor(null);
     if (!active || entityId === null) return;
@@ -192,6 +196,7 @@ export function useBookingDeadlineDrafts({
       const removed = removedRef.current;
       // Cleared first: a second apply (or "Save & Add Another") must never re-send these.
       removedRef.current = [];
+      setRemovedCount(0);
       setDrafts([]);
       if (pending.length === 0 && removed.length === 0) return;
 
@@ -248,7 +253,19 @@ export function useBookingDeadlineDrafts({
 
   const timezone = resolveTz(entityTimezone, tripTimezone);
 
-  return { drafts, change, apply, timezone, editor, setEditor, editorError, flushEditor };
+  /** True while the form holds a deadline change that is not saved yet. */
+  const dirty =
+    removedCount > 0 ||
+    drafts.some(
+      (d) =>
+        !d.original ||
+        d.original.kind !== d.kind ||
+        d.original.dueLocal !== d.dueLocal ||
+        d.original.note !== d.note
+    ) ||
+    (editor !== null && (editor.key !== null || editor.dueLocal !== '' || editor.note.trim() !== ''));
+
+  return { drafts, change, apply, timezone, editor, setEditor, editorError, flushEditor, dirty };
 }
 
 export default useBookingDeadlineDrafts;

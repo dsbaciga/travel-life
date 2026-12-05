@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import type { TabId } from '../trip-detail/tripDetailTabs';
@@ -32,6 +32,13 @@ import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
 import formatCurrency from '../../utils/formatCurrency';
 import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import LinkPanel from '../LinkPanel';
+import LinkedEntitiesDisplay from '../LinkedEntitiesDisplay';
+import BookingDeadlinesSection from '../BookingDeadlinesSection';
+import DietaryBadges from '../DietaryBadges';
+import MarkdownEditor from '../MarkdownEditor';
+import userService from '../../services/user.service';
+import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
+import type { DeadlineEntityType } from '../../types/bookingDeadline';
 import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
@@ -100,6 +107,9 @@ const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
   cost: 'cost',
   notes: 'notes',
 };
+
+/** The time offered when an all-day item becomes a timed one, as the full form's fallback. */
+const DEFAULT_TIMED_START = '12:00';
 
 const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityType>> = {
   activity: 'ACTIVITY',
@@ -317,6 +327,20 @@ function InspectorBody({
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
 
+  // Booking deadlines ride along with the form for the three types that carry them.
+  const deadlineType: DeadlineEntityType | null =
+    block.entityType === 'activity' || block.entityType === 'transportation' || block.entityType === 'lodging'
+      ? block.entityType
+      : null;
+  const deadlines = useBookingDeadlineDrafts({
+    tripId,
+    entityType: deadlineType ?? 'activity',
+    entityId: deadlineType ? block.entityId : null,
+    active: isEditing && deadlineType !== null,
+    entityTimezone: block.raw?.timezone,
+    tripTimezone,
+  });
+
   // A background refetch can hand us new values for the same block. Take them
   // only when the user has no unsaved edits, so typing is never discarded.
   if (!sameForm(initial, seed)) {
@@ -335,7 +359,7 @@ function InspectorBody({
   }, [isEditing]);
 
   // Unsaved edits: the form differs from what was loaded, or "Move to no day" is armed.
-  const dirty = isEditing && (!sameForm(form, seed) || clearDay);
+  const dirty = isEditing && (!sameForm(form, seed) || clearDay || deadlines.dirty);
   useEffect(() => {
     onDirtyReport(dirty);
   }, [dirty, onDirtyReport]);
@@ -343,13 +367,20 @@ function InspectorBody({
   useEffect(() => () => onDirtyReport(false), [onDirtyReport]);
 
   // Page unload and reload warn while edits are open.
-  const warning = useUnsavedChangesWarning({ form, clearDay }, isEditing);
+  const warning = useUnsavedChangesWarning({ form, clearDay, deadlines: deadlines.dirty }, isEditing);
   const { captureInitialValues } = warning;
   useEffect(() => {
-    if (isEditing) captureInitialValues({ form: seed, clearDay: false });
+    if (isEditing) captureInitialValues({ form: seed, clearDay: false, deadlines: false });
   }, [isEditing, seed, captureInitialValues]);
 
   const fields = getFieldSupport(block);
+  // The viewer's dietary preferences lift matching badges first, as the activity list does.
+  const { data: viewer } = useQuery({
+    queryKey: ['user', 'me'],
+    queryFn: () => userService.getMe(),
+    enabled: block.entityType === 'activity' && Boolean(block.raw?.dietaryTags?.length),
+  });
+  const userDietaryPreferences = viewer?.dietaryPreferences ?? [];
   const linkEntityType = LINKABLE_ENTITY_TYPE[block.entityType];
   const typeStyle = CHRONICLE_TYPES[block.entityType];
   const typeLabel = typeStyle.label;
@@ -382,12 +413,22 @@ function InspectorBody({
   // The zone the typed times are read in: the one picked in the form, else the trip's.
   const formZone = form.timezone || tripTimezone || block.timezone;
   const tzChanged = form.timezone !== seed.timezone;
+  // An activity or custom item is all day when the box is ticked or it has no time of day. Saved
+  // as the full form does: the start at 00:00 and the end (a day) at 23:59.
+  const allDayNow = fields.allDay && (form.allDay || !form.time);
+  const allDayChanged = allDayNow !== seed.allDay;
   const dayTimeChanged = form.date !== seed.date || form.time !== seed.time;
   // Changing the zone keeps the wall clock and moves the instant, as the full form does.
-  const startChanged = !clearDay && form.date !== '' && (dayTimeChanged || tzChanged);
-  const endChanged = !clearDay && (form.endAt !== seed.endAt || (tzChanged && form.endAt !== ''));
-  const toIso = () => convertDateTimeLocalToISO(`${form.date}T${form.time || '00:00'}`, formZone);
-  const endIso = () => (form.endAt ? convertDateTimeLocalToISO(form.endAt, formZone) : null);
+  const startChanged = !clearDay && form.date !== '' && (dayTimeChanged || tzChanged || allDayChanged);
+  const endChanged =
+    !clearDay &&
+    (form.endAt !== seed.endAt || ((tzChanged || allDayChanged) && form.endAt !== ''));
+  const toIso = () =>
+    convertDateTimeLocalToISO(`${form.date}T${allDayNow ? '00:00' : form.time || '00:00'}`, formZone);
+  const endIso = () =>
+    form.endAt
+      ? convertDateTimeLocalToISO(allDayNow ? `${form.endAt.slice(0, 10)}T23:59` : form.endAt, formZone)
+      : null;
   const text = (value: string) => value.trim() || null;
   const textChanged = (key: keyof InspectorFormState) => form[key] !== seed[key];
   /** Shows the problems next to their fields and moves focus to the first one. */
@@ -435,7 +476,7 @@ function InspectorBody({
       if (nameChanged) payload.name = name;
       if (startChanged) {
         payload.startTime = toIso();
-        payload.allDay = !form.time;
+        payload.allDay = allDayNow;
       }
       if (clearDay) {
         payload.startTime = null;
@@ -512,6 +553,7 @@ function InspectorBody({
       if (checkOut !== undefined) payload.checkOutDate = checkOut;
       if (tzChanged) payload.timezone = form.timezone || null;
       if (textChanged('stayType') && isLodgingType(form.stayType)) payload.type = form.stayType;
+      if (textChanged('address')) payload.address = text(form.address);
       if (textChanged('confirmationNumber')) payload.confirmationNumber = text(form.confirmationNumber);
       if (textChanged('bookingUrl')) payload.bookingUrl = text(form.bookingUrl);
       if (notesChanged) payload.notes = notesValue;
@@ -527,7 +569,7 @@ function InspectorBody({
       if (nameChanged) payload.name = name;
       if (startChanged) {
         payload.startTime = toIso();
-        payload.allDay = !form.time;
+        payload.allDay = allDayNow;
       }
       if (clearDay) {
         payload.startTime = null;
@@ -601,9 +643,13 @@ function InspectorBody({
         });
         return;
       }
+      // A deadline typed but not yet added is added now, or stops the save with a note on its row.
+      if (deadlineType && !deadlines.flushEditor()) return;
       try {
         const saved = await saveChanges();
         if (!saved) return;
+        // The item is saved by now; a deadline that fails is reported by name and does not undo it.
+        if (deadlineType) await deadlines.apply(block.entityId, form.timezone || null);
         warning.markSaved();
         await invalidateBlockQueries();
         toast.success(clearDay ? 'Moved to no day yet. Find it in the Triage tray.' : 'Saved');
@@ -784,6 +830,7 @@ function InspectorBody({
                     id={`${uid}-time`}
                     type="time"
                     value={form.time}
+                    disabled={fields.allDay && form.allDay}
                     onChange={(e) => setField('time', e.target.value)}
                     className="input w-full text-sm"
                   />
@@ -803,6 +850,22 @@ function InspectorBody({
                 </div>
               )}
             </div>
+          )}
+
+          {fields.allDay && fields.time && !clearDay && (
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.allDay}
+                onChange={(e) => {
+                  setField('allDay', e.target.checked);
+                  // Back to a timed item: offer a time, so the box does not leave it with none.
+                  if (!e.target.checked && !form.time) setField('time', DEFAULT_TIMED_START);
+                }}
+                className="focus-ring rounded accent-primary-600 dark:accent-gold"
+              />
+              <span className="font-semibold text-slate dark:text-dusk-400">All day</span>
+            </label>
           )}
 
           {block.unscheduled && fields.day && !form.date && (
@@ -901,23 +964,36 @@ function InspectorBody({
             setField={setField}
             tripId={tripId}
             entityId={block.entityId}
+            hasSavedAddress={seed.address !== ''}
           />
 
           <div>
             <label htmlFor={`${uid}-notes`} className={labelClass}>
               {block.entityType === 'journal' ? 'Entry' : 'Notes'}
             </label>
-            <textarea
+            <MarkdownEditor
               id={`${uid}-notes`}
               rows={block.entityType === 'journal' ? 4 : 3}
               value={form.notes}
-              onChange={(e) => setField('notes', e.target.value)}
-              className={`input w-full text-sm ${notesError.errorClass}`}
-              aria-invalid={notesError['aria-invalid']}
-              aria-describedby={notesError['aria-describedby']}
+              onChange={(value) => setField('notes', value)}
+              invalid={Boolean(errors.notes)}
+              ariaDescribedBy={notesError['aria-describedby']}
+              compact
             />
             <FieldError id={`${uid}-notes-error`} message={errors.notes} />
           </div>
+
+          {deadlineType && (
+            <BookingDeadlinesSection
+              drafts={deadlines.drafts}
+              onChange={deadlines.change}
+              timezone={deadlines.timezone}
+              idPrefix={`${uid}-${deadlineType}`}
+              editor={deadlines.editor}
+              onEditorChange={deadlines.setEditor}
+              editorError={deadlines.editorError}
+            />
+          )}
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-dusk-700">
             <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
@@ -1016,19 +1092,41 @@ function InspectorBody({
             </div>
           )}
 
+          {block.entityType === 'activity' && block.raw?.dietaryTags && block.raw.dietaryTags.length > 0 && (
+            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
+              <DietaryBadges
+                tags={block.raw.dietaryTags}
+                userPreferences={userDietaryPreferences}
+                maxDisplay={6}
+              />
+            </div>
+          )}
+
+          {linkEntityType && (
+            <LinkedEntitiesDisplay
+              tripId={tripId}
+              entityType={linkEntityType}
+              entityId={block.entityId}
+              compact
+            />
+          )}
+
           <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between">
             <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
               <Icon name="delete" size={16} />
               Delete
             </button>
-            <button
-              type="button"
-              onClick={() => onOpenLegacyTab(block.legacyTab, block.entityId)}
-              className="btn-link-sm"
-            >
-              <span>Open full form</span>
-              <Icon name="chevronRight" size={16} />
-            </button>
+            {/* The panel does everything for these types. Meals and expenses still lean on their tab. */}
+            {(block.entityType === 'food' || block.entityType === 'expense') && (
+              <button
+                type="button"
+                onClick={() => onOpenLegacyTab(block.legacyTab, block.entityId)}
+                className="btn-link-sm"
+              >
+                <span>Open full form</span>
+                <Icon name="chevronRight" size={16} />
+              </button>
+            )}
           </div>
         </>
       )}
