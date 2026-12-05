@@ -5,7 +5,7 @@
  * Used when navigating via entity links (e.g., from LinkPanel to a specific activity).
  *
  * Usage:
- * 1. URLs with hash fragments like `?tab=activities#activity-123` will scroll to
+ * 1. URLs with hash fragments like `/trips/5#activity-123` will scroll to
  *    the element with data-entity-id="activity-123" and highlight it briefly.
  * 2. Add data-entity-id="entitytype-id" to scrollable/highlightable elements.
  */

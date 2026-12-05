@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, Suspense, lazy } from "react"
 import {
   useParams,
   useNavigate,
+  useLocation,
   useSearchParams,
 } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,12 +22,7 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import { useClearPosition } from "../store/scrollStore";
 import { emergencyCardQueryKey } from "../hooks/useEmergencyCard";
 import TabGroup from "../components/TabGroup";
-import {
-  buildLegacyParams,
-  buildTabParams,
-  clearLegacyParams,
-  resolveLegacyOverride,
-} from "../utils/chronicleDeepLinks";
+import { legacyTabRedirect } from "../utils/legacyTabRedirect";
 import { Skeleton } from "../components/Skeleton";
 import DuplicateTripModal from "../components/trip-detail/DuplicateTripModal";
 import ShareTripModal from "../components/trip-detail/ShareTripModal";
@@ -35,8 +31,6 @@ import TripCompactHeader from "../components/trip-detail/TripCompactHeader";
 import TripPhotosTab from "../components/trip-detail/TripPhotosTab";
 import {
   type TabId,
-  isLegacyTabAlias,
-  isRetiredTabAlias,
   toTabId,
   useTripTabGroups,
 } from "../components/trip-detail/tripDetailTabs";
@@ -82,37 +76,24 @@ export default function TripDetailPage() {
 
   const [mapLightboxPhoto, setMapLightboxPhoto] = useState<Photo | null>(null);
 
-  // Initialize activeTab from URL parameter or default to 'dashboard'
-  const tabParam = searchParams.get("tab");
-  const initialTab: TabId = toTabId(tabParam) ?? "dashboard";
-  // `?edit=<id>` deep link, written by the Timeline Edit buttons.
-  const editParam = searchParams.get("edit");
-  const editItemId =
-    editParam != null && /^\d+$/.test(editParam) ? Number(editParam) : null;
-  // `?day=YYYY-MM-DD`: the Chronicle's selected day, and the day the Timeline tab scrolls to.
+  // `?day=YYYY-MM-DD`: the Chronicle's selected day.
   const rawDayParam = searchParams.get("day");
   const dayParam =
     rawDayParam != null && /^\d{4}-\d{2}-\d{2}$/.test(rawDayParam) ? rawDayParam : null;
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  // Unreachable: the tab views are no longer linked to, and `?tab=` links are redirected below.
+  // This state and the tab branch of the JSX go in the next step.
+  const [activeTab, setActiveTab] = useState<TabId>("dashboard");
 
-  // Sync activeTab with URL when tab parameter changes externally (e.g., from EntityDetailModal navigation)
+  // An old `?tab=` link (or the `#locations` hash) becomes the Chronicle's own params before the page
+  // decides what to show, so nothing renders for the old URL. The hash is cleared with it, or the
+  // redirect would run again.
+  const { hash } = useLocation();
+  const legacyRedirect = legacyTabRedirect(searchParams, hash);
+  const legacyRedirectSearch = legacyRedirect?.toString() ?? null;
   useEffect(() => {
-    const urlTab = toTabId(searchParams.get("tab"));
-    if (urlTab && urlTab !== activeTab) {
-      setActiveTab(urlTab);
-    }
-  }, [searchParams, activeTab]);
-
-  // The `#locations` hash an old global-search link carries also opens Places.
-  const hash = typeof window !== "undefined" ? window.location.hash : "";
-  useEffect(() => {
-    if (hash === "#locations") {
-      setActiveTab("places");
-      setSearchParams({ tab: "places" }, { replace: true });
-    }
-    // Only a hash on arrival matters; `setSearchParams` clears nothing else.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hash]);
+    if (legacyRedirectSearch === null) return;
+    navigate({ search: legacyRedirectSearch, hash: "" }, { replace: true });
+  }, [legacyRedirectSearch, navigate]);
 
   // Redirect to trips list if the URL param is not a valid numeric ID
   useEffect(() => {
@@ -122,34 +103,9 @@ export default function TripDetailPage() {
   // Enable scroll-to-highlight for entity link navigation
   useScrollToHighlight({ scrollDelay: 300 });
 
-  // A valid `?tab=` / `?edit=` link opens the tab views (the full editor) for this visit
-  // only; without one the page is the Chronicle.
-  const { isOverride: isLegacyOverride } = resolveLegacyOverride(searchParams);
-  // An old `?tab=locations` link opens the Places tab (as does `?tab=cities`): rewrite it to `?tab=places`, keeping
-  // `highlight` and `edit` so the link still lands on that place. The retired `?tab=itinerary`
-  // and `?tab=daily` links drop the `tab` param, so they simply open the Chronicle.
-  useEffect(() => {
-    const rawTab = searchParams.get("tab");
-    if (!isLegacyTabAlias(rawTab)) return;
-    const canonical = toTabId(rawTab);
-    if (!canonical) return;
-    const dropTab = isRetiredTabAlias(rawTab);
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (dropTab) next.delete("tab");
-        else next.set("tab", canonical);
-        return next;
-      },
-      { replace: true }
-    );
-  }, [searchParams, setSearchParams]);
-
-  const handleBackToChronicle = useCallback(
-    () => setSearchParams((current) => clearLegacyParams(current)),
-    [setSearchParams]
-  );
-
+  // Unreachable: nothing links to the tab views any more, so the page is always the Chronicle.
+  // Removed in the next step, with the tab branch it guards.
+  const isLegacyOverride = false as boolean;
   const [showTagsModal, setShowTagsModal] = useState(false);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -188,30 +144,6 @@ export default function TripDetailPage() {
   // Ref for floating header observation
   const tripHeaderRef = useRef<HTMLDivElement>(null);
 
-  // A `?tab=` deep link opens on the tab strip, not on a header that can fill
-  // the first screen of a phone. Runs once, when the trip first renders.
-  const hasScrolledToTabsRef = useRef(false);
-  const tripLoaded = Boolean(trip);
-  useEffect(() => {
-    if (!tripLoaded || hasScrolledToTabsRef.current) return;
-    hasScrolledToTabsRef.current = true;
-    if (!toTabId(searchParams.get("tab"))) return;
-    // Widgets above the tabs finish loading after the first pass and shift
-    // them, so the scroll is repeated once unless the user has scrolled since.
-    let lastTop: number | null = null;
-    const scrollToTabs = () => {
-      const tabs = document.getElementById("trip-tabs");
-      if (!tabs || (lastTop !== null && Math.abs(window.scrollY - lastTop) > 2)) return;
-      // 65px is the fixed navbar; a strip at or above it is already stuck.
-      const top = tabs.getBoundingClientRect().top;
-      if (top <= 65 + 4) return;
-      lastTop = Math.max(0, window.scrollY + top - 65 - 8);
-      window.scrollTo({ top: lastTop });
-    };
-    requestAnimationFrame(scrollToTabs);
-    window.setTimeout(scrollToTabs, 800);
-  }, [tripLoaded, searchParams]);
-
   useEffect(() => {
     let cancelled = false;
     userService
@@ -227,18 +159,22 @@ export default function TripDetailPage() {
     };
   }, []);
 
-  // Function to change tabs and update URL
+  // Unreachable with the tab branch: switches the tab. The URL no longer carries the tab.
   const changeTab = useCallback(
     (tab: TabId, options?: { scrollToDate?: string }) => {
       setActiveTab(tab);
-      setSearchParams((current) => {
-        const next = buildTabParams(current, tab);
-        // Only the Timeline can open at a day; the day is the shared `day` param.
-        if (tab === "timeline" && options?.scrollToDate) {
-          next.set("day", options.scrollToDate);
-        }
-        return next;
-      });
+      // Only the Timeline can open at a day; the day is the shared `day` param.
+      if (tab === "timeline" && options?.scrollToDate) {
+        const day = options.scrollToDate;
+        setSearchParams(
+          (current) => {
+            const next = new URLSearchParams(current);
+            next.set("day", day);
+            return next;
+          },
+          { replace: true }
+        );
+      }
     },
     [setSearchParams]
   );
@@ -272,8 +208,9 @@ export default function TripDetailPage() {
     handleOpenPhotoHandled,
   } = useTripPhotosWorkspace({
     tripId: trip?.id,
-    enabled: Boolean(trip?.id) && (activeTab === "dashboard" || activeTab === "photos"),
-    loadImmichAssetIds: Boolean(tripId) && !isNaN(tripId) && activeTab === "photos",
+    // Only the unreachable tab branch reads these; the Chronicle's Photos view loads its own.
+    enabled: isLegacyOverride && Boolean(trip?.id) && (activeTab === "dashboard" || activeTab === "photos"),
+    loadImmichAssetIds: isLegacyOverride && Boolean(tripId) && !isNaN(tripId) && activeTab === "photos",
   });
 
   const handleToggleChecklistItem = async (
@@ -337,7 +274,7 @@ export default function TripDetailPage() {
     };
   }, [trip]);
 
-  if (isTripLoading) {
+  if (isTripLoading || legacyRedirectSearch !== null) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-cream dark:bg-navy-900">
         <div className="text-center">
@@ -357,11 +294,7 @@ export default function TripDetailPage() {
   return (
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
       {/* Floating Trip Header - appears when main header scrolls out */}
-      <FloatingTripHeader
-        trip={trip}
-        observeRef={tripHeaderRef}
-        onBackToChronicle={isLegacyOverride ? handleBackToChronicle : undefined}
-      />
+      <FloatingTripHeader trip={trip} observeRef={tripHeaderRef} />
 
       {/* Main Content */}
       {/* The app shell already renders the page's <main>. */}
@@ -412,21 +345,6 @@ export default function TripDetailPage() {
           />
         )}
 
-        {isLegacyOverride && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 dark:border-dusk-700 bg-primary-50 dark:bg-navy-800 px-4 py-2.5 text-sm">
-            <span className="text-charcoal dark:text-warm-gray">
-              You are in the full editor for this visit.
-            </span>
-            <button
-              type="button"
-              onClick={handleBackToChronicle}
-              className="font-semibold text-primary-600 dark:text-teal-300 hover:underline min-h-[36px]"
-            >
-              Back to Chronicle
-            </button>
-          </div>
-        )}
-
         {!isLegacyOverride ? (
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner.FullPage message="Loading chronicle…" />}>
@@ -442,16 +360,12 @@ export default function TripDetailPage() {
                 totalPhotosCount={totalPhotosCount}
                 budgetData={budgetData}
                 onToggleChecklistItem={handleToggleChecklistItem}
-                onOpenLegacyTab={(tab, editId) => {
-                  setSearchParams(buildLegacyParams(searchParams, tab, editId));
-                  setActiveTab(tab);
-                }}
                 onShare={() => setShowShareModal(true)}
               />
             </Suspense>
           </ErrorBoundary>
         ) : (
-        /* Full editor: the tab views, one at a time */
+        /* Unreachable: removed in the next step. The tab views, one at a time */
         <>
             {/* Tab strip */}
             <TabGroup
@@ -603,10 +517,9 @@ export default function TripDetailPage() {
                         tripTimezone={trip.timezone}
                         useUrlParams
                         onOpenPhotos={() => changeTab("photos")}
-                        onOpenItem={({ type, id }) => {
+                        onOpenItem={({ type }) => {
                           const tab = CITY_ITEM_TABS[type];
                           setActiveTab(tab);
-                          setSearchParams({ tab, edit: String(id) });
                         }}
                       />
                     </Suspense>
@@ -911,7 +824,7 @@ export default function TripDetailPage() {
                       <CustomItemsManager
                         tripId={trip.id}
                         tripTimezone={trip.timezone}
-                        editId={editItemId}
+                        editId={null}
                         onUpdate={() => {
                           queryClient.invalidateQueries({
                             queryKey: ["customItems", tripId],

@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import type { Location } from '../../../types/location';
 import type { TripCitiesResponse, TripCityPlace } from '../../../types/tripCities';
 
@@ -155,11 +155,17 @@ const location = (p: TripCityPlace['place']): Location =>
     updatedAt: '2026-01-01T00:00:00Z',
   }) as Location;
 
-function renderView(onOpenItem = vi.fn()) {
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.search}</output>;
+}
+
+function renderView(onOpenItem = vi.fn(), url = '/trips/1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
+        <LocationProbe />
         <TripCitiesView tripId={TRIP_ID} tripTimezone="Europe/Lisbon" onOpenItem={onOpenItem} />
       </MemoryRouter>
     </QueryClientProvider>
@@ -253,6 +259,13 @@ describe('TripCitiesView', () => {
     await user.click(screen.getByRole('button', { name: 'Saved place' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toHaveValue('');
+  });
+
+  it('TCV-009: ?action=new opens an empty place form once and clears the param', async () => {
+    renderView(vi.fn(), '/trips/1?view=places&action=new');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('');
+    expect(screen.getByTestId('location').textContent).toBe('?view=places');
   });
 
   it('TCV-008: says so when the trip has no places', async () => {

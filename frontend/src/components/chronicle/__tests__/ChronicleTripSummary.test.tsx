@@ -99,7 +99,7 @@ describe('UpcomingBookingsList', () => {
     // The leg in the past is skipped; the flight leaves before the stay's check-in.
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Open Lisbon to Tokyo', 'Open Hotel Alfama']);
     await user.click(within(list).getByRole('button', { name: 'Open Hotel Alfama' }));
-    expect(onOpenBooking).toHaveBeenCalledWith(expect.objectContaining({ tab: 'lodging', entityId: 7 }));
+    expect(onOpenBooking).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'lodging', entityId: 7 }));
   });
 
   it('CTS-004: is absent when nothing is ahead', () => {

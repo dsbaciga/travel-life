@@ -21,6 +21,7 @@ import Icon from "../components/ui/Icon";
 import Modal from "../components/Modal";
 import LoadingSpinner from "../components/LoadingSpinner";
 import EmptyState from "../components/EmptyState";
+import { tripLinks } from "../utils/tripLinks";
 
 export default function AlbumDetailPage() {
   const { tripId, albumId } = useParams<{ tripId: string; albumId: string }>();
@@ -441,7 +442,7 @@ export default function AlbumDetailPage() {
                 Add photos
               </button>
               <Link
-                to={`/trips/${tripId}?tab=photos`}
+                to={tripLinks.viewUrl(String(tripId), 'photos')}
                 className="btn-link-sm"
               >
                 Go to trip photos

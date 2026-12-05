@@ -23,6 +23,7 @@ import { useDragDropOverlay } from "../../hooks/useDragDropOverlay";
 import { useImmichThumbnailCache } from "../../hooks/useImmichThumbnail";
 import { getFullAssetUrl } from "../../lib/config";
 import { useTripEditAccess } from "../../hooks/useTripEditAccess";
+import { useCreateFromUrlParam } from "../../hooks/useCreateFromUrlParam";
 import {
   useFavoritePhotos,
   favoritePhotosKey,
@@ -121,7 +122,15 @@ export default function TripPhotosTab({
   const [mapPhoto, setMapPhoto] = useState<Photo | null>(null);
   const { loadThumbnails, getThumbnailUrl } = useImmichThumbnailCache();
   const [showAutoLinkModal, setShowAutoLinkModal] = useState(false);
-  const { canEdit } = useTripEditAccess(trip.id);
+  const { canEdit, isLoading: isAccessLoading } = useTripEditAccess(trip.id);
+  // `?action=upload` (the mobile capture sheet's "Photos") opens the Add photos dialog. It waits for
+  // the viewer's access, and a viewer who cannot add photos just has the param cleared.
+  useCreateFromUrlParam(
+    () => {
+      if (canEdit) setShowUploadModal(true);
+    },
+    { action: "upload", enabled: !isAccessLoading }
+  );
 
   // Page-wide drop: files dropped anywhere on the tab are staged in the upload dialog.
   const { isDraggingFiles, setupListeners } = useDragDropOverlay();

@@ -5,7 +5,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
 import type { ValidationIssue, ValidationIssueCategory } from '../types/trip';
 import toast from 'react-hot-toast';
-import { attentionTarget, splitIssueId, type AttentionTarget } from '../utils/chronicleAttention';
+import {
+  attentionTarget,
+  categoryTarget,
+  splitIssueId,
+  TRAVEL_DOCUMENTS_PATH,
+  type AttentionTarget,
+} from '../utils/chronicleAttention';
 import { tripDayKeys } from '../utils/dayAgenda';
 import { tripLinks } from '../utils/tripLinks';
 
@@ -115,18 +121,41 @@ export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthChe
   const handleDismiss = (issue: ValidationIssue) => dismiss.mutate(issue);
   const handleRestore = (issue: ValidationIssue) => restore.mutate(issue);
 
-  /** Where the issue's first affected item lives, in the layout this device uses. */
-  const issueLink = (issue: ValidationIssue): { to: string; label: string } => {
-    const target: AttentionTarget = attentionTarget(issue, days);
+  /** Where the issue's first affected item lives in the Chronicle, or null when there is nowhere to go. */
+  const issueLink = (issue: ValidationIssue): { to: string; label: string } | null => {
+    let target: AttentionTarget = attentionTarget(issue, days);
     if (target.kind === 'block') {
       const [type, id] = target.key.split('-');
       if (type === 'activity' || type === 'custom') {
         return { to: tripLinks.itemUrl(tripId, { type, id: Number(id) }), label: 'Show in plan' };
       }
-      return { to: tripLinks.tabUrl(tripId, 'activities'), label: 'Open activities' };
+      target = categoryTarget(issue.category, days);
     }
-    if (target.kind === 'day') return { to: tripLinks.dayUrl(tripId, target.day), label: 'Go to day' };
-    return { to: tripLinks.tabUrl(tripId, target.tab), label: target.label };
+    switch (target.kind) {
+      case 'day':
+        return { to: tripLinks.dayUrl(tripId, target.day), label: 'Go to day' };
+      case 'lens':
+        return { to: tripLinks.lensUrl(tripId, target.lens), label: target.label };
+      case 'view':
+        return {
+          to: tripLinks.viewUrl(tripId, target.view, { section: target.section }),
+          label: target.label,
+        };
+      case 'documents':
+        return { to: TRAVEL_DOCUMENTS_PATH, label: target.label };
+      default:
+        return null;
+    }
+  };
+
+  const renderIssueLink = (issue: ValidationIssue) => {
+    const link = issueLink(issue);
+    if (!link) return null;
+    return (
+      <Link to={link.to} className="text-xs text-primary-600 dark:text-teal-300 hover:underline">
+        {link.label}
+      </Link>
+    );
   };
 
   const toggleCategory = (category: ValidationIssueCategory) => {
@@ -276,14 +305,7 @@ export default function TripHealthCheck({ tripId, onQuickAction }: TripHealthChe
                               )}
                             </div>
                             <div className="flex items-center gap-2 flex-shrink-0">
-                              {!issue.isDismissed && (
-                                <Link
-                                  to={issueLink(issue).to}
-                                  className="text-xs text-primary-600 dark:text-teal-300 hover:underline"
-                                >
-                                  {issueLink(issue).label}
-                                </Link>
-                              )}
+                              {!issue.isDismissed && renderIssueLink(issue)}
                               {issue.quickAction && !issue.isDismissed && onQuickAction && (
                                 <button
                                   onClick={() => onQuickAction(issue.quickAction)}

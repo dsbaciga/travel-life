@@ -54,7 +54,7 @@ export default function UpcomingBookings({
           <li key={row.key}>
             <button
               type="button"
-              onClick={() => onOpenTab(row.tab)}
+              onClick={() => onOpenTab(row.entityType)}
               className="w-full min-h-[56px] px-5 py-2.5 text-left transition-colors hover:bg-primary-50/60 dark:hover:bg-navy-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50"
             >
               <span className="block font-medium text-charcoal dark:text-white truncate">

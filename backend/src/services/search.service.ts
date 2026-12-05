@@ -33,9 +33,12 @@ function formatDay(date: Date | null | undefined, timeZone: string): string | un
 const joinParts = (...parts: Array<string | null | undefined>): string | undefined =>
   parts.filter((part): part is string => Boolean(part && part.trim())).join(' · ') || undefined;
 
-/** `/trips/:id?tab=<tab>&edit=<id>`: opens the item's edit form on its tab. */
-const itemUrl = (tripId: number, tab: string, id: number) =>
-  `/trips/${tripId}?tab=${tab}&edit=${id}`;
+/**
+ * `/trips/:id?item=<type>-<id>`: opens the item in the trip page's Chronicle. No `day` is added: the
+ * Chronicle finds the item's day itself, so the link does not depend on a time zone worked out here.
+ */
+const itemUrl = (tripId: number, type: string, id: number) =>
+  `/trips/${tripId}?item=${type}-${id}`;
 
 export class SearchService {
   async globalSearch(userId: number, query: GlobalSearchQuery) {
@@ -117,7 +120,7 @@ export class SearchService {
             tripTitle: loc.trip.title,
             title: loc.name,
             subtitle: loc.city ?? undefined,
-            url: `/trips/${loc.tripId}?tab=cities&highlight=${loc.id}`,
+            url: `/trips/${loc.tripId}?view=places&place=${loc.id}`,
             date: loc.visitDatetime?.toISOString(),
           }))
         )
@@ -174,7 +177,7 @@ export class SearchService {
             title: photo.caption || 'Unnamed Photo',
             subtitle: formatDay(photo.takenAt, await zoneFor(photo.trip.timezone)),
             // Opens the trip's photos tab with this photo in the lightbox.
-            url: `/trips/${photo.tripId}?tab=photos&photo=${photo.id}`,
+            url: `/trips/${photo.tripId}?view=photos&photo=${photo.id}`,
             thumbnail: photo.thumbnailPath || photo.localPath || undefined,
             date: photo.takenAt?.toISOString(),
           })))
@@ -233,7 +236,7 @@ export class SearchService {
               formatDay(row.startTime, await zoneFor(row.timezone, row.trip.timezone)),
               row.location?.city,
             ),
-            url: itemUrl(row.tripId, 'activities', row.id),
+            url: itemUrl(row.tripId, 'activity', row.id),
             date: row.startTime?.toISOString(),
           })))
         )
@@ -357,7 +360,7 @@ export class SearchService {
             title: row.restaurantName,
             // @db.Date column: a calendar day, so format it as UTC.
             subtitle: joinParts(row.dish, formatDay(row.date, 'UTC'), row.location?.city),
-            url: itemUrl(row.tripId, 'food-log', row.id),
+            url: itemUrl(row.tripId, 'food', row.id),
             date: row.date?.toISOString(),
           }))
         )
@@ -380,7 +383,7 @@ export class SearchService {
             tripTitle: row.trip.title,
             title: row.description,
             subtitle: formatDay(row.date, 'UTC'),
-            url: itemUrl(row.tripId, 'budget', row.id),
+            url: itemUrl(row.tripId, 'expense', row.id),
             date: row.date?.toISOString(),
           }))
         )

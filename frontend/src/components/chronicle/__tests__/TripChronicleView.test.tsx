@@ -167,12 +167,10 @@ function renderChronicle(
     activities?: Activity[];
     transportation?: Transportation[];
     lodging?: Lodging[];
-    onOpenLegacyTab?: () => void;
     url?: string;
   } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const onOpenLegacyTab = props.onOpenLegacyTab ?? vi.fn();
   const { container } = render(
     <MemoryRouter initialEntries={[props.url ?? '/trips/10']}>
     <QueryClientProvider client={client}>
@@ -190,14 +188,13 @@ function renderChronicle(
         totalPhotosCount={0}
         budgetData={{ budget: null, spent: 0, currency: 'JPY' }}
         onToggleChecklistItem={vi.fn()}
-        onOpenLegacyTab={onOpenLegacyTab}
         onShare={vi.fn()}
       />
     </QueryClientProvider>
     </MemoryRouter>
   );
   // `screen` also sees the print copy portalled to document.body; `view` is the page itself.
-  return { onOpenLegacyTab, view: within(container) };
+  return { view: within(container) };
 }
 
 describe('TripChronicleView parity with the tabbed layout', () => {
@@ -303,12 +300,11 @@ describe('TripChronicleView parity with the tabbed layout', () => {
 
   it('opens the Links section of the Essentials view from the Quick access grid', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle();
+    renderChronicle();
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
     expect(await screen.findByText('Essentials workspace (links)')).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('?view=essentials&section=links');
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it('has no Timeline entry in the Quick access grid', async () => {
@@ -325,15 +321,62 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     ['Custom', /^Custom/],
   ])('shows the whole trip through its lens from the %s Quick access entry', async (label, lensName) => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle();
+    renderChronicle();
     // Starts in the day view.
     expect(screen.getAllByRole('radio', { name: 'Day' })[0]).toBeChecked();
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: label }));
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
     expect(screen.getAllByRole('radio', { name: 'Whole trip' })[0]).toBeChecked();
     expect(screen.getByTestId('chronicle-trip-stream')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: lensName, pressed: true }).length).toBeGreaterThan(0);
+  });
+
+  it('shows the whole trip through the lens a ?lens= link names, and keeps it in the URL', async () => {
+    renderChronicle({ url: '/trips/10?lens=journal' });
+    expect(await screen.findByTestId('chronicle-trip-stream')).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: 'Whole trip' })[0]).toBeChecked();
+    expect(screen.getAllByRole('button', { name: /^Journal/, pressed: true }).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('location').textContent).toBe('?lens=journal');
+  });
+
+  it('updates ?lens= when another lens is picked and clears it for All or the Day view', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ url: '/trips/10?lens=journal' });
+    await screen.findByTestId('chronicle-trip-stream');
+    const pick = (name: RegExp) => {
+      const [group] = screen.getAllByRole('group', { name: 'Filter by kind' });
+      return user.click(within(group).getByRole('button', { name }));
+    };
+
+    await pick(/^Meals/);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?lens=food'));
+
+    await pick(/^All/);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(''));
+
+    await pick(/^Custom/);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?lens=custom'));
+    await user.click(screen.getAllByRole('radio', { name: 'Day' })[0]);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(''));
+  });
+
+  it('writes the lens to the URL from a Quick access entry', async () => {
+    const user = userEvent.setup();
+    renderChronicle();
+    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(await screen.findByRole('button', { name: 'Journal' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?lens=journal'));
+  });
+
+  it('drops a ?lens= that sits beside another view', async () => {
+    renderChronicle({ url: '/trips/10?view=places&lens=food' });
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?view=places'));
+  });
+
+  it('drops a ?lens= that names no lens', async () => {
+    renderChronicle({ url: '/trips/10?lens=meals' });
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(''));
+    expect(screen.getAllByRole('radio', { name: 'Day' })[0]).toBeChecked();
   });
 
   it('narrows the whole trip to custom items from the Custom Quick access entry', async () => {
@@ -353,12 +396,11 @@ describe('TripChronicleView parity with the tabbed layout', () => {
 
   it('opens the Photos view from the Photo timeline Quick access entry', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle();
+    renderChronicle();
     await user.click(screen.getByRole('tab', { name: 'Essentials' }));
     await user.click(await screen.findByRole('button', { name: 'Photo timeline' }));
     expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('?view=photos');
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it('no longer lists "No day yet" in Quick access: the tray is on screen in every phase', async () => {
@@ -476,7 +518,7 @@ describe('TripChronicleView: items with no day yet', () => {
 
   it('opens an item with no day from the Places view in the tray, not the old tab', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle({ activities: [hike], url: '/trips/10?phase=go&view=places' });
+    renderChronicle({ activities: [hike], url: '/trips/10?phase=go&view=places' });
     expect(await screen.findByText('Places list')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'open Hike from Places' }));
     // Back on Days, with the "No day yet" disclosure open and the item in Details. The phone's phase
@@ -486,16 +528,14 @@ describe('TripChronicleView: items with no day yet', () => {
     expect(screen.getAllByRole('button', { name: /^No day yet \(/ })[0]).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('heading', { name: 'Hike' }).length).toBeGreaterThan(0);
     expect(screen.getByTestId('location').textContent).toBe('?phase=go&item=activity-3');
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it('does the same for a custom item, in the Plan phase', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle({ url: '/trips/10?phase=plan&view=places' });
+    renderChronicle({ url: '/trips/10?phase=plan&view=places' });
     await user.click(await screen.findByRole('button', { name: 'open Spa day from Places' }));
     const [tray] = await screen.findAllByTestId('triage-items');
     expect(within(tray).getByRole('button', { name: 'Open Spa day' })).toHaveAttribute('aria-current', 'true');
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 });
 
@@ -1255,19 +1295,17 @@ describe('TripChronicleView browse views', () => {
 
   it('CHV-007: the toolbar Photos button opens the Photos view, not the full editor', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle();
+    renderChronicle();
     await user.click(screen.getByRole('button', { name: /^Photos \(0\)$/ }));
     expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it('CHV-008: the Budget panel link opens the Budget view', async () => {
     const user = userEvent.setup();
-    const { onOpenLegacyTab } = renderChronicle();
+    renderChronicle();
     await user.click(screen.getByRole('tab', { name: 'Budget' }));
     await user.click(await screen.findByRole('button', { name: /Full budget and settle-up/ }));
     expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
-    expect(onOpenLegacyTab).not.toHaveBeenCalled();
   });
 
   it('CHV-009: a palette "Go to day" command from another view returns to Days on that day', async () => {

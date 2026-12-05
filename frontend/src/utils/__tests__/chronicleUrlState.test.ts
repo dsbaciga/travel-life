@@ -15,7 +15,7 @@ const params = (query: string) => new URLSearchParams(query);
 describe('parseChronicleUrlState', () => {
   it('reads every Chronicle param', () => {
     const { state, invalid } = parseChronicleUrlState(
-      params('day=2026-12-05&item=lodging-12&view=places&place=7&phase=go')
+      params('day=2026-12-05&item=lodging-12&view=places&place=7&lens=journal&phase=go')
     );
     expect(state).toEqual({
       day: '2026-12-05',
@@ -23,6 +23,7 @@ describe('parseChronicleUrlState', () => {
       view: 'places',
       place: 7,
       section: null,
+      lens: 'journal',
       phase: 'go',
     });
     expect(invalid).toEqual([]);
@@ -45,18 +46,35 @@ describe('parseChronicleUrlState', () => {
     expect(invalid).toEqual(['section']);
   });
 
+  it('reads every lens, and lists "all" or an unknown lens as invalid', () => {
+    for (const lens of ['logistics', 'activity', 'food', 'journal', 'money', 'custom'] as const) {
+      expect(parseChronicleUrlState(params(`lens=${lens}`)).state.lens).toBe(lens);
+    }
+    for (const bad of ['all', 'meals', '']) {
+      const { state, invalid } = parseChronicleUrlState(params(`lens=${bad}`));
+      expect(state.lens).toBeNull();
+      expect(invalid).toEqual(['lens']);
+    }
+  });
+
+  it('sets and clears the lens', () => {
+    const next = applyChronicleUrlState(params('day=2026-12-05'), { lens: 'food' });
+    expect(next.toString()).toBe('day=2026-12-05&lens=food');
+    expect(applyChronicleUrlState(next, { lens: null }).toString()).toBe('day=2026-12-05');
+  });
+
   it('is all null for a bare URL', () => {
     const { state, invalid } = parseChronicleUrlState(params('tab=chronicle'));
-    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, phase: null });
+    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, lens: null, phase: null });
     expect(invalid).toEqual([]);
   });
 
   it('lists unusable values and drops them', () => {
     const { state, invalid } = parseChronicleUrlState(
-      params('day=2026-02-30&item=hotel-3&view=map&place=abc&section=x&phase=later')
+      params('day=2026-02-30&item=hotel-3&view=map&place=abc&section=x&lens=all&phase=later')
     );
-    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, phase: null });
-    expect(invalid).toEqual(['day', 'item', 'view', 'place', 'section', 'phase']);
+    expect(state).toEqual({ day: null, item: null, view: null, place: null, section: null, lens: null, phase: null });
+    expect(invalid).toEqual(['day', 'item', 'view', 'place', 'section', 'lens', 'phase']);
   });
 
   it('rejects malformed items', () => {
@@ -104,6 +122,7 @@ describe('applyChronicleUrlState', () => {
       view: 'places' as const,
       place: 9,
       section: null,
+      lens: 'money' as const,
       phase: 'plan' as const,
     };
     expect(parseChronicleUrlState(applyChronicleUrlState(params(''), state)).state).toEqual(state);

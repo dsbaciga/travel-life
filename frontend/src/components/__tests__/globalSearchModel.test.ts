@@ -11,7 +11,6 @@ import {
   groupResults,
   iconForType,
   parseDayNumber,
-  resolveResultUrl,
   resultSubtitle,
   tripActionSpecs,
   RESULT_GROUP_DEFS,
@@ -95,24 +94,5 @@ describe('tripActionSpecs', () => {
     expect(specs.map((s) => s.label)).toEqual(['Add to day 3', 'Go to day 3']);
     expect(specs[0].command).toEqual({ kind: 'compose', tripId: 7, day: 3 });
     expect(specs[1].command).toEqual({ kind: 'goto-day', tripId: 7, day: 3 });
-  });
-});
-
-describe('resolveResultUrl', () => {
-  const base = { id: 7, title: 'x', url: '/server/url' } as const;
-
-  it('rebuilds item, place and photo links', () => {
-    expect(resolveResultUrl({ ...base, type: 'food', tripId: 3 })).toBe('/trips/3?item=food-7');
-    expect(resolveResultUrl({ ...base, type: 'location', tripId: 3 })).toBe(
-      '/trips/3?view=places&place=7'
-    );
-    expect(resolveResultUrl({ ...base, type: 'photo', tripId: 3 })).toBe(
-      '/trips/3?tab=photos&photo=7'
-    );
-  });
-
-  it('keeps the server url for trips and trip series', () => {
-    expect(resolveResultUrl({ ...base, type: 'trip' })).toBe('/server/url');
-    expect(resolveResultUrl({ ...base, type: 'trip-series' })).toBe('/server/url');
   });
 });

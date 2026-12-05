@@ -56,7 +56,7 @@ export function isTabId(value: string | null | undefined): value is TabId {
 
 /**
  * Tab ids that older links still carry, and the tab each one opens now. The standalone Places
- * list is gone: `?tab=locations` and `?tab=cities` (the view's earlier id) open the Places view,
+ * list is gone: `locations` and `cities` (the view's earlier id) open the Places view,
  * where the places live. The Day plan
  * (`itinerary`) and Day by day (`daily`) tabs are gone too: the Chronicle covers them, so in the
  * Tabs and Sidebar layouts they open Timeline (see RETIRED_TAB_IDS for the Chronicle layout).

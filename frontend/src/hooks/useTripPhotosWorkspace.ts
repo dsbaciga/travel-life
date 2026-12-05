@@ -16,7 +16,7 @@ interface UseTripPhotosWorkspaceOptions {
 /**
  * All the state behind the trip's Photos view: the selected album, the three paged photo lists
  * (the whole trip, "No album yet" and one album), the sort, the Immich asset ids already in the
- * trip, and the `?photo=<id>` lightbox deep link.
+ * trip, and the `?photo=<id>` lightbox and `?album=<id>` album deep links.
  *
  * One copy serves the Chronicle's Photos view and the full editor's Photos tab (which also feeds
  * `photosPagination.items` to the dashboard), so both load and sort the same way.
@@ -47,6 +47,23 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
       { replace: true }
     );
   }, [setSearchParams]);
+
+  // `?album=<id>` deep link: opens that album once, then leaves the URL alone so picking another
+  // album by hand is not undone.
+  const albumParam = searchParams.get('album');
+  useEffect(() => {
+    // Only the instance that shows the photos consumes the link.
+    if (!enabled || albumParam == null) return;
+    if (/^\d+$/.test(albumParam) && Number(albumParam) > 0) setSelectedAlbumId(Number(albumParam));
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('album');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [enabled, albumParam, setSearchParams]);
 
   // Paged pagination keeps one page in memory at a time.
   const photosPagination = usePagedPagination<Photo>(

@@ -727,8 +727,9 @@ The landing page pairs a work column with a map.
 ### Trip Detail Sections
 
 `components/trip-detail/tripDetailTabs.tsx` defines the sections and their
-views. `TabId` values are what `?tab=` carries; group ids exist only to group
-sub-tabs.
+views. `TabId` values are what an old `?tab=` link carries (`utils/legacyTabRedirect.ts` maps each
+to the Chronicle); group ids exist only to group sub-tabs. The tab views themselves are no longer
+reachable.
 
 | Section | Views (`TabId`) |
 | ------- | --------------- |
@@ -740,46 +741,45 @@ sub-tabs.
 | Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
 
 The Day plan (`itinerary`) and Day by day (`daily`) tabs were retired because the Chronicle covers
-them. Their ids are in `LEGACY_TAB_ALIASES` (`tripDetailTabs.tsx`) and open `timeline`; under the
-Chronicle `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
-the `tab` param). The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
+them. Like every other old id they are redirected by `legacyTabRedirect`, to the Chronicle's Days
+view. The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
 opens the day in the Chronicle.
 
-### The trip page: Chronicle, full editor, URL and one day model
+### The trip page: Chronicle, URL and one day model
 
 `pages/TripDetailPage.tsx` renders the Chronicle, the only trip layout. There is no layout setting
 (the old Tabs and Sidebar layouts, `navigationStore` and the Settings > Trip layout option are gone;
-a leftover `navigation-storage` value in a browser is never read). Every tab view still exists as a
-transient "full editor" visit: a valid `?tab=` (with an optional `?edit=<id>`) renders the tab views
-instead of the Chronicle for that visit (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`),
-with the `TabGroup` strip, a "You are in the full editor" banner and a "Back to Chronicle" button
-that clears the params. `?tab=locations` and `?tab=cities` (the earlier id) are aliases for `places`
-(`LEGACY_TAB_ALIASES` in `tripDetailTabs.tsx`). The Chronicle's Quick access list links to every view
-that has no other way in (Timeline, Journal, Food log, Custom, No day yet, Photo timeline, Deadlines,
+a leftover `navigation-storage` value in a browser is never read). Nothing links to the tab views
+any more. An old `?tab=` link (with `?edit=<id>`, `?highlight=<id>` or the `#locations` hash) is
+rewritten on arrival by `legacyTabRedirect` (`utils/legacyTabRedirect.ts`) into the Chronicle's own
+params, and `TripDetailPage` applies it with a replace navigation before it renders. The tab branch of
+the page is unreachable and goes in a later step. The Chronicle's Quick access list links to the
+views and filters that have no other way in (Journal, Food log, Custom, Photo timeline, Deadlines,
 Links, Companions, Emergency, Local norms).
 
 The Chronicle header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates, a
-"Trip details" disclosure and a "More trip actions" menu). A full-editor visit keeps the full hero
-header (`TripHeroHeader.tsx`), which also shows the trip's cover photo.
+"Trip details" disclosure and a "More trip actions" menu).
 
 **Chronicle URL contract.** The Chronicle keeps its state in the query string, so a link or the back
-button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; the tab links in
-`utils/chronicleDeepLinks.ts` keep them across tab changes and visits to a full editor.
+button lands where you were. `utils/chronicleUrlState.ts` owns the parameters.
 
 | Param | Value |
 | ----- | ----- |
 | `day` | `YYYY-MM-DD`, the selected day |
 | `item` | `<type>-<id>` (`activity`, `transportation`, `lodging`, `custom`, `food`, `journal`, `expense`), the open item |
-| `view` | `places` for the Places browse view (grouped by city); absent means Days. An old `cities` value is read as `places` and rewritten on the next URL update |
+| `view` | `places` for the Places browse view (grouped by city), `photos`, `budget` or `essentials`; absent means Days. An old `cities` value is read as `places` and rewritten on the next URL update |
 | `place` | A place id, highlighted in the Places view |
+| `section` | An Essentials section to scroll to (only with `view=essentials`) |
+| `lens` | `logistics`, `activity`, `food`, `journal`, `money` or `custom`: the whole-trip stream narrowed to one kind of item. Read when it appears or changes; kept while that filter is on |
 | `phase` | `plan`, `go` or `relive`, only when the user overrode the automatic phase |
 
 A value that does not parse is ignored.
 
 **Links into a trip.** Every link into a trip page is built by `utils/tripLinks.ts`: call the
 `build*Url` functions or the `tripLinks` object. It produces `?item=` / `?day=` / `?view=places` links
-for the Chronicle, and types with no Chronicle home (photos, deadlines, saved links, companions,
-albums) get a `?tab=` link. Do not write `/trips/${id}?tab=...` by hand.
+for the Chronicle, `?view=` (with `section`, `photo`, `album`, `place`) for the other views and
+`?lens=` for a filter; types with no block in the day stream (photos, deadlines, saved links,
+companions, albums) open the view that holds them. Do not write `/trips/${id}?...` by hand.
 
 **One day model.** `utils/dayChronicle.ts` (`buildDayChronicle`, `buildUnscheduledChronicle`) turns the
 trip's lists into a day's blocks: titles, times, per-item zones, places, pin numbers. Everything that

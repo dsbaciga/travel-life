@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { isLegacyTabAlias, isRetiredTabAlias, isTabId, toTabId, useTripTabGroups } from '../tripDetailTabs';
-import { resolveLegacyOverride } from '../../../utils/chronicleDeepLinks';
 
 describe('trip tab ids', () => {
   it('knows the Places tab', () => {
@@ -51,13 +50,5 @@ describe('trip tab ids', () => {
     expect(toTabId(null)).toBeNull();
     expect(toTabId(undefined)).toBeNull();
     expect(isLegacyTabAlias('photos')).toBe(false);
-  });
-
-  it('shows the tab views, not the Chronicle, for an old ?tab=locations link', () => {
-    expect(resolveLegacyOverride(new URLSearchParams('tab=locations&highlight=7'))).toEqual({ isOverride: true });
-  });
-
-  it.each(['itinerary', 'daily'])('opens the Chronicle, not the tab views, for an old ?tab=%s link', (id) => {
-    expect(resolveLegacyOverride(new URLSearchParams(`tab=${id}`))).toEqual({ isOverride: false });
   });
 });
