@@ -1,13 +1,46 @@
 /**
- * PrintMiniMap - Static map image for printable itinerary
+ * PrintMiniMap - Static map image for the printable itineraries (Chronicle and Timeline)
  * Uses OpenStreetMap static tiles for print-friendly maps
  */
+
+export interface PrintMapPoint {
+  latitude: number;
+  longitude: number;
+}
 
 interface PrintMiniMapProps {
   latitude: number;
   longitude: number;
   label?: string;
   zoom?: number;
+  /**
+   * More pins on the same map (a day's stops). The map centres on all of them, with `latitude` and
+   * `longitude` as the first pin; `zoom` is ignored in favour of one that fits them.
+   */
+  extraPoints?: PrintMapPoint[];
+  /**
+   * `eager` makes the browser fetch the image even though the print wrapper is hidden on screen, so
+   * the Chronicle can wait for it before opening the print dialog.
+   */
+  loading?: 'lazy' | 'eager';
+}
+
+/** A zoom level at which a spread of pins fits a 300 x 150 map. */
+function zoomToFit(points: PrintMapPoint[]): number {
+  const lats = points.map((p) => p.latitude);
+  const lngs = points.map((p) => p.longitude);
+  const spread = Math.max(Math.max(...lats) - Math.min(...lats), (Math.max(...lngs) - Math.min(...lngs)) / 2);
+  if (spread < 0.005) return 15;
+  if (spread < 0.02) return 14;
+  if (spread < 0.05) return 13;
+  if (spread < 0.1) return 12;
+  if (spread < 0.25) return 11;
+  if (spread < 0.5) return 10;
+  if (spread < 1) return 9;
+  if (spread < 2.5) return 8;
+  if (spread < 5) return 7;
+  if (spread < 10) return 5;
+  return 3;
 }
 
 /**
@@ -19,13 +52,23 @@ export default function PrintMiniMap({
   longitude,
   label,
   zoom = 15,
+  extraPoints = [],
+  loading = 'lazy',
 }: PrintMiniMapProps) {
   // Use OpenStreetMap static map service
   // Format: https://staticmap.openstreetmap.de/staticmap.php?center=lat,lng&zoom=z&size=WxH&markers=lat,lng,red
   const mapWidth = 300;
   const mapHeight = 150;
 
-  const staticMapUrl = `https://staticmap.openstreetmap.de/staticmap.php?center=${latitude},${longitude}&zoom=${zoom}&size=${mapWidth}x${mapHeight}&markers=${latitude},${longitude},red`;
+  const points: PrintMapPoint[] = [{ latitude, longitude }, ...extraPoints];
+  const lats = points.map((p) => p.latitude);
+  const lngs = points.map((p) => p.longitude);
+  const centerLat = (Math.max(...lats) + Math.min(...lats)) / 2;
+  const centerLng = (Math.max(...lngs) + Math.min(...lngs)) / 2;
+  const mapZoom = points.length > 1 ? zoomToFit(points) : zoom;
+  const markers = points.map((p) => `${p.latitude},${p.longitude},red`).join('|');
+
+  const staticMapUrl = `https://staticmap.openstreetmap.de/staticmap.php?center=${centerLat},${centerLng}&zoom=${mapZoom}&size=${mapWidth}x${mapHeight}&markers=${markers}`;
 
   // Google Maps link for the location (useful if printed and user wants to navigate)
   const googleMapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
@@ -43,7 +86,7 @@ export default function PrintMiniMap({
           borderRadius: '4px',
           border: '1px solid #e5e7eb',
         }}
-        loading="lazy"
+        loading={loading}
       />
       <div className="print-mini-map-coords" style={{ fontSize: '9px', color: '#6b7280', marginTop: '2px' }}>
         {latitude.toFixed(5)}, {longitude.toFixed(5)}

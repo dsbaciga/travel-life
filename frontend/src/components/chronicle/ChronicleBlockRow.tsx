@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
+import { homeTimeFor, type HomeTime } from '../../utils/chronicleHomeTime';
 import formatCurrency from '../../utils/formatCurrency';
 import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
@@ -27,6 +28,8 @@ export interface ChronicleBlockRowProps {
   displayCurrency: string;
   /** The trip's time zone: a time is labelled with its zone only when the item's zone differs. */
   tripTimezone?: string;
+  /** The viewer's home zone, set when "Show home time" is on: a time in another zone also shows at home. */
+  homeTimezone?: string | null;
   /** Other items this one overlaps with, for the overlap chip. */
   overlapsWith?: string[];
   /** Select mode: a checkbox in front of the row. */
@@ -38,15 +41,19 @@ export interface ChronicleBlockRowProps {
   onCloseInline?: () => void;
 }
 
-/** Time of day on one line, plus the zone when it is not the trip's. */
-function rowTime(block: ChronicleBlock, tripTimezone?: string): { time: string; zone: string | null } | null {
+/** Time of day on one line, plus the zone when it is not the trip's, plus the home time when asked for. */
+function rowTime(
+  block: ChronicleBlock,
+  tripTimezone?: string,
+  homeTimezone?: string | null
+): { time: string; zone: string | null; home: HomeTime | null } | null {
   if (!block.time) return null;
   const time = formatTimeInTimezone(block.time, block.timezone, null, false);
   const zone =
     tripTimezone && block.timezone && block.timezone !== tripTimezone
       ? getTimezoneAbbreviation(block.timezone, new Date(block.time))
       : null;
-  return { time, zone };
+  return { time, zone, home: homeTimeFor(block.time, block.timezone, homeTimezone) };
 }
 
 /**
@@ -96,6 +103,7 @@ export default function ChronicleBlockRow({
   showNotes = false,
   displayCurrency,
   tripTimezone,
+  homeTimezone,
   overlapsWith,
   selectMode = false,
   onToggleSelect,
@@ -104,7 +112,7 @@ export default function ChronicleBlockRow({
   onCloseInline,
 }: ChronicleBlockRowProps) {
   const type = CHRONICLE_TYPES[block.entityType];
-  const time = rowTime(block, tripTimezone);
+  const time = rowTime(block, tripTimezone, homeTimezone);
   const subtitle = chronicleSubtitle(block);
   const hasCost = block.cost != null && block.cost > 0;
   const showPin = showNumber && block.point !== null;
@@ -154,7 +162,7 @@ export default function ChronicleBlockRow({
           aria-controls={expandsInline && inlineOpen ? inlineId : undefined}
           className="focus-ring flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left"
         >
-          <div className="flex w-[4.75rem] shrink-0 flex-col items-end">
+          <div className={`flex shrink-0 flex-col items-end ${homeTimezone ? 'w-[6rem]' : 'w-[4.75rem]'}`}>
             {time && (
               <>
                 <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-charcoal dark:text-white">
@@ -162,6 +170,15 @@ export default function ChronicleBlockRow({
                 </span>
                 {time.zone && (
                   <span className="whitespace-nowrap text-xs tabular-nums text-slate dark:text-dusk-400">{time.zone}</span>
+                )}
+                {time.home && (
+                  <span
+                    data-testid="home-time"
+                    className="mt-0.5 whitespace-nowrap text-xs tabular-nums text-slate dark:text-dusk-400"
+                  >
+                    <span className="sr-only">Home time: </span>
+                    {time.home.time} {time.home.zone}
+                  </span>
                 )}
               </>
             )}

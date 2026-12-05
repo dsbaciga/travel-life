@@ -4,7 +4,7 @@ import type { Activity } from '../../types/activity';
 import type { Transportation } from '../../types/transportation';
 import type { Lodging } from '../../types/lodging';
 import type { CustomItem } from '../../types/customItem';
-import PrintMiniMap, { PrintRouteMap } from './PrintMiniMap';
+import PrintMiniMap, { PrintRouteMap } from '../chronicle/PrintMiniMap';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { formatDate } from '../../utils/dateFormat';

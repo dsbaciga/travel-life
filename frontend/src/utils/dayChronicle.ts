@@ -23,7 +23,8 @@ export type ChronicleLens =
   | 'activity'
   | 'food'
   | 'journal'
-  | 'money';
+  | 'money'
+  | 'custom';
 
 export type ChronicleEntityType =
   | 'activity'
@@ -48,7 +49,7 @@ export interface ChronicleBlock {
   number: number;
   entityType: ChronicleEntityType;
   entityId: number;
-  lens: Exclude<ChronicleLens, 'all' | 'money'>;
+  lens: Exclude<ChronicleLens, 'all' | 'money' | 'custom'>;
   title: string;
   subtitle: string | null;
   notes: string | null;
@@ -741,6 +742,8 @@ export function filterChronicleBlocks(
 ): ChronicleBlock[] {
   if (lens === 'all') return blocks;
   if (lens === 'money') return blocks.filter((b) => (b.cost ?? 0) > 0);
+  // Custom items only: they sit under the Activities lens too, so this narrows by kind, not by lens.
+  if (lens === 'custom') return blocks.filter((b) => b.entityType === 'custom');
   return blocks.filter((b) => b.lens === lens);
 }
 

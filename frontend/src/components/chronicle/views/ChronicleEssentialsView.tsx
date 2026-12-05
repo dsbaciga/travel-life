@@ -8,6 +8,7 @@ import { emergencyCardQueryKey } from '../../../hooks/useEmergencyCard';
 import { ESSENTIALS_SECTIONS, type EssentialsSection } from '../../../utils/chronicleUrlState';
 import ErrorBoundary from '../../ErrorBoundary';
 import LoadingSpinner from '../../LoadingSpinner';
+import WeatherRefreshButton from '../WeatherRefreshButton';
 
 const DeadlinesManager = lazy(() => import('../../DeadlinesManager'));
 const SavedLinksManager = lazy(() => import('../../SavedLinksManager'));
@@ -126,6 +127,9 @@ export default function ChronicleEssentialsView({
           </button>
         ))}
       </nav>
+      <div className="flex justify-end">
+        <WeatherRefreshButton tripId={trip.id} />
+      </div>
 
       <EssentialsPanel section="checklists" headingVisible>
         <div className="space-y-4 text-sm">
