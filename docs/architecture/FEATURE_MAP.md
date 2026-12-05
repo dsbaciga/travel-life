@@ -186,7 +186,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Save a `planScheduleOnDay` plan (put an item with no day on a day) with the service for its type | `applySchedulePlan` | `lib/applySchedulePlan.ts` |
 | Refresh everything that shows a trip's items after adding, editing, moving or deleting one. Call it after any mutation made outside the Chronicle's own queries | `invalidateTripItems` | `lib/invalidateTripItems.ts` |
 | True from the `lg` breakpoint up (desktop side panel vs inline panel on a phone); reads as desktop where `matchMedia` is missing | `useIsDesktop` | `components/chronicle/useIsDesktop.ts` |
-| A switch between a few views or modes (toggle) or panels (tabs). The only way to build one | `SegmentedControl`, `segmentedTabId`, `segmentedPanelId` | `components/ui/SegmentedControl.tsx`, `components/ui/segmentedIds.ts` |
+| A switch between a few views or modes (toggle) or panels (tabs). The only way to build one | `SegmentedControl` (`scrollable` for more options than fit a phone), `segmentedTabId`, `segmentedPanelId` | `components/ui/SegmentedControl.tsx`, `components/ui/segmentedIds.ts` |
 | Ask before leaving a page with unsaved edits (links, `navigate()`, back and forward). The Chronicle wrapper ignores its own URL params | `useNavigationBlock` (`ownedSearchParams`), `installNavigationBlockListener`, `useChronicleLeaveGuard` | `hooks/useNavigationBlock.ts`, `components/chronicle/useChronicleLeaveGuard.ts`, `main.tsx` |
 | Register a keyboard shortcut so it also shows in the `?` help. One shared registry and one listener; bare keys never fire in a field, with a modifier, or behind a dialog | `useRegisterShortcuts`, `useKeyboardShortcuts` | `hooks/useKeyboardShortcuts.ts`, `components/KeyboardShortcutsHelp.tsx` |
 | Stop a Leaflet map from throwing when it unmounts mid-zoom. Render it inside any `MapContainer` that fits bounds on mount | `MapUnmountGuard` | `components/map/MapUnmountGuard.tsx` |
@@ -203,6 +203,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Clock helpers for two zones (time, short zone name, hours apart, "different day" weekday) | `formatClockTime`, `zoneAbbreviation`, `hoursBetweenZones`, `formatHourDifference`, `dayIndicatorFromHome` | `utils/localTime.ts` |
 | The trip header (cover photo thumbnail, title, status, dates, a "Trip details" disclosure with the full cover photo, a "More trip actions" menu) | `TripCompactHeader` | `components/trip-detail/TripCompactHeader.tsx` |
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
+| A "Directions" button (opens the user's maps app, origin pre-filled) and the Chronicle rules for where an item's directions go | `DirectionsButton`, `chronicleDirectionsDestination`, `chronicleDirectionsOrigin` | `components/DirectionsButton.tsx`, `components/chronicle/chronicleDirections.ts` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |
 | Pagination | `usePagedPagination`, `Pagination` | `hooks/`, `components/` |
 | Fetch every page of a paginated list (service methods that need the whole set) | `fetchAllPages` | `frontend/src/lib/fetchAllPages.ts` |

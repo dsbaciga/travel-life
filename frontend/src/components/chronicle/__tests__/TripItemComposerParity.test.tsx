@@ -204,6 +204,47 @@ describe('Composer: chaining a new stay', () => {
   });
 });
 
+describe('Composer: switching type drops the other type chain prefill', () => {
+  const leg = arrivingLeg('2026-12-20T09:00:00.000Z');
+  const stay = { id: 9, checkOutDate: '2026-12-20T02:00:00.000Z', timezone: 'Asia/Tokyo' };
+
+  it('Transport to Stay: the leg place and time do not leak, the stay chain applies instead', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'transportation' }, { legs: [leg], stays: [stay] });
+    expect(screen.getByLabelText(/From \(origin/)).toHaveValue('Colosseum');
+    expect(screen.getByLabelText('Departure time')).toHaveValue('12:00');
+
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(screen.getByLabelText('Check-in time')).toHaveValue('11:00'));
+    expect(screen.getByLabelText(/Property name/)).toHaveValue('');
+    expect(screen.getByLabelText('Check-out day')).toHaveValue('2026-12-21');
+    expect(screen.getByLabelText('Check-out time')).toHaveValue('11:00');
+  });
+
+  it('Stay to Transport: the stay check-in time and zone do not leak, the leg chain applies instead', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'lodging' }, { legs: [leg], stays: [stay] });
+    expect(screen.getByLabelText('Check-in time')).toHaveValue('11:00');
+
+    await user.click(screen.getByRole('button', { name: 'Transport' }));
+    await waitFor(() => expect(screen.getByLabelText(/From \(origin/)).toHaveValue('Colosseum'));
+    // The leg landed 10:00 in Rome; with the layover that is 12:00 in the trip zone, not Tokyo time.
+    expect(screen.getByLabelText('Departure time')).toHaveValue('12:00');
+  });
+
+  it('keeps what the user typed or picked across a type switch', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'transportation' }, { legs: [leg], stays: [stay] });
+    await user.clear(screen.getByLabelText(/From \(origin/));
+    await user.type(screen.getByLabelText(/From \(origin/), 'Roma Termini');
+    fireEvent.change(screen.getByLabelText('Departure time'), { target: { value: '08:15' } });
+
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.getByLabelText(/Property name/)).toHaveValue('Roma Termini');
+    expect(screen.getByLabelText('Check-in time')).toHaveValue('08:15');
+  });
+});
+
 describe('Composer: All day', () => {
   it('saves a ticked activity at midnight with allDay true and no end time', async () => {
     const user = userEvent.setup();
@@ -282,7 +323,7 @@ describe('Composer: also create a place', () => {
     const user = userEvent.setup();
     renderComposer();
     await user.type(screen.getByLabelText(/Title/), 'Cooking class');
-    await user.click(screen.getByRole('checkbox', { name: /Add and Link a Place/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Add and link a place/ }));
     await save();
     await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
     expect(mocks.createLocation).toHaveBeenCalledWith(expect.objectContaining({ tripId: 7, name: 'Cooking class' }));
@@ -291,10 +332,10 @@ describe('Composer: also create a place', () => {
 
   it('is offered for a stay and not for a meal or transport', async () => {
     const stay = renderComposer({ initialType: 'lodging' });
-    expect(screen.getByRole('checkbox', { name: /Add and Link a Place/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Add and link a place/ })).toBeInTheDocument();
     stay.unmount();
     renderComposer({ initialType: 'transportation' });
-    expect(screen.queryByRole('checkbox', { name: /Add and Link a Place/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Add and link a place/ })).toBeNull();
   });
 
   it('is not offered once a place is picked, and a picked place wins', async () => {
@@ -303,7 +344,7 @@ describe('Composer: also create a place', () => {
     await user.type(screen.getByLabelText(/Title/), 'Cooking class');
     await user.click(screen.getByLabelText('Place (optional)'));
     await user.click(await screen.findByRole('option', { name: /Colosseum/ }));
-    expect(screen.queryByRole('checkbox', { name: /Add and Link a Place/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Add and link a place/ })).toBeNull();
     await save();
     await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
     expect(mocks.createLocation).not.toHaveBeenCalled();

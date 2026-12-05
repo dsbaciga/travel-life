@@ -117,3 +117,34 @@ describe('SegmentedControl scrolling', () => {
     }
   });
 });
+
+describe('SegmentedControl scrollable', () => {
+  it('keeps segments at their natural width with 44px tap targets', () => {
+    render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio.className).toContain('flex-none');
+      expect(radio.className).toContain('whitespace-nowrap');
+      expect(radio.className).toContain('min-h-[44px]');
+      expect(radio.className).not.toContain('flex-1');
+    }
+  });
+
+  it('fades the edge that has more options behind it', () => {
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    try {
+      render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+      expect(screen.getByTestId('segmented-fade-end')).toBeInTheDocument();
+      expect(screen.queryByTestId('segmented-fade-start')).toBeNull();
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
+  });
+
+  it('shows no fade when everything fits', () => {
+    render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+    expect(screen.queryByTestId('segmented-fade-end')).toBeNull();
+    expect(screen.queryByTestId('segmented-fade-start')).toBeNull();
+  });
+});

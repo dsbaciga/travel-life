@@ -403,6 +403,26 @@ describe('Details panel: expense view', () => {
     renderInspector(expenseBlock({ currency: 'USD' }));
     expect(screen.queryByTestId('expense-converted')).toBeNull();
   });
+
+  it('INSP-EXP-005: the converted line compares against the trip display currency, so a trip budgeted in the expense currency shows none', () => {
+    const view = (defaultCurrency: string) => (
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChronicleInspector
+            tripId={10}
+            block={expenseBlock({ currency: 'JPY', baseAmount: null, baseCurrency: null })}
+            dayKey="2026-10-14"
+            defaultCurrency={defaultCurrency}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+    const { unmount } = render(view('JPY'));
+    expect(screen.queryByTestId('expense-converted')).toBeNull();
+    unmount();
+    render(view('USD'));
+    expect(screen.getByTestId('expense-converted')).toHaveTextContent('Not converted');
+  });
 });
 
 describe('Details panel: meal photos', () => {

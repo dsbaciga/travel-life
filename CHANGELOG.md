@@ -43,6 +43,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The Overview tab's recent activity and count widgets, and its day-by-day card.
   - The cover-photo hero header (the cover now shows in the trip header).
 
+### Fixed
+
+- **Directions are back.** The Details panel has a **Directions** button for any item with a place, address or map pin (a transport leg gives directions to where it departs), and the Go phase's "Next up" card has one too. It opens your preferred maps app, starting from the previous stop when there is one.
+- **Switching the item type in Add to day no longer carries the other type's pre-filled values.** Changing a train leg to a stay used to leave the leg's place name and departure time in the stay. Pre-filled values you did not touch are cleared and the new type fills in its own; anything you typed stays.
+- **The phone view switch is readable on small screens.** Its options keep their full width, scroll sideways with a fade at the edge that has more, and are at least 44 px tall. The side panel's four tabs now fit at 1024 px without a scrollbar.
+- **Trip memories says "1 photo" and "1 journal entry"** instead of "1 journal entries".
+- **Add to day wording.** "No day yet" now reads "No day yet. Schedule it later from the Triage tray." and "Add and Link a Place" is "Add and link a place".
+
 ## [9.0.3] - 2026-12-05
 
 ### Changed
