@@ -7,7 +7,9 @@ import type { TripSeries } from '../types/tripSeries';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
-import Modal from '../components/Modal';
+import FormModal from '../components/FormModal';
+import FormModalFooter from '../components/shared/FormModalFooter';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import PageHeader from '../components/PageHeader';
 import Icon from '../components/ui/Icon';
 
@@ -41,46 +43,61 @@ export default function TripSeriesListPage() {
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [creating, setCreating] = useState(false);
+  const { run } = useSubmitLock();
 
   const { data: seriesList = [], isLoading } = useQuery({
     queryKey: ['tripSeries'],
     queryFn: () => tripSeriesService.getAll(),
   });
 
-  const handleCreate = async () => {
-    if (!newName.trim()) {
-      toast.error('Name is required');
-      return;
-    }
-    try {
-      setCreating(true);
-      await tripSeriesService.create({
-        name: newName.trim(),
-        description: newDescription.trim() || null,
-      });
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries'] });
-      setShowCreateModal(false);
-      setNewName('');
-      setNewDescription('');
-      toast.success('Series created');
-    } catch {
-      toast.error("Couldn't create series. Try again.");
-    } finally {
-      setCreating(false);
-    }
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setNewName('');
+    setNewDescription('');
+  };
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    return run(async () => {
+      if (!newName.trim()) {
+        toast.error('Name is required');
+        return;
+      }
+      try {
+        setCreating(true);
+        await tripSeriesService.create({
+          name: newName.trim(),
+          description: newDescription.trim() || null,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['tripSeries'] });
+        closeCreateModal();
+        toast.success('Series created');
+      } catch {
+        toast.error("Couldn't create series. Try again.");
+      } finally {
+        setCreating(false);
+      }
+    });
   };
 
   if (isLoading) {
-    return <LoadingSpinner.FullPage message="Loading trip series…" />;
+    return (
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+          <LoadingSpinner.FullPage message="Loading trip series…" />
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
           title="Trip series"
           subtitle="Group related trips together into a series"
           backLink={LIBRARY_BACK_LINK}
+          size="compact"
           action={{ label: 'Create series', icon: 'add', onClick: () => setShowCreateModal(true) }}
         />
 
@@ -94,25 +111,25 @@ export default function TripSeriesListPage() {
             onAction={() => setShowCreateModal(true)}
           />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
             {seriesList.map((series) => (
               <Link
                 key={series.id}
                 to={`/trip-series/${series.id}`}
-                className="card card-interactive group"
+                className="panel focus-ring group transition-colors hover:border-primary-300 dark:hover:border-dusk-500"
               >
-                <div className="p-5">
+                <div>
                   {/* Series icon and name */}
                   <div className="flex items-start gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-navy-700 flex items-center justify-center flex-shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-navy-900 flex items-center justify-center flex-shrink-0">
                       <Icon name="series" size={24} className="text-primary-600 dark:text-gold" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-lg font-display font-bold text-charcoal dark:text-warm-gray group-hover:text-primary-600 dark:group-hover:text-gold transition-colors truncate">
+                      <h3 className="text-base font-display font-semibold text-charcoal dark:text-white truncate">
                         {series.name}
                       </h3>
                       {series.description && (
-                        <p className="text-sm text-slate dark:text-warm-gray/70 line-clamp-2 mt-0.5 font-body">
+                        <p className="text-xs text-slate dark:text-dusk-400 line-clamp-2 mt-0.5">
                           {series.description}
                         </p>
                       )}
@@ -120,14 +137,14 @@ export default function TripSeriesListPage() {
                   </div>
 
                   {/* Stats */}
-                  <div className="flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-navy-700">
-                    <div className="flex items-center gap-1.5 text-sm text-slate dark:text-warm-gray/70">
-                      <Icon name="globe" size={16} className="text-primary-500 dark:text-gold" />
-                      <span className="font-body">
+                  <div className="flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-dusk-700">
+                    <div className="flex items-center gap-1.5 text-xs tabular-nums text-slate dark:text-dusk-400">
+                      <Icon name="globe" size={16} className="text-primary-600 dark:text-teal-300" />
+                      <span>
                         {series._count?.trips ?? series.trips?.length ?? 0} trip{(series._count?.trips ?? series.trips?.length ?? 0) !== 1 ? 's' : ''}
                       </span>
                     </div>
-                    <div className="text-sm text-slate dark:text-warm-gray/70 font-body">
+                    <div className="text-xs tabular-nums text-slate dark:text-dusk-400">
                       {getSeriesDateRange(series)}
                     </div>
                   </div>
@@ -139,17 +156,24 @@ export default function TripSeriesListPage() {
       </div>
 
       {/* Create Series Modal */}
-      <Modal
+      <FormModal
         isOpen={showCreateModal}
-        onClose={() => {
-          setShowCreateModal(false);
-          setNewName('');
-          setNewDescription('');
-        }}
+        onClose={closeCreateModal}
         title="Create trip series"
         icon="series"
+        maxWidth="lg"
+        formId="trip-series-form"
+        footer={
+          <FormModalFooter
+            onCancel={closeCreateModal}
+            formId="trip-series-form"
+            isSubmitting={creating}
+            submitLabel="Create series"
+            submittingLabel="Creating…"
+          />
+        }
       >
-        <div className="space-y-4">
+        <form id="trip-series-form" onSubmit={handleCreate} className="space-y-4">
           <div>
             <label htmlFor="seriesName" className="label">
               Name *
@@ -161,13 +185,8 @@ export default function TripSeriesListPage() {
               onChange={(e) => setNewName(e.target.value)}
               className="input"
               placeholder="e.g., European Adventure 2025"
+              required
               autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleCreate();
-                }
-              }}
             />
           </div>
           <div>
@@ -183,29 +202,8 @@ export default function TripSeriesListPage() {
               placeholder="Describe your trip series…"
             />
           </div>
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleCreate}
-              className="flex-1 btn btn-primary"
-              disabled={creating || !newName.trim()}
-            >
-              {creating ? 'Creating…' : 'Create series'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowCreateModal(false);
-                setNewName('');
-                setNewDescription('');
-              }}
-              className="flex-1 btn btn-secondary"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      </Modal>
+        </form>
+      </FormModal>
     </div>
   );
 }

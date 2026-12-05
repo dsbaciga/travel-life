@@ -87,28 +87,31 @@ const SECTIONS: Array<{ title: string; subtitle: string; entries: LibraryEntry[]
 export default function LibraryPage() {
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <PageHeader title="Library" subtitle="Your collections and planning tools, across every trip" />
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-8">
+        <PageHeader
+          title="Library"
+          subtitle="Your collections and planning tools, across every trip"
+          size="compact"
+          className="!mb-0"
+        />
         {SECTIONS.map((section) => (
           <section key={section.title} className="space-y-3">
             <div>
-              <h2 className="text-lg font-display font-bold text-charcoal dark:text-white">
-                {section.title}
-              </h2>
+              <h2 className="eyebrow text-slate dark:text-dusk-400">{section.title}</h2>
               <p className="text-sm text-slate dark:text-dusk-400">{section.subtitle}</p>
             </div>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {section.entries.map((entry) => (
                 <li key={entry.path}>
                   <Link
                     to={entry.path}
-                    className="flex items-center gap-4 min-h-[72px] p-4 rounded-xl bg-white dark:bg-navy-800 border border-primary-500/10 dark:border-navy-700 hover:border-primary-300 dark:hover:border-navy-500 transition-colors"
+                    className="panel-tight focus-ring flex items-center gap-3 min-h-[64px] transition-colors hover:border-primary-300 dark:hover:border-dusk-500"
                   >
-                    <span className="flex-none w-11 h-11 rounded-lg flex items-center justify-center bg-primary-50 dark:bg-navy-700 text-primary-600 dark:text-warm-gray">
-                      <Icon name={entry.icon} size={24} />
+                    <span className="flex-none w-9 h-9 rounded-full flex items-center justify-center bg-primary-50 text-primary-700 dark:bg-gold/15 dark:text-gold">
+                      <Icon name={entry.icon} size={20} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block font-body font-semibold text-charcoal dark:text-white">
+                      <span className="block font-display text-base font-semibold text-charcoal dark:text-white">
                         {entry.label}
                       </span>
                       <span className="block text-sm text-slate dark:text-dusk-400 truncate">

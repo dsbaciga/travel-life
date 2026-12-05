@@ -187,6 +187,10 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Refresh everything that shows a trip's items after adding, editing, moving or deleting one. Call it after any mutation made outside the Chronicle's own queries | `invalidateTripItems` | `lib/invalidateTripItems.ts` |
 | True from the `lg` breakpoint up (desktop side panel vs inline panel on a phone); reads as desktop where `matchMedia` is missing | `useIsDesktop` | `components/chronicle/useIsDesktop.ts` |
 | A switch between a few views or modes (toggle) or panels (tabs). The only way to build one | `SegmentedControl` (`scrollable` for more options than fit a phone), `segmentedTabId`, `segmentedPanelId` | `components/ui/SegmentedControl.tsx`, `components/ui/segmentedIds.ts` |
+| A flat tinted inline message (info, warning, success, error) | `Notice` | `components/ui/Notice.tsx` |
+| A labelled on/off setting (the only way to build one) | `Switch` | `components/ui/Switch.tsx` |
+| A titled group of settings with an optional status pill and actions | `SettingsPanel` | `components/settings/SettingsPanel.tsx` |
+| A star rating input or read-only display | `StarRating`, `StarRatingDisplay` | `components/ui/StarRating.tsx` |
 | Ask before leaving a page with unsaved edits (links, `navigate()`, back and forward). The Chronicle wrapper ignores its own URL params | `useNavigationBlock` (`ownedSearchParams`), `installNavigationBlockListener`, `useChronicleLeaveGuard` | `hooks/useNavigationBlock.ts`, `components/chronicle/useChronicleLeaveGuard.ts`, `main.tsx` |
 | Register a keyboard shortcut so it also shows in the `?` help. One shared registry and one listener; bare keys never fire in a field, with a modifier, or behind a dialog | `useRegisterShortcuts`, `useKeyboardShortcuts` | `hooks/useKeyboardShortcuts.ts`, `components/KeyboardShortcutsHelp.tsx` |
 | Stop a Leaflet map from throwing when it unmounts mid-zoom. Render it inside any `MapContainer` that fits bounds on mount | `MapUnmountGuard` | `components/map/MapUnmountGuard.tsx` |

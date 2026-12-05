@@ -1,5 +1,5 @@
 import { useId, type KeyboardEvent } from 'react';
-import Icon from '../ui/Icon';
+import Icon from './Icon';
 
 interface StarRatingProps {
   /** 1 to `max`; 0 means no rating yet. */

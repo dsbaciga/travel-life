@@ -10,19 +10,7 @@ import Breadcrumbs from '../components/Breadcrumbs';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { formatDate } from '../utils/dateFormat';
 import Icon from '../components/ui/Icon';
-
-/** Get status badge color classes */
-function getStatusColor(status: string): string {
-  const colors: Record<string, string> = {
-    Dream: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300',
-    Planning: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-    Planned: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
-    'In Progress': 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-    Completed: 'bg-gray-100 text-gray-800 dark:bg-dusk-700 dark:text-dusk-300',
-    Cancelled: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-  };
-  return colors[status] || 'bg-gray-100 text-gray-800 dark:bg-dusk-700 dark:text-dusk-300';
-}
+import { getTripStatusRibbonColor } from '../utils/statusColors';
 
 export default function TripSeriesPage() {
   const { id } = useParams();
@@ -199,17 +187,23 @@ export default function TripSeriesPage() {
   };
 
   if (isLoading) {
-    return <LoadingSpinner.FullPage message="Loading series…" />;
+    return (
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+          <LoadingSpinner.FullPage message="Loading series…" />
+        </div>
+      </div>
+    );
   }
 
   if (!series) {
     return (
       <div className="min-h-screen bg-cream dark:bg-navy-900">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <div className="text-center py-12">
-            <p className="text-lg text-gray-600 dark:text-dusk-400">Series not found</p>
-            <Link to="/trip-series" className="btn btn-primary mt-4 inline-block">
-              Back to Series
+            <p className="font-display text-lg font-semibold text-charcoal dark:text-white">Series not found</p>
+            <Link to="/trip-series" className="btn btn-primary btn-sm mt-4 inline-flex">
+              Back to series
             </Link>
           </div>
         </div>
@@ -220,7 +214,7 @@ export default function TripSeriesPage() {
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
       <ConfirmDialogComponent />
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <Breadcrumbs
           items={[
             { label: 'Trip series', href: '/trip-series' },
@@ -229,8 +223,8 @@ export default function TripSeriesPage() {
         />
 
         {/* Header */}
-        <div className="bg-white dark:bg-dusk-800 rounded-lg shadow border border-gray-200 dark:border-dusk-700 mb-6">
-          <div className="p-6">
+        <div className="panel mb-4">
+          <div>
             {/* Name */}
             <div className="mb-4">
               {editingName ? (
@@ -247,17 +241,17 @@ export default function TripSeriesPage() {
                     }}
                   />
                   <div className="flex gap-3">
-                    <button onClick={handleSaveName} disabled={saving} className="btn btn-primary text-sm">
+                    <button onClick={handleSaveName} disabled={saving} className="btn btn-primary btn-sm">
                       {saving ? 'Saving…' : 'Save'}
                     </button>
-                    <button onClick={() => setEditingName(false)} className="btn btn-secondary text-sm">
+                    <button onClick={() => setEditingName(false)} className="btn btn-secondary btn-sm">
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-3">
-                  <h1 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-display font-bold text-charcoal dark:text-warm-gray">
+                  <h1 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl sm:text-2xl font-display font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray">
                     <Icon name="series" size={28} className="mr-2 align-text-bottom" />
                     {series.name}
                   </h1>
@@ -266,7 +260,7 @@ export default function TripSeriesPage() {
                       setNameValue(series.name);
                       setEditingName(true);
                     }}
-                    className="p-2 text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors rounded-lg hover:bg-gray-100 dark:hover:bg-dusk-700"
+                    className="focus-ring p-2 text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white transition-colors rounded-lg hover:bg-cream dark:hover:bg-navy-900"
                     title="Edit name"
                     aria-label="Edit series name"
                   >
@@ -289,17 +283,17 @@ export default function TripSeriesPage() {
                     autoFocus
                   />
                   <div className="flex gap-2">
-                    <button onClick={handleSaveDescription} disabled={saving} className="btn btn-primary text-sm">
+                    <button onClick={handleSaveDescription} disabled={saving} className="btn btn-primary btn-sm">
                       {saving ? 'Saving…' : 'Save'}
                     </button>
-                    <button onClick={() => setEditingDescription(false)} className="btn btn-secondary text-sm">
+                    <button onClick={() => setEditingDescription(false)} className="btn btn-secondary btn-sm">
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-start gap-2">
-                  <p className="text-slate dark:text-warm-gray/70 font-body flex-1 min-w-0 break-words [overflow-wrap:anywhere]">
+                  <p className="text-sm text-slate dark:text-dusk-400 flex-1 min-w-0 break-words [overflow-wrap:anywhere]">
                     {series.description || 'No description'}
                   </p>
                   <button
@@ -307,7 +301,7 @@ export default function TripSeriesPage() {
                       setDescriptionValue(series.description || '');
                       setEditingDescription(true);
                     }}
-                    className="p-2 text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors rounded-lg hover:bg-gray-100 dark:hover:bg-dusk-700 flex-shrink-0"
+                    className="focus-ring p-2 text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white transition-colors rounded-lg hover:bg-cream dark:hover:bg-navy-900 flex-shrink-0"
                     title="Edit description"
                     aria-label="Edit series description"
                   >
@@ -318,11 +312,11 @@ export default function TripSeriesPage() {
             </div>
 
             {/* Stats bar */}
-            <div className="flex flex-wrap items-center gap-4 text-sm text-slate dark:text-warm-gray/70 font-body">
+            <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums text-slate dark:text-dusk-400">
               <span>{sortedTrips.length} trip{sortedTrips.length !== 1 ? 's' : ''}</span>
               {dateRange && (
                 <>
-                  <span className="text-gray-300 dark:text-dusk-600">|</span>
+                  <span className="text-gray-300 dark:text-dusk-700" aria-hidden="true">|</span>
                   <span>{dateRange}</span>
                 </>
               )}
@@ -331,25 +325,25 @@ export default function TripSeriesPage() {
         </div>
 
         {/* Trip List */}
-        <div className="bg-white dark:bg-dusk-800 rounded-lg shadow border border-gray-200 dark:border-dusk-700 mb-6">
-          <div className="px-6 py-4 border-b border-gray-200 dark:border-dusk-700">
-            <h2 className="text-lg font-display font-bold text-charcoal dark:text-warm-gray">
-              Trips in Series
+        <div className="panel mb-4">
+          <div className="mb-3">
+            <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white">
+              Trips in series
             </h2>
           </div>
 
           {sortedTrips.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-slate dark:text-warm-gray/70 font-body">
+            <div className="py-6 text-center">
+              <p className="text-sm text-slate dark:text-dusk-400">
                 No trips in this series yet. Add trips below.
               </p>
             </div>
           ) : (
             <ul className="divide-y divide-gray-200 dark:divide-dusk-700">
               {sortedTrips.map((trip, index) => (
-                <li key={trip.id} className="px-4 sm:px-6 py-4 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 sm:gap-4 hover:bg-gray-50 dark:hover:bg-dusk-700 transition-colors">
+                <li key={trip.id} className="py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 sm:gap-4">
                   {/* Order number */}
-                  <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-navy-700 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-gold flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-primary-50 dark:bg-gold/15 flex items-center justify-center text-sm font-semibold tabular-nums text-primary-700 dark:text-gold flex-shrink-0">
                     {index + 1}
                   </div>
 
@@ -357,16 +351,16 @@ export default function TripSeriesPage() {
                   <div className="flex-1 min-w-0">
                     <Link
                       to={`/trips/${trip.id}`}
-                      className="inline-block py-3 -my-3 text-base font-display font-semibold break-words [overflow-wrap:anywhere] text-charcoal dark:text-warm-gray hover:text-primary-600 dark:hover:text-gold transition-colors"
+                      className="focus-ring inline-block py-3 -my-3 text-base font-display font-semibold break-words [overflow-wrap:anywhere] text-charcoal dark:text-white hover:text-primary-700 dark:hover:text-teal-300 transition-colors rounded"
                     >
                       {trip.tripTypeEmoji && <span className="mr-1">{trip.tripTypeEmoji}</span>}
                       {trip.title}
                     </Link>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-                      <span className={`inline-block px-2 py-0.5 text-xs font-medium rounded ${getStatusColor(trip.status)}`}>
+                      <span className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md ${getTripStatusRibbonColor(trip.status)}`}>
                         {trip.status}
                       </span>
-                      <span className="text-xs text-slate dark:text-warm-gray/60 font-body whitespace-nowrap">
+                      <span className="text-xs tabular-nums text-slate dark:text-dusk-400 whitespace-nowrap">
                         {formatDate(trip.startDate, 'medium', 'No date')}
                         {trip.endDate && ` - ${formatDate(trip.endDate, 'medium', 'No date')}`}
                       </span>
@@ -379,7 +373,7 @@ export default function TripSeriesPage() {
                     <button
                       onClick={() => handleMoveUp(index)}
                       disabled={index === 0}
-                      className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate dark:text-warm-gray/70 hover:bg-gray-100 dark:hover:bg-dusk-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      className="focus-ring p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:bg-cream dark:hover:bg-navy-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       title="Move up"
                       aria-label={`Move ${trip.title} up`}
                     >
@@ -388,7 +382,7 @@ export default function TripSeriesPage() {
                     <button
                       onClick={() => handleMoveDown(index)}
                       disabled={index === sortedTrips.length - 1}
-                      className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate dark:text-warm-gray/70 hover:bg-gray-100 dark:hover:bg-dusk-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      className="focus-ring p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:bg-cream dark:hover:bg-navy-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       title="Move down"
                       aria-label={`Move ${trip.title} down`}
                     >
@@ -399,7 +393,7 @@ export default function TripSeriesPage() {
                   {/* Remove button */}
                   <button
                     onClick={() => handleRemoveTrip(trip)}
-                    className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex-shrink-0"
+                    className="focus-ring p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex-shrink-0"
                     title="Remove from series"
                     aria-label={`Remove ${trip.title} from series`}
                   >
@@ -413,17 +407,17 @@ export default function TripSeriesPage() {
         </div>
 
         {/* Add Trip Section */}
-        <div className="bg-white dark:bg-dusk-800 rounded-lg shadow border border-gray-200 dark:border-dusk-700 mb-6">
-          <div className="px-6 py-4 border-b border-gray-200 dark:border-dusk-700">
-            <h2 className="text-lg font-display font-bold text-charcoal dark:text-warm-gray">
-              Add Trip to Series
+        <div className="panel mb-4">
+          <div className="mb-3">
+            <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white">
+              Add trip to series
             </h2>
           </div>
-          <div className="p-6">
+          <div>
             {availableTrips.length === 0 ? (
-              <p className="text-slate dark:text-warm-gray/70 font-body text-sm">
+              <p className="text-sm text-slate dark:text-dusk-400">
                 All your trips are already in this series, or you have no other trips.{' '}
-                <Link to="/trips/new" className="text-primary-600 dark:text-gold hover:underline">
+                <Link to="/trips/new" className="text-primary-700 dark:text-teal-300 hover:underline">
                   Create a new trip
                 </Link>
               </p>
@@ -444,7 +438,7 @@ export default function TripSeriesPage() {
                 <button
                   onClick={handleAddTrip}
                   disabled={!selectedTripToAdd || addingTrip}
-                  className="btn btn-primary text-sm px-6"
+                  className="btn btn-primary btn-sm px-6"
                 >
                   {addingTrip ? 'Adding…' : 'Add'}
                 </button>
@@ -454,22 +448,22 @@ export default function TripSeriesPage() {
         </div>
 
         {/* Danger Zone */}
-        <div className="bg-white dark:bg-dusk-800 rounded-lg shadow border border-red-200 dark:border-red-900/50">
-          <div className="px-6 py-4 border-b border-red-200 dark:border-red-900/50">
-            <h2 className="text-lg font-display font-bold text-red-600 dark:text-red-400">
+        <div className="panel !border-red-200 dark:!border-red-900/50">
+          <div className="mb-3">
+            <h2 className="font-display text-lg font-semibold text-red-700 dark:text-red-300">
               Danger zone
             </h2>
           </div>
-          <div className="p-6 flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-body font-medium text-charcoal dark:text-warm-gray">Delete this series</p>
-              <p className="text-sm text-slate dark:text-warm-gray/70 font-body">
+              <p className="text-sm font-medium text-charcoal dark:text-warm-gray">Delete this series</p>
+              <p className="text-xs text-slate dark:text-dusk-400">
                 Trips will be unlinked but not deleted.
               </p>
             </div>
             <button
               onClick={handleDeleteSeries}
-              className="btn btn-danger text-sm"
+              className="btn btn-danger btn-sm"
             >
               Delete series
             </button>

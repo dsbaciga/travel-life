@@ -36,12 +36,12 @@ interface StatCardProps {
 
 function StatCard({ label, value, subtext, icon }: StatCardProps) {
   return (
-    <div className="p-4 rounded-xl bg-white dark:bg-navy-800 border border-primary-500/10 dark:border-navy-700">
+    <div className="panel-tight">
       <div className="flex items-center justify-between gap-2 text-slate dark:text-dusk-400 mb-2">
-        <span className="text-xs font-medium">{label}</span>
+        <span className="eyebrow">{label}</span>
         <Icon name={icon} size={18} className="text-primary-600/80 dark:text-gold/80" />
       </div>
-      <div className="text-2xl sm:text-3xl font-display font-bold text-charcoal dark:text-white leading-tight tabular-nums">
+      <div className="text-2xl font-display font-semibold text-charcoal dark:text-white leading-tight tabular-nums">
         {value}
       </div>
       {subtext && (
@@ -126,8 +126,8 @@ export default function YearInReviewPage() {
   const hasAnyData = !!review && (review.tripCount > 0 || review.availableYears.length > 0);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <div className="min-h-screen bg-cream dark:bg-navy-900">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <LibraryBackLink />
         {/* Hero */}
         <div className="mb-8 animate-fade-in">
@@ -157,7 +157,7 @@ export default function YearInReviewPage() {
                 id="year-select"
                 value={year}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="px-4 py-2 rounded-lg border border-primary-500/15 dark:border-navy-700 bg-white dark:bg-navy-800 text-charcoal dark:text-white font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold/50"
+                className="input w-auto tabular-nums cursor-pointer"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -234,7 +234,7 @@ export default function YearInReviewPage() {
             {/* Top tags */}
             {review.topTags.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 animate-fade-in">
-                <span className="text-sm font-medium text-gray-600 dark:text-dusk-400">Top tags:</span>
+                <span className="text-sm font-medium text-slate dark:text-dusk-400">Top tags:</span>
                 {review.topTags.map((tag) => (
                   <span
                     key={tag.id}
@@ -253,14 +253,14 @@ export default function YearInReviewPage() {
             )}
 
             {/* Month-by-month travel bar */}
-            <div className="card">
-              <h2 className="text-xl font-display font-bold text-charcoal dark:text-white mb-4">
+            <div className="panel">
+              <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4">
                 Travel by month
               </h2>
               <div className="grid grid-cols-12 gap-1.5 sm:gap-2 items-end h-32">
                 {review.monthlyTripDays.map((days, index) => (
                   <div key={MONTH_LABELS[index]} className="flex flex-col items-center justify-end h-full gap-1">
-                    <span className="text-[10px] sm:text-xs text-gray-500 dark:text-dusk-400">
+                    <span className="text-[10px] sm:text-xs text-slate dark:text-dusk-400">
                       {days > 0 ? days : ''}
                     </span>
                     <div
@@ -272,7 +272,7 @@ export default function YearInReviewPage() {
                       style={{ height: days > 0 ? `${Math.max(8, (days / maxMonthlyDays) * 100)}%` : '4px' }}
                       title={`${MONTH_LABELS[index]}: ${days} travel day${days !== 1 ? 's' : ''}`}
                     />
-                    <span className="text-[10px] sm:text-xs text-gray-600 dark:text-dusk-400 font-medium">
+                    <span className="text-[10px] sm:text-xs text-slate dark:text-dusk-400 font-medium">
                       {MONTH_LABELS[index]}
                     </span>
                   </div>
@@ -283,7 +283,7 @@ export default function YearInReviewPage() {
             {/* Highlight photos */}
             {highlightPhotos.length > 0 && (
               <div className="animate-fade-in">
-                <h2 className="text-xl font-display font-bold text-gray-900 dark:text-white mb-4">
+                <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4">
                   Highlights
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -296,7 +296,7 @@ export default function YearInReviewPage() {
                       <Link
                         key={photo.id}
                         to={tripLinks.itemUrl(photo.tripId, { type: 'photo', id: photo.id })}
-                        className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-navy-900/50 group shadow-md hover:shadow-lg transition-shadow"
+                        className="relative aspect-square focus-ring rounded-xl overflow-hidden bg-cream dark:bg-navy-900 group"
                       >
                         {url ? (
                           <img
@@ -326,10 +326,10 @@ export default function YearInReviewPage() {
             {/* Places visited map */}
             {yearLocations.length > 0 && (
               <div className="animate-fade-in">
-                <h2 className="text-xl font-display font-bold text-charcoal dark:text-white mb-4">
+                <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4">
                   Where you went
                 </h2>
-                <div className="h-64 sm:h-[420px] rounded-xl overflow-hidden border border-primary-500/10 dark:border-navy-700 relative z-0">
+                <div className="h-64 sm:h-[420px] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700 relative z-0">
                   <PlacesVisitedMapContainer
                     locations={yearLocations}
                     transportation={yearTransportation}
@@ -340,7 +340,7 @@ export default function YearInReviewPage() {
 
             {/* The year's trips */}
             <div className="animate-fade-in">
-              <h2 className="text-xl font-display font-bold text-charcoal dark:text-white mb-4 tabular-nums">
+              <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white mb-4 tabular-nums">
                 {year} trips
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -348,7 +348,7 @@ export default function YearInReviewPage() {
                   <Link
                     key={trip.id}
                     to={`/trips/${trip.id}`}
-                    className="block card p-4 hover:border-primary-300 dark:hover:border-gold/40 transition-colors group"
+                    className="panel-tight focus-ring block hover:border-primary-300 dark:hover:border-dusk-500 transition-colors group"
                   >
                     <div className="flex items-center gap-3">
                       <TripCoverThumb
@@ -357,7 +357,7 @@ export default function YearInReviewPage() {
                         title={trip.title}
                       />
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display font-bold text-charcoal dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-gold transition-colors">
+                        <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-teal-300 transition-colors">
                           {trip.title}
                         </h3>
                         <p className="text-xs text-slate dark:text-dusk-400 mt-0.5 tabular-nums">

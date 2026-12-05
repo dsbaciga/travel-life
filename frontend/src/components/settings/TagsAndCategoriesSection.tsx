@@ -8,6 +8,7 @@ import type { TripTag } from "../../types/tag";
 import type { ConfirmDialogProps } from "../ConfirmDialog";
 import EmojiPicker from "../EmojiPicker";
 import Icon from "../ui/Icon";
+import SettingsPanel from "./SettingsPanel";
 import { getRandomTagColor } from "../../utils/tagColors";
 
 type ConfirmOptions = Omit<
@@ -448,20 +449,17 @@ export default function TagsAndCategoriesSection({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Activity Categories */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Activity categories
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Activity categories">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Customize the activity categories available when creating activities in
           your trips. Each category requires a name and an emoji.
         </p>
 
         {/* Add New Category */}
         <div className="flex flex-wrap gap-2 mb-4">
-          <div className="flex items-center gap-2 bg-parchment dark:bg-dusk-700 rounded-lg px-3">
+          <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 dark:border-dusk-700 dark:bg-navy-900">
             <EmojiPicker
               value={newCategoryEmoji}
               onChange={setNewCategoryEmoji}
@@ -479,23 +477,23 @@ export default function TagsAndCategoriesSection({
           <button
             onClick={handleAddCategory}
             type="button"
-            className="btn btn-primary w-full sm:w-auto"
+            className="btn btn-primary w-full sm:w-auto btn-sm"
           >
             Add category
           </button>
         </div>
 
         {/* Categories List */}
-        <div className="space-y-2">
+        <div className="divide-y divide-gray-200 dark:divide-dusk-700">
           {categories.length === 0 ? (
-            <p className="text-slate dark:text-dusk-400 text-center py-4">
+            <p className="py-4 text-center text-sm text-slate dark:text-dusk-400">
               No categories yet. Add your first category above.
             </p>
           ) : (
             categories.map((category, index) => (
               <div
                 key={category.name}
-                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between bg-parchment dark:bg-dusk-700 rounded-lg p-3"
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-2"
               >
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-1 min-w-0">
                   <div className="flex flex-col">
@@ -503,7 +501,7 @@ export default function TagsAndCategoriesSection({
                       onClick={() => handleMoveCategoryUp(index)}
                       type="button"
                       disabled={index === 0}
-                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                       title="Move up"
                       aria-label={`Move ${category.name} up`}
                     >
@@ -513,7 +511,7 @@ export default function TagsAndCategoriesSection({
                       onClick={() => handleMoveCategoryDown(index)}
                       type="button"
                       disabled={index === categories.length - 1}
-                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                       title="Move down"
                       aria-label={`Move ${category.name} down`}
                     >
@@ -554,7 +552,7 @@ export default function TagsAndCategoriesSection({
                       <button
                         onClick={handleCancelRenameCategory}
                         type="button"
-                        className="focus-ring inline-flex min-h-[36px] items-center rounded-lg px-2 text-sm text-slate hover:text-charcoal dark:text-dusk-400 dark:hover:text-dusk-200"
+                        className="btn-ghost-sm"
                       >
                         Cancel
                       </button>
@@ -562,7 +560,7 @@ export default function TagsAndCategoriesSection({
                   ) : (
                     <button
                       type="button"
-                      className="text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-600 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
+                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
                       onClick={() => handleStartRenameCategory(category.name)}
                       title="Click to rename"
                     >
@@ -594,30 +592,27 @@ export default function TagsAndCategoriesSection({
         </div>
 
         {/* Save Button */}
-        <div className="mt-6">
+        <div className="mt-4">
           <button
             onClick={onSaveCategories}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
           >
             Save settings
           </button>
         </div>
-      </div>
+      </SettingsPanel>
 
       {/* Trip Types */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Trip types
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Trip types">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Customize the trip types available when creating trips. Each type
           requires a name and an emoji.
         </p>
 
         {/* Add New Trip Type */}
         <div className="flex flex-wrap gap-2 mb-4">
-          <div className="flex items-center gap-2 bg-parchment dark:bg-dusk-700 rounded-lg px-3">
+          <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 dark:border-dusk-700 dark:bg-navy-900">
             <EmojiPicker
               value={newTripTypeEmoji}
               onChange={setNewTripTypeEmoji}
@@ -635,23 +630,23 @@ export default function TagsAndCategoriesSection({
           <button
             onClick={handleAddTripType}
             type="button"
-            className="btn btn-primary w-full sm:w-auto"
+            className="btn btn-primary w-full sm:w-auto btn-sm"
           >
             Add type
           </button>
         </div>
 
         {/* Trip Types List */}
-        <div className="space-y-2">
+        <div className="divide-y divide-gray-200 dark:divide-dusk-700">
           {tripTypes.length === 0 ? (
-            <p className="text-slate dark:text-dusk-400 text-center py-4">
+            <p className="py-4 text-center text-sm text-slate dark:text-dusk-400">
               No trip types yet. Add your first trip type above.
             </p>
           ) : (
             tripTypes.map((tripType, index) => (
               <div
                 key={tripType.name}
-                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between bg-parchment dark:bg-dusk-700 rounded-lg p-3"
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-2"
               >
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-1 min-w-0">
                   <div className="flex flex-col">
@@ -659,7 +654,7 @@ export default function TagsAndCategoriesSection({
                       onClick={() => handleMoveTripTypeUp(index)}
                       type="button"
                       disabled={index === 0}
-                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                       title="Move up"
                       aria-label="Move up"
                     >
@@ -669,7 +664,7 @@ export default function TagsAndCategoriesSection({
                       onClick={() => handleMoveTripTypeDown(index)}
                       type="button"
                       disabled={index === tripTypes.length - 1}
-                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                      className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                       title="Move down"
                       aria-label="Move down"
                     >
@@ -710,7 +705,7 @@ export default function TagsAndCategoriesSection({
                       <button
                         onClick={handleCancelRenameTripType}
                         type="button"
-                        className="focus-ring inline-flex min-h-[36px] items-center rounded-lg px-2 text-sm text-slate hover:text-charcoal dark:text-dusk-400 dark:hover:text-dusk-200"
+                        className="btn-ghost-sm"
                       >
                         Cancel
                       </button>
@@ -718,7 +713,7 @@ export default function TagsAndCategoriesSection({
                   ) : (
                     <button
                       type="button"
-                      className="text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-600 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
+                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
                       onClick={() => handleStartRenameTripType(tripType.name)}
                       title="Click to rename"
                     >
@@ -750,23 +745,20 @@ export default function TagsAndCategoriesSection({
         </div>
 
         {/* Save Button */}
-        <div className="mt-6">
+        <div className="mt-4">
           <button
             onClick={handleSaveTripTypes}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
           >
             Save trip types
           </button>
         </div>
-      </div>
+      </SettingsPanel>
 
       {/* Global Tag Management */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Trip tags
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Trip tags">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Create and manage tags that can be assigned to trips. Tags help
           organize and categorize your trips.
         </p>
@@ -795,7 +787,7 @@ export default function TagsAndCategoriesSection({
                 id={newTagColorId}
                 value={newTagColor}
                 onChange={(e) => setNewTagColor(e.target.value)}
-                className="h-10 w-full rounded-lg border border-warm-gray dark:border-dusk-600"
+                className="h-9 w-full rounded-lg border border-gray-200 dark:border-dusk-700"
               />
             </div>
             <div className="flex-1">
@@ -810,30 +802,30 @@ export default function TagsAndCategoriesSection({
                 id={newTagTextColorId}
                 value={newTagTextColor}
                 onChange={(e) => setNewTagTextColor(e.target.value)}
-                className="h-10 w-full rounded-lg border border-warm-gray dark:border-dusk-600"
+                className="h-9 w-full rounded-lg border border-gray-200 dark:border-dusk-700"
               />
             </div>
           </div>
           <button
             onClick={handleCreateTag}
             type="button"
-            className="btn btn-primary w-full"
+            className="btn btn-primary w-full btn-sm"
           >
             Create tag
           </button>
         </div>
 
         {/* Tags List */}
-        <div className="space-y-2">
+        <div className="divide-y divide-gray-200 dark:divide-dusk-700">
           {tags.length === 0 ? (
-            <p className="text-slate dark:text-dusk-400 text-center py-4">
+            <p className="py-4 text-center text-sm text-slate dark:text-dusk-400">
               No tags yet. Create your first tag above.
             </p>
           ) : (
             tags.map((tag, index) => (
               <div
                 key={tag.id}
-                className="bg-parchment dark:bg-dusk-700 rounded-lg p-3"
+                className="py-2"
               >
                 {editingTagId === tag.id ? (
                   // Edit colors mode
@@ -848,7 +840,7 @@ export default function TagsAndCategoriesSection({
                       >
                         {tag.name}
                       </span>
-                      <span className="text-sm text-slate dark:text-dusk-400 shrink-0">
+                      <span className="text-xs text-slate dark:text-dusk-400 shrink-0">
                         (Preview)
                       </span>
                     </div>
@@ -865,7 +857,7 @@ export default function TagsAndCategoriesSection({
                           id={`edit-tag-bg-${tag.id}`}
                           value={editingTagColor}
                           onChange={(e) => setEditingTagColor(e.target.value)}
-                          className="h-10 w-full rounded-lg border border-warm-gray dark:border-dusk-600"
+                          className="h-9 w-full rounded-lg border border-gray-200 dark:border-dusk-700"
                         />
                       </div>
                       <div className="flex-1">
@@ -882,7 +874,7 @@ export default function TagsAndCategoriesSection({
                           onChange={(e) =>
                             setEditingTagTextColor(e.target.value)
                           }
-                          className="h-10 w-full rounded-lg border border-warm-gray dark:border-dusk-600"
+                          className="h-9 w-full rounded-lg border border-gray-200 dark:border-dusk-700"
                         />
                       </div>
                     </div>
@@ -890,14 +882,14 @@ export default function TagsAndCategoriesSection({
                       <button
                         onClick={() => handleSaveTagColors(tag.id)}
                         type="button"
-                        className="btn btn-primary text-sm"
+                        className="btn btn-primary btn-sm"
                       >
                         Save colors
                       </button>
                       <button
                         onClick={handleCancelEditTag}
                         type="button"
-                        className="btn btn-secondary text-sm"
+                        className="btn btn-secondary btn-sm"
                       >
                         Cancel
                       </button>
@@ -911,7 +903,7 @@ export default function TagsAndCategoriesSection({
                         onClick={() => handleMoveTagUp(index)}
                         type="button"
                         disabled={index === 0}
-                        className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                        className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                         title="Move up"
                         aria-label="Move up"
                       >
@@ -921,7 +913,7 @@ export default function TagsAndCategoriesSection({
                         onClick={() => handleMoveTagDown(index)}
                         type="button"
                         disabled={index === tags.length - 1}
-                        className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                        className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                         title="Move down"
                         aria-label="Move down"
                       >
@@ -959,7 +951,7 @@ export default function TagsAndCategoriesSection({
                     <button
                       onClick={handleCancelRenameTag}
                       type="button"
-                      className="focus-ring inline-flex min-h-[36px] items-center rounded-lg px-2 text-sm text-slate hover:text-charcoal dark:text-dusk-400 dark:hover:text-dusk-200"
+                      className="btn-ghost-sm"
                     >
                       Cancel
                     </button>
@@ -973,7 +965,7 @@ export default function TagsAndCategoriesSection({
                           onClick={() => handleMoveTagUp(index)}
                           type="button"
                           disabled={index === 0}
-                          className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                          className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                           title="Move up"
                           aria-label="Move up"
                         >
@@ -983,7 +975,7 @@ export default function TagsAndCategoriesSection({
                           onClick={() => handleMoveTagDown(index)}
                           type="button"
                           disabled={index === tags.length - 1}
-                          className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-dusk-200 disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
+                          className="focus-ring rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed text-xs leading-none"
                           title="Move down"
                           aria-label="Move down"
                         >
@@ -1032,7 +1024,7 @@ export default function TagsAndCategoriesSection({
             ))
           )}
         </div>
-      </div>
+      </SettingsPanel>
     </div>
   );
 }

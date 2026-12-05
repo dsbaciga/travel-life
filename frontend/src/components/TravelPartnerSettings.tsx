@@ -10,6 +10,9 @@ import type {
   UserSearchResult,
 } from '../types/user';
 import toast from 'react-hot-toast';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
+import LoadingSpinner from './LoadingSpinner';
 
 const EMPTY_REQUESTS: TravelPartnerRequests = { incoming: [], outgoing: [] };
 
@@ -29,7 +32,7 @@ function UserAvatar({ user, size = 'md' }: { user: UserSearchResult; size?: 'sm'
 
   return (
     <div
-      className={`${dimensions} rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold ${textSize}`}
+      className={`${dimensions} flex-shrink-0 rounded-full bg-primary-600 text-white dark:bg-gold/20 dark:text-gold flex items-center justify-center font-semibold ${textSize}`}
     >
       {user.username.charAt(0).toUpperCase()}
     </div>
@@ -294,62 +297,63 @@ export default function TravelPartnerSettings() {
 
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading travel partner settings…</p>
-      </div>
+      <SettingsPanel title="Travel partner">
+        <LoadingSpinner label="Loading travel partner settings…" className="py-6" />
+      </SettingsPanel>
     );
   }
 
+  const permissionOptions = (
+    <>
+      <option value="view">View only: can view trip details</option>
+      <option value="edit">Edit: can add and modify trip content</option>
+      <option value="admin">Admin: full access, including collaborator management</option>
+    </>
+  );
+
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-        Travel partner
-      </h2>
-
-      <p className="text-sm text-gray-600 dark:text-dusk-400 mb-4">
-        Set a default travel partner who will automatically be added as a collaborator
-        to all new trips you create. Because it also shares their new trips with you,
-        the other person has to accept your request before the partnership starts.
-      </p>
-
-      {/* Incoming requests — shown first, they need a response */}
+    <SettingsPanel
+      title="Travel partner"
+      description="Set a default travel partner who will automatically be added as a collaborator to all new trips you create. Because it also shares their new trips with you, the other person has to accept your request before the partnership starts."
+    >
+      {/* Incoming requests: shown first, they need a response */}
       {requests.incoming.length > 0 && (
         <div className="mb-6 space-y-3">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-            Requests for you
-          </h3>
+          <h3 className="text-sm font-semibold text-charcoal dark:text-white">Requests for you</h3>
           {requests.incoming.map((request) => (
             <div
               key={request.id}
-              className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-lg"
+              className="rounded-xl border border-amber-200 bg-cream p-3 dark:border-amber-400/30 dark:bg-navy-900"
             >
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <UserAvatar user={request.requester} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-gray-900 dark:text-white truncate">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
                     {request.requester.username}
                   </p>
-                  <p className="text-sm text-amber-800 dark:text-amber-200">
+                  <p className="text-sm text-charcoal dark:text-warm-gray">
                     wants to be your travel partner
                   </p>
                   {request.message && (
-                    <p className="mt-1 text-sm text-gray-600 dark:text-dusk-400 italic break-words">
+                    <p className="mt-1 break-words text-sm italic text-slate dark:text-dusk-400">
                       “{request.message}”
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => handleAcceptRequest(request)}
                     disabled={pendingRequestId === request.id}
-                    className="btn btn-primary text-sm"
+                    className="btn btn-primary btn-sm"
                   >
                     Accept
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleDeclineRequest(request)}
                     disabled={pendingRequestId === request.id}
-                    className="text-sm text-gray-600 hover:text-gray-800 dark:text-dusk-400 dark:hover:text-dusk-200"
+                    className="btn-ghost-sm"
                   >
                     Decline
                   </button>
@@ -359,7 +363,7 @@ export default function TravelPartnerSettings() {
               {/* Each side controls its own history: this checkbox only gives away
                   the current user's trips. Whether the requester's trips come the
                   other way was their choice, shown read-only below. */}
-              <label className="mt-3 flex items-start gap-2 text-sm text-gray-700 dark:text-dusk-300">
+              <label className="mt-3 flex items-start gap-2 text-sm text-charcoal dark:text-warm-gray">
                 <input
                   type="checkbox"
                   checked={shareOnAccept[request.id] ?? false}
@@ -378,10 +382,10 @@ export default function TravelPartnerSettings() {
                 </span>
               </label>
 
-              <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">
+              <p className="mt-2 text-xs text-slate dark:text-dusk-400">
                 {request.shareExistingTrips
                   ? `${request.requester.username} chose to share their existing trips with you.`
-                  : `${request.requester.username} is not sharing their existing trips — only new ones.`}
+                  : `${request.requester.username} is not sharing their existing trips, only new ones.`}
               </p>
             </div>
           ))}
@@ -391,33 +395,35 @@ export default function TravelPartnerSettings() {
       {settings?.travelPartner ? (
         // Partner is set - show current partner
         <div className="space-y-4">
-          <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-lg">
-            <div className="flex items-center gap-4">
+          <div className="rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
+            <div className="flex items-center gap-3">
               <UserAvatar user={settings.travelPartner} />
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-gray-900 dark:text-white truncate">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
                   {settings.travelPartner.username}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={handleRemovePartner}
                 disabled={isSaving}
-                className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 text-sm shrink-0"
+                className="btn-link-danger-sm shrink-0"
               >
                 Remove
               </button>
             </div>
-            <p className="mt-3 text-sm text-green-700 dark:text-green-300">
+            <p className="mt-3 text-sm text-charcoal dark:text-warm-gray">
               You and {settings.travelPartner.username} are travel partners. New trips will be automatically shared.
             </p>
           </div>
 
           {/* Permission Level */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2">
-              Default Permission Level for Shared Trips
+            <label htmlFor="partner-default-permission" className="label">
+              Default permission for shared trips
             </label>
             <select
+              id="partner-default-permission"
               value={permission}
               onChange={(e) => {
                 // `e.target.value` is a plain string at runtime; ignore anything that
@@ -429,9 +435,7 @@ export default function TravelPartnerSettings() {
               disabled={isSaving}
               className="input w-full max-w-xs"
             >
-              <option value="view">View Only - Can view trip details</option>
-              <option value="edit">Edit - Can add and modify trip content</option>
-              <option value="admin">Admin - Full access including collaborator management</option>
+              {permissionOptions}
             </select>
           </div>
         </div>
@@ -439,10 +443,11 @@ export default function TravelPartnerSettings() {
         // No partner - show search
         <div className="space-y-4">
           <div ref={searchRef} className="relative">
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
-              Find a Travel Partner
+            <label htmlFor="partner-search" className="label">
+              Find a travel partner
             </label>
             <input
+              id="partner-search"
               type="text"
               value={searchQuery}
               onChange={handleSearchInputChange}
@@ -452,29 +457,30 @@ export default function TravelPartnerSettings() {
 
             {/* Search Results Dropdown */}
             {showDropdown && (
-              <div className="absolute z-10 mt-1 w-full bg-white dark:bg-dusk-700 rounded-lg shadow-lg border border-gray-200 dark:border-dusk-600 max-h-60 overflow-y-auto">
+              <div className="absolute z-10 mt-1 max-h-60 w-full divide-y divide-gray-200 overflow-y-auto rounded-xl border border-gray-200 bg-white dark:divide-dusk-700 dark:border-dusk-700 dark:bg-navy-800">
                 {isSearching ? (
-                  <div className="p-3 text-center text-gray-500 dark:text-dusk-400">
+                  <div className="p-3 text-center text-sm text-slate dark:text-dusk-400">
                     Searching…
                   </div>
                 ) : searchResults.length === 0 ? (
-                  <div className="p-3 text-center text-gray-500 dark:text-dusk-400">
+                  <div className="p-3 text-center text-sm text-slate dark:text-dusk-400">
                     No users match
                   </div>
                 ) : (
                   searchResults.map((user) => (
                     <button
+                      type="button"
                       key={user.id}
                       onClick={() => handleRequestPartner(user)}
                       disabled={isSaving}
-                      className="w-full flex items-center gap-3 p-3 hover:bg-gray-100 dark:hover:bg-dusk-600 transition-colors text-left"
+                      className="focus-ring flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-cream dark:hover:bg-navy-700"
                     >
                       <UserAvatar user={user} size="sm" />
                       <div className="min-w-0">
-                        <p className="font-medium text-gray-900 dark:text-white truncate">
+                        <p className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
                           {user.username}
                         </p>
-                        <p className="text-sm text-gray-500 dark:text-dusk-400">
+                        <p className="text-xs text-slate dark:text-dusk-400">
                           Send a partner request
                         </p>
                       </div>
@@ -487,10 +493,11 @@ export default function TravelPartnerSettings() {
 
           {/* Permission Level (for new partner) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2">
-              Permission Level for Auto-Shared Trips
+            <label htmlFor="partner-new-permission" className="label">
+              Permission for auto-shared trips
             </label>
             <select
+              id="partner-new-permission"
               value={permission}
               onChange={(e) => {
                 if (isPartnerPermission(e.target.value)) {
@@ -499,19 +506,17 @@ export default function TravelPartnerSettings() {
               }}
               className="input w-full max-w-xs"
             >
-              <option value="view">View Only - Can view trip details</option>
-              <option value="edit">Edit - Can add and modify trip content</option>
-              <option value="admin">Admin - Full access including collaborator management</option>
+              {permissionOptions}
             </select>
-            <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+            <p className="mt-1 text-xs text-slate dark:text-dusk-400">
               This permission level will be applied when trips are automatically shared.
             </p>
           </div>
 
           {/* Opt-in for the request being sent. Only ever shares the current user's
-              own trips — the other person decides separately about theirs. */}
+              own trips; the other person decides separately about theirs. */}
           <div>
-            <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-dusk-300">
+            <label className="flex items-start gap-2 text-sm text-charcoal dark:text-warm-gray">
               <input
                 type="checkbox"
                 checked={shareOnSend}
@@ -523,9 +528,9 @@ export default function TravelPartnerSettings() {
                 Also share <strong>my existing trips</strong> with them if they accept
               </span>
             </label>
-            <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+            <p className="mt-1 text-xs text-slate dark:text-dusk-400">
               This shares your own past and current trips only. It does not give you access
-              to theirs — they choose that for themselves when they accept. Trips you
+              to theirs. They choose that for themselves when they accept. Trips you
               excluded from auto-sharing are skipped.
             </p>
           </div>
@@ -534,57 +539,52 @@ export default function TravelPartnerSettings() {
 
       {/* Outgoing requests awaiting a response */}
       {requests.outgoing.length > 0 && (
-        <div className="mt-6 space-y-3">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-            Requests you sent
-          </h3>
-          {requests.outgoing.map((request) => (
-            <div
-              key={request.id}
-              className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-dusk-700/40 border border-gray-200 dark:border-dusk-600 rounded-lg"
-            >
-              <UserAvatar user={request.recipient} size="sm" />
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-gray-900 dark:text-white truncate">
-                  {request.recipient.username}
-                </p>
-                <p className="text-sm text-gray-500 dark:text-dusk-400">
-                  Waiting for them to accept
-                  {request.shareExistingTrips
-                    ? ' — your existing trips will be shared on acceptance'
-                    : ' — your existing trips will not be shared'}
-                </p>
-              </div>
-              <button
-                onClick={() => handleCancelRequest(request)}
-                disabled={pendingRequestId === request.id}
-                className="text-sm text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 shrink-0"
-              >
-                Cancel
-              </button>
-            </div>
-          ))}
+        <div className="mt-6">
+          <h3 className="text-sm font-semibold text-charcoal dark:text-white">Requests you sent</h3>
+          <ul className="mt-2 divide-y divide-gray-200 dark:divide-dusk-700">
+            {requests.outgoing.map((request) => (
+              <li key={request.id} className="flex items-center gap-3 py-3">
+                <UserAvatar user={request.recipient} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
+                    {request.recipient.username}
+                  </p>
+                  <p className="text-xs text-slate dark:text-dusk-400">
+                    Waiting for them to accept.
+                    {request.shareExistingTrips
+                      ? ' Your existing trips will be shared when they accept.'
+                      : ' Your existing trips will not be shared.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCancelRequest(request)}
+                  disabled={pendingRequestId === request.id}
+                  className="btn-link-danger-sm shrink-0"
+                >
+                  Cancel
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {/* Info Box */}
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-          How Travel partners work
-        </h3>
-        <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-disc list-inside">
-          <li>Send a request; the partnership only starts once the other person accepts</li>
-          <li>Once accepted, both of you automatically share new trips with each other</li>
-          <li>You can still exclude specific trips from auto-sharing when creating them</li>
+      {/* Info box */}
+      <Notice title="How travel partners work" className="mt-6">
+        <ul className="mt-1 list-inside list-disc space-y-1">
+          <li>Send a request. The partnership only starts once the other person accepts.</li>
+          <li>Once accepted, both of you automatically share new trips with each other.</li>
+          <li>You can still exclude specific trips from auto-sharing when creating them.</li>
           <li>
-            Existing trips are shared only if you explicitly tick the box - and each of you
-            decides that for your own trips, so ticking it never gives you access to theirs
+            Existing trips are shared only if you tick the box. Each of you decides that for
+            your own trips, so ticking it never gives you access to theirs.
           </li>
-          <li>Either partner can remove the connection at any time</li>
+          <li>Either partner can remove the connection at any time.</li>
         </ul>
-      </div>
+      </Notice>
 
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }

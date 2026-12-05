@@ -4,6 +4,8 @@ import backupService from "../../services/backup.service";
 import type { RestoreOptions } from "../../types/backup";
 import type { ConfirmDialogProps } from "../ConfirmDialog";
 import Icon from "../ui/Icon";
+import Notice from "../ui/Notice";
+import SettingsPanel from "./SettingsPanel";
 
 interface ApiError {
   response?: { data?: { message?: string } };
@@ -120,22 +122,16 @@ export default function BackupRestoreSection({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Create Backup */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Create backup
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
+      <SettingsPanel title="Create backup">
+        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Download a complete backup of all your travel data including trips,
           photos, places, activities, journal entries, and more. The backup
           is saved as a JSON file that you can store safely.
         </p>
-        <div className="bg-primary-50 dark:bg-gold/10 border border-primary-200 dark:border-gold/25 rounded-lg p-4 mb-4">
-          <h3 className="text-sm font-semibold text-primary-900 dark:text-accent-100 mb-2">
-            What's included in the backup:
-          </h3>
-          <ul className="text-sm text-primary-800 dark:text-accent-200 space-y-1 list-disc list-inside">
+        <Notice tone="info" title="What's included in the backup:" className="mb-4">
+          <ul className="mt-1 list-inside list-disc space-y-1">
             <li>All trips with full details</li>
             <li>Places, activities, transport, and stays</li>
             <li>Photo metadata (not actual photo files)</li>
@@ -143,12 +139,12 @@ export default function BackupRestoreSection({
             <li>Tags, companions, and custom categories</li>
             <li>User settings and preferences</li>
           </ul>
-        </div>
+        </Notice>
         <button
           type="button"
           onClick={handleCreateBackup}
           disabled={backupInProgress}
-          className="btn btn-primary"
+          className="btn btn-primary btn-sm"
         >
           {backupInProgress ? (
             <>
@@ -159,29 +155,21 @@ export default function BackupRestoreSection({
             "Download backup"
           )}
         </button>
-      </div>
+      </SettingsPanel>
 
       {/* Restore from backup */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Restore from backup
-        </h2>
-        <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-          Upload a backup file to restore your data. You can choose to replace
-          all existing data or merge the backup with your current data.
-        </p>
-
+      <SettingsPanel
+        title="Restore from backup"
+        description="Upload a backup file to restore your data. You can choose to replace all existing data or merge the backup with your current data."
+      >
         {/* Warning */}
-        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-4">
-          <h3 className="text-sm font-semibold text-yellow-900 dark:text-yellow-100 mb-2">
-            <Icon name="alert" size={16} className="align-text-bottom" /> Important warning
-          </h3>
-          <p className="text-sm text-yellow-800 dark:text-yellow-200">
+        <Notice tone="warning" title="Important warning" className="mb-4">
+          <p>
             If you choose "Clear existing data", ALL your current data will be
             permanently deleted and replaced with the backup. This action cannot
             be undone. Make sure you have a recent backup before proceeding.
           </p>
-        </div>
+        </Notice>
 
         {/* File Selection */}
         <div className="mb-4">
@@ -196,7 +184,7 @@ export default function BackupRestoreSection({
             type="file"
             accept=".json"
             onChange={handleBackupFileSelect}
-            className="block w-full text-sm text-charcoal dark:text-dusk-100
+            className="block w-full text-sm text-charcoal dark:text-warm-gray
               file:mr-4 file:py-2 file:px-4
               file:rounded-lg file:border-0
               file:text-sm file:font-semibold
@@ -227,7 +215,7 @@ export default function BackupRestoreSection({
               className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
                 dark:border-dusk-600 dark:bg-dusk-700 "
             />
-            <span className="ml-2 text-sm text-charcoal dark:text-dusk-300">
+            <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
               Clear existing data (recommended)
             </span>
           </label>
@@ -244,7 +232,7 @@ export default function BackupRestoreSection({
               className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
                 dark:border-dusk-600 dark:bg-dusk-700 "
             />
-            <span className="ml-2 text-sm text-charcoal dark:text-dusk-300">
+            <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
               Import photo metadata
             </span>
           </label>
@@ -255,7 +243,7 @@ export default function BackupRestoreSection({
           type="button"
           onClick={handleRestoreBackup}
           disabled={!selectedBackupFile || restoreInProgress}
-          className="btn btn-danger"
+          className="btn btn-danger btn-sm"
         >
           {restoreInProgress ? (
             <>
@@ -266,14 +254,11 @@ export default function BackupRestoreSection({
             "Restore from backup"
           )}
         </button>
-      </div>
+      </SettingsPanel>
 
       {/* Backup Tips */}
-      <div className="card">
-        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-warm-gray mb-4">
-          Backup best practices
-        </h2>
-        <ul className="text-sm text-slate dark:text-dusk-400 space-y-2 list-disc list-inside">
+      <SettingsPanel title="Backup best practices">
+        <ul className="list-inside list-disc space-y-2 text-sm text-slate dark:text-dusk-400">
           <li>
             Create regular backups, especially before making major changes
           </li>
@@ -293,7 +278,7 @@ export default function BackupRestoreSection({
           </li>
           <li>Immich photo references are preserved in backups</li>
         </ul>
-      </div>
+      </SettingsPanel>
     </div>
   );
 }

@@ -10,6 +10,9 @@ import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import FoodLogPhotoStrip from "../components/FoodLogPhotoStrip";
 import { ListItemSkeleton } from "../components/SkeletonLoader";
+import MarkdownRenderer from "../components/MarkdownRenderer";
+import Icon from "../components/ui/Icon";
+import { StarRatingDisplay } from "../components/ui/StarRating";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -37,87 +40,102 @@ export default function FoodLogPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8">
-      <PageHeader
-        title="Best meals"
-        subtitle="Every dish you have rated across your trips"
-        backLink={LIBRARY_BACK_LINK}
-      />
-
-      <div className="card mb-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="sm:col-span-3">
-          <label className="label" htmlFor="food-search">Search</label>
-          <input
-            id="food-search"
-            className="input w-full"
-            placeholder="Dish, restaurant or note"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor="food-min-rating">Minimum rating</label>
-          <select
-            id="food-min-rating"
-            className="input w-full"
-            value={minRating}
-            onChange={(e) => setMinRating(Number(e.target.value))}
-          >
-            <option value={0}>Any</option>
-            {FOOD_RATINGS.map((r) => (
-              <option key={r} value={r}>{r}+ {ratingStars(r)}</option>
-            ))}
-          </select>
-        </div>
-        <label className="flex items-center gap-2 text-sm font-medium sm:mt-7">
-          <input
-            type="checkbox"
-            checked={orderAgainOnly}
-            onChange={(e) => setOrderAgainOnly(e.target.checked)}
-          />
-          Order again only
-        </label>
-      </div>
-
-      {isLoading ? (
-        <ListItemSkeleton />
-      ) : entries.length === 0 ? (
-        <EmptyState
-          icon="foodLog"
-          message="No meals yet"
-          subMessage="Log a meal on one of your trips and it shows up here."
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+        <PageHeader
+          title="Best meals"
+          subtitle="Every dish you have rated across your trips"
+          backLink={LIBRARY_BACK_LINK}
+          size="compact"
         />
-      ) : (
-        <ul className="space-y-3">
-          {entries.map((entry) => (
-            <li key={entry.id} className="card">
-              <p className="font-semibold text-gray-900 dark:text-white">
-                {entry.dish}
-                {entry.orderAgain && (
-                  <span className="ml-2 text-xs text-green-600 dark:text-green-400">Order again</span>
+
+        <div className="panel-tight mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="relative flex-1">
+            <label className="sr-only" htmlFor="food-search">Search</label>
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate/60 dark:text-warm-gray/60"
+            />
+            <input
+              id="food-search"
+              className="input pl-10"
+              placeholder="Dish, restaurant or note"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-slate dark:text-dusk-400" htmlFor="food-min-rating">
+                Minimum rating
+              </label>
+              <select
+                id="food-min-rating"
+                className="input w-auto cursor-pointer"
+                value={minRating}
+                onChange={(e) => setMinRating(Number(e.target.value))}
+              >
+                <option value={0}>Any</option>
+                {FOOD_RATINGS.map((r) => (
+                  <option key={r} value={r}>{r}+ {ratingStars(r)}</option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              aria-pressed={orderAgainOnly}
+              onClick={() => setOrderAgainOnly((prev) => !prev)}
+              className={`chip ${orderAgainOnly ? "chip-active" : ""}`}
+            >
+              Order again only
+            </button>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <ListItemSkeleton />
+        ) : entries.length === 0 ? (
+          <EmptyState
+            icon="foodLog"
+            message="No meals yet"
+            subMessage="Log a meal on one of your trips and it shows up here."
+          />
+        ) : (
+          <ul className="space-y-2">
+            {entries.map((entry) => (
+              <li key={entry.id} className="panel-tight">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="font-display text-base font-semibold text-charcoal dark:text-white">
+                    {entry.dish}
+                  </p>
+                  <StarRatingDisplay value={entry.rating} />
+                  {entry.orderAgain && (
+                    <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-gold/15 dark:text-gold">
+                      Order again
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-sm text-charcoal dark:text-warm-gray">
+                  <span className="place-name">{entry.restaurantName}</span> ·{" "}
+                  <Link
+                    to={tripLinks.itemUrl(entry.trip.id, { type: 'food', id: entry.id })}
+                    className="focus-ring rounded text-primary-700 dark:text-teal-300 hover:underline"
+                  >
+                    {entry.trip.title}
+                  </Link>
+                </p>
+                {entry.notes && (
+                  <MarkdownRenderer
+                    content={entry.notes}
+                    compact
+                    className="mt-1 text-slate dark:text-dusk-400"
+                  />
                 )}
-              </p>
-              <p className="text-amber-500" aria-label={`${entry.rating} out of 5`}>
-                {ratingStars(entry.rating)}
-              </p>
-              <p className="text-sm text-gray-600 dark:text-dusk-400">
-                {entry.restaurantName} ·{" "}
-                <Link
-                  to={tripLinks.itemUrl(entry.trip.id, { type: 'food', id: entry.id })}
-                  className="text-primary-600 dark:text-gold hover:underline"
-                >
-                  {entry.trip.title}
-                </Link>
-              </p>
-              {entry.notes && (
-                <p className="text-sm text-gray-500 dark:text-dusk-400">{entry.notes}</p>
-              )}
-              <FoodLogPhotoStrip photos={entry.photos} label={entry.dish} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                <FoodLogPhotoStrip photos={entry.photos} label={entry.dish} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

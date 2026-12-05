@@ -369,7 +369,7 @@ export default function AlbumDetailPage() {
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
               <div className="flex-1 min-w-0">
                 <p className="eyebrow text-primary-700 dark:text-gold">Album</p>
-                <h1 className="font-display text-2xl font-bold text-charcoal dark:text-white mb-2 break-words">
+                <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-white mb-2 break-words">
                   {album.name}
                 </h1>
                 {album.description && (

@@ -1,7 +1,8 @@
 import { useState, useEffect, useId } from 'react';
 import userService, { type LlmSettingsResponse } from '../services/user.service';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import Icon from './ui/Icon';
+import SettingsPanel from './settings/SettingsPanel';
+import Notice from './ui/Notice';
 
 interface Preset {
   label: string;
@@ -78,7 +79,7 @@ export default function LlmSettings() {
 
   const handleSave = async () => {
     if (!baseUrl && !apiKey && !settings?.llmConfigured) {
-      setMessage({ type: 'error', text: 'Provide at least a base URL or an API key' });
+      setMessage({ type: 'error', text: 'Enter a base URL or an API key.' });
       return;
     }
 
@@ -163,57 +164,44 @@ export default function LlmSettings() {
     }
   };
 
+  const title = 'AI (LLM)';
+  const description =
+    'Connect an OpenAI-compatible server for PDF booking import, journal summaries and suggestions, and link suggestions.';
+
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-        <p className="text-gray-600 dark:text-dusk-400">Loading LLM settings…</p>
-      </div>
+      <SettingsPanel title={title} description={description}>
+        <p className="text-sm text-slate dark:text-dusk-400">Loading LLM settings…</p>
+      </SettingsPanel>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-dusk-800 rounded-lg shadow p-6">
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">LLM (AI) Settings</h2>
-
-      <p className="text-gray-600 dark:text-dusk-400 mb-6">
-        Configure an OpenAI-compatible endpoint to enable AI features: PDF booking import, journal
-        summaries and title/mood suggestions, and smart entity link suggestions. Works with OpenAI,
-        OpenRouter, Ollama, LM Studio, or any other OpenAI-compatible server.
+    <SettingsPanel
+      title={title}
+      description={description}
+      status={settings?.llmConfigured ? { label: 'Connected', tone: 'on' } : { label: 'Not set up', tone: 'off' }}
+    >
+      <p className="mb-4 text-xs text-slate dark:text-dusk-400">
+        Works with OpenAI, OpenRouter, Ollama, LM Studio, or any other OpenAI-compatible server.
+        {settings?.llmConfigured && (settings.llmApiKeySet ? ' Using an API key.' : ' Using no-auth / local mode.')}
       </p>
 
-      {settings?.llmConfigured && (
-        <div className="mb-4 p-4 bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700 rounded-lg">
-          <p className="text-green-800 dark:text-green-200 font-medium">
-            <Icon name="check" size={16} className="align-text-bottom" /> LLM is configured
-            {settings.llmApiKeySet ? ' (with API key)' : ' (no-auth / local mode)'}
-          </p>
-        </div>
-      )}
-
       {message && (
-        <div className={`mb-4 p-4 rounded-lg ${
-          message.type === 'success'
-            ? 'bg-green-50 dark:bg-green-900 border border-green-200 dark:border-green-700'
-            : 'bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700'
-        }`}>
-          <p className={message.type === 'success'
-            ? 'text-green-800 dark:text-green-200'
-            : 'text-red-800 dark:text-red-200'
-          }>
-            {message.text}
-          </p>
-        </div>
+        <Notice tone={message.type} className="mb-4">
+          {message.text}
+        </Notice>
       )}
 
-      <div className="mb-6">
-        <p className="text-sm font-medium text-gray-700 dark:text-dusk-300 mb-2">Quick presets</p>
+      <div className="mb-4">
+        <p className="text-sm font-semibold text-charcoal dark:text-white mb-2">Quick presets</p>
         <div className="flex flex-wrap gap-2">
           {PRESETS.map((preset) => (
             <button
               key={preset.label}
               type="button"
               onClick={() => applyPreset(preset)}
-              className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 dark:bg-dusk-700 dark:hover:bg-dusk-600 text-gray-900 dark:text-white rounded-lg transition-colors"
+              className="chip"
             >
               {preset.label}
             </button>
@@ -223,7 +211,7 @@ export default function LlmSettings() {
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1" htmlFor={baseUrlId}>
+          <label className="label" htmlFor={baseUrlId}>
             Base URL
           </label>
           <input
@@ -232,15 +220,15 @@ export default function LlmSettings() {
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="https://api.openai.com/v1"
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             OpenAI-compatible endpoint. Must include the <code>/v1</code> path suffix.
           </p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1" htmlFor={modelId}>
+          <label className="label" htmlFor={modelId}>
             Model
           </label>
           <input
@@ -249,17 +237,17 @@ export default function LlmSettings() {
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder="gpt-4o-mini"
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             Model identifier (e.g., <code>gpt-4o-mini</code>, <code>llama3.1:8b</code>, <code>qwen2.5:7b-instruct</code>).
             For Ollama, must match a model you have pulled.
           </p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1" htmlFor={apiKeyId}>
-            API Key {settings?.llmApiKeySet && <span className="text-green-600 dark:text-green-400">(currently set)</span>}
+          <label className="label" htmlFor={apiKeyId}>
+            API key {settings?.llmApiKeySet && <span className="text-xs font-normal text-slate dark:text-dusk-400">(currently set)</span>}
           </label>
           <input
             id={apiKeyId}
@@ -267,63 +255,66 @@ export default function LlmSettings() {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={settings?.llmApiKeySet ? 'Enter a new key to replace, or leave blank to keep' : 'Leave blank for local LLMs with no auth (e.g., Ollama)'}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+            className="input"
           />
-          <p className="mt-1 text-sm text-gray-500 dark:text-dusk-400">
+          <p className="text-xs text-slate dark:text-dusk-400 mt-1">
             Optional for local LLMs that don't require authentication. Required for OpenAI, OpenRouter, etc.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+            className="btn btn-primary btn-sm"
           >
-            {isSaving ? 'Saving…' : 'Save settings'}
+            {isSaving ? 'Saving…' : 'Save'}
           </button>
 
           {settings?.llmApiKeySet && (
             <button
+              type="button"
               onClick={handleClearApiKey}
               disabled={isSaving}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
-              Remove API Key Only
+              Clear API key
             </button>
           )}
 
           {settings?.llmConfigured && (
             <button
+              type="button"
               onClick={handleClear}
               disabled={isSaving}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors disabled:cursor-not-allowed whitespace-nowrap"
+              className="btn-link-danger-sm"
             >
-              Clear All LLM Settings
+              Clear all settings
             </button>
           )}
         </div>
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900 border border-blue-200 dark:border-blue-700 rounded-lg">
-        <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
+      <details className="mt-4 text-sm">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
           Notes for self-hosted LLMs (Ollama, LM Studio, llama.cpp server)
-        </h3>
-        <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1 list-disc list-inside">
+        </summary>
+        <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-slate dark:text-dusk-400">
           <li>
-            Base URL must be reachable <strong>from the backend container</strong> — use the Docker
+            Base URL must be reachable <strong>from the backend container</strong>. Use the Docker
             service name (e.g., <code>http://ollama:11434/v1</code>), not <code>localhost</code>.
           </li>
           <li>If the LLM is in a separate compose project, join the networks or use <code>host.docker.internal</code>.</li>
-          <li>Leave the API key blank — no auth header will be sent.</li>
+          <li>Leave the API key blank and no auth header will be sent.</li>
           <li>
-            For PDF import, prefer a 7B+ instruction-tuned model (e.g., <code>llama3.1:8b</code>,
-            <code>qwen2.5:7b-instruct</code>) — smaller models often produce invalid JSON.
+            For PDF import, prefer a 7B+ instruction-tuned model (e.g., <code>llama3.1:8b</code>,{' '}
+            <code>qwen2.5:7b-instruct</code>). Smaller models often produce invalid JSON.
           </li>
           <li>First-call latency can be high while the model loads; subsequent calls are faster.</li>
         </ul>
-      </div>
+      </details>
       <ConfirmDialogComponent />
-    </div>
+    </SettingsPanel>
   );
 }
