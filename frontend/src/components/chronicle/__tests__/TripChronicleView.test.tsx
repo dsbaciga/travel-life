@@ -168,6 +168,7 @@ function renderChronicle(
     transportation?: Transportation[];
     lodging?: Lodging[];
     url?: string;
+    photosCount?: number;
   } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -185,7 +186,7 @@ function renderChronicle(
         journalEntries={[]}
         checklists={[]}
         companions={[]}
-        totalPhotosCount={0}
+        totalPhotosCount={props.photosCount ?? 0}
         budgetData={{ budget: null, spent: 0, currency: 'JPY' }}
         onToggleChecklistItem={vi.fn()}
         onShare={vi.fn()}
@@ -197,7 +198,7 @@ function renderChronicle(
   return { view: within(container) };
 }
 
-describe('TripChronicleView parity with the tabbed layout', () => {
+describe('TripChronicleView day workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getCustomItems.mockResolvedValue([
@@ -234,9 +235,9 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     const block = await screen.findByRole('button', { name: /Tea ceremony/ });
     expect(within(block).getByText('Custom:')).toBeInTheDocument();
     expect(within(block).getByText(/¥4,000|JP¥4,000/)).toBeInTheDocument();
-    // Budget tab (desktop side panel): the day spend is the item cost, not doubled by its linked expense.
-    // The side panel's Budget tab (the phone switch is a separate radio group).
-    await userEvent.click(screen.getByRole('tab', { name: 'Budget' }));
+    // Spend tab (desktop side panel): the day spend is the item cost, not doubled by its linked expense.
+    // The phone switch is a separate radio group.
+    await userEvent.click(screen.getByRole('tab', { name: 'Spend' }));
     expect(screen.getByText('Day spend').nextSibling).toHaveTextContent(/4,000/);
     expect(screen.getByText('Day spend').nextSibling).not.toHaveTextContent(/8,000/);
   });
@@ -293,7 +294,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     expect(within(section).getByText('Triage tray')).toBeInTheDocument();
     expect(await within(section).findByText('Cancel the ryokan')).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Import PDF' })).toBeInTheDocument();
-    // The Overview tab is not linked from the Chronicle any more.
+    // There is no Overview to open from here.
     expect(within(section).queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
   });
@@ -301,7 +302,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('opens the Links section of the Essentials view from the Quick access grid', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await user.click(await screen.findByRole('button', { name: /^Links \(1\)$/ }));
     expect(await screen.findByText('Essentials workspace (links)')).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('?view=essentials&section=links');
@@ -310,7 +311,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('has no Timeline entry in the Quick access grid', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await screen.findByRole('button', { name: /^Links \(1\)$/ });
     expect(screen.queryByRole('button', { name: 'Timeline' })).not.toBeInTheDocument();
   });
@@ -324,7 +325,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
     renderChronicle();
     // Starts in the day view.
     expect(screen.getAllByRole('radio', { name: 'Day' })[0]).toBeChecked();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await user.click(await screen.findByRole('button', { name: label }));
     expect(screen.getAllByRole('radio', { name: 'Whole trip' })[0]).toBeChecked();
     expect(screen.getByTestId('chronicle-trip-stream')).toBeInTheDocument();
@@ -363,7 +364,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('writes the lens to the URL from a Quick access entry', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await user.click(await screen.findByRole('button', { name: 'Journal' }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?lens=journal'));
   });
@@ -387,7 +388,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
       ],
     });
     await screen.findAllByText('Museum');
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await user.click(await screen.findByRole('button', { name: 'Custom' }));
     const stream = screen.getByTestId('chronicle-trip-stream');
     expect(await within(stream).findByText('Tea ceremony')).toBeInTheDocument();
@@ -397,7 +398,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('opens the Photos view from the Photo timeline Quick access entry', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await user.click(await screen.findByRole('button', { name: 'Photo timeline' }));
     expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('?view=photos');
@@ -406,7 +407,7 @@ describe('TripChronicleView parity with the tabbed layout', () => {
   it('no longer lists "No day yet" in Quick access: the tray is on screen in every phase', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Essentials' }));
+    await user.click(screen.getByRole('tab', { name: 'Checklists' }));
     await screen.findByRole('button', { name: /^Links \(1\)$/ });
     expect(screen.queryByRole('button', { name: 'No day yet' })).toBeNull();
   });
@@ -1159,7 +1160,7 @@ describe('TripChronicleView side panel guards and accessibility (desktop)', () =
   it('asks before another side tab replaces Details with unsaved edits', async () => {
     const user = userEvent.setup();
     await editSide(user);
-    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Spend' }));
     expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Keep editing' }));
     const panel = screen.getByRole('tabpanel', { name: 'Details' });
@@ -1169,9 +1170,9 @@ describe('TripChronicleView side panel guards and accessibility (desktop)', () =
   it('moves to the other tab once the edits are discarded', async () => {
     const user = userEvent.setup();
     await editSide(user);
-    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Spend' }));
     await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    expect(await screen.findByRole('tabpanel', { name: 'Budget' })).toBeInTheDocument();
+    expect(await screen.findByRole('tabpanel', { name: 'Spend' })).toBeInTheDocument();
   });
 
   it('asks before the Places view replaces the stream and Details', async () => {
@@ -1189,7 +1190,7 @@ describe('TripChronicleView side panel guards and accessibility (desktop)', () =
     const user = userEvent.setup();
     renderChronicle({ activities, url: '/trips/10?day=2027-03-02&item=activity-3' });
     await screen.findAllByRole('heading', { name: 'Temple' });
-    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Spend' }));
     await user.click(screen.getByRole('tab', { name: 'Details' }));
     const browse = screen.getByRole('radiogroup', { name: 'Browse the trip by' });
     await user.click(within(browse).getByRole('radio', { name: 'Places' }));
@@ -1201,7 +1202,7 @@ describe('TripChronicleView side panel guards and accessibility (desktop)', () =
     renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
     await screen.findAllByText('Temple');
     expect(screen.getByRole('complementary', { name: 'Days and trip essentials' })).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Details, map, budget and essentials' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details, map, spend and checklists' })).toBeInTheDocument();
     const stream = screen.getByRole('region', { name: /^Day 2/ });
     expect(within(stream).getByRole('heading', { level: 2 })).toBeInTheDocument();
     expect(within(stream).getAllByRole('list').length).toBeGreaterThan(0);
@@ -1257,7 +1258,10 @@ describe('TripChronicleView browse views', () => {
     await user.click(within(browse()).getByRole('radio', { name: label }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(search()).toBe(`?view=${view}`);
-    expect(screen.queryByRole('complementary', { name: 'Details, map, budget and essentials' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Details, map, spend and checklists' })).not.toBeInTheDocument();
+    // The view uses the full width: no day list beside it, and no Add to Day.
+    expect(screen.queryByRole('complementary', { name: 'Days and trip essentials' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add to / })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Whole trip' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
     await user.click(within(browse()).getByRole('radio', { name: 'Days' }));
@@ -1293,17 +1297,49 @@ describe('TripChronicleView browse views', () => {
     await waitFor(() => expect(search()).toBe('?view=budget'));
   });
 
-  it('CHV-007: the toolbar Photos button opens the Photos view, not the full editor', async () => {
+  it('CHV-007: the view switch carries the photo count, and there is no separate Photos button', async () => {
+    const user = userEvent.setup();
+    renderChronicle({ photosCount: 12 });
+    expect(screen.queryByRole('button', { name: /^Photos/ })).not.toBeInTheDocument();
+    await user.click(within(browse()).getByRole('radio', { name: 'Photos (12)' }));
+    expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
+  });
+
+  it('CHV-010: the view switch sits in the toolbar, before the phase control, not in the day list aside', () => {
+    renderChronicle();
+    const aside = screen.getByRole('complementary', { name: 'Days and trip essentials' });
+    expect(within(aside).queryByRole('radiogroup', { name: 'Browse the trip by' })).not.toBeInTheDocument();
+    const toolbar = browse().parentElement!.parentElement!;
+    expect(within(toolbar).getByRole('radiogroup', { name: 'Trip lifecycle phase' })).toBeInTheDocument();
+    expect(
+      browse().compareDocumentPosition(within(toolbar).getByRole('radiogroup', { name: 'Trip lifecycle phase' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('CHV-011: Days and Places keep the day list; Add to Day shows on both', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('button', { name: /^Photos \(0\)$/ }));
-    expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Days and trip essentials' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Add to / })).toBeInTheDocument();
+    await user.click(within(browse()).getByRole('radio', { name: 'Places' }));
+    expect(await screen.findByText('Places list')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Days and trip essentials' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Add to / })).toBeInTheDocument();
+  });
+
+  it('CHV-012: the side panel tabs are named apart from the page views', () => {
+    renderChronicle();
+    const tabs = within(screen.getByRole('tablist', { name: 'Side panel' }))
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent);
+    expect(tabs).toEqual(['Map', 'Details', 'Spend', 'Checklists']);
   });
 
   it('CHV-008: the Budget panel link opens the Budget view', async () => {
     const user = userEvent.setup();
     renderChronicle();
-    await user.click(screen.getByRole('tab', { name: 'Budget' }));
+    await user.click(screen.getByRole('tab', { name: 'Spend' }));
     await user.click(await screen.findByRole('button', { name: /Full budget and settle-up/ }));
     expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
   });

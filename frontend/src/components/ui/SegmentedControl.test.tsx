@@ -95,3 +95,25 @@ describe('SegmentedControl tabs', () => {
     expect(screen.getByRole('tab', { name: 'Gamma' })).toHaveFocus();
   });
 });
+
+describe('SegmentedControl scrolling', () => {
+  it('scrolls the active segment into view when the control is wider than its container', () => {
+    // jsdom has no layout, so the geometry is stubbed: a 100px strip with the active segment far to the right.
+    const widths = [
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(400),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100),
+    ];
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const isStrip = this.getAttribute('role') === 'radiogroup';
+      return (isStrip ? { left: 0, right: 100, width: 100 } : { left: 300, right: 360, width: 60 }) as DOMRect;
+    });
+    try {
+      render(<SegmentedControl options={OPTIONS} value="c" onChange={() => {}} ariaLabel="Letters" fullWidth />);
+      // 300 (segment left) - 0 (strip left) - (100 - 60) / 2 centres it.
+      expect(screen.getByRole('radiogroup', { name: 'Letters' }).scrollLeft).toBe(280);
+    } finally {
+      rect.mockRestore();
+      widths.forEach((spy) => spy.mockRestore());
+    }
+  });
+});
