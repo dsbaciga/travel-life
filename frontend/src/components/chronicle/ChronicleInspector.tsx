@@ -2,7 +2,6 @@ import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type Re
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
-import type { TabId } from '../trip-detail/tripDetailTabs';
 import type { EntityType } from '../../types/entityLink';
 import type { UpdateActivityInput } from '../../types/activity';
 import type { UpdateTransportationInput } from '../../types/transportation';
@@ -10,6 +9,7 @@ import type { UpdateLodgingInput } from '../../types/lodging';
 import type { UpdateFoodLogEntryInput } from '../../types/foodLog';
 import type { UpdateJournalEntryInput } from '../../types/journalEntry';
 import type { UpdateExpenseInput, ExpenseCategory } from '../../types/expense';
+import type { Activity } from '../../types/activity';
 import { EXPENSE_CATEGORIES } from '../../types/expense';
 import type { UpdateCustomItemInput } from '../../types/customItem';
 import { isTransportationType, type FlightTracking } from '../../types/transportation';
@@ -31,6 +31,19 @@ import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
 import formatCurrency from '../../utils/formatCurrency';
 import { tripCitiesQueryKey } from '../../hooks/usePlaces';
+import { invalidateTripItems } from '../../lib/invalidateTripItems';
+import { useMealPhotos, mealPhotoFailureMessage } from '../../hooks/useMealPhotos';
+import { buildSplitInput, emptySplitState, splitStateFromExpense, type SplitFormState } from '../../utils/expenseSplit';
+import { ratingStars } from '../../utils/foodLog';
+import {
+  ExpenseConvertedAmount,
+  ExpenseReceiptField,
+  ExpenseSplitSection,
+  ExpenseViewRows,
+} from './ExpenseDetailFields';
+import { useParticipantKeys } from '../../hooks/useExpenseParticipants';
+import { MealActivityField, MealDiningStopRow, MealPhotosField } from './MealDetailFields';
+import FoodLogPhotoStrip from '../FoodLogPhotoStrip';
 import LinkPanel from '../LinkPanel';
 import LinkedEntitiesDisplay from '../LinkedEntitiesDisplay';
 import BookingDeadlinesSection from '../BookingDeadlinesSection';
@@ -70,7 +83,6 @@ interface ChronicleInspectorProps {
   defaultCurrency: string;
   /** The trip's zone (resolved). What "follow the trip" means when the time zone is cleared. */
   tripTimezone?: string;
-  onOpenLegacyTab: (tab: TabId, editId?: number) => void;
   onDeleted?: () => void;
   /**
    * Reports whether the open block has unsaved edits. A parent can use it to hold back its own
@@ -106,6 +118,7 @@ const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
   arrivalAt: 'arrival',
   cost: 'cost',
   notes: 'notes',
+  dish: 'dish',
 };
 
 /** The time offered when an all-day item becomes a timed one, as the full form's fallback. */
@@ -118,6 +131,16 @@ const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityT
   journal: 'JOURNAL_ENTRY',
   custom: 'CUSTOM_ITEM',
 };
+
+/** Two split forms say the same thing: the same payer and method, and the same typed shares. */
+function sameSplit(a: SplitFormState, b: SplitFormState): boolean {
+  if (a.paidBy !== b.paidBy || a.method !== b.method) return false;
+  const same = <T,>(left: Record<string, T>, right: Record<string, T>, empty: T) =>
+    [...new Set([...Object.keys(left), ...Object.keys(right)])].every(
+      (key) => (left[key] ?? empty) === (right[key] ?? empty)
+    );
+  return same(a.included, b.included, false) && same(a.amounts, b.amounts, '') && same(a.percentages, b.percentages, '');
+}
 
 function sameTags(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((tag, index) => tag === b[index]);
@@ -301,7 +324,6 @@ function InspectorBody({
   dayKey,
   defaultCurrency,
   tripTimezone,
-  onOpenLegacyTab,
   onDeleted,
   onDirtyReport,
   headingRef,
@@ -326,6 +348,19 @@ function InspectorBody({
   const initial = buildInitialForm(block, dayKey, defaultCurrency);
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
+
+  // Expense: who paid and the split, and the receipt. Meal: the photo edits. Held until Save, so
+  // Cancel drops them. They start from the stored values each time editing opens.
+  const expense = block.raw?.expense;
+  const meal = block.raw?.meal;
+  const [splitForm, setSplitForm] = useState<SplitFormState>(emptySplitState);
+  const [splitSeed, setSplitSeed] = useState<SplitFormState>(emptySplitState);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [removeReceipt, setRemoveReceipt] = useState(false);
+  const mealPhotos = useMealPhotos(meal?.photos);
+  const participantKeys = useParticipantKeys(tripId, block.entityType === 'expense');
+  // Set when the item saved but a follow-up (split, receipt, photos) did not, so "Saved" is not shown.
+  const partialFailure = useRef(false);
 
   // Booking deadlines ride along with the form for the three types that carry them.
   const deadlineType: DeadlineEntityType | null =
@@ -359,7 +394,9 @@ function InspectorBody({
   }, [isEditing]);
 
   // Unsaved edits: the form differs from what was loaded, or "Move to no day" is armed.
-  const dirty = isEditing && (!sameForm(form, seed) || clearDay || deadlines.dirty);
+  const extrasDirty =
+    !sameSplit(splitForm, splitSeed) || receiptFile !== null || removeReceipt || mealPhotos.dirty;
+  const dirty = isEditing && (!sameForm(form, seed) || clearDay || deadlines.dirty || extrasDirty);
   useEffect(() => {
     onDirtyReport(dirty);
   }, [dirty, onDirtyReport]);
@@ -367,10 +404,13 @@ function InspectorBody({
   useEffect(() => () => onDirtyReport(false), [onDirtyReport]);
 
   // Page unload and reload warn while edits are open.
-  const warning = useUnsavedChangesWarning({ form, clearDay, deadlines: deadlines.dirty }, isEditing);
+  const warning = useUnsavedChangesWarning(
+    { form, clearDay, deadlines: deadlines.dirty, extras: extrasDirty },
+    isEditing
+  );
   const { captureInitialValues } = warning;
   useEffect(() => {
-    if (isEditing) captureInitialValues({ form: seed, clearDay: false, deadlines: false });
+    if (isEditing) captureInitialValues({ form: seed, clearDay: false, deadlines: false, extras: false });
   }, [isEditing, seed, captureInitialValues]);
 
   const fields = getFieldSupport(block);
@@ -393,11 +433,13 @@ function InspectorBody({
   };
 
   const invalidateBlockQueries = async () => {
-    await Promise.all(
-      queryKeysFor(block.entityType, tripId).map((queryKey) =>
+    await Promise.all([
+      // The shared refresh keeps the Budget view and the side panel totals in step.
+      invalidateTripItems(queryClient, tripId),
+      ...queryKeysFor(block.entityType, tripId).map((queryKey) =>
         queryClient.invalidateQueries({ queryKey })
-      )
-    );
+      ),
+    ]);
   };
 
   const buildCostChanges = () => {
@@ -595,8 +637,18 @@ function InspectorBody({
       if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
       if (placeChanged) payload.locationId = form.locationId;
-      if (Object.keys(payload).length === 0) return true;
-      await foodLogService.updateEntry(tripId, block.entityId, payload);
+      if (form.activityId !== seed.activityId) payload.activityId = form.activityId;
+      if (Object.keys(payload).length > 0) {
+        await foodLogService.updateEntry(tripId, block.entityId, payload);
+      }
+      // The meal is saved by now; a photo that fails is reported and does not undo it.
+      if (mealPhotos.dirty) {
+        const failures = await mealPhotos.sync(tripId, block.entityId);
+        if (failures > 0) {
+          partialFailure.current = true;
+          toast.error(mealPhotoFailureMessage(failures));
+        }
+      }
     } else if (block.entityType === 'journal') {
       const payload: UpdateJournalEntryInput = {};
       if (nameChanged) payload.title = name || null;
@@ -628,8 +680,52 @@ function InspectorBody({
       if (textChanged('category') && isExpenseCategory(form.category)) payload.category = form.category;
       if (form.date !== seed.date) payload.date = form.date || null;
       if (notesChanged) payload.notes = notesValue;
-      if (Object.keys(payload).length === 0) return true;
-      await expenseService.updateExpense(tripId, block.entityId, payload);
+
+      // Built before saving, so a bad split is refused without half-saving the expense. The split is
+      // sent again when the amount moves, as the full form does, so the shares follow the total.
+      const amountMoved = form.cost.trim() !== seed.cost.trim();
+      let splitInput = null;
+      if (participantKeys.length > 0 && (!sameSplit(splitForm, splitSeed) || amountMoved)) {
+        const hadSplit = Boolean(expense && (expense.paidBy !== null || expense.splits.length > 0));
+        const split = buildSplitInput(splitForm, participantKeys, Number(form.cost), hadSplit);
+        if (!split.ok) {
+          toast.error(split.error);
+          return false;
+        }
+        splitInput = split.input;
+      }
+      // Fixed now: the receipt belongs to the expense saved by this submit.
+      const receipt = receiptFile;
+      const dropReceipt = removeReceipt && !receipt;
+
+      if (Object.keys(payload).length > 0) {
+        await expenseService.updateExpense(tripId, block.entityId, payload);
+      }
+      // Each follow-up runs on its own: one failing never skips the other or loses the expense.
+      if (splitInput) {
+        try {
+          await expenseService.setExpenseSplit(tripId, block.entityId, splitInput);
+        } catch {
+          partialFailure.current = true;
+          toast.error("The expense was saved, but the split couldn't be saved. Edit the expense and try again.");
+        }
+      }
+      if (receipt || dropReceipt) {
+        try {
+          if (receipt) {
+            await expenseService.uploadReceipt(tripId, block.entityId, receipt);
+          } else {
+            await expenseService.deleteReceipt(tripId, block.entityId);
+          }
+        } catch {
+          partialFailure.current = true;
+          toast.error(
+            receipt
+              ? "The expense was saved, but the receipt photo wasn't attached. Edit the expense and try again."
+              : "The expense was saved, but the receipt photo couldn't be removed. Edit the expense and try again."
+          );
+        }
+      }
     }
     return true;
   };
@@ -637,10 +733,15 @@ function InspectorBody({
   const handleSave = () =>
     run(async () => {
       setErrors({});
+      partialFailure.current = false;
       if (fields.name && block.entityType !== 'journal' && !form.name.trim()) {
         failWith({
           name: block.entityType === 'food' ? 'Add a restaurant name.' : 'Add a title before saving.',
         });
+        return;
+      }
+      if (fields.dish && !form.dish.trim()) {
+        failWith({ dish: 'Add a dish.' });
         return;
       }
       // A deadline typed but not yet added is added now, or stops the save with a note on its row.
@@ -652,7 +753,9 @@ function InspectorBody({
         if (deadlineType) await deadlines.apply(block.entityId, form.timezone || null);
         warning.markSaved();
         await invalidateBlockQueries();
-        toast.success(clearDay ? 'Moved to no day yet. Find it in the Triage tray.' : 'Saved');
+        if (!partialFailure.current) {
+          toast.success(clearDay ? 'Moved to no day yet. Find it in the Triage tray.' : 'Saved');
+        }
         setClearDay(false);
         setIsEditing(false);
       } catch (err) {
@@ -660,12 +763,37 @@ function InspectorBody({
       }
     });
 
+  // Picking a dining stop fills in the restaurant and place, but never over what was typed or picked.
+  const pickDiningStop = (activity: Activity | null) =>
+    setForm((current) => ({
+      ...current,
+      activityId: activity?.id ?? null,
+      name: current.name.trim() || !activity ? current.name : activity.name,
+      locationId: current.locationId ?? activity?.locationId ?? null,
+    }));
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     void handleSave();
   };
 
+  const startEditing = () => {
+    if (expense) {
+      const stored = splitStateFromExpense(expense);
+      setSplitForm(stored);
+      setSplitSeed(stored);
+    }
+    setReceiptFile(null);
+    setRemoveReceipt(false);
+    mealPhotos.reset();
+    setIsEditing(true);
+  };
+
   const handleCancel = () => {
+    setSplitForm(splitSeed);
+    setReceiptFile(null);
+    setRemoveReceipt(false);
+    mealPhotos.reset();
     setForm(seed);
     setClearDay(false);
     setErrors({});
@@ -715,6 +843,7 @@ function InspectorBody({
   const dayError = fieldErrorProps(`${uid}-day-error`, errors.date);
   const costError = fieldErrorProps(`${uid}-cost-error`, errors.cost);
   const notesError = fieldErrorProps(`${uid}-notes-error`, errors.notes);
+  const dishError = fieldErrorProps(`${uid}-dish-error`, errors.dish);
   const displayCost = block.raw?.cost ?? block.cost;
   const displayCurrency = block.raw?.currency ?? block.currency ?? defaultCurrency;
 
@@ -732,7 +861,7 @@ function InspectorBody({
         </BadgeHeading>
         <div className="flex items-center gap-2">
           {!isEditing && (
-            <button ref={editButtonRef} type="button" onClick={() => setIsEditing(true)} className="btn-ghost-sm">
+            <button ref={editButtonRef} type="button" onClick={startEditing} className="btn-ghost-sm">
               <Icon name="edit" size={16} />
               Edit
             </button>
@@ -752,6 +881,10 @@ function InspectorBody({
 
       {isEditing ? (
         <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-3 text-sm">
+          {fields.diningStop && (
+            <MealActivityField id={`${uid}-dining-stop`} tripId={tripId} value={form.activityId} onChange={pickDiningStop} />
+          )}
+
           {fields.name && (
             <div>
               <label
@@ -780,7 +913,7 @@ function InspectorBody({
 
           {fields.dish && (
             <div>
-              <label htmlFor={`${uid}-dish`} className={labelClass}>
+              <label htmlFor={`${uid}-dish`} className={`${labelClass} label-required`}>
                 Dish
               </label>
               <input
@@ -788,8 +921,12 @@ function InspectorBody({
                 type="text"
                 value={form.dish}
                 onChange={(e) => setField('dish', e.target.value)}
-                className="input w-full text-sm"
+                aria-required="true"
+                className={`input w-full text-sm ${dishError.errorClass}`}
+                aria-invalid={dishError['aria-invalid']}
+                aria-describedby={dishError['aria-describedby']}
               />
+              <FieldError id={`${uid}-dish-error`} message={errors.dish} />
             </div>
           )}
 
@@ -929,6 +1066,16 @@ function InspectorBody({
             </div>
           )}
 
+          {fields.split && (
+            <ExpenseSplitSection
+              tripId={tripId}
+              state={splitForm}
+              onChange={setSplitForm}
+              total={Number(form.cost) || 0}
+              currency={form.currency}
+            />
+          )}
+
           {fields.place && (
             <div>
               <label htmlFor={`${uid}-place`} className={labelClass}>
@@ -982,6 +1129,26 @@ function InspectorBody({
             />
             <FieldError id={`${uid}-notes-error`} message={errors.notes} />
           </div>
+
+          {fields.receipt && (
+            <ExpenseReceiptField
+              idPrefix={uid}
+              title={itemName}
+              existingPath={expense?.receiptPath ?? null}
+              file={receiptFile}
+              removed={removeReceipt}
+              onPick={(file) => {
+                setReceiptFile(file);
+                setRemoveReceipt(false);
+              }}
+              onRemove={() => {
+                setReceiptFile(null);
+                if (expense?.receiptPath) setRemoveReceipt(true);
+              }}
+            />
+          )}
+
+          {fields.photos && <MealPhotosField idPrefix={uid} tripId={tripId} photos={mealPhotos} disabled={isSubmitting} />}
 
           {deadlineType && (
             <BookingDeadlinesSection
@@ -1045,8 +1212,18 @@ function InspectorBody({
               <dt className="text-slate dark:text-dusk-400">Cost</dt>
               <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
                 {displayCost != null ? formatCurrency(displayCost, displayCurrency) : 'Not set'}
+                {expense && <ExpenseConvertedAmount expense={expense} displayCurrency={defaultCurrency} />}
               </dd>
             </div>
+            {block.entityType === 'food' && block.rating != null && (
+              <div>
+                <dt className="text-slate dark:text-dusk-400">Rating</dt>
+                <dd className="mt-0.5 text-amber-500" aria-label={`${block.rating} out of 5`}>
+                  {ratingStars(block.rating)}
+                </dd>
+              </div>
+            )}
+            {meal?.activityId != null && <MealDiningStopRow tripId={tripId} activityId={meal.activityId} />}
             {(block.place || block.endPlace) && (
               <div className="col-span-2">
                 <dt className="text-slate dark:text-dusk-400">Place</dt>
@@ -1081,7 +1258,14 @@ function InspectorBody({
                 </dd>
               </div>
             )}
+            {expense && <ExpenseViewRows tripId={tripId} expense={expense} />}
           </dl>
+
+          {meal && meal.photos.length > 0 && (
+            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
+              <FoodLogPhotoStrip photos={meal.photos} label={meal.dish || meal.restaurantName} />
+            </div>
+          )}
 
           {block.notes && (
             <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
@@ -1116,17 +1300,6 @@ function InspectorBody({
               <Icon name="delete" size={16} />
               Delete
             </button>
-            {/* The panel does everything for these types. Meals and expenses still lean on their tab. */}
-            {(block.entityType === 'food' || block.entityType === 'expense') && (
-              <button
-                type="button"
-                onClick={() => onOpenLegacyTab(block.legacyTab, block.entityId)}
-                className="btn-link-sm"
-              >
-                <span>Open full form</span>
-                <Icon name="chevronRight" size={16} />
-              </button>
-            )}
           </div>
         </>
       )}

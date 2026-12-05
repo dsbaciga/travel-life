@@ -191,7 +191,6 @@ describe('Inspector flight status', () => {
         block={block}
         dayKey="2027-03-02"
         defaultCurrency="USD"
-        onOpenLegacyTab={vi.fn()}
       />
     );
 
