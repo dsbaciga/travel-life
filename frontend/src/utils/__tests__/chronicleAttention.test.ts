@@ -35,23 +35,50 @@ describe('attentionTarget', () => {
     ).toEqual({ kind: 'day', day: '2026-10-14' });
   });
 
-  it('falls back to the category tab when the date is not a trip day', () => {
+  it('falls back to the stays lens when the date is not a trip day', () => {
     expect(
       attentionTarget(issue({ type: 'missing_lodging', category: 'ACCOMMODATIONS', affectedItems: ['2027-01-01'] }), days)
-    ).toMatchObject({ kind: 'tab', tab: 'lodging' });
+    ).toEqual({ kind: 'lens', lens: 'logistics', label: 'Open stays' });
   });
 
-  it('opens the deadlines tab for a booking deadline', () => {
-    expect(attentionTarget(issue({ type: 'booking_deadline', affectedItems: [3] }), days)).toMatchObject({
-      kind: 'tab',
-      tab: 'deadlines',
+  it('opens Essentials at the deadlines for a booking deadline', () => {
+    expect(attentionTarget(issue({ type: 'booking_deadline', affectedItems: [3] }), days)).toEqual({
+      kind: 'view',
+      view: 'essentials',
+      section: 'deadlines',
+      label: 'Open deadlines',
     });
   });
 
-  it('uses the category tab for issues with no items', () => {
+  it('opens the Places view for a closed place', () => {
+    expect(attentionTarget(issue({ type: 'location_closed', affectedItems: [3] }), days)).toMatchObject({
+      kind: 'view',
+      view: 'places',
+    });
+  });
+
+  it('uses the category lens for issues with no items', () => {
+    expect(attentionTarget(issue({ type: 'x' }), days)).toEqual({
+      kind: 'lens',
+      lens: 'activity',
+      label: 'Open activities',
+    });
     expect(
       attentionTarget(issue({ type: 'missing_transportation', category: 'TRANSPORTATION' }), days)
-    ).toMatchObject({ kind: 'tab', tab: 'transportation' });
+    ).toEqual({ kind: 'lens', lens: 'logistics', label: 'Open transport' });
+  });
+
+  it('opens travel documents for a document issue', () => {
+    expect(attentionTarget(issue({ type: 'passport_expiry', category: 'DOCUMENTS' }), days)).toEqual({
+      kind: 'documents',
+      label: 'Open travel documents',
+    });
+  });
+
+  it('sends a completeness issue to the first day, or nowhere when the trip has none', () => {
+    const missing = issue({ type: 'missing_location', category: 'COMPLETENESS', affectedItems: [] });
+    expect(attentionTarget(missing, days)).toEqual({ kind: 'day', day: '2026-10-14' });
+    expect(attentionTarget(missing, [])).toEqual({ kind: 'none' });
   });
 });
 

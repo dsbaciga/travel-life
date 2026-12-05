@@ -1,5 +1,5 @@
 import type { TripPhase } from '../hooks/useTripPhase';
-import type { ChronicleBlock, ChronicleEntityType } from './dayChronicle';
+import type { ChronicleBlock, ChronicleEntityType, ChronicleLens } from './dayChronicle';
 
 /**
  * The Chronicle's place in the URL, so a link or a return from another tab lands where you were.
@@ -10,10 +10,12 @@ import type { ChronicleBlock, ChronicleEntityType } from './dayChronicle';
  *                         value, is still read as places and rewritten on the next URL update)
  *                         Photos, Budget and Essentials are the other views: `view=photos|budget|essentials`
  *   place=<location id>   the place highlighted in the Places view
+ *   lens=<lens id>        the Whole trip stream narrowed to one kind of item (logistics, activity, food,
+ *                         journal, money, custom); only with the Days view, and absent for "All"
  *   section=<id>          the Essentials section to scroll to (only with `view=essentials`)
  *   phase=plan|go|relive  only when the user overrode the automatic phase
  */
-export const CHRONICLE_URL_PARAMS = ['day', 'item', 'view', 'place', 'section', 'phase'] as const;
+export const CHRONICLE_URL_PARAMS = ['day', 'item', 'view', 'place', 'section', 'lens', 'phase'] as const;
 
 type ChronicleUrlParam = (typeof CHRONICLE_URL_PARAMS)[number];
 
@@ -32,6 +34,19 @@ export const ESSENTIALS_SECTIONS = [
 ] as const;
 export type EssentialsSection = (typeof ESSENTIALS_SECTIONS)[number];
 
+/** Keyed by the lens so a lens added to `ChronicleLens` cannot be forgotten here. "All" is the absence of `lens`. */
+const LENS_PARAM_KEYS: Record<Exclude<ChronicleLens, 'all'>, true> = {
+  logistics: true,
+  activity: true,
+  food: true,
+  journal: true,
+  money: true,
+  custom: true,
+};
+/** The lens ids `lens=` can carry. */
+export const CHRONICLE_LENS_PARAMS = Object.keys(LENS_PARAM_KEYS) as Array<Exclude<ChronicleLens, 'all'>>;
+export type ChronicleLensParam = (typeof CHRONICLE_LENS_PARAMS)[number];
+
 export interface ChronicleItemRef {
   type: ChronicleEntityType;
   id: number;
@@ -43,6 +58,7 @@ export interface ChronicleUrlState {
   view: ChronicleView | null;
   place: number | null;
   section: EssentialsSection | null;
+  lens: ChronicleLensParam | null;
   phase: TripPhase | null;
 }
 
@@ -93,7 +109,15 @@ export interface ParsedChronicleUrl {
 
 /** Reads the Chronicle's params. A value that does not parse is left out and listed in `invalid`. */
 export function parseChronicleUrlState(params: URLSearchParams): ParsedChronicleUrl {
-  const state: ChronicleUrlState = { day: null, item: null, view: null, place: null, section: null, phase: null };
+  const state: ChronicleUrlState = {
+    day: null,
+    item: null,
+    view: null,
+    place: null,
+    section: null,
+    lens: null,
+    phase: null,
+  };
   const invalid: ChronicleUrlParam[] = [];
 
   const day = params.get('day');
@@ -121,6 +145,11 @@ export function parseChronicleUrlState(params: URLSearchParams): ParsedChronicle
   if (section !== null) {
     if ((ESSENTIALS_SECTIONS as readonly string[]).includes(section)) state.section = section as EssentialsSection;
     else invalid.push('section');
+  }
+  const lens = params.get('lens');
+  if (lens !== null) {
+    if ((CHRONICLE_LENS_PARAMS as readonly string[]).includes(lens)) state.lens = lens as ChronicleLensParam;
+    else invalid.push('lens');
   }
   const phase = params.get('phase');
   if (phase !== null) {
@@ -150,6 +179,7 @@ export function applyChronicleUrlState(
   if ('view' in patch) set('view', patch.view ?? null);
   if ('place' in patch) set('place', patch.place != null ? String(patch.place) : null);
   if ('section' in patch) set('section', patch.section ?? null);
+  if ('lens' in patch) set('lens', patch.lens ?? null);
   if ('phase' in patch) set('phase', patch.phase ?? null);
   return next;
 }

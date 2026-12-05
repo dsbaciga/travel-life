@@ -89,7 +89,7 @@ router.use(searchLimiter);
  *                             description: Date in the item's own timezone, plus city or detail
  *                           url:
  *                             type: string
- *                             description: "In-app link, e.g. /trips/3?tab=lodging&edit=9 or /trips/3?tab=photos&photo=10"
+ *                             description: "In-app link, e.g. /trips/3?item=lodging-9 or /trips/3?view=photos&photo=10"
  *                           thumbnail:
  *                             type: string
  *                           date:

@@ -19,10 +19,8 @@ interface CaptureOption {
   icon: IconName;
   /** If set, opens the unified TripItemComposerModal in-place instead of navigating away. */
   composerType?: ComposerItemType;
-  /** Trip-detail tab fallback (used for Photos uploader). */
-  tab?: string;
-  /** Whether the destination tab needs ?action=new to open its create form. */
-  opensForm?: boolean;
+  /** The Chronicle view to open instead, with its add form or dialog already open. */
+  view?: 'places' | 'photos';
 }
 
 const CAPTURE_OPTIONS: CaptureOption[] = [
@@ -73,15 +71,14 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
     label: 'Place',
     hint: 'A place you visited',
     icon: 'place',
-    tab: 'places',
-    opensForm: true,
+    view: 'places',
   },
   {
     id: 'photos',
     label: 'Photos',
     hint: 'Upload from camera roll',
     icon: 'photo',
-    tab: 'photos',
+    view: 'photos',
   },
 ];
 
@@ -160,13 +157,11 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
       onClose();
       return;
     }
-    if (option.tab) {
-      if (option.tab === 'places') {
-        // The Chronicle opens the Places view.
-        navigate(tripLinks.placeUrl(trip.id));
-      } else {
-        navigate(`${tripLinks.tabUrl(trip.id, option.tab)}${option.opensForm ? '&action=new' : ''}`);
-      }
+    if (option.view) {
+      // Places opens with the add-place form, Photos with the Add photos dialog.
+      navigate(
+        tripLinks.viewUrl(trip.id, option.view, { action: option.view === 'places' ? 'new' : 'upload' })
+      );
       onClose();
     }
   };

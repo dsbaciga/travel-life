@@ -661,15 +661,15 @@ Each result is `{ id, type, title, subtitle?, url, thumbnail?, date?, tripId?, t
 | `type` | Matches | `url` |
 |--------|---------|-------|
 | `trip` | title, description, trip type | `/trips/:id` |
-| `activity` | name, booking reference | `/trips/:tripId?tab=activities&edit=:id` |
-| `transportation` | from and to text, carrier, flight or vehicle number, booking reference | `/trips/:tripId?tab=transportation&edit=:id` |
-| `lodging` | name, confirmation number | `/trips/:tripId?tab=lodging&edit=:id` |
-| `custom` | name, confirmation number | `/trips/:tripId?tab=custom&edit=:id` |
-| `food` | restaurant, dish | `/trips/:tripId?tab=food-log&edit=:id` |
-| `expense` | description | `/trips/:tripId?tab=budget&edit=:id` |
-| `location` | name, address, city, notes | `/trips/:tripId?tab=cities&highlight=:id` |
-| `journal` | title, content | `/trips/:tripId?tab=journal&edit=:id` |
-| `photo` | caption | `/trips/:tripId?tab=photos&photo=:id` (opens the lightbox) |
+| `activity` | name, booking reference | `/trips/:tripId?item=activity-:id` |
+| `transportation` | from and to text, carrier, flight or vehicle number, booking reference | `/trips/:tripId?item=transportation-:id` |
+| `lodging` | name, confirmation number | `/trips/:tripId?item=lodging-:id` |
+| `custom` | name, confirmation number | `/trips/:tripId?item=custom-:id` |
+| `food` | restaurant, dish | `/trips/:tripId?item=food-:id` |
+| `expense` | description | `/trips/:tripId?item=expense-:id` |
+| `location` | name, address, city, notes | `/trips/:tripId?view=places&place=:id` |
+| `journal` | title, content | `/trips/:tripId?item=journal-:id` |
+| `photo` | caption | `/trips/:tripId?view=photos&photo=:id` (opens the lightbox) |
 | `trip-series` | name, description | `/trip-series/:id` |
 
 ### Collaboration

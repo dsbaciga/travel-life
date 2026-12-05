@@ -2,17 +2,18 @@ import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 
 /**
- * Open a Manager's create form when the URL carries `?action=new`.
+ * Open a view's create form or dialog when the URL carries `?action=new` (or another one-shot
+ * action value).
  *
- * The mobile capture sheet navigates straight to a trip tab with this param so
- * "Log → Journal entry" lands in the editor rather than on a list the user then
- * has to find an Add button on. The param is cleared as soon as it is consumed
- * so a refresh or back-navigation does not reopen the form.
+ * The mobile capture sheet navigates straight to a trip view with this param so "Place" and
+ * "Photos" land in the add form rather than on a list the user then has to find an Add button
+ * on. The param is cleared as soon as it is consumed so a refresh or back-navigation does not
+ * reopen the form.
  *
- * @param openCreateForm - Manager callback that opens its blank create form.
- * @param options.enabled - Gate for tab-scoped Managers: pass `false` while the
- *   Manager's tab is not visible so an inactive tab does not swallow the param.
- *   Defaults to `true`.
+ * @param openCreateForm - Callback that opens the blank create form or dialog.
+ * @param options.enabled - Gate for views that cannot act yet (for example while the viewer's
+ *   edit access is still loading): pass `false` and the param waits. Defaults to `true`.
+ * @param options.action - The `action` value to react to. Defaults to `new`.
  *
  * @example
  * ```typescript
@@ -21,9 +22,9 @@ import { useSearchParams } from 'react-router';
  */
 export function useCreateFromUrlParam(
   openCreateForm: () => void,
-  options: { enabled?: boolean } = {}
+  options: { enabled?: boolean; action?: string } = {}
 ): void {
-  const { enabled = true } = options;
+  const { enabled = true, action = 'new' } = options;
   const [searchParams, setSearchParams] = useSearchParams();
 
   // The Manager's callback identity changes between renders in several
@@ -33,7 +34,7 @@ export function useCreateFromUrlParam(
   openRef.current = openCreateForm;
 
   useEffect(() => {
-    if (!enabled || searchParams.get('action') !== 'new') return;
+    if (!enabled || searchParams.get('action') !== action) return;
 
     setSearchParams(
       (prev) => {
@@ -45,5 +46,5 @@ export function useCreateFromUrlParam(
     );
 
     openRef.current();
-  }, [enabled, searchParams, setSearchParams]);
+  }, [enabled, action, searchParams, setSearchParams]);
 }

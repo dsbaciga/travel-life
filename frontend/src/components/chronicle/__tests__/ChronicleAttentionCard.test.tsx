@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router';
 import ChronicleAttentionCard from '../ChronicleAttentionCard';
 import type { ValidationIssue, ValidationResult } from '../../../types/trip';
 
@@ -33,6 +34,11 @@ function result(issues: ValidationIssue[]): ValidationResult {
   return { tripId: 10, status: 'potential_issues', issuesByCategory: byCategory, totalIssues: issues.length, activeIssues: issues.length, dismissedIssues: 0 };
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
 function setup() {
   const props = {
     tripId: 10,
@@ -40,13 +46,17 @@ function setup() {
     blockDay: vi.fn((key: string) => (key === 'activity-7' ? '2027-03-02' : null)),
     onSelectBlock: vi.fn(),
     onSelectDay: vi.fn(),
-    onOpenLegacyTab: vi.fn(),
+    onShowLens: vi.fn(),
+    onOpenView: vi.fn(),
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <ChronicleAttentionCard {...props} />
-    </QueryClientProvider>
+    <MemoryRouter initialEntries={['/trips/10']}>
+      <QueryClientProvider client={client}>
+        <ChronicleAttentionCard {...props} />
+        <LocationProbe />
+      </QueryClientProvider>
+    </MemoryRouter>
   );
   return props;
 }
@@ -100,7 +110,7 @@ describe('ChronicleAttentionCard', () => {
     expect(screen.queryByTestId('chronicle-attention')).not.toBeInTheDocument();
   });
 
-  it('links a conflict to its block, a missing night to its day and a deadline to its tab', async () => {
+  it('links a conflict to its block, a missing night to its day and a deadline to Essentials', async () => {
     const user = userEvent.setup();
     mocks.validateTrip.mockResolvedValue(result([conflict, lodging, deadline]));
     const props = setup();
@@ -113,7 +123,58 @@ describe('ChronicleAttentionCard', () => {
     expect(props.onSelectDay).toHaveBeenCalledWith('2027-03-01');
 
     await user.click(screen.getByRole('button', { name: /^Open deadlines/ }));
-    expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
+    expect(props.onOpenView).toHaveBeenCalledWith('essentials', 'deadlines');
+  });
+
+  it('shows a lens for an activity that is not in the stream, and opens travel documents in Settings', async () => {
+    const user = userEvent.setup();
+    const stray = issue({
+      id: 'missing_location:99',
+      type: 'missing_location',
+      message: 'Hike has no location',
+      affectedItems: [99],
+    });
+    const passport = issue({
+      id: 'passport_expiry:1',
+      category: 'DOCUMENTS',
+      type: 'passport_expiry',
+      message: 'Passport expires before the trip ends',
+    });
+    mocks.validateTrip.mockResolvedValue(result([stray, passport]));
+    const props = setup();
+    await user.click(await screen.findByRole('button', { name: '2 things need attention' }));
+
+    await user.click(screen.getByRole('button', { name: /^Open activities/ }));
+    expect(props.onShowLens).toHaveBeenCalledWith('activity');
+
+    await user.click(screen.getByRole('button', { name: /^Open travel documents/ }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/settings?tab=documents');
+  });
+
+  it('shows no link for a completeness issue on a trip with no days', async () => {
+    const user = userEvent.setup();
+    mocks.validateTrip.mockResolvedValue(
+      result([issue({ id: 'empty_days:x', category: 'COMPLETENESS', type: 'empty_days', message: 'Empty days' })])
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <ChronicleAttentionCard
+            tripId={10}
+            days={[]}
+            blockDay={() => null}
+            onSelectBlock={vi.fn()}
+            onSelectDay={vi.fn()}
+            onShowLens={vi.fn()}
+            onOpenView={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+    await user.click(await screen.findByRole('button', { name: '1 thing needs attention' }));
+    expect(screen.getByText('Empty days')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Go to day/ })).not.toBeInTheDocument();
   });
 
   it('dismisses with the existing API, splitting the issue id', async () => {

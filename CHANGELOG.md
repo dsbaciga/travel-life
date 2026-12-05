@@ -37,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Journal, Food log and Custom in the Essentials Quick access list now open the whole trip through a filter** (Journal, Meals, Custom) instead of the old tabs, and **Photo timeline** opens the Photos view. The **Timeline** entry and the two **Overview** buttons are gone.
 - **Clearer auto-linking of photos.** The Photos tab button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).
 
+- **Old trip links keep working, and every link now opens the trip page itself.** A bookmark or shared link to an old tab (`?tab=photos`, `?tab=budget`, `?tab=activities&edit=12` and the rest) opens the matching place in the trip page: Places, Photos, Budget, the right Essentials section, the whole trip through the matching filter, or the item itself. Search results open the item directly (and a place or photo in its own view), and the trip cards, planning checklist, trip health notes, the phone's Add menu and the entity pop-ups link there too. Travel-document notes in trip health open Settings. The Add menu's **Place** opens the add-place form and **Photos** opens the Add photos dialog.
+- **A filter can be in the link.** The whole-trip view now keeps its filter in the address (`?lens=journal`), so you can bookmark or share it.
+
+### Removed
+
+- **The "You are in the full editor" banner and "Back to Chronicle" buttons** are gone, since nothing opens the old tab views any more.
+
 ## [9.0.3] - 2026-12-05
 
 ### Changed

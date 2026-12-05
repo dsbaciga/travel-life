@@ -10,7 +10,7 @@ import { getTripLength } from '../../hooks/useActiveTrip';
 import { formatDateOnly } from '../../utils/timezone';
 import { formatTripDates } from '../../utils/dateFormat';
 import { getTripStatusBadgeClasses } from '../../utils/statusColors';
-import { buildTripTabUrl } from '../../utils/tripLinks';
+import { buildTripLensUrl, buildTripViewUrl } from '../../utils/tripLinks';
 
 interface PlanningTripCardProps {
   trip: Trip;
@@ -123,7 +123,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add places',
       done: locationCount > 0,
       icon: 'place',
-      to: buildTripTabUrl(trip.id, 'places'),
+      to: buildTripViewUrl(trip.id, 'places'),
     },
     {
       key: 'transport',
@@ -134,7 +134,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add transport',
       done: transportCount > 0,
       icon: 'transit',
-      to: buildTripTabUrl(trip.id, 'transportation'),
+      to: buildTripLensUrl(trip.id, 'logistics'),
     },
     {
       key: 'lodging',
@@ -145,7 +145,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add stays',
       done: lodgingCount > 0,
       icon: 'stay',
-      to: buildTripTabUrl(trip.id, 'lodging'),
+      to: buildTripLensUrl(trip.id, 'logistics'),
     },
     {
       key: 'activities',
@@ -156,7 +156,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add activities',
       done: activityCount > 0,
       icon: 'activity',
-      to: buildTripTabUrl(trip.id, 'activities'),
+      to: buildTripLensUrl(trip.id, 'activity'),
     },
     {
       key: 'checklists',
@@ -167,7 +167,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           : 'Add checklist',
       done: checklistTotals.total > 0 && checklistTotals.checked === checklistTotals.total,
       icon: 'checklist',
-      to: buildTripTabUrl(trip.id, 'checklists'),
+      to: buildTripViewUrl(trip.id, 'essentials', { section: 'checklists' }),
     },
   ];
 
@@ -281,7 +281,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
           )}
           {trip.budget != null && (
             <Link
-              to={buildTripTabUrl(trip.id, 'budget')}
+              to={buildTripViewUrl(trip.id, 'budget')}
               className="inline-flex items-center gap-1.5 text-slate dark:text-dusk-300 hover:text-primary-600 dark:hover:text-gold"
             >
               <Icon name="budget" size={16} />

@@ -10,7 +10,6 @@ import type { Location } from '../../types/location';
 import type { JournalEntry } from '../../types/journalEntry';
 import type { Checklist } from '../../types/checklist';
 import type { Companion } from '../../types/companion';
-import type { TabId } from '../trip-detail/tripDetailTabs';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
@@ -128,8 +127,6 @@ interface TripChronicleViewProps {
   totalPhotosCount: number;
   budgetData?: BudgetSummarySlice | null;
   onToggleChecklistItem: (checklistId: number, itemId: number, completed: boolean) => Promise<void>;
-  /** Escape hatch to open any specialized legacy view (e.g. full Photos/Immich, Budget, Edit). */
-  onOpenLegacyTab: (tab: TabId, editId?: number) => void;
   onShare: () => void;
 }
 
@@ -254,7 +251,6 @@ export default function TripChronicleView({
   totalPhotosCount,
   budgetData,
   onToggleChecklistItem,
-  onOpenLegacyTab,
   onShare,
 }: TripChronicleViewProps) {
   const queryClient = useQueryClient();
@@ -500,6 +496,8 @@ export default function TripChronicleView({
     const remove = new Set(parsedUrl.invalid);
     if (urlState.place !== null && urlState.view !== 'places') remove.add('place');
     if (urlState.section !== null && urlState.view !== 'essentials') remove.add('section');
+    // A lens narrows the Days stream, so it means nothing beside another view.
+    if (urlState.lens !== null && urlState.view !== null) remove.add('lens');
     const hasLegacyView = searchParams.get('view') === 'cities';
     if (remove.size > 0 || hasLegacyView) {
       // Also rewrites an old `view=cities` to `view=places`.
@@ -508,6 +506,33 @@ export default function TripChronicleView({
       });
     }
   }, [parsedUrl, urlState, searchParams, setSearchParams]);
+
+  // `?lens=` arrives (or changes): show the whole trip narrowed to that lens, as the Essentials quick
+  // links do. Read once per value, so picking another lens by hand is not undone by the old URL.
+  const appliedUrlLens = useRef<ChronicleUrlState['lens']>(null);
+  useEffect(() => {
+    if (urlState.lens === appliedUrlLens.current) return;
+    appliedUrlLens.current = urlState.lens;
+    if (urlState.lens === null || urlState.view !== null) return;
+    setViewMode('trip');
+    setLens(urlState.lens);
+    setSelectMode(false);
+    setSelectedBulkKeys(new Set());
+    setMobileSurface('stream');
+  }, [urlState.lens, urlState.view]);
+
+  // ...and the other way: while a lens is on in the whole-trip stream it stays in the URL, and
+  // choosing another lens or view mode updates or clears it. Only a change made here writes, so the
+  // URL value that has not been applied yet is never cleared by the state it is about to replace.
+  const lensInUrl = isDaysView && viewMode === 'trip' && lens !== 'all' ? lens : null;
+  const lastLensInUrl = useRef<ChronicleUrlState['lens']>(lensInUrl);
+  useEffect(() => {
+    if (lensInUrl === lastLensInUrl.current) return;
+    lastLensInUrl.current = lensInUrl;
+    if (lensInUrl === urlState.lens) return;
+    appliedUrlLens.current = lensInUrl;
+    updateUrl({ lens: lensInUrl });
+  }, [lensInUrl, urlState.lens, updateUrl]);
 
   // Depend on the day keys' content, not the array identity: a background
   // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
@@ -1053,7 +1078,7 @@ export default function TripChronicleView({
 
   // A "Next bookings" row: go to the booking's day and open it in Details. A stay opens on its check-in day.
   const handleOpenBooking = (booking: BookingRow) => {
-    const key = chronicleBlockKey(booking.tab, booking.entityId);
+    const key = chronicleBlockKey(booking.entityType, booking.entityId);
     const day = dayKeyInTimezone(booking.at, booking.timezone);
     if (key && day && days.includes(day)) handleJumpToBlock(day, key);
   };
@@ -1581,7 +1606,8 @@ export default function TripChronicleView({
           blockDay={(key) => blockDayByKey.get(key) ?? null}
           onSelectBlock={handleJumpToBlock}
           onSelectDay={handleJumpToDay}
-          onOpenLegacyTab={onOpenLegacyTab}
+          onShowLens={handleShowLens}
+          onOpenView={(view, section) => handleChangeBrowse(view, section ?? null)}
         />
       }
     />

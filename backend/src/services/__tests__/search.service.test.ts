@@ -196,7 +196,7 @@ describe('SearchService', () => {
       expect(result.results[0].tripId).toBe(1);
       expect(result.results[0].tripTitle).toBe('Paris Trip');
       // Places live in the Cities view; the link opens it on that place.
-      expect(result.results[0].url).toBe('/trips/1?tab=cities&highlight=5');
+      expect(result.results[0].url).toBe('/trips/1?view=places&place=5');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
   });
@@ -228,7 +228,7 @@ describe('SearchService', () => {
       expect(result.results[0].type).toBe('journal');
       expect(result.results[0].title).toBe('Day at the Museum');
       // Opens the journal tab's editor, not a route that does not exist.
-      expect(result.results[0].url).toBe('/trips/1?tab=journal&edit=3');
+      expect(result.results[0].url).toBe('/trips/1?item=journal-3');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
 
@@ -283,7 +283,7 @@ describe('SearchService', () => {
       expect(result.results[0].type).toBe('photo');
       expect(result.results[0].title).toBe('Sunset at the beach');
       expect(result.results[0].thumbnail).toBe('/uploads/thumb.jpg');
-      expect(result.results[0].url).toBe('/trips/1?tab=photos&photo=10');
+      expect(result.results[0].url).toBe('/trips/1?view=photos&photo=10');
       expect(mockPrisma.trip.findMany).not.toHaveBeenCalled();
     });
 
@@ -468,7 +468,7 @@ describe('SearchService', () => {
       const result = await searchService.globalSearch(1, { q: 'sushi', type: 'activity', limit: '20' });
       expect(result.results[0]).toMatchObject({
         type: 'activity', id: 7, tripId: 3, tripTitle: 'Japan', title: 'Sushi class',
-        subtitle: 'Mar 4, 2026 · Tokyo', url: '/trips/3?tab=activities&edit=7',
+        subtitle: 'Mar 4, 2026 · Tokyo', url: '/trips/3?item=activity-7',
       });
       const args = mockPrisma.activity.findMany.mock.calls[0][0];
       expect(args.where.trip).toEqual({ userId: 1 });
@@ -488,7 +488,7 @@ describe('SearchService', () => {
       expect(result.results[0]).toMatchObject({
         type: 'transportation', title: 'SFO → NRT',
         subtitle: 'Mar 1, 2026 · Flight · ANA · NH7',
-        url: '/trips/3?tab=transportation&edit=8',
+        url: '/trips/3?item=transportation-8',
       });
       const fields = mockPrisma.transportation.findMany.mock.calls[0][0].where.OR
         .map((c: Record<string, unknown>) => Object.keys(c)[0]);
@@ -508,7 +508,7 @@ describe('SearchService', () => {
       const result = await searchService.globalSearch(1, { q: 'zx9', type: 'lodging', limit: '20' });
       expect(result.results[0]).toMatchObject({
         type: 'lodging', title: 'Park Hotel', subtitle: 'Mar 3, 2026 · Tokyo',
-        url: '/trips/3?tab=lodging&edit=9',
+        url: '/trips/3?item=lodging-9',
       });
     });
 
@@ -521,7 +521,7 @@ describe('SearchService', () => {
       ]);
       const result = await searchService.globalSearch(1, { q: 'rail', type: 'custom', limit: '20' });
       expect(result.results[0]).toMatchObject({
-        type: 'custom', title: 'Rail pass pickup', url: '/trips/3?tab=custom&edit=11',
+        type: 'custom', title: 'Rail pass pickup', url: '/trips/3?item=custom-11',
       });
       expect(result.results[0].subtitle).toBeUndefined();
     });
@@ -536,7 +536,7 @@ describe('SearchService', () => {
       const result = await searchService.globalSearch(1, { q: 'ramen', type: 'food', limit: '20' });
       expect(result.results[0]).toMatchObject({
         type: 'food', title: 'Ichiran', subtitle: 'Tonkotsu ramen · Mar 4, 2026',
-        url: '/trips/3?tab=food-log&edit=12',
+        url: '/trips/3?item=food-12',
       });
     });
 
@@ -550,7 +550,7 @@ describe('SearchService', () => {
       const result = await searchService.globalSearch(1, { q: 'taxi', type: 'expense', limit: '20' });
       expect(result.results[0]).toMatchObject({
         type: 'expense', title: 'Taxi to hotel', subtitle: 'Mar 2, 2026',
-        url: '/trips/3?tab=budget&edit=13',
+        url: '/trips/3?item=expense-13',
       });
     });
 

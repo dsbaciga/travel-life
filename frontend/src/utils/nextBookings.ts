@@ -3,8 +3,9 @@ import type { Lodging } from '../types/lodging';
 
 export interface BookingRow {
   key: string;
-  tab: 'transportation' | 'lodging';
-  /** The booking's id, with `tab` naming its kind, so a caller can open the item itself. */
+  /** The kind of booking; with `entityId` it names the item itself, so a caller can open it. */
+  entityType: 'transportation' | 'lodging';
+  /** The booking's id. */
   entityId: number;
   title: string;
   detail: string | null;
@@ -31,7 +32,7 @@ export function nextBookings(
     const to = leg.toLocation?.name || leg.toLocationName;
     rows.push({
       key: `t-${leg.id}`,
-      tab: 'transportation',
+      entityType: 'transportation',
       entityId: leg.id,
       title: from && to ? `${from} to ${to}` : titleCase(leg.type),
       detail:
@@ -47,7 +48,7 @@ export function nextBookings(
     if (!stay.checkInDate || Date.parse(stay.checkInDate) < now) continue;
     rows.push({
       key: `l-${stay.id}`,
-      tab: 'lodging',
+      entityType: 'lodging',
       entityId: stay.id,
       title: stay.name,
       detail: `${titleCase(stay.type)} · check in`,

@@ -291,7 +291,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
             )}
             {counts.photos > 0 && (
               <Link
-                to={tripLinks.tabUrl(trip.id, 'photos')}
+                to={tripLinks.viewUrl(trip.id, 'photos')}
                 className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-accent-600 dark:hover:text-gold transition-colors"
                 title={`${counts.photos} photo${counts.photos !== 1 ? 's' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}
@@ -302,7 +302,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
             )}
             {counts.transportation > 0 && (
               <Link
-                to={tripLinks.tabUrl(trip.id, 'transportation')}
+                to={tripLinks.lensUrl(trip.id, 'logistics')}
                 className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-green-600 dark:hover:text-green-300 transition-colors"
                 title={`${counts.transportation} transport`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}

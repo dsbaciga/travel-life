@@ -1,26 +1,45 @@
 import type { ValidationIssue, ValidationIssueCategory } from '../types/trip';
-import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
-/** Where an issue's link goes: a block on its day, a whole day, or a tab. */
+/** Where an issue's link goes: a block on its day, a whole day, a lens or view of the trip, or Settings. */
 export type AttentionTarget =
   | { kind: 'block'; key: string }
   | { kind: 'day'; day: string }
-  | { kind: 'tab'; tab: TabId; label: string };
+  /** The whole-trip stream narrowed to activities (`activity`) or to transport and stays (`logistics`). */
+  | { kind: 'lens'; lens: 'activity' | 'logistics'; label: string }
+  | { kind: 'view'; view: 'places' | 'essentials'; section?: 'deadlines'; label: string }
+  /** The Travel Documents section of Settings. */
+  | { kind: 'documents'; label: string }
+  /** Nothing in the trip to open: show no link. */
+  | { kind: 'none' };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Travel documents live in Settings, which a tab link cannot reach, so those issues open the overview.
-const CATEGORY_TABS: Record<ValidationIssueCategory, { tab: TabId; label: string }> = {
-  SCHEDULE: { tab: 'activities', label: 'Open activities' },
-  ACCOMMODATIONS: { tab: 'lodging', label: 'Open stays' },
-  TRANSPORTATION: { tab: 'transportation', label: 'Open transport' },
-  COMPLETENESS: { tab: 'dashboard', label: 'Open overview' },
-  DOCUMENTS: { tab: 'dashboard', label: 'Open overview' },
-};
+/** Travel documents live in Settings, not on the trip page. */
+export const TRAVEL_DOCUMENTS_PATH = '/settings?tab=documents';
+
+/**
+ * Where an issue goes when its own item or day does not resolve: the lens that lists that kind of
+ * item. Documents open Settings. Completeness issues are about the trip as a whole, so they open its
+ * first day, or nothing when the trip has no days.
+ */
+export function categoryTarget(category: ValidationIssueCategory, days: string[]): AttentionTarget {
+  switch (category) {
+    case 'SCHEDULE':
+      return { kind: 'lens', lens: 'activity', label: 'Open activities' };
+    case 'ACCOMMODATIONS':
+      return { kind: 'lens', lens: 'logistics', label: 'Open stays' };
+    case 'TRANSPORTATION':
+      return { kind: 'lens', lens: 'logistics', label: 'Open transport' };
+    case 'DOCUMENTS':
+      return { kind: 'documents', label: 'Open travel documents' };
+    case 'COMPLETENESS':
+      return days.length > 0 ? { kind: 'day', day: days[0] } : { kind: 'none' };
+  }
+}
 
 /**
  * The issue's first affected item as a Chronicle target. `days` is the trip's day list; a date the
- * trip has no day for falls back to the issue's category tab.
+ * trip has no day for falls back to the issue's category (see `categoryTarget`).
  */
 export function attentionTarget(issue: ValidationIssue, days: string[]): AttentionTarget {
   const first = issue.affectedItems?.[0];
@@ -42,13 +61,13 @@ export function attentionTarget(issue: ValidationIssue, days: string[]): Attenti
       if (asDay) return { kind: 'day', day: asDay };
       break;
     case 'booking_deadline':
-      return { kind: 'tab', tab: 'deadlines', label: 'Open deadlines' };
+      return { kind: 'view', view: 'essentials', section: 'deadlines', label: 'Open deadlines' };
     case 'location_closed':
-      return { kind: 'tab', tab: 'places', label: 'Open places' };
+      return { kind: 'view', view: 'places', label: 'Open places' };
     default:
       break;
   }
-  return { kind: 'tab', ...CATEGORY_TABS[issue.category] };
+  return categoryTarget(issue.category, days);
 }
 
 /** An issue id is `type:key`; the dismiss API wants the two halves apart. */

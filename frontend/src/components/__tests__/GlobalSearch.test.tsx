@@ -5,7 +5,7 @@
  * - GS-002: arrow keys walk the grouped order and Enter opens the highlighted result
  * - GS-003: on a Chronicle trip page the palette offers "Add to today" and posts a compose command
  * - GS-004: typing a day number offers "Add to day N" / "Go to day N"
- * - GS-005: no trip actions off a trip page or on a `?tab=` view
+ * - GS-005: no trip actions off a trip page
  * - GS-007: falls back to IndexedDB offline search when network/offline error occurs
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -38,8 +38,8 @@ import GlobalSearch from '../GlobalSearch';
 import { useTripCommandStore } from '../../store/tripCommandStore';
 
 const RESULTS: SearchResult[] = [
-  { id: 1, type: 'photo', title: 'Sunset', subtitle: 'Mar 3, 2026', tripId: 5, tripTitle: 'Japan', url: '/trips/5?tab=photos&photo=1' },
-  { id: 2, type: 'lodging', title: 'Park Hotel', subtitle: 'Mar 2, 2026 · Tokyo', tripId: 5, tripTitle: 'Japan', url: '/trips/5?tab=lodging&edit=2' },
+  { id: 1, type: 'photo', title: 'Sunset', subtitle: 'Mar 3, 2026', tripId: 5, tripTitle: 'Japan', url: '/trips/5?view=photos&photo=1' },
+  { id: 2, type: 'lodging', title: 'Park Hotel', subtitle: 'Mar 2, 2026 · Tokyo', tripId: 5, tripTitle: 'Japan', url: '/trips/5?item=lodging-2' },
   { id: 3, type: 'trip', title: 'Japan', subtitle: 'Planning', url: '/trips/5' },
 ];
 
@@ -81,7 +81,6 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('Mar 2, 2026 · Tokyo · Japan')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Park Hotel'));
-    // Rebuilt from the result's type and id for the Chronicle (the server URL is the tab one).
     expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?item=lodging-2');
   });
 
@@ -98,7 +97,7 @@ describe('GlobalSearch', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?tab=photos&photo=1');
+    expect(screen.getByTestId('location')).toHaveTextContent('/trips/5?view=photos&photo=1');
   });
 
   it('GS-003: "Add to today" posts a compose command for the open trip', async () => {
@@ -122,14 +121,9 @@ describe('GlobalSearch', () => {
     );
   });
 
-  it('GS-005: no trip actions off a trip page or on a tab view', async () => {
-    const { unmount } = renderPalette('/trips');
+  it('GS-005: no trip actions off a trip page', async () => {
+    renderPalette('/trips');
     expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
-    unmount();
-
-    const tab = renderPalette('/trips/5?tab=journal');
-    expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
-    tab.unmount();
   });
 
   it('GS-007: falls back to IndexedDB offline search when online search fails with a network error', async () => {

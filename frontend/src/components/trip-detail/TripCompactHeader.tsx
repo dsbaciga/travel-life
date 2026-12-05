@@ -45,7 +45,7 @@ interface TripCompactHeaderProps {
  * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. The cover photo shows as a small thumbnail beside the title and in full at the top of the disclosure. A full-editor visit (`?tab=`) keeps the full `TripHeroHeader`, which uses it as the background.
+ * the page. The cover photo shows as a small thumbnail beside the title and in full at the top of the disclosure.
  */
 export default function TripCompactHeader({
   trip,

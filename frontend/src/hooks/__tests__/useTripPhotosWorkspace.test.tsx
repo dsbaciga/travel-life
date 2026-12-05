@@ -7,6 +7,8 @@
  * - TPW-003: Loads the Immich asset ids only when asked
  * - TPW-004: Reads the ?photo= deep link and clears it once handled
  * - TPW-005: Changing the sort reloads the open list with the new sort
+ * - TPW-006: Reads the ?album= deep link once and clears it
+ * - TPW-007: Leaves the ?album= link alone while not enabled
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -91,6 +93,19 @@ describe('useTripPhotosWorkspace', () => {
     act(() => result.current.workspace.handleOpenPhotoHandled());
     await waitFor(() => expect(result.current.workspace.openPhotoId).toBeNull());
     expect(result.current.location.search).toBe('?view=photos&day=2027-03-01');
+  });
+
+  it('TPW-006: reads the ?album= deep link once, selects that album and clears the param', async () => {
+    mocks.getAlbumById.mockResolvedValue({ photos: [], total: 0, hasMore: false });
+    const { result } = renderWorkspace({ enabled: true }, '/trips/5?view=photos&album=7&day=2027-03-01');
+    await waitFor(() => expect(result.current.workspace.selectedAlbumId).toBe(7));
+    expect(result.current.location.search).toBe('?view=photos&day=2027-03-01');
+  });
+
+  it('TPW-007: leaves the ?album= link for the instance that shows the photos', async () => {
+    const { result } = renderWorkspace({ enabled: false }, '/trips/5?view=photos&album=7');
+    expect(result.current.workspace.selectedAlbumId).toBeNull();
+    expect(result.current.location.search).toBe('?view=photos&album=7');
   });
 
   it('TPW-005: changing the sort reloads the open list with the new sort', async () => {

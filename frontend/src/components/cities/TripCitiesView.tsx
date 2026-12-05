@@ -239,8 +239,8 @@ export default function TripCitiesView({
     paramName: useUrlParams ? 'edit' : 'citiesViewEdit',
   });
 
-  // `?action=new` (the mobile capture sheet's "Place") opens the Saved place form.
-  useCreateFromUrlParam(() => setForm({ open: true, place: null }), { enabled: useUrlParams });
+  // `?action=new` (the mobile capture sheet's "Place") opens the Saved place form, in the Chronicle and out.
+  useCreateFromUrlParam(() => setForm({ open: true, place: null }));
 
   // Scroll to the place a `?highlight=` link points at once its card is on the page.
   useEffect(() => {

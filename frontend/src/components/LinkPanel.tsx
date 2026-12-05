@@ -3,7 +3,7 @@ import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { tripLinks, type ChronicleItemType } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 import toast from 'react-hot-toast';
 import entityLinkService from '../services/entityLink.service';
 import { useInvalidateEntityLinks } from '../hooks/useInvalidateEntityLinks';
@@ -22,20 +22,11 @@ import type {
 import {
   ENTITY_TYPE_CONFIG,
   ENTITY_TYPE_DISPLAY_ORDER,
-  ENTITY_TYPE_TO_TAB,
+  TRIP_ITEM_TYPE_FOR_ENTITY,
   getEntityColorClasses,
   getRelationshipLabel,
   getEntityDisplayName,
 } from '../lib/entityConfig';
-
-/** Linked entity types that have a home in the Chronicle. */
-const CHRONICLE_ITEM_FOR_ENTITY: Partial<Record<EntityType, ChronicleItemType>> = {
-  ACTIVITY: 'activity',
-  LODGING: 'lodging',
-  TRANSPORTATION: 'transportation',
-  JOURNAL_ENTRY: 'journal',
-  CUSTOM_ITEM: 'custom',
-};
 
 /** Selector for all focusable elements within a modal */
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -135,22 +126,14 @@ export default function LinkPanel({
       return;
     }
 
-    // The Chronicle opens the item or place itself; anything else falls back to its tab below.
+    // The Chronicle opens the item or place itself, or the view that holds it.
     if (linkedEntityType === 'LOCATION') {
       navigate(tripLinks.placeUrl(tripId, linkedEntityId));
       return;
     }
-    const itemType = CHRONICLE_ITEM_FOR_ENTITY[linkedEntityType];
+    const itemType = TRIP_ITEM_TYPE_FOR_ENTITY[linkedEntityType];
     if (itemType) {
       navigate(tripLinks.itemUrl(tripId, { type: itemType, id: linkedEntityId }));
-      return;
-    }
-
-    const tab = ENTITY_TYPE_TO_TAB[linkedEntityType];
-    if (tab) {
-      // Navigate to the trip detail page with the appropriate tab
-      // Add the entity ID as a hash so it could be used for scrolling/highlighting in the future
-      navigate(`${tripLinks.tabUrl(tripId, tab)}#${linkedEntityType.toLowerCase()}-${linkedEntityId}`);
     }
   };
 
