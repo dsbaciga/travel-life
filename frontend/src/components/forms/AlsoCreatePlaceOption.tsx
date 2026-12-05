@@ -33,7 +33,7 @@ export default function AlsoCreatePlaceOption({
       />
       <div>
         <label htmlFor={id} className="text-sm font-medium text-charcoal dark:text-warm-gray">
-          Add and Link a Place
+          Add and link a place
         </label>
         <p className="text-xs text-gray-500 dark:text-dusk-400 mt-0.5">
           {trimmed ? `Creates a place called “${trimmed}”` : 'Creates a place called the same'},

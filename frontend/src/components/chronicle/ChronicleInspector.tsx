@@ -62,6 +62,8 @@ import { CHRONICLE_TYPES, chronicleSubtitle } from './chronicleTypes';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import { itemNoun } from './chronicleOptions';
+import { chronicleDirectionsDestination } from './chronicleDirections';
+import DirectionsButton from '../DirectionsButton';
 import { placeLabel } from '../../utils/placeFromGeocode';
 import {
   buildInitialForm,
@@ -844,6 +846,7 @@ function InspectorBody({
   const costError = fieldErrorProps(`${uid}-cost-error`, errors.cost);
   const notesError = fieldErrorProps(`${uid}-notes-error`, errors.notes);
   const dishError = fieldErrorProps(`${uid}-dish-error`, errors.dish);
+  const directionsDestination = chronicleDirectionsDestination(block);
   const displayCost = block.raw?.cost ?? block.cost;
   const displayCurrency = block.raw?.currency ?? block.currency ?? defaultCurrency;
 
@@ -865,6 +868,9 @@ function InspectorBody({
               <Icon name="edit" size={16} />
               Edit
             </button>
+          )}
+          {!isEditing && directionsDestination && (
+            <DirectionsButton destination={directionsDestination} variant="inline" />
           )}
           {linkEntityType && (
             <button type="button" onClick={() => setShowLinks(true)} className="btn-ghost-sm">

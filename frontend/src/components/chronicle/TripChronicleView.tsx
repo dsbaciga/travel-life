@@ -56,6 +56,8 @@ import {
   type EssentialsSection,
 } from '../../utils/chronicleUrlState';
 import { findChronicleNextUp } from '../../utils/chronicleNextUp';
+import DirectionsButton from '../DirectionsButton';
+import { chronicleDirectionsDestination, chronicleDirectionsOrigin } from './chronicleDirections';
 import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
@@ -203,6 +205,7 @@ function GoHeroCard({
 }) {
   const now = useNow(30_000);
   const nextUp = findChronicleNextUp(blocks, now.getTime(), isToday);
+  const nextUpDestination = nextUp.state === 'next' ? chronicleDirectionsDestination(nextUp.block) : null;
   const headline =
     nextUp.state === 'next'
       ? `Next up: ${nextUp.block.title}`
@@ -222,6 +225,14 @@ function GoHeroCard({
         </div>
         <ChronicleWeatherChip weather={weather} />
       </div>
+      {nextUpDestination && (
+        <DirectionsButton
+          destination={nextUpDestination}
+          origin={nextUp.state === 'next' ? chronicleDirectionsOrigin(blocks, nextUp.block) : null}
+          variant="inline"
+          className="[&>button]:border [&>button]:border-primary-500/20 [&>button]:font-medium [&>button]:text-primary-700 dark:[&>button]:text-gold"
+        />
+      )}
       <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
         <button type="button" onClick={() => onCompose('expense')} className="btn-ghost-sm">
           <Icon name="add" size={16} />
@@ -1761,6 +1772,7 @@ export default function TripChronicleView({
           ariaLabel="Show on this screen"
           size="sm"
           fullWidth
+          scrollable
           value={(isDaysView ? (mobileSurface === 'stream' ? 'days' : mobileSurface) : activeView) as PhoneOption}
           onChange={(option) => {
             if (option === 'days' || option === 'places' || option === 'photos' || option === 'budget' || option === 'essentials') {
@@ -2129,6 +2141,7 @@ export default function TripChronicleView({
                 variant="tabs"
                 idBase="chronicle-context"
                 ariaLabel="Side panel"
+                size="sm"
                 fullWidth
                 value={activeContextTab}
                 onChange={(tab) => {

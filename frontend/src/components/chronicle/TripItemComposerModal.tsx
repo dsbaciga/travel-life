@@ -283,6 +283,16 @@ export default function TripItemComposerModal({
   // Which open and type the chain was last applied for, so one open never chains twice.
   const chainOpenId = useRef(0);
   const chainedFor = useRef<string | null>(null);
+  // What the chain itself put in the form. A type switch clears these while they still read the
+  // same, so the other type's prefill never leaks through the fields the types share.
+  const chainedValues = useRef<{
+    title?: string;
+    placeId?: number;
+    timezone?: string;
+    time?: string;
+    checkOutDate?: string;
+    checkOutTime?: string;
+  }>({});
 
   /**
    * Pre-fills a new leg or stay from the one before it, as the Transport and Stays tabs do. The
@@ -305,30 +315,51 @@ export default function TripItemComposerModal({
       // Not loaded yet: the effect below tries again when it lands.
       if (!known) return;
       chainedFor.current = chainKey;
+      chainedValues.current = {};
       const chained = chainedTransportDefaults(known, resolveTz, tripTimezone, { onOrBeforeDay: now.date });
       if (!chained) return;
       if (now.placeId == null && chained.fromLocationId != null) {
         setPlaceId(chained.fromLocationId);
+        chainedValues.current.placeId = chained.fromLocationId;
         const name = places.find((p) => p.id === chained.fromLocationId)?.name ?? chained.fromLocationName;
-        if (!now.title.trim() && name) setTitle(name);
+        if (!now.title.trim() && name) {
+          setTitle(name);
+          chainedValues.current.title = name;
+        }
       } else if (now.placeId == null && !now.title.trim() && chained.fromLocationName) {
         setTitle(chained.fromLocationName);
+        chainedValues.current.title = chained.fromLocationName;
       }
-      if (!now.timezone && chained.startTimezone) setTimezone(chained.startTimezone);
+      if (!now.timezone && chained.startTimezone) {
+        setTimezone(chained.startTimezone);
+        chainedValues.current.timezone = chained.startTimezone;
+      }
       if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
-        setTime(chained.departureLocal.slice(11, 16));
+        const chainedTime = chained.departureLocal.slice(11, 16);
+        setTime(chainedTime);
+        chainedValues.current.time = chainedTime;
       }
     } else if (type === 'lodging') {
       const known = queryClient.getQueryData<Lodging[]>(['lodging', tripId]);
       if (!known) return;
       chainedFor.current = chainKey;
+      chainedValues.current = {};
       const chained = chainedStayDefaults(known, resolveTz, tripTimezone, { onOrBeforeDay: now.date });
       if (!chained) return;
-      if (!now.timezone && chained.timezone) setTimezone(chained.timezone);
+      if (!now.timezone && chained.timezone) {
+        setTimezone(chained.timezone);
+        chainedValues.current.timezone = chained.timezone;
+      }
       if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
-        setTime(chained.checkInLocal.slice(11, 16));
-        setCheckOutDate(dayOfLocal(chained.checkOutLocal));
-        setCheckOutTime(chained.checkOutLocal.slice(11, 16));
+        const checkIn = chained.checkInLocal.slice(11, 16);
+        const checkOutOn = dayOfLocal(chained.checkOutLocal);
+        const checkOutAt = chained.checkOutLocal.slice(11, 16);
+        setTime(checkIn);
+        setCheckOutDate(checkOutOn);
+        setCheckOutTime(checkOutAt);
+        chainedValues.current.time = checkIn;
+        chainedValues.current.checkOutDate = checkOutOn;
+        chainedValues.current.checkOutTime = checkOutAt;
       }
     }
   };
@@ -482,6 +513,17 @@ export default function TripItemComposerModal({
   const changeType = (next: ComposerItemType) => {
     if (next === itemType) return;
     chainedFor.current = null;
+    // Take back what the old type's chain filled in, if the user has not changed it. The new type's
+    // chain then runs on the clean values (the effect below, once its legs or stays are in).
+    const chainedNow = chainedValues.current;
+    if (chainedNow.title !== undefined && title === chainedNow.title) setTitle('');
+    if (chainedNow.timezone !== undefined && timezone === chainedNow.timezone) setTimezone('');
+    if (chainedNow.time !== undefined && time === chainedNow.time) setTime(DEFAULT_START_TIME);
+    if (chainedNow.checkOutDate !== undefined && checkOutDate === chainedNow.checkOutDate) {
+      setCheckOutDate(addDays(date, 1));
+    }
+    if (chainedNow.checkOutTime !== undefined && checkOutTime === chainedNow.checkOutTime) setCheckOutTime('11:00');
+    chainedValues.current = {};
     setItemType(next);
     setActivityId(null);
     setOrderAgain(false);
@@ -1059,8 +1101,8 @@ export default function TripItemComposerModal({
               />
               <span className="font-semibold text-slate dark:text-dusk-300">
                 {itemType === 'journal'
-                  ? 'Whole trip, no specific day (find it in the Triage tray)'
-                  : 'No day yet (schedule it later from the Triage tray)'}
+                  ? 'Whole trip, no specific day. Find it in the Triage tray later.'
+                  : 'No day yet. Schedule it later from the Triage tray.'}
               </span>
             </label>
           )}

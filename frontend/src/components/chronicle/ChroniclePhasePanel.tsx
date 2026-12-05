@@ -485,8 +485,10 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
     <div className={`${cardClass} space-y-2.5 text-sm`}>
       <h3 className="eyebrow text-primary-700 dark:text-gold">Trip memories</h3>
       <div className="text-slate dark:text-dusk-400">
-        <strong className="text-charcoal dark:text-white">{totalPhotosCount}</strong> photos ·{' '}
-        <strong className="text-charcoal dark:text-white">{journalCount}</strong> journal entries
+        <strong className="text-charcoal dark:text-white">{totalPhotosCount}</strong>{' '}
+        {totalPhotosCount === 1 ? 'photo' : 'photos'} ·{' '}
+        <strong className="text-charcoal dark:text-white">{journalCount}</strong>{' '}
+        {journalCount === 1 ? 'journal entry' : 'journal entries'}
       </div>
       <button type="button" onClick={onShare} className="btn btn-secondary btn-sm w-full">
         Share trip story

@@ -249,4 +249,17 @@ describe('Trip memories', () => {
     await user.click(screen.getByRole('button', { name: 'Share trip story' }));
     expect(props.onShare).toHaveBeenCalled();
   });
+
+  it('uses the singular for a count of one', () => {
+    setup({ phase: 'relive', totalPhotosCount: 1, journalCount: 1 });
+    expect(screen.getByText(/photo ·/)).toBeInTheDocument();
+    expect(screen.getByText(/journal entry$/)).toBeInTheDocument();
+    expect(screen.queryByText(/journal entries/)).toBeNull();
+  });
+
+  it('uses the plural otherwise', () => {
+    setup({ phase: 'relive', totalPhotosCount: 16, journalCount: 0 });
+    expect(screen.getByText(/photos ·/)).toBeInTheDocument();
+    expect(screen.getByText(/journal entries$/)).toBeInTheDocument();
+  });
 });
