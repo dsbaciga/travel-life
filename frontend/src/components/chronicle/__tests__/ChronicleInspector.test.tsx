@@ -87,6 +87,11 @@ vi.mock('../../../services/user.service', () => ({
 }));
 vi.mock('../../../services/journalEntry.service', () => ({ default: {} }));
 vi.mock('../../LinkPanel', () => ({ default: () => null }));
+vi.mock('../../LinkedEntitiesDisplay', () => ({
+  default: (props: { entityType: string; entityId: number }) => (
+    <div data-testid="linked-entities" data-entity-type={props.entityType} data-entity-id={props.entityId} />
+  ),
+}));
 
 const checkOutBlock: ChronicleBlock = {
   key: 'lodging-3-check-out',

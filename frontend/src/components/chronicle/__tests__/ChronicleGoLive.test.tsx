@@ -22,6 +22,11 @@ vi.mock('../../../services/flightTracking.service', () => ({
     getFlightStatus: vi.fn(),
   },
 }));
+vi.mock('../../LinkedEntitiesDisplay', () => ({
+  default: (props: { entityType: string; entityId: number }) => (
+    <div data-testid="linked-entities" data-entity-type={props.entityType} data-entity-id={props.entityId} />
+  ),
+}));
 vi.mock('react-hot-toast', () => ({
   default: { error: (...args: unknown[]) => mocks.toastError(...args), success: vi.fn() },
 }));

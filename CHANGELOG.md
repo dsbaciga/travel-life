@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Details panel and Add to day now do everything the old forms did.** Notes, descriptions and journal entries use the Markdown editor with a preview. Activities and custom items have an **All day** box. Activities, transport and stays take booking deadlines right in the form. A new activity or stay can also create a place with the same name, and **Manage item types** opens from any custom item. Linked items and dietary options show in the panel, an older stay's address can be read and cleared, and **Open full form** is gone for activities, transport, stays, custom items and journal entries.
+- **A new transport leg or stay picks up where the last one ended.** In Add to day, a leg starts at the place the previous leg reached, and a stay checks in when the previous stay checked out and in the same time zone. Times only move when the connection falls on the day you are adding to, and you can change anything that is filled in.
+
 - **Clearer auto-linking of photos.** The Photos tab button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).
 
 ## [9.0.3] - 2026-12-05

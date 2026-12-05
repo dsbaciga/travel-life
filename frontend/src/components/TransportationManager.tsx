@@ -43,7 +43,7 @@ import FlightRouteMap from "./FlightRouteMap";
 import TransportationStats from "./TransportationStats";
 import ExpandableText from "./shared/ExpandableText";
 import FormModalFooter from "./shared/FormModalFooter";
-import { chainedLegTimes } from "../utils/transportChaining";
+import { chainedTransportDefaults } from "../utils/itemChaining";
 import PlacePicker from "./PlacePicker";
 import BulkActionBar from "./BulkActionBar";
 import BulkEditModal, { type BulkEditField } from "./BulkEditModal";
@@ -634,42 +634,28 @@ export default function TransportationManager({
   useEffect(() => {
     // Only when creating (not editing) and form just opened
     if (!manager.editingId && manager.showForm && values.departureTime === getInitialFormState.departureTime) {
-      // Find the most recent transportation (by arrival time)
-      const sortedTransportation = [...manager.items]
-        .filter(t => t.arrivalTime)
-        .sort((a, b) => new Date(b.arrivalTime!).getTime() - new Date(a.arrivalTime!).getTime());
-
-      if (sortedTransportation.length > 0) {
-        const lastTransport = sortedTransportation[0];
-
+      // The leg before this one: where it landed and when, plus the layover (shared with the Chronicle)
+      const chained = chainedTransportDefaults(manager.items, resolveTz, tripTimezone);
+      if (chained) {
         // Auto-fill from location with previous to location
-        if (lastTransport.toLocationId && !values.fromLocationId) {
-          handleChange('fromLocationId', lastTransport.toLocationId);
-        } else if (lastTransport.toLocationName && !values.fromLocationName) {
-          handleChange('fromLocationName', lastTransport.toLocationName);
+        if (chained.fromLocationId && !values.fromLocationId) {
+          handleChange('fromLocationId', chained.fromLocationId);
+        } else if (chained.fromLocationName && !values.fromLocationName) {
+          handleChange('fromLocationName', chained.fromLocationName);
         }
 
-        // Auto-fill departure time = arrival time + 2 hours (layover buffer)
-        if (lastTransport.arrivalTime) {
-          const effectiveTz = resolveTz(lastTransport.endTimezone, tripTimezone);
-          const arrivalDateTime = convertISOToDateTimeLocal(lastTransport.arrivalTime, effectiveTz);
+        // Departure follows the layover; arrival is seeded after it so the pair stays ordered
+        handleChange('departureTime', chained.departureLocal);
+        handleChange('arrivalTime', chained.arrivalLocal);
 
-          // Departure follows the layover; arrival is seeded after it so the pair stays ordered
-          const chained = chainedLegTimes(arrivalDateTime);
-          if (chained) {
-            handleChange('departureTime', chained.departureTime);
-            handleChange('arrivalTime', chained.arrivalTime);
-          }
+        // A chained departure encodes a real layover buffer, unlike the blank 09:00
+        // stub it replaces. Protect it: entering an arrival should not drag the
+        // departure back to arrival-minus-an-hour and undo the connection.
+        setAutoFilled({ start: false, end: true });
 
-          // A chained departure encodes a real layover buffer, unlike the blank 09:00
-          // stub it replaces. Protect it: entering an arrival should not drag the
-          // departure back to arrival-minus-an-hour and undo the connection.
-          setAutoFilled({ start: false, end: true });
-
-          // Inherit start timezone
-          if (lastTransport.endTimezone && !values.startTimezone) {
-            handleChange('startTimezone', lastTransport.endTimezone);
-          }
+        // Inherit start timezone
+        if (chained.startTimezone && !values.startTimezone) {
+          handleChange('startTimezone', chained.startTimezone);
         }
       }
     }

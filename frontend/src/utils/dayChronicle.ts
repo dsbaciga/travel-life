@@ -130,6 +130,8 @@ export interface ChronicleRawValues {
   /** Stay only: both stored instants, so a zone change can move them together. */
   checkIn?: string | null;
   checkOut?: string | null;
+  /** Stay only: an address saved on an older stay. New stays take theirs from the linked place. */
+  address?: string | null;
   stayType?: string;
   /** Food only. */
   orderAgain?: boolean;
@@ -347,6 +349,7 @@ function createDraftFactories({
         confirmationNumber: stay.confirmationNumber ?? null,
         bookingUrl: stay.bookingUrl ?? null,
         stayType: stay.type,
+        address: stay.address ?? null,
         checkIn: stay.checkInDate ?? null,
         checkOut: stay.checkOutDate ?? null,
         loyaltyProgramId: stay.loyaltyProgramId ?? null,
