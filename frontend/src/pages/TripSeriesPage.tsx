@@ -251,7 +251,7 @@ export default function TripSeriesPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-3">
-                  <h1 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-display font-bold text-charcoal dark:text-warm-gray">
+                  <h1 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl sm:text-2xl font-display font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray">
                     <Icon name="series" size={28} className="mr-2 align-text-bottom" />
                     {series.name}
                   </h1>

@@ -234,7 +234,7 @@ export default function ChecklistDetailPage() {
                     type="text"
                     value={checklistName}
                     onChange={(e) => setChecklistName(e.target.value)}
-                    className="input text-xl sm:text-3xl font-bold sm:flex-1 min-w-0"
+                    className="input text-xl sm:text-2xl font-semibold sm:flex-1 min-w-0"
                     autoFocus
                     aria-label="Checklist name"
                     placeholder="Enter checklist name"
@@ -256,7 +256,7 @@ export default function ChecklistDetailPage() {
                 </div>
               ) : (
                 <div className="flex gap-2 items-center min-w-0">
-                  <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere] min-w-0">
+                  <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray break-words [overflow-wrap:anywhere] min-w-0">
                     {checklist.name}
                   </h1>
                   {!checklist.isDefault && (

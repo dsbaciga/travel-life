@@ -154,7 +154,7 @@ export default function PlacesVisitedPage() {
           <LibraryBackLink className="text-sm !mb-0 md:!mb-1" />
           <div className="flex justify-between items-center gap-3">
             <div className="min-w-0">
-              <h1 className="font-display text-xl md:text-3xl font-bold text-charcoal dark:text-warm-gray truncate">
+              <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray truncate">
                 Places
               </h1>
               <p className="text-sm md:text-base text-slate dark:text-dusk-400 md:mt-1 truncate tabular-nums">

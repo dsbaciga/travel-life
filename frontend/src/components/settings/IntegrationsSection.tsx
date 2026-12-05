@@ -1,6 +1,7 @@
 import { Suspense, lazy } from "react";
 import ErrorBoundary from "../ErrorBoundary";
 import LoadingSpinner from "../LoadingSpinner";
+import { SettingsPanelCollapsibleContext } from "./settingsPanelContext";
 
 const ImmichSettings = lazy(() => import("../ImmichSettings"));
 const WeatherSettings = lazy(() => import("../WeatherSettings"));
@@ -26,7 +27,9 @@ export default function IntegrationsSection() {
           <LoadingSpinner.FullPage message="Loading integrations…" />
         }
       >
-        <div className="space-y-4">
+        {/* Each integration is a row that opens on click, so the list can be scanned for what is set up. */}
+        <SettingsPanelCollapsibleContext.Provider value={true}>
+        <div className="space-y-2">
           {/* Email (SMTP) Settings */}
           <SmtpSettings />
 
@@ -60,6 +63,7 @@ export default function IntegrationsSection() {
           {/* Push Notification Settings */}
           <PushNotificationSettings />
         </div>
+        </SettingsPanelCollapsibleContext.Provider>
       </Suspense>
     </ErrorBoundary>
   );

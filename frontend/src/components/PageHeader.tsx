@@ -37,7 +37,7 @@ interface PageHeaderProps {
   rightContent?: ReactNode;
   /** Additional class names */
   className?: string;
-  /** `compact` uses workspace-density action buttons (`btn-sm`); the title size is unchanged */
+  /** `compact` uses workspace-density action buttons (`btn-sm`); the title is the same size either way */
   size?: 'default' | 'compact';
 }
 
@@ -111,7 +111,7 @@ export default function PageHeader({
   };
 
   return (
-    <div className={`mb-6 ${className}`}>
+    <div className={`mb-4 ${className}`}>
       {backLink && (
         <Link
           to={backLink.href}
@@ -123,11 +123,11 @@ export default function PageHeader({
       )}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-3xl font-bold text-charcoal dark:text-warm-gray break-words">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray break-words">
             {title}
           </h1>
           {subtitle && (
-            <p className="text-slate dark:text-warm-gray/70 mt-1 break-words">{subtitle}</p>
+            <p className="text-sm text-slate dark:text-warm-gray/70 mt-1 break-words">{subtitle}</p>
           )}
         </div>
         <div className="flex items-center gap-2 flex-wrap sm:flex-shrink-0">
