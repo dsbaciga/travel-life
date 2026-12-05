@@ -35,6 +35,10 @@ const MATCH_LABELS: Array<{ kind: PhotoMatchKind; label: string }> = [
   { kind: "same_day", label: "same day" },
 ];
 
+/** Where to go when the clock cannot place a photo: the gallery's own Link action. */
+const MANUAL_LINK_HINT =
+  "To link photos yourself, select them in the gallery and choose Link.";
+
 const pluralPhotos = (count: number) => `${count} photo${count === 1 ? "" : "s"}`;
 
 /** "Jun 10, 9:00 AM – 11:00 AM", or just the date for an all-day activity. */
@@ -170,7 +174,7 @@ export default function PhotoActivityAutoLinkModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Link photos to activities"
+      title="Auto-link photos to activities"
       icon="link"
       maxWidth="2xl"
       footer={
@@ -205,19 +209,19 @@ export default function PhotoActivityAutoLinkModal({
       ) : suggestions.length === 0 ? (
         <EmptyState
           icon="link"
-          message="No photos to link"
-          subMessage={
+          message="No matches found"
+          subMessage={`${
             skippedNotes.length > 0
               ? `${skippedNotes.join(" · ")}.`
               : "Photos are matched to activities by the time they were taken."
-          }
+          } ${MANUAL_LINK_HINT}`}
         />
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-slate dark:text-warm-gray/80">
-            A photo is matched only to an activity it was taken during. Activities
-            with no end time are assumed to last 2 hours. Untick anything that looks
-            wrong.
+            These matches come from the time each photo was taken. A photo is
+            matched only to an activity it was taken during. Activities with no end
+            time are assumed to last 2 hours. Untick anything that looks wrong.
           </p>
 
           <label className="flex items-center gap-3 min-h-[44px] text-sm font-medium text-charcoal dark:text-warm-gray cursor-pointer">
