@@ -15,7 +15,6 @@ import {
 } from './agendaPoints';
 import type { AgendaItem } from './dayAgenda';
 import { dayKeyInTimezone } from './timezone';
-import type { TabId } from '../components/trip-detail/tripDetailTabs';
 
 export type ChronicleLens =
   | 'all'
@@ -23,7 +22,8 @@ export type ChronicleLens =
   | 'activity'
   | 'food'
   | 'journal'
-  | 'money';
+  | 'money'
+  | 'custom';
 
 export type ChronicleEntityType =
   | 'activity'
@@ -48,7 +48,7 @@ export interface ChronicleBlock {
   number: number;
   entityType: ChronicleEntityType;
   entityId: number;
-  lens: Exclude<ChronicleLens, 'all' | 'money'>;
+  lens: Exclude<ChronicleLens, 'all' | 'money' | 'custom'>;
   title: string;
   subtitle: string | null;
   notes: string | null;
@@ -72,8 +72,6 @@ export interface ChronicleBlock {
   toName?: string | null;
   /** Flight transport only: the live status (gate, terminal, delays, baggage) the trip already loaded. */
   flightTracking?: FlightTracking | null;
-  /** Legacy trip tab for fallback editing/deep-linking. */
-  legacyTab: TabId;
   /** Lodging only: which part of the stay this block shows. */
   stayRole?: StayRole;
   /** True for an item with no day yet. Never part of a day's stream; the Triage tray lists these. */
@@ -130,6 +128,8 @@ export interface ChronicleRawValues {
   /** Stay only: both stored instants, so a zone change can move them together. */
   checkIn?: string | null;
   checkOut?: string | null;
+  /** Stay only: an address saved on an older stay. New stays take theirs from the linked place. */
+  address?: string | null;
   stayType?: string;
   /** Food only. */
   orderAgain?: boolean;
@@ -141,6 +141,10 @@ export interface ChronicleRawValues {
   parentId?: number | null;
   /** Activity only. */
   dietaryTags?: string[] | null;
+  /** Expense only: the whole stored expense (payer, split, receipt, conversion, linked booking). */
+  expense?: TripExpense;
+  /** Food only: the whole stored entry (its photos and the dining stop it points at). */
+  meal?: FoodLogEntry;
 }
 
 export interface DayChronicleInput {
@@ -233,7 +237,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(activity.locationId, activity.location),
     endPlace: null,
-    legacyTab: 'activities',
     raw: {
       name: activity.name,
       notes: activity.notes ?? null,
@@ -286,7 +289,6 @@ function createDraftFactories({
       place: placeOf(leg.fromLocationId, leg.fromLocation),
       endPlace: placeOf(leg.toLocationId, leg.toLocation),
       flightTracking: leg.type === 'flight' ? (leg.flightTracking ?? null) : null,
-      legacyTab: 'transportation',
       raw: {
         name: '',
         notes: leg.notes ?? null,
@@ -334,7 +336,6 @@ function createDraftFactories({
       endPoint: null,
       place: placeOf(stay.locationId, stay.location),
       endPlace: null,
-      legacyTab: 'lodging',
       stayRole,
       raw: {
         name: stay.name,
@@ -347,6 +348,7 @@ function createDraftFactories({
         confirmationNumber: stay.confirmationNumber ?? null,
         bookingUrl: stay.bookingUrl ?? null,
         stayType: stay.type,
+        address: stay.address ?? null,
         checkIn: stay.checkInDate ?? null,
         checkOut: stay.checkOutDate ?? null,
         loyaltyProgramId: stay.loyaltyProgramId ?? null,
@@ -374,7 +376,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(item.locationId, item.location),
     endPlace: null,
-    legacyTab: 'custom',
     raw: {
       name: item.name,
       notes: item.notes ?? null,
@@ -416,7 +417,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(meal.locationId, meal.location),
     endPlace: null,
-    legacyTab: 'food-log',
     raw: {
       name: meal.restaurantName,
       dish: meal.dish,
@@ -427,6 +427,7 @@ function createDraftFactories({
       dateOnly: day,
       locationId: meal.locationId ?? null,
       orderAgain: meal.orderAgain ?? false,
+      meal,
     },
   });
 
@@ -452,7 +453,6 @@ function createDraftFactories({
     endPoint: null,
     place: placeOf(entry.locationId, entry.location),
     endPlace: null,
-    legacyTab: 'journal',
     raw: {
       name: entry.title ?? '',
       notes: entry.content || null,
@@ -485,7 +485,6 @@ function createDraftFactories({
     endPoint: null,
     place: null,
     endPlace: null,
-    legacyTab: 'budget',
     raw: {
       name: expense.description,
       notes: expense.notes ?? null,
@@ -494,6 +493,7 @@ function createDraftFactories({
       start: null,
       dateOnly: day,
       category: expense.category,
+      expense,
     },
   });
 
@@ -732,6 +732,8 @@ export function filterChronicleBlocks(
 ): ChronicleBlock[] {
   if (lens === 'all') return blocks;
   if (lens === 'money') return blocks.filter((b) => (b.cost ?? 0) > 0);
+  // Custom items only: they sit under the Activities lens too, so this narrows by kind, not by lens.
+  if (lens === 'custom') return blocks.filter((b) => b.entityType === 'custom');
   return blocks.filter((b) => b.lens === lens);
 }
 
@@ -752,7 +754,6 @@ export function chronicleBlocksToAgendaItems(blocks: ChronicleBlock[]): AgendaIt
     allDay: b.allDay,
     point: b.point,
     endPoint: b.endPoint,
-    tab: b.legacyTab,
     fromName: b.fromName ?? null,
     toName: b.toName ?? null,
   }));

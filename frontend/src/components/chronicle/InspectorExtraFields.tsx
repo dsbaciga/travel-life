@@ -5,6 +5,8 @@ import userService from '../../services/user.service';
 import activityService from '../../services/activity.service';
 import LoyaltyProgramField from '../LoyaltyProgramField';
 import DietaryTagSelector from '../DietaryTagSelector';
+import MarkdownEditor from '../MarkdownEditor';
+import ManageItemTypesButton from './ManageItemTypesButton';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import {
@@ -26,6 +28,8 @@ interface SectionProps {
 }
 
 interface DetailSectionProps extends SectionProps {
+  /** Stay: the stay already carries an address, so it can be read or cleared here. */
+  hasSavedAddress?: boolean;
   tripId: number;
   /** The id of the item being edited, so it is never offered as its own parent. */
   entityId: number;
@@ -137,6 +141,7 @@ function CustomTypeSelect({
           </option>
         ))}
       </select>
+      <ManageItemTypesButton className="btn-link-sm mt-1" />
     </div>
   );
 }
@@ -151,13 +156,16 @@ export function InspectorTimingFields({ uid, fields, form, setField, errors }: S
       {fields.endAt && (
         <div>
           <label htmlFor={`${uid}-end`} className={labelClass}>
-            End time
+            {form.allDay ? 'End day' : 'End time'}
           </label>
+          {/* An all-day item ends on a day, not at a time: the end is saved as the last minute of it. */}
           <input
             id={`${uid}-end`}
-            type="datetime-local"
-            value={form.endAt}
-            onChange={(e) => setField('endAt', e.target.value)}
+            type={form.allDay ? 'date' : 'datetime-local'}
+            value={form.allDay ? form.endAt.slice(0, 10) : form.endAt}
+            onChange={(e) =>
+              setField('endAt', form.allDay && e.target.value ? `${e.target.value}T23:59` : e.target.value)
+            }
             className={`${inputClass} ${endError.errorClass}`}
             aria-invalid={endError['aria-invalid']}
             aria-describedby={endError['aria-describedby']}
@@ -215,6 +223,7 @@ export function InspectorDetailFields({
   setField,
   tripId,
   entityId,
+  hasSavedAddress,
 }: DetailSectionProps) {
   return (
     <>
@@ -225,12 +234,12 @@ export function InspectorDetailFields({
             <label htmlFor={`${uid}-description`} className={labelClass}>
               Description
             </label>
-            <textarea
+            <MarkdownEditor
               id={`${uid}-description`}
               rows={2}
               value={form.description}
-              onChange={(e) => setField('description', e.target.value)}
-              className={inputClass}
+              onChange={(value) => setField('description', value)}
+              compact
             />
           </div>
         </>
@@ -253,6 +262,25 @@ export function InspectorDetailFields({
               </option>
             ))}
           </select>
+        </div>
+      )}
+
+      {fields.address && hasSavedAddress && (
+        <div>
+          <label htmlFor={`${uid}-address`} className={labelClass}>
+            Address
+          </label>
+          <input
+            id={`${uid}-address`}
+            type="text"
+            autoComplete="off"
+            value={form.address}
+            onChange={(e) => setField('address', e.target.value)}
+            className={inputClass}
+          />
+          <p className="mt-1 text-slate dark:text-dusk-400">
+            Kept from before. New stays take their address from the linked place.
+          </p>
         </div>
       )}
 

@@ -5,6 +5,7 @@ import type { Trip } from "../../types/trip";
 import type { TripTag } from "../../types/tag";
 import type { Checklist } from "../../types/checklist";
 import { useTripTint, withAlpha } from "../../hooks/useTripTint";
+import { useTripCoverPhotoUrl } from "../../hooks/useTripCoverPhotoUrl";
 import TripSeriesBadge from "../TripSeriesBadge";
 import TripHeaderActions from "../TripHeaderActions";
 import MarkdownRenderer from "../MarkdownRenderer";
@@ -44,7 +45,7 @@ interface TripCompactHeaderProps {
  * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. A full-editor visit (`?tab=`) keeps the full `TripHeroHeader`, which shows the cover photo.
+ * the page. The cover photo shows as a small thumbnail beside the title and in full at the top of the disclosure.
  */
 export default function TripCompactHeader({
   trip,
@@ -58,6 +59,7 @@ export default function TripCompactHeader({
 }: TripCompactHeaderProps) {
   const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen);
   const { accent } = useTripTint(trip.coverColor);
+  const coverPhotoUrl = useTripCoverPhotoUrl(trip);
 
   const toggleDetails = () => {
     const next = !detailsOpen;
@@ -74,7 +76,7 @@ export default function TripCompactHeader({
   const isActive = !!dateStatus && (dateStatus.includes("progress") || dateStatus.includes("today"));
   const showJetLag = !!trip.timezone && !!userTimezone && trip.timezone !== userTimezone;
   const hasDetails =
-    !!trip.description || tags.length > 0 || checklists.length > 0 || showJetLag || !!trip.series || !!trip.tripType;
+    !!coverPhotoUrl || !!trip.description || tags.length > 0 || checklists.length > 0 || showJetLag || !!trip.series || !!trip.tripType;
 
   return (
     <div
@@ -83,6 +85,15 @@ export default function TripCompactHeader({
       style={accent ? { borderColor: withAlpha(accent.ring, 0.55), borderLeftColor: accent.ring } : undefined}
     >
       <div className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-5 sm:py-3">
+        {/* The cover as a small thumbnail, no taller than the title block, so it adds no height */}
+        {coverPhotoUrl && (
+          <img
+            src={coverPhotoUrl}
+            alt=""
+            data-testid="trip-cover-thumbnail"
+            className="h-10 w-10 flex-none rounded-lg object-cover sm:h-12 sm:w-12"
+          />
+        )}
         <div className="min-w-0 flex-1">
           <h1
             title={trip.title}
@@ -142,6 +153,15 @@ export default function TripCompactHeader({
           id="trip-details-panel"
           className="border-t border-primary-100 dark:border-gold/20 px-3 py-3 sm:px-5 space-y-3"
         >
+          {coverPhotoUrl && (
+            <img
+              src={coverPhotoUrl}
+              alt=""
+              data-testid="trip-cover-full"
+              className="max-h-64 w-full rounded-xl object-cover"
+            />
+          )}
+
           {(trip.tripType || trip.series) && (
             <div className="flex flex-wrap items-center gap-2">
               {trip.tripType && (

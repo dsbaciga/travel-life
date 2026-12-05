@@ -14,7 +14,7 @@ const HIGHLIGHTS_PAGE_SIZE = 1000;
 
 interface TripHighlightsProps {
   tripId: number;
-  /** Optimistic star state shared with the Photos tab gallery. */
+  /** Optimistic star state shared with the Photos view gallery. */
   favoriteOverrides?: Record<number, boolean>;
   onFavoriteOverrideChange?: (photoId: number, value: boolean | undefined) => void;
 }

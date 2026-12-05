@@ -249,6 +249,35 @@ describe('TripItemComposerModal', () => {
       expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/no day yet/i));
     });
 
+    it.each([
+      ['activity', /Title/, 'createActivity'],
+      ['transportation', /From \(origin/, 'createTransportation'],
+      ['custom', /Title/, 'createCustomItem'],
+    ] as const)('starts with it chosen when opened from the tray (%s)', async (type, label, mockName) => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: type, initialNoDay: true });
+      expect(screen.getByLabelText(/No day yet/)).toBeChecked();
+      expect(screen.queryByLabelText(/^Day$|Departure day/)).toBeNull();
+      await user.type(screen.getByLabelText(label), 'Something');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(mocks[mockName]).toHaveBeenCalledTimes(1));
+      const input = mocks[mockName].mock.calls[0][0];
+      expect(input).not.toHaveProperty('startTime');
+      expect(input).not.toHaveProperty('departureTime');
+    });
+
+    it('keeps the choice when switching to another type that can have no day, and drops it for a stay', async () => {
+      const user = userEvent.setup();
+      renderComposer({ initialType: 'activity', initialNoDay: true });
+      await user.click(screen.getByRole('button', { name: 'Meal' }));
+      expect(screen.getByLabelText(/No day yet/)).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Stay' }));
+      expect(screen.queryByLabelText(/No day yet/)).toBeNull();
+      expect(screen.getByLabelText('Check-in day')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Activity' }));
+      expect(screen.getByLabelText(/No day yet/)).not.toBeChecked();
+    });
+
     it('does not offer it for a stay, which always has a day', () => {
       renderComposer({ initialType: 'lodging' });
       expect(screen.queryByLabelText(/No day yet/)).toBeNull();

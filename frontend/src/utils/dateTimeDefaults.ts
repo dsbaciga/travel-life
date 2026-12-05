@@ -25,17 +25,6 @@ const TIME_PATTERN = /^(\d{2}):(\d{2})/;
 const pad = (value: number, length = 2): string => String(value).padStart(length, "0");
 
 /**
- * True when neither half of the pair has a value.
- *
- * @example
- * isDateTimeEmpty({ date: "", time: "" });            // true
- * isDateTimeEmpty({ date: "2026-07-31", time: "" });  // false — half-filled, not empty
- */
-export function isDateTimeEmpty(parts: DateTimeParts): boolean {
-  return !parts.date && !parts.time;
-}
-
-/**
  * Move a date/time pair by a number of hours, rolling the calendar date over as needed.
  *
  * @param parts Pair to shift. Both halves must be present and parseable.

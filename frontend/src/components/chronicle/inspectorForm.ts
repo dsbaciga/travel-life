@@ -46,6 +46,12 @@ export interface InspectorFormState {
   parentId: number | null;
   /** Activity: the dietary options on offer. */
   dietaryTags: string[];
+  /** Activity and custom item: no time of day. The start keeps its day at 00:00. */
+  allDay: boolean;
+  /** Stay: an address saved on an older stay. Only editable while the stay already has one. */
+  address: string;
+  /** Meal: the dining stop (an activity) it belongs to, or null. */
+  activityId: number | null;
 }
 
 /** Which inputs a block offers. Only inputs that actually save are shown. */
@@ -75,7 +81,16 @@ export function getFieldSupport(block: ChronicleBlock) {
     customType: type === 'custom',
     loyalty: type === 'transportation' || type === 'lodging',
     dietaryTags: type === 'activity',
+    allDay: type === 'activity' || type === 'custom',
+    // Only an address that is already there can be read or cleared; new stays take it from the place.
+    address: type === 'lodging',
+    deadlines: type === 'activity' || type === 'transportation' || type === 'lodging',
     parent: type === 'activity',
+    // Meals: the dining stop and the photos. Expenses: who paid and the split, and the receipt.
+    diningStop: type === 'food',
+    photos: type === 'food',
+    split: type === 'expense',
+    receipt: type === 'expense',
     // Only where the start is optional in the database and the update path accepts null. A stay's
     // check-in and check-out are required, so a stay always keeps a day.
     clearDay: type === 'activity' || type === 'transportation' || type === 'custom',
@@ -106,18 +121,14 @@ export function buildInitialForm(
   };
   const local = raw.start ? toWallClock(raw.start, block.timezone) : null;
   const arrivalZone = raw.endTimezone || block.timezone;
+  const isAllDayType = block.entityType === 'activity' || block.entityType === 'custom';
   return {
     name: raw.name,
     dish: raw.dish ?? '',
     // An item with no day yet starts with an empty day; picking one schedules it.
     date: local ? local.slice(0, 10) : (raw.dateOnly ?? (block.unscheduled ? '' : dayKey)),
     // An all-day item keeps a start instant but has no time of day to edit.
-    time:
-      (block.entityType === 'activity' || block.entityType === 'custom') && block.allDay
-        ? ''
-        : local
-          ? local.slice(11, 16)
-          : '',
+    time: isAllDayType && block.allDay ? '' : local ? local.slice(11, 16) : '',
     cost: raw.cost != null ? String(raw.cost) : '',
     currency: raw.currency ?? defaultCurrency,
     notes: raw.notes ?? '',
@@ -144,6 +155,9 @@ export function buildInitialForm(
     loyaltyProgramId: raw.loyaltyProgramId ?? null,
     parentId: raw.parentId ?? null,
     dietaryTags: raw.dietaryTags ?? [],
+    allDay: isAllDayType && block.allDay,
+    address: raw.address ?? '',
+    activityId: raw.meal?.activityId ?? null,
   };
 }
 

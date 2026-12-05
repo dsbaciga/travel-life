@@ -5,6 +5,10 @@ import FormModal from '../FormModal';
 import FormModalFooter from '../shared/FormModalFooter';
 import { CollapsibleSection } from '../FormSection';
 import CurrencySelect from '../CurrencySelect';
+import MarkdownEditor from '../MarkdownEditor';
+import BookingDeadlinesSection from '../BookingDeadlinesSection';
+import AlsoCreatePlaceOption from '../forms/AlsoCreatePlaceOption';
+import ManageItemTypesButton from './ManageItemTypesButton';
 import PlacePicker from '../PlacePicker';
 import TimezoneSelect from '../TimezoneSelect';
 import Icon, { type IconName } from '../ui/Icon';
@@ -16,6 +20,8 @@ import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
 import customItemService from '../../services/customItem.service';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
+import { useLinkedCreate } from '../../hooks/useLinkedCreate';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
 import { useInvalidatePlaces, usePlaces } from '../../hooks/usePlaces';
@@ -24,10 +30,22 @@ import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
-import { isTransportationType, type TransportationType } from '../../types/transportation';
-import { isLodgingType, type LodgingType } from '../../types/lodging';
+import { chainedStayDefaults, chainedTransportDefaults, dayOfLocal } from '../../utils/itemChaining';
+import type { DeadlineEntityType } from '../../types/bookingDeadline';
+import { isTransportationType, type Transportation, type TransportationType } from '../../types/transportation';
+import { isLodgingType, type Lodging, type LodgingType } from '../../types/lodging';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../../types/expense';
 import { ActivityCategoryField } from './InspectorExtraFields';
+import { ExpenseReceiptField, ExpenseSplitSection } from './ExpenseDetailFields';
+import { useParticipantKeys } from '../../hooks/useExpenseParticipants';
+import { MealActivityField, MealPhotosField } from './MealDetailFields';
+import ReceiptScanButton, { ScanBadge } from '../ReceiptScanButton';
+import { useMealPhotos, mealPhotoFailureMessage } from '../../hooks/useMealPhotos';
+import { invalidateTripItems } from '../../lib/invalidateTripItems';
+import { buildSplitInput, emptySplitState, type SplitFormState } from '../../utils/expenseSplit';
+import { receiptToExpenseForm, type ScannedField } from '../../utils/receiptPrefill';
+import type { ReceiptScanResult } from '../../services/receiptScan.service';
+import type { Activity } from '../../types/activity';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import StarRating from './StarRating';
@@ -59,6 +77,8 @@ interface TripItemComposerModalProps {
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
+  /** Start with "No day yet" chosen (for the types that can wait with no day). */
+  initialNoDay?: boolean;
   /** Currency for costs. Falls back to the signed-in user's base currency. */
   defaultCurrency?: string;
   /** Reports whether the open form holds edits that are not saved, so the page can guard leaving. */
@@ -66,6 +86,9 @@ interface TripItemComposerModalProps {
 }
 
 const FORM_ID = 'chronicle-composer-form';
+
+/** The start time a new item opens with. A chained time only replaces it while it is untouched. */
+const DEFAULT_START_TIME = '10:00';
 
 const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }> = [
   { id: 'activity', label: 'Activity', icon: 'activity' },
@@ -154,6 +177,7 @@ export default function TripItemComposerModal({
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
+  initialNoDay = false,
   defaultCurrency,
   onDirtyChange,
 }: TripItemComposerModalProps) {
@@ -170,6 +194,7 @@ export default function TripItemComposerModal({
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { data: places = [] } = usePlaces(tripId);
+  const { createPlaceNamed } = useLinkedCreate(tripId);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const [itemType, setItemType] = useState<ComposerItemType>(initialType);
@@ -179,7 +204,7 @@ export default function TripItemComposerModal({
     enabled: isOpen && itemType === 'custom',
   });
   const [date, setDate] = useState<string>(() => dayKey ?? todayKey());
-  const [time, setTime] = useState<string>('10:00');
+  const [time, setTime] = useState<string>(DEFAULT_START_TIME);
   const [checkOutDate, setCheckOutDate] = useState<string>(() => addDays(dayKey ?? todayKey(), 1));
   const [checkOutTime, setCheckOutTime] = useState<string>('11:00');
   const [title, setTitle] = useState(initialTitle);
@@ -190,6 +215,16 @@ export default function TripItemComposerModal({
   const [lodgingType, setLodgingType] = useState<LodgingType>('hotel');
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('food');
   const [rating, setRating] = useState<number>(5);
+  // Meal: the dining stop it belongs to, the "would order again" flag and its photos.
+  const [activityId, setActivityId] = useState<number | null>(null);
+  const [orderAgain, setOrderAgain] = useState(false);
+  const mealPhotos = useMealPhotos();
+  // Expense: who paid and the split, the receipt photo, and which fields a receipt scan filled in.
+  const [splitForm, setSplitForm] = useState<SplitFormState>(emptySplitState);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [scanned, setScanned] = useState<ScannedField[]>([]);
+  const [currencyDefaulted, setCurrencyDefaulted] = useState(false);
+  const participantKeys = useParticipantKeys(tripId, isOpen && itemType === 'expense');
   const [notes, setNotes] = useState(initialNotes);
   // Save with no day: the item waits in the Triage tray until it is scheduled.
   const [noDay, setNoDay] = useState(false);
@@ -199,6 +234,8 @@ export default function TripItemComposerModal({
   const [confirmation, setConfirmation] = useState('');
   const [endTime, setEndTime] = useState('');
   const [allDay, setAllDay] = useState(false);
+  // Activity and stay: also create a place with the same name and link it (when none is picked).
+  const [alsoCreatePlace, setAlsoCreatePlace] = useState(false);
   // The item's place (a transport's start) and, for transport, where it ends.
   const [placeId, setPlaceId] = useState<number | null>(null);
   const [endPlaceId, setEndPlaceId] = useState<number | null>(null);
@@ -219,6 +256,114 @@ export default function TripItemComposerModal({
   // The zone the typed times are read in: the one picked under "More details", else the trip's.
   const zone = resolveTz(timezone || null, tripTimezone);
 
+  // Booking deadlines ride along with the form for the three types that carry them.
+  const deadlineType: DeadlineEntityType | null =
+    itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging' ? itemType : null;
+  const deadlines = useBookingDeadlineDrafts({
+    tripId,
+    entityType: deadlineType ?? 'activity',
+    entityId: null,
+    active: isOpen && deadlineType !== null,
+    entityTimezone: timezone || null,
+    tripTimezone,
+  });
+
+  // The legs and stays already on the trip, which a new leg or stay follows.
+  const { data: legs } = useQuery({
+    queryKey: ['transportation', tripId],
+    queryFn: () => transportationService.getTransportationByTrip(tripId),
+    enabled: isOpen && itemType === 'transportation',
+  });
+  const { data: stays } = useQuery({
+    queryKey: ['lodging', tripId],
+    queryFn: () => lodgingService.getLodgingByTrip(tripId),
+    enabled: isOpen && itemType === 'lodging',
+  });
+
+  // Which open and type the chain was last applied for, so one open never chains twice.
+  const chainOpenId = useRef(0);
+  const chainedFor = useRef<string | null>(null);
+  // What the chain itself put in the form. A type switch clears these while they still read the
+  // same, so the other type's prefill never leaks through the fields the types share.
+  const chainedValues = useRef<{
+    title?: string;
+    placeId?: number;
+    timezone?: string;
+    time?: string;
+    checkOutDate?: string;
+    checkOutTime?: string;
+  }>({});
+
+  /**
+   * Pre-fills a new leg or stay from the one before it, as the Transport and Stays tabs do. The
+   * rule, because the dialog adds to a day the user picked:
+   * - The item follows the latest leg that arrives (or stay that checks out) on or before that day,
+   *   never one that comes later.
+   * - A leg takes its from-place and time zone from that leg. A stay takes its time zone.
+   * - The departure (or check-in) time moves to the chained time only when the chain lands on that
+   *   same day and the time is still the default. If the connection falls on an earlier or later
+   *   day, the day the user picked and its default time stay.
+   * Nothing the user already typed or picked is replaced, and every value stays editable.
+   */
+  const applyChain = (
+    type: ComposerItemType,
+    now: { title: string; placeId: number | null; date: string; time: string; timezone: string }
+  ) => {
+    const chainKey = `${chainOpenId.current}:${type}`;
+    if (type === 'transportation') {
+      const known = queryClient.getQueryData<Transportation[]>(['transportation', tripId]);
+      // Not loaded yet: the effect below tries again when it lands.
+      if (!known) return;
+      chainedFor.current = chainKey;
+      chainedValues.current = {};
+      const chained = chainedTransportDefaults(known, resolveTz, tripTimezone, { onOrBeforeDay: now.date });
+      if (!chained) return;
+      if (now.placeId == null && chained.fromLocationId != null) {
+        setPlaceId(chained.fromLocationId);
+        chainedValues.current.placeId = chained.fromLocationId;
+        const name = places.find((p) => p.id === chained.fromLocationId)?.name ?? chained.fromLocationName;
+        if (!now.title.trim() && name) {
+          setTitle(name);
+          chainedValues.current.title = name;
+        }
+      } else if (now.placeId == null && !now.title.trim() && chained.fromLocationName) {
+        setTitle(chained.fromLocationName);
+        chainedValues.current.title = chained.fromLocationName;
+      }
+      if (!now.timezone && chained.startTimezone) {
+        setTimezone(chained.startTimezone);
+        chainedValues.current.timezone = chained.startTimezone;
+      }
+      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
+        const chainedTime = chained.departureLocal.slice(11, 16);
+        setTime(chainedTime);
+        chainedValues.current.time = chainedTime;
+      }
+    } else if (type === 'lodging') {
+      const known = queryClient.getQueryData<Lodging[]>(['lodging', tripId]);
+      if (!known) return;
+      chainedFor.current = chainKey;
+      chainedValues.current = {};
+      const chained = chainedStayDefaults(known, resolveTz, tripTimezone, { onOrBeforeDay: now.date });
+      if (!chained) return;
+      if (!now.timezone && chained.timezone) {
+        setTimezone(chained.timezone);
+        chainedValues.current.timezone = chained.timezone;
+      }
+      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
+        const checkIn = chained.checkInLocal.slice(11, 16);
+        const checkOutOn = dayOfLocal(chained.checkOutLocal);
+        const checkOutAt = chained.checkOutLocal.slice(11, 16);
+        setTime(checkIn);
+        setCheckOutDate(checkOutOn);
+        setCheckOutTime(checkOutAt);
+        chainedValues.current.time = checkIn;
+        chainedValues.current.checkOutDate = checkOutOn;
+        chainedValues.current.checkOutTime = checkOutAt;
+      }
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setItemType(initialType);
@@ -232,20 +377,28 @@ export default function TripItemComposerModal({
     // Every fresh open starts clean; nothing from a previous save carries over.
     setSecondary('');
     setCost('');
-    setTime('10:00');
+    setTime(DEFAULT_START_TIME);
     setCheckOutTime('11:00');
     setTransportType('flight');
     setLodgingType('hotel');
     setExpenseCategory('food');
     setRating(5);
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(initialType));
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
     setEndTime('');
     setAllDay(false);
+    setAlsoCreatePlace(false);
     setShowMore(false);
     setTimezone('');
     setCategory('');
@@ -254,8 +407,29 @@ export default function TripItemComposerModal({
     setArrivalTime('');
     setArrivalTimezone('');
     setErrors({});
+    chainOpenId.current += 1;
+    applyChain(initialType, {
+      title: initialTitle,
+      placeId: null,
+      date: dayKey ?? todayKey(),
+      time: DEFAULT_START_TIME,
+      timezone: '',
+    });
     setBaselineTick((tick) => tick + 1);
-  }, [isOpen, initialType, initialTitle, initialNotes, dayKey, fallbackCurrency]);
+    // Reset only when the dialog opens or its starting values change; `applyChain` reads what it needs fresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialType, initialTitle, initialNotes, initialNoDay, dayKey, fallbackCurrency]);
+
+  // The trip's legs and stays can arrive after the dialog opens. Chain then, if nothing was typed.
+  const chainReady = itemType === 'transportation' ? legs !== undefined : itemType === 'lodging' ? stays !== undefined : false;
+  useEffect(() => {
+    if (!isOpen || !chainReady || chainedFor.current === `${chainOpenId.current}:${itemType}`) return;
+    const wasClean = !unsavedRef.current;
+    applyChain(itemType, { title, placeId, date, time, timezone });
+    if (wasClean) setBaselineTick((tick) => tick + 1);
+    // Runs when the data lands or the type changes; the current values are read once, on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, chainReady, itemType]);
 
   // Everything the user can type or pick. The item type is left out: switching it alone is not work to lose.
   const values = {
@@ -271,6 +445,11 @@ export default function TripItemComposerModal({
     lodgingType,
     expenseCategory,
     rating,
+    activityId,
+    orderAgain,
+    mealPhotos: [...mealPhotos.newFiles.map((f) => `${f.name}:${f.size}`), ...mealPhotos.immichAssets.map((a) => a.id)],
+    split: splitForm,
+    receipt: receiptFile ? `${receiptFile.name}:${receiptFile.size}` : '',
     notes,
     noDay,
     customTypeId,
@@ -286,10 +465,17 @@ export default function TripItemComposerModal({
     arrivalDate,
     arrivalTime,
     arrivalTimezone,
+    alsoCreatePlace,
+    deadlinesChanged: deadlines.dirty,
   };
   const unsaved = useUnsavedChangesWarning(values, isOpen);
   const { captureInitialValues } = unsaved;
-  const dirty = unsaved.isDirty;
+  // A reset (an open, or "Save & add another") that is not yet taken as the clean baseline would
+  // read as edits for one render, so it counts as clean until the baseline catches up.
+  const baselineTickSeen = useRef(-1);
+  const dirty = unsaved.isDirty && baselineTickSeen.current === baselineTick;
+  const unsavedRef = useRef(dirty);
+  unsavedRef.current = dirty;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -298,7 +484,9 @@ export default function TripItemComposerModal({
   const valuesRef = useRef(values);
   valuesRef.current = values;
   useEffect(() => {
-    if (isOpen) captureInitialValues(valuesRef.current);
+    if (!isOpen) return;
+    captureInitialValues(valuesRef.current);
+    baselineTickSeen.current = baselineTick;
   }, [isOpen, baselineTick, captureInitialValues]);
 
   /** Close, asking first when the form holds something that has not been saved. */
@@ -324,17 +512,38 @@ export default function TripItemComposerModal({
   // fields that only meant something for the previous type.
   const changeType = (next: ComposerItemType) => {
     if (next === itemType) return;
+    chainedFor.current = null;
+    // Take back what the old type's chain filled in, if the user has not changed it. The new type's
+    // chain then runs on the clean values (the effect below, once its legs or stays are in).
+    const chainedNow = chainedValues.current;
+    if (chainedNow.title !== undefined && title === chainedNow.title) setTitle('');
+    if (chainedNow.timezone !== undefined && timezone === chainedNow.timezone) setTimezone('');
+    if (chainedNow.time !== undefined && time === chainedNow.time) setTime(DEFAULT_START_TIME);
+    if (chainedNow.checkOutDate !== undefined && checkOutDate === chainedNow.checkOutDate) {
+      setCheckOutDate(addDays(date, 1));
+    }
+    if (chainedNow.checkOutTime !== undefined && checkOutTime === chainedNow.checkOutTime) setCheckOutTime('11:00');
+    chainedValues.current = {};
     setItemType(next);
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setSecondary('');
     setCost('');
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(false);
+    // "No day yet" stays for a type that can also wait with no day; a stay needs one.
+    if (!CAN_SKIP_DAY.includes(next)) setNoDay(false);
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
     setEndTime('');
     setAllDay(false);
+    setAlsoCreatePlace(false);
     setCategory('');
     setReference('');
     setArrivalDate('');
@@ -353,6 +562,13 @@ export default function TripItemComposerModal({
   };
 
   const resetFields = () => {
+    setActivityId(null);
+    setOrderAgain(false);
+    mealPhotos.reset();
+    setSplitForm(emptySplitState());
+    setReceiptFile(null);
+    setScanned([]);
+    setCurrencyDefaulted(false);
     setTitle('');
     setSecondary('');
     setCost('');
@@ -366,9 +582,41 @@ export default function TripItemComposerModal({
     setReference('');
     setArrivalDate('');
     setArrivalTime('');
+    setAlsoCreatePlace(false);
     setErrors({});
+    // The next leg or stay follows the one just saved.
+    chainOpenId.current += 1;
+    applyChain(itemType, { title: '', placeId: null, date, time, timezone });
     setBaselineTick((tick) => tick + 1);
   };
+
+  // Picking a dining stop fills in the restaurant and place, but never over what was typed or picked.
+  const pickDiningStop = (activity: Activity | null) => {
+    setActivityId(activity?.id ?? null);
+    if (!activity) return;
+    if (!title.trim()) setTitle(activity.name);
+    if (placeId == null && activity.locationId != null) setPlaceId(activity.locationId);
+  };
+
+  // A scanned receipt fills in what it could read. Nothing is saved until the user submits.
+  const handleReceiptScanned = (result: ReceiptScanResult, file: File) => {
+    const prefill = receiptToExpenseForm(result, { category: expenseCategory, currency });
+    if (prefill.scanned.includes('description')) setTitle(prefill.description);
+    if (prefill.scanned.includes('category')) setExpenseCategory(prefill.category);
+    if (prefill.scanned.includes('amount')) setCost(prefill.amount);
+    setCurrency(prefill.currency);
+    if (prefill.scanned.includes('date')) {
+      setDate(prefill.date);
+      setNoDay(false);
+      clearError('date');
+    }
+    clearError('title');
+    setScanned(prefill.scanned);
+    setCurrencyDefaulted(prefill.currencyDefaulted);
+    // The photo is kept in memory and uploaded once the expense is saved.
+    setReceiptFile(file);
+  };
+  const isScanned = (field: ScannedField) => itemType === 'expense' && scanned.includes(field);
 
   // A place picked for a stop, meal or stay names it when the title is still blank.
   const handlePlaceChange = (nextId: number | null) => {
@@ -396,11 +644,15 @@ export default function TripItemComposerModal({
 
     // Times are read in the item's zone; they can only be compared once there is a day.
     const hasDay = !skipDay && Boolean(date);
-    const isoStart = hasDay ? convertDateTimeLocalToISO(`${date}T${time || '09:00'}`, zone) : '';
-    const customAllDay = allDay || !time;
+    // An activity or custom item is all day when the box is ticked or it has no time. Saved as the
+    // full form does: the start at 00:00 of its day, and no end time.
     const supportsEnd = itemType === 'activity' || itemType === 'custom';
+    const dayAllDay = supportsEnd && (allDay || !time);
+    const isoStart = hasDay
+      ? convertDateTimeLocalToISO(`${date}T${dayAllDay ? '00:00' : time || '09:00'}`, zone)
+      : '';
     const startIso =
-      hasDay && supportsEnd && !customAllDay
+      hasDay && supportsEnd && !dayAllDay
         ? convertDateTimeLocalToISO(`${date}T${time}`, zone)
         : undefined;
     const endIso =
@@ -428,15 +680,37 @@ export default function TripItemComposerModal({
       failWith(found);
       return;
     }
+    // A deadline typed but not yet added is added now, or stops the save with a note on its row.
+    if (deadlineType && !deadlines.flushEditor()) return;
+    // Built before saving so a bad split is refused without creating a half-saved expense.
+    const splitResult =
+      itemType === 'expense' ? buildSplitInput(splitForm, participantKeys, cost.trim() ? Number(cost) : 0, false) : null;
+    if (splitResult && !splitResult.ok) {
+      toast.error(splitResult.error);
+      return;
+    }
+    const splitInput = splitResult && splitResult.ok ? splitResult.input : null;
     setErrors({});
 
     return run(async () => {
       try {
+        // A place picked from the list wins over creating a new one.
+        let locationId = placeId;
+        if (alsoCreatePlace && !locationId && (itemType === 'activity' || itemType === 'lodging')) {
+          const place = await createPlaceNamed(title);
+          if (place) {
+            locationId = place.id;
+            // Pick it in the form too, so a retry after a failed save links this place
+            // instead of creating a second one.
+            setPlaceId(place.id);
+            setAlsoCreatePlace(false);
+          }
+        }
         const numericCost = cost.trim() ? Number(cost) : undefined;
         const costCurrency = numericCost != null ? currency : undefined;
 
         if (itemType === 'activity') {
-          await activityService.createActivity({
+          const created = await activityService.createActivity({
             tripId,
             name: title.trim(),
             ...(skipDay
@@ -445,18 +719,19 @@ export default function TripItemComposerModal({
                   startTime: isoStart,
                   endTime: endIso,
                   timezone: zone,
-                  allDay: !time,
+                  allDay: dayAllDay,
                 }),
-            locationId: placeId,
+            locationId,
             category: category || undefined,
             bookingReference: reference.trim() || undefined,
             cost: numericCost,
             currency: costCurrency,
             notes: notes.trim() || undefined,
           });
+          await deadlines.apply(created.id, created.timezone ?? zone);
           await queryClient.invalidateQueries({ queryKey: ['activities', tripId] });
         } else if (itemType === 'transportation') {
-          await transportationService.createTransportation({
+          const created = await transportationService.createTransportation({
             tripId,
             type: transportType,
             fromLocationName: title.trim(),
@@ -470,14 +745,15 @@ export default function TripItemComposerModal({
             currency: costCurrency,
             notes: notes.trim() || undefined,
           });
+          await deadlines.apply(created.id, created.startTimezone ?? zone);
           await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
         } else if (itemType === 'lodging') {
-          await lodgingService.createLodging({
+          const created = await lodgingService.createLodging({
             tripId,
             type: lodgingType,
             name: title.trim(),
             address: secondary.trim() || undefined,
-            locationId: placeId,
+            locationId,
             checkInDate: isoStart,
             checkOutDate: isoCheckOut,
             timezone: zone,
@@ -486,18 +762,16 @@ export default function TripItemComposerModal({
             currency: costCurrency,
             notes: notes.trim() || undefined,
           });
+          await deadlines.apply(created.id, created.timezone ?? zone);
           await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
         } else if (itemType === 'custom') {
-          const customStart = skipDay
-            ? undefined
-            : convertDateTimeLocalToISO(`${date}T${customAllDay ? '00:00' : time}`, zone);
           await customItemService.createCustomItem({
             tripId,
             typeId: customTypeId,
             name: title.trim(),
             ...(skipDay
               ? {}
-              : { startTime: customStart, endTime: endIso, allDay: customAllDay, timezone: zone }),
+              : { startTime: isoStart, endTime: endIso, allDay: dayAllDay, timezone: zone }),
             locationId: placeId,
             cost: numericCost,
             currency: costCurrency,
@@ -508,17 +782,24 @@ export default function TripItemComposerModal({
           await queryClient.invalidateQueries({ queryKey: ['customItems', tripId] });
         } else if (itemType === 'food') {
           // The meal belongs to the selected day (a calendar date, not an instant).
-          await foodLogService.createEntry(tripId, {
+          const meal = await foodLogService.createEntry(tripId, {
             restaurantName: title.trim(),
             dish: secondary.trim() || title.trim(),
             rating,
+            orderAgain,
             ...(skipDay ? {} : { date }),
+            activityId,
             locationId: placeId,
             notes: notes.trim() || undefined,
           });
+          // The meal is saved by now; a photo that fails is reported and does not undo it.
+          if (mealPhotos.dirty) {
+            const failures = await mealPhotos.sync(tripId, meal.id);
+            if (failures > 0) toast.error(mealPhotoFailureMessage(failures));
+          }
           await queryClient.invalidateQueries({ queryKey: ['food-log'] });
         } else if (itemType === 'expense') {
-          await expenseService.createExpense(tripId, {
+          const created = await expenseService.createExpense(tripId, {
             description: title.trim(),
             category: expenseCategory,
             amount: numericCost ?? 0,
@@ -526,6 +807,21 @@ export default function TripItemComposerModal({
             ...(skipDay ? {} : { date }),
             notes: notes.trim() || undefined,
           });
+          // Each follow-up runs on its own: one failing never skips the other or loses the expense.
+          if (splitInput) {
+            try {
+              await expenseService.setExpenseSplit(tripId, created.id, splitInput);
+            } catch {
+              toast.error("The expense was saved, but the split couldn't be saved. Edit the expense and try again.");
+            }
+          }
+          if (receiptFile) {
+            try {
+              await expenseService.uploadReceipt(tripId, created.id, receiptFile);
+            } catch {
+              toast.error("The expense was saved, but the receipt photo wasn't attached. Edit the expense and try again.");
+            }
+          }
           await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
         } else if (itemType === 'journal') {
           await journalEntryService.createJournalEntry({
@@ -540,6 +836,11 @@ export default function TripItemComposerModal({
         }
 
         if (itemType !== 'expense') invalidatePlaces();
+        // Meals and expenses refresh everything that reads them: the Budget view, totals and settle-up.
+        if (itemType === 'food' || itemType === 'expense') {
+          await invalidateTripItems(queryClient, tripId);
+          await queryClient.invalidateQueries({ queryKey: ['settle-up', tripId] });
+        }
 
         if (numericCost != null || itemType === 'expense') {
           await queryClient.invalidateQueries({ queryKey: ['budget-summary', tripId] });
@@ -601,6 +902,7 @@ export default function TripItemComposerModal({
   const checkOutError = fieldErrorProps('composer-checkout-error', errors.checkOut);
   const arrivalError = fieldErrorProps('composer-arrival-error', errors.arrival);
 
+  const supportsAllDay = itemType === 'activity' || itemType === 'custom';
   const isTimed =
     itemType === 'activity' ||
     itemType === 'transportation' ||
@@ -608,7 +910,7 @@ export default function TripItemComposerModal({
     itemType === 'custom';
   // What "More details" holds for each type; the section is left out when there is nothing in it.
   const hasZone = isTimed && !skipDay;
-  const hasActivityEnd = itemType === 'activity' && !skipDay && Boolean(time);
+  const hasActivityEnd = itemType === 'activity' && !skipDay && Boolean(time) && !allDay;
   const hasActivityExtras = itemType === 'activity';
   const hasReference = itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging';
   const showMoreDetails = hasZone || hasActivityEnd || hasActivityExtras || hasReference;
@@ -622,7 +924,7 @@ export default function TripItemComposerModal({
         id="composer-end-time"
         type="time"
         value={endTime}
-        disabled={itemType === 'custom' && allDay}
+        disabled={supportsAllDay && allDay}
         onChange={(e) => {
           setEndTime(e.target.value);
           clearError('endTime');
@@ -682,10 +984,37 @@ export default function TripItemComposerModal({
             })}
           </div>
 
+          {itemType === 'expense' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ReceiptScanButton tripId={tripId} disabled={isSubmitting} onScanned={handleReceiptScanned} />
+              <span className="text-sm text-slate dark:text-dusk-400">Fill this in from a photo of the receipt.</span>
+            </div>
+          )}
+          {itemType === 'expense' && scanned.length > 0 && (
+            <p
+              role="status"
+              className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-charcoal dark:text-warm-gray"
+            >
+              Filled in from your receipt. It was read automatically and can be wrong, so check it before saving.
+              {currencyDefaulted && ' The receipt showed no currency, so check the currency too.'}
+            </p>
+          )}
+
+          {itemType === 'food' && (
+            <MealActivityField
+              id="composer-dining-stop"
+              tripId={tripId}
+              value={activityId}
+              onChange={pickDiningStop}
+              labelClassName={labelClass}
+            />
+          )}
+
           {/* Title */}
           <div>
             <label htmlFor="composer-title" className={`${labelClass} label-required`}>
               {titleLabel}
+              {isScanned('description') && <ScanBadge />}
             </label>
             <input
               id="composer-title"
@@ -748,6 +1077,17 @@ export default function TripItemComposerModal({
                 Place (optional)
               </label>
               <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+              {(itemType === 'activity' || itemType === 'lodging') && !placeId && (
+                <div className="mt-2">
+                  <AlsoCreatePlaceOption
+                    id="composer-also-create-place"
+                    name={title}
+                    checked={alsoCreatePlace}
+                    onChange={setAlsoCreatePlace}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -761,8 +1101,8 @@ export default function TripItemComposerModal({
               />
               <span className="font-semibold text-slate dark:text-dusk-300">
                 {itemType === 'journal'
-                  ? 'Whole trip, no specific day (find it in the Triage tray)'
-                  : 'No day yet (schedule it later from the Triage tray)'}
+                  ? 'Whole trip, no specific day. Find it in the Triage tray later.'
+                  : 'No day yet. Schedule it later from the Triage tray.'}
               </span>
             </label>
           )}
@@ -797,7 +1137,7 @@ export default function TripItemComposerModal({
                     id="composer-time"
                     type="time"
                     value={time}
-                    disabled={itemType === 'custom' && allDay}
+                    disabled={supportsAllDay && allDay}
                     onChange={(e) => setTime(e.target.value)}
                     aria-describedby="composer-zone-hint"
                     className="input w-full tabular-nums"
@@ -813,6 +1153,7 @@ export default function TripItemComposerModal({
               <div>
                 <label htmlFor="composer-category" className={labelClass}>
                   Category
+                  {isScanned('category') && <ScanBadge />}
                 </label>
                 <select
                   id="composer-category"
@@ -884,19 +1225,23 @@ export default function TripItemComposerModal({
             </div>
           )}
 
-          {/* Custom item: all-day flag and end time */}
-          {itemType === 'custom' && !skipDay && (
+          {/* Activity and custom item: all-day flag (a custom item also takes its end time here) */}
+          {supportsAllDay && !skipDay && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <label className="flex items-center gap-2 cursor-pointer text-sm min-h-[44px]">
                 <input
                   type="checkbox"
                   checked={allDay}
-                  onChange={(e) => setAllDay(e.target.checked)}
+                  onChange={(e) => {
+                    setAllDay(e.target.checked);
+                    // Back to a timed item: offer a time, so the box does not leave it with none.
+                    if (!e.target.checked && !time) setTime(DEFAULT_START_TIME);
+                  }}
                   className="focus-ring rounded accent-primary-600 dark:accent-gold"
                 />
                 <span className="font-semibold text-slate dark:text-dusk-300">All day</span>
               </label>
-              {endTimeField}
+              {itemType === 'custom' && endTimeField}
             </div>
           )}
 
@@ -957,6 +1302,7 @@ export default function TripItemComposerModal({
                     </option>
                   ))}
                 </select>
+                <ManageItemTypesButton className="btn-link-sm mt-1" />
               </div>
               <div>
                 <label htmlFor="composer-confirmation" className={labelClass}>
@@ -1038,6 +1384,7 @@ export default function TripItemComposerModal({
                 <div>
                   <label htmlFor="composer-cost" className={labelClass}>
                     Cost
+                    {isScanned('amount') && <ScanBadge />}
                   </label>
                   <input
                     id="composer-cost"
@@ -1053,6 +1400,7 @@ export default function TripItemComposerModal({
                 <div>
                   <label htmlFor="composer-currency" className={labelClass}>
                     Currency
+                    {isScanned('currency') && <ScanBadge />}
                   </label>
                   <CurrencySelect
                     id="composer-currency"
@@ -1065,6 +1413,27 @@ export default function TripItemComposerModal({
               </>
             )}
           </div>
+
+          {itemType === 'expense' && (
+            <>
+              <ExpenseSplitSection
+                tripId={tripId}
+                state={splitForm}
+                onChange={setSplitForm}
+                total={Number(cost) || 0}
+                currency={currency}
+              />
+              <ExpenseReceiptField
+                idPrefix="composer"
+                title={title.trim() || 'this expense'}
+                existingPath={null}
+                file={receiptFile}
+                removed={false}
+                onPick={setReceiptFile}
+                onRemove={() => setReceiptFile(null)}
+              />
+            </>
+          )}
 
           {/* The less common fields, the same ones the Inspector offers */}
           {showMoreDetails && (
@@ -1128,15 +1497,42 @@ export default function TripItemComposerModal({
             <label htmlFor="composer-notes" className={labelClass}>
               {itemType === 'journal' ? 'Entry' : 'Notes (optional)'}
             </label>
-            <textarea
+            <MarkdownEditor
               id="composer-notes"
               rows={itemType === 'journal' ? 4 : 2}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={setNotes}
               placeholder={NOTES_PLACEHOLDERS[itemType]}
-              className="input w-full"
+              compact
             />
           </div>
+
+          {itemType === 'food' && (
+            <>
+              <label className="flex items-center gap-2 cursor-pointer text-sm">
+                <input
+                  type="checkbox"
+                  checked={orderAgain}
+                  onChange={(e) => setOrderAgain(e.target.checked)}
+                  className="focus-ring rounded accent-primary-600 dark:accent-gold"
+                />
+                <span className="font-semibold text-slate dark:text-dusk-300">Would order again</span>
+              </label>
+              <MealPhotosField idPrefix="composer" tripId={tripId} photos={mealPhotos} disabled={isSubmitting} />
+            </>
+          )}
+
+          {deadlineType && (
+            <BookingDeadlinesSection
+              drafts={deadlines.drafts}
+              onChange={deadlines.change}
+              timezone={deadlines.timezone}
+              idPrefix={`composer-${deadlineType}`}
+              editor={deadlines.editor}
+              onEditorChange={deadlines.setEditor}
+              editorError={deadlines.editorError}
+            />
+          )}
         </form>
       </FormModal>
       <ConfirmDialogComponent />

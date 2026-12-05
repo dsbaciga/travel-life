@@ -1,9 +1,9 @@
 /**
  * One place that builds every link into a trip page.
  *
- * The Chronicle reads `day`, `item`, `view` and `place` on `/trips/:id`. Types with no
- * Chronicle home (photos, deadlines, saved links, companions, albums) use `?tab=`, which
- * opens that view in the full editor for the visit.
+ * The Chronicle reads `day`, `item`, `view`, `place`, `section`, `photo`, `album` and `lens` on
+ * `/trips/:id`. Types that are not a block in the day stream (photos, albums, deadlines, saved
+ * links, companions) open the view that holds them.
  *
  * The builders are pure. Components that want them as one object use `tripLinks`.
  */
@@ -18,10 +18,25 @@ export type ChronicleItemType =
   | 'journal'
   | 'expense';
 
-/** Item types that have no Chronicle home and always open a tab. */
-export type TabOnlyItemType = 'photo' | 'deadline' | 'link' | 'companion' | 'album';
+/** Item types that are not a block in the day stream: each opens the view that holds it. */
+export type ViewOnlyItemType = 'photo' | 'deadline' | 'link' | 'companion' | 'album';
 
-export type TripItemType = ChronicleItemType | TabOnlyItemType;
+export type TripItemType = ChronicleItemType | ViewOnlyItemType;
+
+/** The Chronicle's browse views besides Days (`?view=`). */
+export type TripView = 'places' | 'photos' | 'budget' | 'essentials';
+
+/** The Essentials sections (`?section=`, with `view=essentials`). */
+export type TripEssentialsSection =
+  | 'checklists'
+  | 'deadlines'
+  | 'links'
+  | 'companions'
+  | 'emergency'
+  | 'local-norms';
+
+/** The kinds of item the whole-trip stream can be narrowed to (`?lens=`). */
+export type TripLens = 'logistics' | 'activity' | 'food' | 'journal' | 'money' | 'custom';
 
 export interface TripItemRef {
   type: TripItemType;
@@ -43,14 +58,6 @@ const CHRONICLE_ITEM_KEYS: Record<ChronicleItemType, true> = {
 
 const CHRONICLE_ITEM_TYPES = new Set<string>(Object.keys(CHRONICLE_ITEM_KEYS));
 
-const TAB_ONLY_TABS: Record<TabOnlyItemType, string> = {
-  photo: 'photos',
-  deadline: 'deadlines',
-  link: 'links',
-  companion: 'companions',
-  album: 'photos',
-};
-
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 function tripPath(tripId: number | string): string {
@@ -69,28 +76,66 @@ export function isChronicleItemType(type: string): type is ChronicleItemType {
   return CHRONICLE_ITEM_TYPES.has(type);
 }
 
-/** Link to a tab (opens that view in the full editor for the visit). */
-export function buildTripTabUrl(tripId: number | string, tab: string): string {
-  return withQuery(tripPath(tripId), [['tab', tab]]);
+export interface TripViewUrlOptions {
+  /** The Essentials section to scroll to (only with `view=essentials`). */
+  section?: TripEssentialsSection | null;
+  /** A photo to open in the lightbox (only with `view=photos`). */
+  photo?: number | string | null;
+  /** An album to open (only with `view=photos`). */
+  album?: number | string | null;
+  /** A place to highlight (only with `view=places`). */
+  place?: number | string | null;
+  /** A one-shot action the view runs on arrival: `new` (places) or `upload` (photos). */
+  action?: 'new' | 'upload' | null;
+}
+
+/** Link to one of the Chronicle's browse views: Places, Photos, Budget or Essentials. */
+export function buildTripViewUrl(
+  tripId: number | string,
+  view: TripView,
+  opts: TripViewUrlOptions = {}
+): string {
+  // `new` belongs to Places and `upload` to Photos; the other pairings mean nothing.
+  const action =
+    (view === 'places' && opts.action === 'new') || (view === 'photos' && opts.action === 'upload')
+      ? opts.action
+      : null;
+  return withQuery(tripPath(tripId), [
+    ['view', view],
+    ['section', view === 'essentials' ? opts.section : null],
+    ['photo', view === 'photos' ? opts.photo : null],
+    ['album', view === 'photos' ? opts.album : null],
+    ['place', view === 'places' ? opts.place : null],
+    ['action', action],
+  ]);
+}
+
+/** Link to the whole-trip stream narrowed to one kind of item. */
+export function buildTripLensUrl(tripId: number | string, lens: TripLens): string {
+  return withQuery(tripPath(tripId), [['lens', lens]]);
 }
 
 /** Link to one item (activity, leg, stay, custom item, meal, journal entry, expense, photo...). */
 export function buildTripItemUrl(tripId: number | string, item: TripItemRef): string {
-  if (!isChronicleItemType(item.type)) {
-    const tab = TAB_ONLY_TABS[item.type];
-    if (item.type === 'photo') {
+  switch (item.type) {
+    case 'photo':
+      return buildTripViewUrl(tripId, 'photos', { photo: item.id });
+    case 'album':
+      return buildTripViewUrl(tripId, 'photos', { album: item.id });
+    case 'deadline':
+      return buildTripViewUrl(tripId, 'essentials', { section: 'deadlines' });
+    case 'link':
+      return buildTripViewUrl(tripId, 'essentials', { section: 'links' });
+    case 'companion':
+      return buildTripViewUrl(tripId, 'essentials', { section: 'companions' });
+    default: {
+      const day = item.day && DAY_KEY.test(item.day) ? item.day : null;
       return withQuery(tripPath(tripId), [
-        ['tab', tab],
-        ['photo', item.id],
+        ['day', day],
+        ['item', `${item.type}-${item.id}`],
       ]);
     }
-    return buildTripTabUrl(tripId, tab);
   }
-  const day = item.day && DAY_KEY.test(item.day) ? item.day : null;
-  return withQuery(tripPath(tripId), [
-    ['day', day],
-    ['item', `${item.type}-${item.id}`],
-  ]);
 }
 
 /**
@@ -107,17 +152,15 @@ export function buildTripPlaceUrl(
   tripId: number | string,
   placeId: number | string | null | undefined
 ): string {
-  return withQuery(tripPath(tripId), [
-    ['view', 'places'],
-    ['place', placeId],
-  ]);
+  return buildTripViewUrl(tripId, 'places', { place: placeId });
 }
 
 export interface TripLinkBuilders {
   itemUrl: (tripId: number | string, item: TripItemRef) => string;
   dayUrl: (tripId: number | string, day: string | null | undefined) => string;
   placeUrl: (tripId: number | string, placeId?: number | string | null) => string;
-  tabUrl: (tripId: number | string, tab: string) => string;
+  viewUrl: (tripId: number | string, view: TripView, opts?: TripViewUrlOptions) => string;
+  lensUrl: (tripId: number | string, lens: TripLens) => string;
 }
 
 /** The builders as one object, for components that take them as a dependency. */
@@ -125,5 +168,6 @@ export const tripLinks: TripLinkBuilders = {
   itemUrl: buildTripItemUrl,
   dayUrl: buildTripDayUrl,
   placeUrl: buildTripPlaceUrl,
-  tabUrl: buildTripTabUrl,
+  viewUrl: buildTripViewUrl,
+  lensUrl: buildTripLensUrl,
 };

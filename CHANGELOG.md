@@ -10,16 +10,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Version headings must be exactly `## [X.Y.Z] - YYYY-MM-DD` (no `v` prefix). The
   release workflow (`.github/workflows/release.yml`) extracts the section matching the
   pushed tag and uses it as the GitHub Release body.
-- Add entries under `## [Unreleased]` as you work. `release.ps1` / `release.sh` promote
-  that section to the new version heading during a release.
-- A missing or empty section is tolerated by CI - the release body falls back to a
-  generic note rather than failing the workflow.
+- Add entries under `## [Unreleased]
 
-## [Unreleased]
+### Added
+
+- **Photos, Budget and Essentials open inside the trip page.** A switch at the top of the trip page offers **Days**, **Places**, **Photos**, **Budget** and **Essentials** (on a phone it also has the phase panel and the map, and scrolls sideways to show the one you are on). Photos is the full photo workspace, and its label shows how many photos the trip has. Budget is the full budget, expenses and settle-up. Essentials puts your checklists (every list, with tick boxes), deadlines, links, companions, emergency card and local norms on one page, with a jump list; links such as "Emergency card" open that section. Photos, Budget and Essentials use the full width, and Add to Day stays on Days and Places. Each view has its own link, so you can bookmark or share it.
+- **Show home time.** When some times on a trip are in another zone than your own, a **Show home time** button appears in the toolbar. Turn it on and each time also shows on your home clock, in the day list and the whole-trip view. It is remembered for you.
+- **Print with maps.** The **Print** menu now has **This day with maps** and **Whole trip with maps**, which add a small map of each day's places. The print dialog opens once the maps have loaded.
+- **Refresh weather.** **Refresh weather** sits next to today's weather in the Go phase's Pocket reference, in the Checklists side panel and at the top of the Essentials view.
+- **Countdown, next bookings and local time.** The Plan phase shows how long until your trip starts and your next three bookings (choose one to open it on its day). The Go phase shows the time at your destination next to the time at home.
+- **A Custom filter** in the filter row shows only your custom items. The whole-trip view keeps its filter in the address (`?lens=journal`), so you can bookmark or share it.
+- **Your trip's cover photo shows in the trip header.** A small thumbnail sits beside the trip name, and the full photo is at the top of **Trip details**.
+- **Items with no day yet are on screen in every phase, and you can put them on any day.** Go and Relive list them under a "No day yet" count (it opens and closes; it is left out when nothing is waiting). Each row in the Triage tray has a one-tap button for the day on screen, and a calendar button to choose any other day of the trip. **Add item with no day** in the tray opens the composer with "No day yet" already chosen. Opening an item with no day from the Places view shows it in the tray and Details.
 
 ### Changed
 
-- **Clearer auto-linking of photos.** The Photos tab button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).
+- **The Details panel and Add to day do everything the old forms did.** Notes, descriptions and journal entries use the Markdown editor with a preview. Activities and custom items have an **All day** box. Activities, transport and stays take booking deadlines right in the form. A new activity or stay can also create a place with the same name, and **Manage item types** opens from any custom item. Linked items and dietary options show in the panel, and an older stay's address can be read and cleared.
+- **Expenses and meals work fully in the Details panel and Add to day.** An expense takes who paid and how it is split, and a receipt photo you can attach, replace, remove and view. Its details show who paid, what it comes to in the trip's currency, the booking it is the cost of (which opens that item) and the receipt. Add to day can scan a receipt to fill in a new expense. A meal takes photos (upload, or pick from Immich, up to 12), the dining stop it belongs to, and "Would order again".
+- **A new transport leg or stay picks up where the last one ended.** In Add to day, a leg starts at the place the previous leg reached, and a stay checks in when the previous stay checked out and in the same time zone. Times only move when the connection falls on the day you are adding to, and you can change anything that is filled in.
+- **The side panel's tabs are Map, Details, Spend and Checklists.** The old Budget and Essentials tab names now belong to the page views; Spend shows the day's spend with a link to the full budget and settle-up, and Checklists shows your first checklists and Quick access.
+- **Journal, Food log and Custom in the Essentials Quick access list open the whole trip through a filter** (Journal, Meals, Custom), and **Photo timeline** opens the Photos view.
+- **Old trip links keep working, and every link opens the trip page itself.** A bookmark or shared link to an old tab (`?tab=photos`, `?tab=budget`, `?tab=activities&edit=12` and the rest) opens the matching place in the trip page: Places, Photos, Budget, the right Essentials section, the whole trip through the matching filter, or the item itself. Search results open the item directly (and a place or photo in its own view), and the trip cards, planning checklist, trip health notes, the phone's Add menu and the item pop-ups link there too. Travel-document notes in trip health open Settings. The Add menu's **Place** opens the add-place form and **Photos** opens the Add photos dialog.
+- **Clearer auto-linking of photos.** The button is now **Auto-link to activities**, and its dialog says the matches come from the time each photo was taken. When nothing matches it says "No matches found", why, and how to link photos yourself (select them in the gallery and choose **Link**).
+
+### Removed
+
+- **The full editor and its tabs are gone.** Everything now lives on the trip page, and old `?tab=` links open the matching part of it (see above). The "You are in the full editor" banner and the "Back to Chronicle" buttons went with it. These parts of the old tab views are not in the trip page any more:
+  - Bulk edit of category, type and notes for several items at once (moving and deleting several items on a day is still there, under **Select**).
+  - Form drafts: forms no longer autosave a draft or offer to restore one.
+  - The per-type list tabs (Activities, Transport, Stays, Custom, Food log, Journal, No day yet) with their sort and filter, and the transport statistics. Use the day list, the whole-trip view with its filters, and Places instead.
+  - The Timeline's compact mode and collapse-all.
+  - The Overview tab's recent activity and count widgets, and its day-by-day card.
+  - The cover-photo hero header (the cover now shows in the trip header).
+
+### Fixed
+
+- **Directions are back.** The Details panel has a **Directions** button for any item with a place, address or map pin (a transport leg gives directions to where it departs), and the Go phase's "Next up" card has one too. It opens your preferred maps app, starting from the previous stop when there is one.
+- **Switching the item type in Add to day no longer carries the other type's pre-filled values.** Changing a train leg to a stay used to leave the leg's place name and departure time in the stay. Pre-filled values you did not touch are cleared and the new type fills in its own; anything you typed stays.
+- **The phone view switch is readable on small screens.** Its options keep their full width, scroll sideways with a fade at the edge that has more, and are at least 44 px tall. The side panel's four tabs now fit at 1024 px without a scrollbar.
+- **Trip memories says "1 photo" and "1 journal entry"** instead of "1 journal entries".
+- **Add to day wording.** "No day yet" now reads "No day yet. Schedule it later from the Triage tray." and "Add and Link a Place" is "Add and link a place".
 
 ## [9.0.3] - 2026-12-05
 

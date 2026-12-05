@@ -10,6 +10,7 @@
 import type { EntityType, LinkRelationship } from '../types/entityLink';
 import type { IconName } from '../components/ui/Icon';
 import type { LodgingType } from '../types/lodging';
+import type { TripItemType } from '../utils/tripLinks';
 import type { TransportationType } from '../types/transportation';
 
 // =============================================================================
@@ -265,26 +266,20 @@ export const ALL_RELATIONSHIP_TYPES: LinkRelationship[] = [
 // =============================================================================
 
 /**
- * Map entity types to their corresponding tab names on the trip detail page
- * Used for navigation to linked entities
+ * The trip-link item type each entity type opens in the Chronicle (`tripLinks.itemUrl`): a block in
+ * the day stream, or the view that holds it (a photo in Photos, a saved link in Essentials).
  *
- * PHOTO_ALBUM is the one type with two destinations: albums are listed under the
- * photos tab, but each also has its own page at /trips/:tripId/albums/:albumId.
- * Callers that want the album page must branch on PHOTO_ALBUM before the lookup —
- * see LinkPanel and EntityDetailModal. The 'photos' value here is the honest answer
- * to "which tab", so callers that only want a tab still get a working destination.
+ * Not listed: LOCATION opens the Places view (`tripLinks.placeUrl`), PHOTO_ALBUM has its own page
+ * at /trips/:tripId/albums/:albumId, and PDF_IMPORT has no home on the trip page.
  */
-export const ENTITY_TYPE_TO_TAB: Record<EntityType, string | null> = {
-  PHOTO: 'photos',
-  LOCATION: 'places',
-  ACTIVITY: 'activities',
+export const TRIP_ITEM_TYPE_FOR_ENTITY: Partial<Record<EntityType, TripItemType>> = {
+  ACTIVITY: 'activity',
   LODGING: 'lodging',
   TRANSPORTATION: 'transportation',
   JOURNAL_ENTRY: 'journal',
-  PHOTO_ALBUM: 'photos', // Albums are in the photos tab
-  SAVED_LINK: 'links',
   CUSTOM_ITEM: 'custom',
-  PDF_IMPORT: null, // No trip tab: imports are managed outside the trip page
+  PHOTO: 'photo',
+  SAVED_LINK: 'link',
 };
 
 // =============================================================================

@@ -6,11 +6,13 @@ export type ChroniclePrintScope = 'day' | 'trip';
 interface ChroniclePrintMenuProps {
   /** Which day "This day" prints, e.g. "Day 3". */
   dayLabel: string;
-  onPrint: (scope: ChroniclePrintScope) => void;
+  /** `withMaps` is only passed (as true) by the "with maps" choices. */
+  onPrint: (scope: ChroniclePrintScope, withMaps?: boolean) => void;
 }
 
 /**
- * The toolbar's Print button: a simple disclosure with two choices, this day or the whole trip.
+ * The toolbar's Print button: a simple disclosure with this day or the whole trip, each plain or
+ * with a map for every day.
  * Plain buttons in tab order; Esc closes it and returns focus to the Print button.
  */
 export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrintMenuProps) {
@@ -37,9 +39,10 @@ export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrint
     };
   }, [open]);
 
-  const choose = (scope: ChroniclePrintScope) => {
+  const choose = (scope: ChroniclePrintScope, withMaps = false) => {
     setOpen(false);
-    onPrint(scope);
+    if (withMaps) onPrint(scope, true);
+    else onPrint(scope);
   };
 
   const itemClass =
@@ -58,12 +61,19 @@ export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrint
         Print
       </button>
       {open && (
-        <div className="absolute left-0 z-30 mt-1 w-48 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg">
+        <div className="absolute left-0 z-30 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg">
           <button type="button" onClick={() => choose('day')} className={itemClass}>
             This day ({dayLabel})
           </button>
           <button type="button" onClick={() => choose('trip')} className={itemClass}>
             Whole trip
+          </button>
+          <div className="border-t border-gray-100 dark:border-dusk-700" role="presentation" />
+          <button type="button" onClick={() => choose('day', true)} className={itemClass}>
+            This day with maps ({dayLabel})
+          </button>
+          <button type="button" onClick={() => choose('trip', true)} className={itemClass}>
+            Whole trip with maps
           </button>
         </div>
       )}

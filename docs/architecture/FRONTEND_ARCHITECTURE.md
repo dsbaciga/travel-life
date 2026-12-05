@@ -82,27 +82,23 @@ Last Updated: 2026-11-15 | Current Version: v7.3.0
 ```text
 frontend/src/
   components/          # Reusable UI components (flat: Managers, modals, maps, settings panels)
-    ActivityManager.tsx
-    LodgingManager.tsx
-    TransportationManager.tsx
-    JournalManager.tsx
+    BudgetManager.tsx
+    CompanionManager.tsx
     PlacePicker.tsx
     LocationSearchMap.tsx
     PhotoGallery.tsx
-    Timeline.tsx
+    TripMap.tsx
     ...
     agenda/            # Day agenda: AgendaList, AgendaMap (dashboard Today, Chronicle map)
-    daily-view/        # utils.ts only: getLodgingIcon (the Day plan and Day by day tabs are gone)
     emergency/         # PrintableEmergencyCard
-    forms/             # Shared form pieces (ActivityForm, AlsoCreatePlaceOption)
+    forms/             # Shared form pieces (AlsoCreatePlaceOption)
     icons/             # Icon exports
     pwa/               # Offline/sync UI (see PWA and Offline)
     settings/          # SettingsPage sections (Account, BackupRestore, Integrations, TagsAndCategories)
     shared/            # Cross-feature pieces (FormModalFooter)
-    timeline/          # Timeline day sections, event cards, filters, printable itinerary
     today/             # TodayMap (scope switch for the Today page)
-    trip-dashboard/    # Trip Overview widgets (TripDashboard, NextUpCard, budget, weather, ...)
-    trip-detail/       # Trip page pieces (tripDetailTabs, TripHeroHeader, TripPhotosTab, share/duplicate modals)
+    chronicle/         # The trip page's workspace (TripChronicleView, Details panel, Add to Day, views/)
+    trip-detail/       # Trip page pieces (TripCompactHeader, TripPhotosTab, share/duplicate modals)
     widgets/           # Dashboard/stat widgets and calendar/ (monthly, yearly views)
   pages/               # Route-level components
     DashboardPage.tsx    # "Today": agenda and map split view
@@ -121,7 +117,6 @@ frontend/src/
     ...
   hooks/               # Custom React hooks
     useManagerCRUD.ts
-    useFormFields.ts
     usePagedPagination.ts
     useTimezoneResolver.ts
     useTripAgendaData.ts
@@ -158,7 +153,7 @@ frontend/src/
 
 ### File Naming Conventions
 
-- **Components**: PascalCase (e.g., `ActivityManager.tsx`)
+- **Components**: PascalCase (e.g., `BudgetManager.tsx`)
 - **Services**: camelCase with `.service.ts` suffix (e.g., `activity.service.ts`)
 - **Types**: camelCase with `.ts` suffix (e.g., `activity.ts`)
 - **Utilities**: camelCase (e.g., `timezone.ts`)
@@ -269,7 +264,7 @@ function TripDetailPage() {
   };
 
   return (
-    <ActivityManager
+    <EntityManager
       tripId={trip.id}
       locations={locations}
       onUpdate={() => loadTripData(trip.id)}  // Callback for refresh
@@ -278,7 +273,7 @@ function TripDetailPage() {
 }
 
 // Child component
-function ActivityManager({ tripId, locations, onUpdate }) {
+function EntityManager({ tripId, locations, onUpdate }) {
   const handleSubmit = async () => {
     await activityService.createActivity(data);
     loadActivities();  // Refresh local state
@@ -392,7 +387,7 @@ export default function TripDetailPage() {
       <TabNavigation activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {activeTab === 'activities' && (
-        <ActivityManager
+        <EntityManager
           tripId={trip.id}
           locations={locations}
           onUpdate={() => loadTripData(trip.id)}
@@ -420,21 +415,21 @@ export default function TripDetailPage() {
 
 **Naming Convention**: `{Entity}Manager.tsx`
 
-**Example**: `ActivityManager.tsx`
+**Example** (simplified; the Managers that remain are `BudgetManager`, `DeadlinesManager`, `SavedLinksManager` and `CompanionManager`):
 ```typescript
-interface ActivityManagerProps {
+interface EntityManagerProps {
   tripId: number;
   locations: Location[];
   tripTimezone?: string | null;
   onUpdate?: () => void;  // Callback to refresh parent
 }
 
-export default function ActivityManager({
+export default function EntityManager({
   tripId,
   locations,
   tripTimezone,
   onUpdate
-}: ActivityManagerProps) {
+}: EntityManagerProps) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -726,66 +721,63 @@ The landing page pairs a work column with a map.
 
 ### Trip Detail Sections
 
-`components/trip-detail/tripDetailTabs.tsx` defines the sections and their
-views. `TabId` values are what `?tab=` carries; group ids exist only to group
-sub-tabs.
+The trip page has one layout, the Chronicle (`components/chronicle/TripChronicleView.tsx`). A switch in
+its toolbar picks the view, and the side panel beside the day stream has its own tabs:
 
-| Section | Views (`TabId`) |
-| ------- | --------------- |
-| Overview | `dashboard` |
-| Itinerary | `timeline`, `trip-map`, `route-planner` |
-| Photos | `photos`, `photo-map`, `photo-timeline` |
-| Lists (group id `plans`) | `places`, `activities`, `unscheduled` (No day yet), `transportation`, `lodging`, `links`, `custom` |
-| Journal | `journal`, `food-log` |
-| Essentials | `budget`, `deadlines`, `companions`, `emergency`, `local-norms` |
+| Toolbar switch (`?view=`) | What it shows |
+| ------------------------- | ------------- |
+| Days (no `view`) | The day stream with the day list on the left and the side panel on the right |
+| Places (`places`) | `components/cities/TripCitiesView`: places grouped by city, with the day list on the left |
+| Photos (`photos`) | `chronicle/views/ChroniclePhotosView`: the photo workspace (gallery, by day, map, highlights, albums), full width |
+| Budget (`budget`) | `chronicle/views/ChronicleBudgetView`: the full budget, expenses and settle-up, full width |
+| Essentials (`essentials`) | `chronicle/views/ChronicleEssentialsView`: checklists, deadlines, links, companions, emergency card and local norms, full width |
 
-The Day plan (`itinerary`) and Day by day (`daily`) tabs were retired because the Chronicle covers
-them. Their ids are in `LEGACY_TAB_ALIASES` (`tripDetailTabs.tsx`) and open `timeline`; under the
-Chronicle `resolveLegacyOverride` ignores them, so the link opens the Chronicle (the page drops
-the `tab` param). The Overview is `components/trip-dashboard/TripDashboard.tsx`; its day-by-day card
-opens the day in the Chronicle.
+The side panel's tabs are Map, Details, Spend and Checklists. They are named apart from the Budget and
+Essentials views on purpose. On a phone the toolbar switch is replaced by one that also holds the phase
+panel and the map, and scrolls sideways.
 
-### The trip page: Chronicle, full editor, URL and one day model
+The tab views the page used to have are gone. `utils/legacyTabRedirect.ts` sends an old `?tab=` link to
+the matching place above.
+
+### The trip page: Chronicle, URL and one day model
 
 `pages/TripDetailPage.tsx` renders the Chronicle, the only trip layout. There is no layout setting
 (the old Tabs and Sidebar layouts, `navigationStore` and the Settings > Trip layout option are gone;
-a leftover `navigation-storage` value in a browser is never read). Every tab view still exists as a
-transient "full editor" visit: a valid `?tab=` (with an optional `?edit=<id>`) renders the tab views
-instead of the Chronicle for that visit (`resolveLegacyOverride` in `utils/chronicleDeepLinks.ts`),
-with the `TabGroup` strip, a "You are in the full editor" banner and a "Back to Chronicle" button
-that clears the params. `?tab=locations` and `?tab=cities` (the earlier id) are aliases for `places`
-(`LEGACY_TAB_ALIASES` in `tripDetailTabs.tsx`). The Chronicle's Quick access list links to every view
-that has no other way in (Timeline, Journal, Food log, Custom, No day yet, Photo timeline, Deadlines,
+a leftover `navigation-storage` value in a browser is never read). An old `?tab=` link (with `?edit=<id>`, `?highlight=<id>` or the `#locations` hash) is
+rewritten on arrival by `legacyTabRedirect` (`utils/legacyTabRedirect.ts`) into the Chronicle's own
+params, and `TripDetailPage` applies it with a replace navigation before it renders. The Checklists
+side-panel tab's Quick access list links to the
+views and filters that have no other way in (Journal, Food log, Custom, Photo timeline, Deadlines,
 Links, Companions, Emergency, Local norms).
 
-The Chronicle header is `components/trip-detail/TripCompactHeader.tsx` (title, status, dates, a
-"Trip details" disclosure and a "More trip actions" menu). A full-editor visit keeps the full hero
-header (`TripHeroHeader.tsx`), which also shows the trip's cover photo.
+The trip header is `components/trip-detail/TripCompactHeader.tsx` (a cover photo thumbnail, title, status,
+dates, a "Trip details" disclosure and a "More trip actions" menu).
 
 **Chronicle URL contract.** The Chronicle keeps its state in the query string, so a link or the back
-button lands where you were. `utils/chronicleUrlState.ts` owns the parameters; the tab links in
-`utils/chronicleDeepLinks.ts` keep them across tab changes and visits to a full editor.
+button lands where you were. `utils/chronicleUrlState.ts` owns the parameters.
 
 | Param | Value |
 | ----- | ----- |
 | `day` | `YYYY-MM-DD`, the selected day |
 | `item` | `<type>-<id>` (`activity`, `transportation`, `lodging`, `custom`, `food`, `journal`, `expense`), the open item |
-| `view` | `places` for the Places browse view (grouped by city); absent means Days. An old `cities` value is read as `places` and rewritten on the next URL update |
+| `view` | `places` for the Places browse view (grouped by city), `photos`, `budget` or `essentials`; absent means Days. An old `cities` value is read as `places` and rewritten on the next URL update |
 | `place` | A place id, highlighted in the Places view |
+| `section` | An Essentials section to scroll to (only with `view=essentials`) |
+| `lens` | `logistics`, `activity`, `food`, `journal`, `money` or `custom`: the whole-trip stream narrowed to one kind of item. Read when it appears or changes; kept while that filter is on |
 | `phase` | `plan`, `go` or `relive`, only when the user overrode the automatic phase |
 
 A value that does not parse is ignored.
 
 **Links into a trip.** Every link into a trip page is built by `utils/tripLinks.ts`: call the
 `build*Url` functions or the `tripLinks` object. It produces `?item=` / `?day=` / `?view=places` links
-for the Chronicle, and types with no Chronicle home (photos, deadlines, saved links, companions,
-albums) get a `?tab=` link. Do not write `/trips/${id}?tab=...` by hand.
+for the Chronicle, `?view=` (with `section`, `photo`, `album`, `place`) for the other views and
+`?lens=` for a filter; types with no block in the day stream (photos, deadlines, saved links,
+companions, albums) open the view that holds them. Do not write `/trips/${id}?...` by hand.
 
 **One day model.** `utils/dayChronicle.ts` (`buildDayChronicle`, `buildUnscheduledChronicle`) turns the
 trip's lists into a day's blocks: titles, times, per-item zones, places, pin numbers. Everything that
-shows a day reads it: the Chronicle, the dashboard Today list and the Overview's day-by-day card (through
-`buildDayAgenda`, which converts the blocks to agenda rows), the No day yet tab and the Chronicle's
-Triage tray (through `components/trip-detail/useUnscheduledBlocks.ts`), and the printable itinerary
+shows a day reads it: the Chronicle, the Home page's Today list (through `buildDayAgenda`, which
+converts the blocks to agenda rows), the Triage tray, and the printable itinerary
 (`ChroniclePrintable`). A change to how an item reads on a day belongs in `dayChronicle.ts`, not in a
 view.
 
@@ -795,8 +787,8 @@ instead of getting a number.
 
 **Cache refresh.** After any mutation of a trip item, call `invalidateTripItems(queryClient, tripId)`
 (`lib/invalidateTripItems.ts`). It refreshes the shared per-type queries the Chronicle reads, plus the
-trip, budget summary, validation and link summary. Views that load their own data (Timeline, Day by
-day) call it too, so the Chronicle never shows stale items.
+trip, budget summary, validation and link summary. Views that load their own data (Photos, Budget,
+Essentials) call it too, so the Chronicle never shows stale items.
 
 The component and helper inventory for the Chronicle is in
 [Feature Map](FEATURE_MAP.md); the visual rules are in
@@ -1042,7 +1034,6 @@ All Manager components now use the `useManagerCRUD` hook to eliminate boilerplat
 
 ```typescript
 import { useManagerCRUD } from "../hooks/useManagerCRUD";
-import { useFormFields } from "../hooks/useFormFields";
 import { Entity } from "../types/entity";
 import entityService from "../services/entity.service";
 
@@ -1066,7 +1057,10 @@ export default function EntityManager({ tripId, onUpdate }: EntityManagerProps) 
   });
 
   // Form fields (component-specific logic)
-  const { values, handleChange, reset } = useFormFields<FormFields>(initialState);
+  const [values, setValues] = useState<FormFields>(initialState);
+  const handleChange = <K extends keyof FormFields>(field: K, value: FormFields[K]) =>
+    setValues((current) => ({ ...current, [field]: value }));
+  const reset = () => setValues(initialState);
 
   // Handle edit - populate form with entity data
   const handleEdit = (entity: Entity) => {
@@ -1181,10 +1175,6 @@ const manager = useManagerCRUD<T>(service, tripId, options);
 
 **Components Using This Pattern**:
 
-- ✅ `ActivityManager.tsx`
-- ✅ `LodgingManager.tsx`
-- ✅ `TransportationManager.tsx`
-- ✅ `JournalManager.tsx`
 - ✅ `CompanionManager.tsx`
 
 **Old Pattern** (deprecated, for reference only):
@@ -1243,35 +1233,6 @@ export default function EntityManager({ tripId, onUpdate }: EntityManagerProps) 
 
 **Usage**: See Manager Component Pattern above
 
-#### useFormFields (`src/hooks/useFormFields.ts`)
-
-**Purpose**: Manage form field state with a single object
-
-**Usage**:
-
-```typescript
-const { values, handleChange, reset } = useFormFields<FormFields>(initialState);
-
-// In JSX:
-<input
-  value={values.name}
-  onChange={(e) => handleChange("name", e.target.value)}
-/>
-
-// Programmatic updates:
-handleChange("email", "new@example.com");
-
-// Reset to initial state:
-reset();
-```
-
-**Benefits**:
-
-- Single state object for all form fields
-- Type-safe field updates
-- Easy reset functionality
-- Reduces useState calls from ~10+ to 1
-
 #### usePagedPagination (`src/hooks/usePagedPagination.ts`)
 
 **Purpose**: Manage page-number pagination without accumulating previous pages in memory
@@ -1288,7 +1249,7 @@ reset();
 
 **Pages Using This Pattern**:
 
-- ✅ `TripDetailPage.tsx` (3 pagination instances: photos, unsorted photos, album photos)
+- ✅ `hooks/useTripPhotosWorkspace.ts` (3 pagination instances: photos, unsorted photos, album photos)
 - ✅ `AlbumDetailPage.tsx` (album photos)
 - ✅ `AlbumsPage.tsx`, `GlobalAlbumsPage.tsx`, `components/trip-detail/TripPhotosTab.tsx`
 

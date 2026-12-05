@@ -25,7 +25,6 @@ function block(
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     unscheduled: true,
     raw,
   };

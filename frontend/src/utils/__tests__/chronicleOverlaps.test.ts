@@ -22,7 +22,6 @@ function block(key: string, extra: Partial<ChronicleBlock> = {}, raw: Partial<No
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     raw: { name: key, notes: null, cost: null, currency: null, start: null, ...raw },
     ...extra,
   };

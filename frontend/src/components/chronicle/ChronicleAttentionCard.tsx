@@ -1,11 +1,20 @@
 import { useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripService from '../../services/trip.service';
 import type { ValidationIssue } from '../../types/trip';
-import type { TabId } from '../trip-detail/tripDetailTabs';
 import Icon from '../ui/Icon';
-import { activeIssues, attentionTarget, splitIssueId } from '../../utils/chronicleAttention';
+import {
+  activeIssues,
+  attentionTarget,
+  categoryTarget,
+  splitIssueId,
+  TRAVEL_DOCUMENTS_PATH,
+  type AttentionTarget,
+} from '../../utils/chronicleAttention';
+import type { EssentialsSection } from '../../utils/chronicleUrlState';
+import type { ChronicleLens } from '../../utils/dayChronicle';
 
 export interface ChronicleAttentionCardProps {
   tripId: number;
@@ -15,12 +24,15 @@ export interface ChronicleAttentionCardProps {
   blockDay: (key: string) => string | null;
   onSelectBlock: (day: string, key: string) => void;
   onSelectDay: (day: string) => void;
-  onOpenLegacyTab: (tab: TabId) => void;
+  /** Show the whole-trip stream narrowed to one lens. */
+  onShowLens: (lens: ChronicleLens) => void;
+  /** Open the Places or Essentials view (at a section). */
+  onOpenView: (view: 'places' | 'essentials', section?: EssentialsSection) => void;
 }
 
 /**
  * "N things need attention": the trip's health-check issues in the Plan phase, each linking to the
- * block, day or tab it is about, and each dismissable with the same API the overview uses.
+ * block, day, view or lens it is about, and each dismissable with the same API the overview uses.
  */
 export default function ChronicleAttentionCard({
   tripId,
@@ -28,8 +40,10 @@ export default function ChronicleAttentionCard({
   blockDay,
   onSelectBlock,
   onSelectDay,
-  onOpenLegacyTab,
+  onShowLens,
+  onOpenView,
 }: ChronicleAttentionCardProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -58,28 +72,43 @@ export default function ChronicleAttentionCard({
   // Nothing to show while loading, on a failed check, or when the trip is clean.
   if (isError || issues.length === 0) return null;
 
-  const follow = (issue: ValidationIssue) => {
+  // A block that is not in the stream falls back to the lens that lists that kind of item.
+  const resolve = (issue: ValidationIssue): AttentionTarget => {
     const target = attentionTarget(issue, days);
-    if (target.kind === 'block') {
-      const day = blockDay(target.key);
-      if (day) {
-        onSelectBlock(day, target.key);
-        return;
-      }
-      onOpenLegacyTab('activities');
-      return;
-    }
-    if (target.kind === 'day') {
-      onSelectDay(target.day);
-      return;
-    }
-    onOpenLegacyTab(target.tab);
+    if (target.kind === 'block' && !blockDay(target.key)) return categoryTarget(issue.category, days);
+    return target;
   };
 
-  const linkLabel = (issue: ValidationIssue): string => {
-    const target = attentionTarget(issue, days);
-    if (target.kind === 'block') return blockDay(target.key) ? 'Show in plan' : 'Open activities';
+  const follow = (issue: ValidationIssue) => {
+    const target = resolve(issue);
+    switch (target.kind) {
+      case 'block': {
+        const day = blockDay(target.key);
+        if (day) onSelectBlock(day, target.key);
+        return;
+      }
+      case 'day':
+        onSelectDay(target.day);
+        return;
+      case 'lens':
+        onShowLens(target.lens);
+        return;
+      case 'view':
+        onOpenView(target.view, target.section);
+        return;
+      case 'documents':
+        navigate(TRAVEL_DOCUMENTS_PATH);
+        return;
+      case 'none':
+        return;
+    }
+  };
+
+  const linkLabel = (issue: ValidationIssue): string | null => {
+    const target = resolve(issue);
+    if (target.kind === 'block') return 'Show in plan';
     if (target.kind === 'day') return 'Go to day';
+    if (target.kind === 'none') return null;
     return target.label;
   };
 
@@ -111,14 +140,16 @@ export default function ChronicleAttentionCard({
               <p className="text-sm text-charcoal dark:text-white">{issue.message}</p>
               {issue.suggestion && <p className="text-xs text-slate dark:text-dusk-400">{issue.suggestion}</p>}
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => follow(issue)}
-                  aria-label={`${linkLabel(issue)}: ${issue.message}`}
-                  className="btn-link-sm"
-                >
-                  {linkLabel(issue)}
-                </button>
+                {linkLabel(issue) && (
+                  <button
+                    type="button"
+                    onClick={() => follow(issue)}
+                    aria-label={`${linkLabel(issue)}: ${issue.message}`}
+                    className="btn-link-sm"
+                  >
+                    {linkLabel(issue)}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => dismiss.mutate(issue)}

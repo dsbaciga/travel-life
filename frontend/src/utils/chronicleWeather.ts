@@ -1,6 +1,6 @@
 import type { WeatherData, WeatherDisplay } from '../types/weather';
 import type { Transportation } from '../types/transportation';
-import { dayKeyForDateOnly } from '../components/timeline/tripDays';
+import { dayKeyForDateOnly } from './dayKeys';
 import { getWeatherIcon, formatPrecipitation } from './weatherIcons';
 
 /**

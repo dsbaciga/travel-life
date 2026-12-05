@@ -2,13 +2,10 @@ import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router';
 import { formatTripDates, getTripDateStatus } from '../utils/dateFormat';
 import type { Trip } from '../types/trip';
-import Icon from './ui/Icon';
 
 interface FloatingTripHeaderProps {
   trip: Trip;
   observeRef: React.RefObject<HTMLElement | null>;
-  /** Set while a full-editor visit is open; shows a way back to the Chronicle. */
-  onBackToChronicle?: () => void;
 }
 
 /**
@@ -21,7 +18,7 @@ interface FloatingTripHeaderProps {
  */
 export const FLOATING_HEADER_HEIGHT_VAR = '--trip-floating-header-h';
 
-export default function FloatingTripHeader({ trip, observeRef, onBackToChronicle }: FloatingTripHeaderProps) {
+export default function FloatingTripHeader({ trip, observeRef }: FloatingTripHeaderProps) {
   const [isVisible, setIsVisible] = useState(false);
   const barRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -128,17 +125,7 @@ export default function FloatingTripHeader({ trip, observeRef, onBackToChronicle
             )}
           </div>
 
-          {/* Right: Back to Chronicle (full-editor visits) and Edit */}
-          {onBackToChronicle && (
-            <button
-              type="button"
-              onClick={onBackToChronicle}
-              className="flex-shrink-0 inline-flex items-center gap-1 min-h-[44px] px-3 text-xs sm:text-sm font-semibold text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 rounded-lg transition-colors"
-            >
-              <Icon name="chevronLeft" size={16} />
-              Back to Chronicle
-            </button>
-          )}
+          {/* Right: Edit */}
           <Link
             to={`/trips/${trip.id}/edit`}
             className="flex-shrink-0 inline-flex items-center min-h-[44px] px-3 text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors"

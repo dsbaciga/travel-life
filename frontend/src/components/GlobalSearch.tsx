@@ -19,7 +19,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate, useMatch, useLocation } from 'react-router';
+import { useNavigate, useMatch } from 'react-router';
 import { isAxiosError } from 'axios';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -28,11 +28,9 @@ import searchService, { type SearchResult } from '../services/search.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
 import { useTripCommandStore } from '../store/tripCommandStore';
-import { toTabId } from './trip-detail/tripDetailTabs';
 import {
   groupResults,
   iconForType,
-  resolveResultUrl,
   resultSubtitle,
   tripActionSpecs,
 } from './globalSearchModel';
@@ -114,13 +112,10 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   } = useOfflineSearch(OFFLINE_SEARCH_HOOK_OPTIONS);
 
   // On a trip page the palette can act on that trip:
-  // add to a day, jump to a day. Not on `?tab=` views, which have no day stream.
+  // add to a day, jump to a day.
   const tripMatch = useMatch('/trips/:id');
-  const { search: locationSearch } = useLocation();
   const openTripId = /^\d+$/.test(tripMatch?.params.id ?? '') ? Number(tripMatch?.params.id) : null;
-  const onChronicleTrip =
-    openTripId !== null &&
-    toTabId(new URLSearchParams(locationSearch).get('tab')) === null;
+  const onChronicleTrip = openTripId !== null;
 
   useEffect(() => {
     if (embedded) {
@@ -316,7 +311,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   // Handle result selection - uses ref for query to keep stable identity
   const handleSelectResult = useCallback((result: SearchResult) => {
     saveRecentSearch(queryRef.current);
-    navigate(resolveResultUrl(result));
+    navigate(result.url);
     setShowResults(false);
     setQuery('');
     onClose?.();

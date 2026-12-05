@@ -11,7 +11,6 @@
  * - DTD-007: shiftDateTimeParts tolerates an HH:mm:ss time value
  * - DTD-008: splitDateTimeLocal splits a datetime-local value
  * - DTD-009: joinDateTimeLocal requires both halves
- * - DTD-010: isDateTimeEmpty only reports a fully blank pair
  */
 
 import { describe, it, expect } from "vitest";
@@ -19,7 +18,6 @@ import {
   shiftDateTimeParts,
   splitDateTimeLocal,
   joinDateTimeLocal,
-  isDateTimeEmpty,
 } from "../dateTimeDefaults";
 
 describe("dateTimeDefaults", () => {
@@ -99,14 +97,6 @@ describe("dateTimeDefaults", () => {
       );
       expect(joinDateTimeLocal({ date: "2026-07-31", time: "" })).toBe("");
       expect(joinDateTimeLocal({ date: "", time: "14:00" })).toBe("");
-    });
-  });
-
-  describe("isDateTimeEmpty", () => {
-    it("DTD-010: only reports a fully blank pair", () => {
-      expect(isDateTimeEmpty({ date: "", time: "" })).toBe(true);
-      expect(isDateTimeEmpty({ date: "2026-07-31", time: "" })).toBe(false);
-      expect(isDateTimeEmpty({ date: "", time: "14:00" })).toBe(false);
     });
   });
 });

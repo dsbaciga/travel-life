@@ -87,6 +87,11 @@ vi.mock('../../../services/user.service', () => ({
 }));
 vi.mock('../../../services/journalEntry.service', () => ({ default: {} }));
 vi.mock('../../LinkPanel', () => ({ default: () => null }));
+vi.mock('../../LinkedEntitiesDisplay', () => ({
+  default: (props: { entityType: string; entityId: number }) => (
+    <div data-testid="linked-entities" data-entity-type={props.entityType} data-entity-id={props.entityId} />
+  ),
+}));
 
 const checkOutBlock: ChronicleBlock = {
   key: 'lodging-3-check-out',
@@ -107,7 +112,6 @@ const checkOutBlock: ChronicleBlock = {
   confirmationNumber: null,
   point: null,
   endPoint: null,
-  legacyTab: 'lodging',
   stayRole: 'check-out',
   raw: {
     name: 'Hotel Alfama',
@@ -127,7 +131,6 @@ function renderInspector(block: ChronicleBlock) {
         block={block}
         dayKey="2026-10-17"
         defaultCurrency="USD"
-        onOpenLegacyTab={vi.fn()}
       />
     </QueryClientProvider>
   );
@@ -282,7 +285,6 @@ describe('ChronicleInspector core fields', () => {
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
   };
   const rawBase = { name: 'Tea ceremony', notes: null, cost: null, currency: null };
 
@@ -381,7 +383,6 @@ describe('ChronicleInspector core fields', () => {
     entityId: 4,
     lens: 'logistics',
     title: 'Tokyo → Kyoto',
-    legacyTab: 'transportation',
     raw: {
       ...rawBase,
       name: '',
@@ -528,7 +529,6 @@ describe('ChronicleInspector core fields', () => {
     key: 'custom-8',
     entityType: 'custom',
     entityId: 8,
-    legacyTab: 'custom',
     cost: 40,
     currency: 'JPY',
     raw: {
@@ -630,7 +630,6 @@ describe('ChronicleInspector core fields', () => {
         key: 'custom-8',
         entityType: 'custom',
         entityId: 8,
-        legacyTab: 'custom',
         raw: { ...rawBase, start: '2026-10-14T05:00:00.000Z', endTime: '2026-10-14T06:00:00.000Z' },
       });
       await clear(user);
@@ -645,7 +644,6 @@ describe('ChronicleInspector core fields', () => {
         key: 'transportation-5',
         entityType: 'transportation',
         entityId: 5,
-        legacyTab: 'transportation',
         raw: {
           ...rawBase,
           start: '2026-10-14T05:00:00.000Z',
@@ -693,7 +691,6 @@ describe('ChronicleInspector core fields', () => {
         key: 'transportation-5',
         entityType: 'transportation',
         entityId: 5,
-        legacyTab: 'transportation',
         raw: { ...rawBase, start: '2026-10-14T05:00:00.000Z', transportType: 'flight' },
       });
       await user.selectOptions(await screen.findByLabelText('Loyalty program'), '9');
@@ -763,7 +760,6 @@ describe('ChronicleInspector unsaved edits and details', () => {
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     raw: { name, notes: null, cost: null, currency: null, start: '2026-10-14T05:00:00.000Z' },
   });
   const first = activity('activity-1', 'Tea ceremony');
@@ -781,7 +777,6 @@ describe('ChronicleInspector unsaved edits and details', () => {
           block={current}
           dayKey="2026-10-14"
           defaultCurrency="USD"
-          onOpenLegacyTab={vi.fn()}
           {...extra}
         />
       </QueryClientProvider>
@@ -862,7 +857,7 @@ describe('ChronicleInspector unsaved edits and details', () => {
 
   it('names the thing in the delete dialog', async () => {
     const user = userEvent.setup();
-    mount({ ...first, entityType: 'journal', legacyTab: 'journal' });
+    mount({ ...first, entityType: 'journal' });
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Delete journal entry?')).toBeInTheDocument();
     expect(screen.getByText(/"Tea ceremony" is removed from this trip/)).toBeInTheDocument();
@@ -884,7 +879,6 @@ describe('ChronicleInspector unsaved edits and details', () => {
       ...first,
       key: 'food-5',
       entityType: 'food',
-      legacyTab: 'food-log',
       rating: 4,
       raw: { name: 'Ramen shop', notes: null, cost: null, currency: null, dish: 'Tonkotsu', start: null },
     });
@@ -915,7 +909,6 @@ describe('ChronicleInspector accessibility', () => {
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     raw: { name: 'Tea ceremony', notes: null, cost: null, currency: null, start: '2026-10-14T05:00:00.000Z' },
   };
 
@@ -928,7 +921,6 @@ describe('ChronicleInspector accessibility', () => {
           block={block}
           dayKey="2026-10-14"
           defaultCurrency="USD"
-          onOpenLegacyTab={vi.fn()}
           headingLevel={headingLevel}
         />
       </QueryClientProvider>

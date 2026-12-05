@@ -19,7 +19,6 @@ const item = (over: Partial<AgendaItem>): AgendaItem => ({
   allDay: false,
   point: { latitude: 35.68, longitude: 139.76 },
   endPoint: null,
-  tab: 'activities',
   ...over,
 });
 
@@ -32,7 +31,6 @@ const items: AgendaItem[] = [
     type: 'transportation',
     entityId: 3,
     title: 'Tokyo to Kyoto',
-    tab: 'transportation',
     point: { latitude: 35.68, longitude: 139.76 },
     endPoint: { latitude: 35.01, longitude: 135.77 },
   }),

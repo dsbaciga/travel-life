@@ -95,3 +95,56 @@ describe('SegmentedControl tabs', () => {
     expect(screen.getByRole('tab', { name: 'Gamma' })).toHaveFocus();
   });
 });
+
+describe('SegmentedControl scrolling', () => {
+  it('scrolls the active segment into view when the control is wider than its container', () => {
+    // jsdom has no layout, so the geometry is stubbed: a 100px strip with the active segment far to the right.
+    const widths = [
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(400),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100),
+    ];
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const isStrip = this.getAttribute('role') === 'radiogroup';
+      return (isStrip ? { left: 0, right: 100, width: 100 } : { left: 300, right: 360, width: 60 }) as DOMRect;
+    });
+    try {
+      render(<SegmentedControl options={OPTIONS} value="c" onChange={() => {}} ariaLabel="Letters" fullWidth />);
+      // 300 (segment left) - 0 (strip left) - (100 - 60) / 2 centres it.
+      expect(screen.getByRole('radiogroup', { name: 'Letters' }).scrollLeft).toBe(280);
+    } finally {
+      rect.mockRestore();
+      widths.forEach((spy) => spy.mockRestore());
+    }
+  });
+});
+
+describe('SegmentedControl scrollable', () => {
+  it('keeps segments at their natural width with 44px tap targets', () => {
+    render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio.className).toContain('flex-none');
+      expect(radio.className).toContain('whitespace-nowrap');
+      expect(radio.className).toContain('min-h-[44px]');
+      expect(radio.className).not.toContain('flex-1');
+    }
+  });
+
+  it('fades the edge that has more options behind it', () => {
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    try {
+      render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+      expect(screen.getByTestId('segmented-fade-end')).toBeInTheDocument();
+      expect(screen.queryByTestId('segmented-fade-start')).toBeNull();
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
+  });
+
+  it('shows no fade when everything fits', () => {
+    render(<SegmentedControl options={OPTIONS} value="a" onChange={() => {}} ariaLabel="Letters" fullWidth scrollable />);
+    expect(screen.queryByTestId('segmented-fade-end')).toBeNull();
+    expect(screen.queryByTestId('segmented-fade-start')).toBeNull();
+  });
+});

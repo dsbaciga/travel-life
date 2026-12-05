@@ -8,8 +8,10 @@
  *
  * The active segment is tinted (gold text on a gold wash), never a solid fill: solid gold is for
  * the one primary action on a screen. Arrow keys, Home and End move between segments.
+ * A `fullWidth` control wider than its container scrolls sideways, and keeps the active segment in
+ * view when it changes and on first render.
  */
-import { useId, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import Icon, { type IconName } from './Icon';
 import { segmentedPanelId, segmentedTabId } from './segmentedIds';
 
@@ -38,6 +40,11 @@ export interface SegmentedControlProps<T extends string> {
   /** Prefix for tab and panel ids (`tabs` variant). Defaults to a generated id. */
   idBase?: string;
   className?: string;
+  /**
+   * For more options than fit: segments keep their natural width (never shrink into each other),
+   * the control scrolls sideways and fades at an edge that has more behind it. Taller tap targets.
+   */
+  scrollable?: boolean;
 }
 
 export default function SegmentedControl<T extends string>({
@@ -50,11 +57,44 @@ export default function SegmentedControl<T extends string>({
   variant = 'toggle',
   idBase,
   className = '',
+  scrollable = false,
 }: SegmentedControlProps<T>) {
   const generatedId = useId();
   const base = idBase ?? `seg${generatedId.replace(/:/g, '')}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const isTabs = variant === 'tabs';
+  // Which edges of a scrollable control have more behind them (drives the edge fades).
+  const [moreBefore, setMoreBefore] = useState(false);
+  const [moreAfter, setMoreAfter] = useState(false);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!scrollable || !root) return;
+    const update = () => {
+      setMoreBefore(root.scrollLeft > 1);
+      setMoreAfter(root.scrollLeft + root.clientWidth < root.scrollWidth - 1);
+    };
+    update();
+    root.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      root.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [scrollable, options.length]);
+
+  // A control that scrolls sideways must not hide the active segment (e.g. landing on the last one).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || root.scrollWidth <= root.clientWidth) return;
+    const active = root.querySelector<HTMLElement>('button[data-segment][aria-checked="true"], button[data-segment][aria-selected="true"]');
+    if (!active) return;
+    const rootBox = root.getBoundingClientRect();
+    const box = active.getBoundingClientRect();
+    if (box.left >= rootBox.left && box.right <= rootBox.right) return;
+    root.scrollLeft += box.left - rootBox.left - (root.clientWidth - box.width) / 2;
+    // Setting scrollLeft fires a scroll event in a browser, which refreshes the edge fades.
+  }, [value]);
 
   const move = (event: KeyboardEvent<HTMLButtonElement>, current: T) => {
     const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
@@ -78,14 +118,16 @@ export default function SegmentedControl<T extends string>({
     buttons[nextIndex]?.focus();
   };
 
-  const sizeClass = size === 'sm' ? 'px-2.5 text-xs' : 'px-3.5 text-sm';
+  const sizeClass = `${size === 'sm' && !scrollable ? 'px-2.5' : 'px-3.5'} ${size === 'sm' ? 'text-xs' : 'text-sm'}`;
 
-  return (
+  const control = (
     <div
       ref={rootRef}
       role={isTabs ? 'tablist' : 'radiogroup'}
       aria-label={ariaLabel}
-      className={`${fullWidth ? 'flex w-full overflow-x-auto' : 'inline-flex max-w-full'} items-center gap-0.5 rounded-xl border border-gray-200 bg-cream p-0.5 dark:border-dusk-700 dark:bg-navy-900 ${className}`}
+      className={`${fullWidth ? 'flex w-full overflow-x-auto' : 'inline-flex max-w-full'} ${
+        scrollable ? 'scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''
+      } items-center gap-0.5 rounded-xl border border-gray-200 bg-cream p-0.5 dark:border-dusk-700 dark:bg-navy-900 ${className}`}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -105,8 +147,8 @@ export default function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => move(event, option.value)}
             className={`${option.hiddenBelow === 'md' ? 'hidden md:inline-flex' : 'inline-flex'} ${
-              fullWidth ? 'flex-1' : ''
-            } min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${sizeClass} ${
+              scrollable ? 'flex-none' : fullWidth ? 'flex-1' : ''
+            } ${scrollable ? 'min-h-[44px]' : 'min-h-[36px]'} items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${sizeClass} ${
               active
                 ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-gold/15 dark:text-gold'
                 : 'text-slate hover:text-charcoal dark:text-dusk-300 dark:hover:text-white'
@@ -117,6 +159,27 @@ export default function SegmentedControl<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+
+  if (!scrollable) return control;
+  return (
+    <div className="relative">
+      {control}
+      {moreBefore && (
+        <div
+          aria-hidden="true"
+          data-testid="segmented-fade-start"
+          className="pointer-events-none absolute inset-y-px left-px w-6 rounded-l-xl bg-gradient-to-r from-cream to-transparent dark:from-navy-900"
+        />
+      )}
+      {moreAfter && (
+        <div
+          aria-hidden="true"
+          data-testid="segmented-fade-end"
+          className="pointer-events-none absolute inset-y-px right-px w-6 rounded-r-xl bg-gradient-to-l from-cream to-transparent dark:from-navy-900"
+        />
+      )}
     </div>
   );
 }

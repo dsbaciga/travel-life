@@ -32,7 +32,6 @@ function unscheduled(
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     unscheduled: true,
     ...extra,
   };
@@ -69,9 +68,15 @@ function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
     renderInspector: (block) => <div>Inspector for {block.title}</div>,
     onInspect: vi.fn(),
     onSchedule: vi.fn(),
+    days: ['2027-03-01', '2027-03-02', '2027-03-03'],
+    getDayLabel: (day) => `Day ${Number(day.slice(-2))}`,
+    onScheduleOnDay: vi.fn(),
+    onAddNoDay: vi.fn(),
+    noDayOpen: false,
+    onNoDayOpenChange: vi.fn(),
     onUseSavedLink: vi.fn(),
     onImportPdf: vi.fn(),
-    onOpenLegacyTab: vi.fn(),
+    onOpenView: vi.fn(),
     onShare: vi.fn(),
     ...overrides,
   };
@@ -143,7 +148,80 @@ describe('Triage tray', () => {
     expect(rows[1]).toHaveTextContent('Cancel the Kyoto ryokan');
     expect(list.queryByText('Already passed')).toBeNull();
     await user.click(list.getByRole('button', { name: 'All deadlines' }));
-    expect(props.onOpenLegacyTab).toHaveBeenCalledWith('deadlines');
+    expect(props.onOpenView).toHaveBeenCalledWith('deadlines');
+  });
+});
+
+describe('Triage tray: any day, and adding with no day', () => {
+  it('puts an item on a day chosen from the trip days', async () => {
+    const user = userEvent.setup();
+    const block = unscheduled('activity', 1, 'Hike');
+    const props = setup({ unscheduled: [block] });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Choose another day for Hike' }));
+    const put = screen.getByRole('button', { name: 'Put Hike on the chosen day' });
+    expect(put).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Day for Hike'), '2027-03-03');
+    await user.click(put);
+    expect(props.onScheduleOnDay).toHaveBeenCalledWith(block, '2027-03-03');
+  });
+
+  it('offers no day choice for a trip with no days', () => {
+    setup({ unscheduled: [unscheduled('activity', 1, 'Hike')], days: [] });
+    expect(screen.queryByRole('button', { name: /Choose another day/ })).toBeNull();
+  });
+
+  it('opens the composer with no day chosen, also when the tray is empty', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    await user.click(screen.getByRole('button', { name: 'Add item with no day' }));
+    expect(props.onAddNoDay).toHaveBeenCalled();
+  });
+
+  it('shows the type, category and place of a row', () => {
+    setup({
+      unscheduled: [
+        unscheduled('activity', 1, 'Hike', {
+          raw: { name: 'Hike', notes: null, cost: null, currency: null, start: null, category: 'Outdoors' },
+          place: { id: 3, name: 'Mount Takao', city: 'Tokyo' },
+        }),
+      ],
+    });
+    expect(screen.getByText(/Activity · Outdoors/)).toBeInTheDocument();
+    expect(screen.getByTestId('chronicle-place-chip')).toHaveTextContent('Mount Takao');
+  });
+});
+
+describe.each(['go', 'relive'] as const)('No day yet disclosure in the %s phase', (phase) => {
+  it('is left out when nothing has no day', () => {
+    setup({ phase });
+    expect(screen.queryByTestId('no-day-disclosure')).toBeNull();
+    expect(screen.queryByText('Triage tray')).toBeNull();
+  });
+
+  it('shows the count, collapsed, and asks to open', async () => {
+    const user = userEvent.setup();
+    const props = setup({
+      phase,
+      unscheduled: [unscheduled('activity', 1, 'Hike'), unscheduled('custom', 2, 'Spa')],
+    });
+    const toggle = screen.getByRole('button', { name: 'No day yet (2)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('triage-items')).toBeNull();
+    await user.click(toggle);
+    expect(props.onNoDayOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it('lists the items and schedules them once open', async () => {
+    const user = userEvent.setup();
+    const block = unscheduled('activity', 1, 'Hike');
+    const props = setup({ phase, unscheduled: [block], noDayOpen: true });
+    expect(screen.getByRole('button', { name: 'No day yet (1)' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(screen.getByTestId('triage-items')).getByRole('button', { name: 'Open Hike' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Schedule Hike on Day 2' }));
+    expect(props.onSchedule).toHaveBeenCalledWith(block);
+    await user.click(screen.getByRole('button', { name: 'Add item with no day' }));
+    expect(props.onAddNoDay).toHaveBeenCalled();
   });
 });
 
@@ -157,9 +235,9 @@ describe('Pocket reference', () => {
     await user.click(screen.getByRole('button', { name: 'Emergency card' }));
     await user.click(screen.getByRole('button', { name: 'Local norms and tips' }));
     await user.click(screen.getByRole('button', { name: 'All deadlines' }));
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(1, 'emergency');
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(2, 'local-norms');
-    expect(props.onOpenLegacyTab).toHaveBeenNthCalledWith(3, 'deadlines');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(1, 'emergency');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(2, 'local-norms');
+    expect(props.onOpenView).toHaveBeenNthCalledWith(3, 'deadlines');
   });
 });
 
@@ -170,5 +248,18 @@ describe('Trip memories', () => {
     expect(screen.getByText('Trip memories')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Share trip story' }));
     expect(props.onShare).toHaveBeenCalled();
+  });
+
+  it('uses the singular for a count of one', () => {
+    setup({ phase: 'relive', totalPhotosCount: 1, journalCount: 1 });
+    expect(screen.getByText(/photo ·/)).toBeInTheDocument();
+    expect(screen.getByText(/journal entry$/)).toBeInTheDocument();
+    expect(screen.queryByText(/journal entries/)).toBeNull();
+  });
+
+  it('uses the plural otherwise', () => {
+    setup({ phase: 'relive', totalPhotosCount: 16, journalCount: 0 });
+    expect(screen.getByText(/photos ·/)).toBeInTheDocument();
+    expect(screen.getByText(/journal entries$/)).toBeInTheDocument();
   });
 });

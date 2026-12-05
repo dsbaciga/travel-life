@@ -36,6 +36,7 @@ import type { ReceiptScanResult } from "../services/receiptScan.service";
 import { receiptToExpenseForm, type ScannedField } from "../utils/receiptPrefill";
 import Icon from "./ui/Icon";
 import { tripLinks } from "../utils/tripLinks";
+import { LINKED_ENTITY_ITEM_TYPES, LINKED_ENTITY_LABELS } from "../utils/expenseLinks";
 
 /**
  * BudgetManager handles the trip budget and expense tracking tab.
@@ -77,20 +78,6 @@ const EMPTY_EXPENSE_FORM: ExpenseFormState = {
   date: "",
   notes: "",
 };
-
-/** Trip item type and label of each kind of booking an expense can be the cost of. */
-const LINKED_ENTITY_ITEM_TYPES = {
-  activity: "activity",
-  transportation: "transportation",
-  lodging: "lodging",
-  customItem: "custom",
-} as const;
-const LINKED_ENTITY_LABELS = {
-  activity: "Activity",
-  transportation: "Transport",
-  lodging: "Stay",
-  customItem: "Custom item",
-} as const;
 
 function isExpenseCategory(value: string): value is ExpenseCategory {
   return EXPENSE_CATEGORIES.some((category) => category === value);

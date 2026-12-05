@@ -22,6 +22,11 @@ vi.mock('../../../services/flightTracking.service', () => ({
     getFlightStatus: vi.fn(),
   },
 }));
+vi.mock('../../LinkedEntitiesDisplay', () => ({
+  default: (props: { entityType: string; entityId: number }) => (
+    <div data-testid="linked-entities" data-entity-type={props.entityType} data-entity-id={props.entityId} />
+  ),
+}));
 vi.mock('react-hot-toast', () => ({
   default: { error: (...args: unknown[]) => mocks.toastError(...args), success: vi.fn() },
 }));
@@ -174,7 +179,6 @@ describe('Inspector flight status', () => {
   const flightBlock = testBlock('transportation-5', {
     title: 'Tokyo → Osaka',
     entityType: 'transportation',
-    legacyTab: 'transportation',
     flightTracking: tracking,
     raw: { name: '', notes: null, cost: null, currency: null, start: '2027-03-02T09:00:00.000Z' },
   });
@@ -186,7 +190,6 @@ describe('Inspector flight status', () => {
         block={block}
         dayKey="2027-03-02"
         defaultCurrency="USD"
-        onOpenLegacyTab={vi.fn()}
       />
     );
 
@@ -243,9 +246,15 @@ describe('Go phase pocket reference', () => {
       renderInspector: () => null,
       onInspect: vi.fn(),
       onSchedule: vi.fn(),
+      days: [],
+      getDayLabel: (day) => day,
+      onScheduleOnDay: vi.fn(),
+      onAddNoDay: vi.fn(),
+      noDayOpen: false,
+      onNoDayOpenChange: vi.fn(),
       onUseSavedLink: vi.fn(),
       onImportPdf: vi.fn(),
-      onOpenLegacyTab: vi.fn(),
+      onOpenView: vi.fn(),
       onShare: vi.fn(),
       ...overrides,
     };

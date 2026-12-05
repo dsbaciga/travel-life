@@ -3,10 +3,10 @@ import useTimezoneResolver from '../hooks/useTimezoneResolver';
 import Icon, { type IconName } from './ui/Icon';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { tripLinks, type ChronicleItemType } from '../utils/tripLinks';
+import { tripLinks } from '../utils/tripLinks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntityType } from '../types/entityLink';
-import { ENTITY_TYPE_CONFIG, ENTITY_TYPE_TO_TAB } from '../lib/entityConfig';
+import { ENTITY_TYPE_CONFIG, TRIP_ITEM_TYPE_FOR_ENTITY } from '../lib/entityConfig';
 import { useImmichThumbnail } from '../hooks/useImmichThumbnail';
 import locationService from '../services/location.service';
 import activityService from '../services/activity.service';
@@ -31,15 +31,6 @@ import { formatDate } from '../utils/dateFormat';
 import { formatCurrency } from '../utils/formatCurrency';
 import { useUnits } from '../hooks/useUnits';
 import { safeHref } from '../utils/safeUrl';
-
-/** Entity types the Chronicle opens with `?item=`. */
-const CHRONICLE_ITEM_FOR_ENTITY: Partial<Record<EntityType, ChronicleItemType>> = {
-  ACTIVITY: 'activity',
-  LODGING: 'lodging',
-  TRANSPORTATION: 'transportation',
-  JOURNAL_ENTRY: 'journal',
-  CUSTOM_ITEM: 'custom',
-};
 
 interface EntityDetailModalProps {
   isOpen: boolean;
@@ -634,23 +625,20 @@ export default function EntityDetailModal({
     }
   }, [isOpen, handleKeyDown]);
 
-  // Handle edit button - navigate to the entity's tab with edit param
+  // Handle edit button - open the entity where the trip page shows it
   const handleEdit = () => {
     setIsNavigating(true);
     onClose();
-    // Albums have their own detail page, so they bypass the tab map
+    // Albums have their own detail page
     if (entityType === 'PHOTO_ALBUM') {
       navigate(`/trips/${tripId}/albums/${entityId}?edit=true`);
     } else {
-      const itemType = CHRONICLE_ITEM_FOR_ENTITY[entityType];
-      const tab = ENTITY_TYPE_TO_TAB[entityType];
+      const itemType = TRIP_ITEM_TYPE_FOR_ENTITY[entityType];
       if (itemType) {
-        // The Chronicle opens the item.
+        // The Chronicle opens the item, or the view that holds it.
         navigate(tripLinks.itemUrl(tripId, { type: itemType, id: entityId }));
       } else if (entityType === 'LOCATION') {
         navigate(tripLinks.placeUrl(tripId, entityId));
-      } else if (tab) {
-        navigate(`${tripLinks.tabUrl(tripId, tab)}&edit=${entityId}`);
       }
     }
   };

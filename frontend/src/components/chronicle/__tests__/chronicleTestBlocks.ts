@@ -22,7 +22,6 @@ export function testBlock(key: string, extra: Partial<ChronicleBlock> = {}): Chr
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     ...extra,
   };
 }

@@ -580,7 +580,6 @@ describe('custom items in the Chronicle', () => {
       cost: 40,
       currency: 'JPY',
       confirmationNumber: 'TEA-1',
-      legacyTab: 'custom',
       subtitle: 'Experience',
     });
     expect(block.raw).toMatchObject({
