@@ -245,7 +245,7 @@ describe('Go phase pocket reference', () => {
       onSchedule: vi.fn(),
       onUseSavedLink: vi.fn(),
       onImportPdf: vi.fn(),
-      onOpenLegacyTab: vi.fn(),
+      onOpenView: vi.fn(),
       onShare: vi.fn(),
       ...overrides,
     };

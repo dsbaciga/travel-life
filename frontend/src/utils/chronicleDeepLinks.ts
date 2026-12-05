@@ -22,7 +22,7 @@ export function resolveLegacyOverride(searchParams: URLSearchParams): LegacyOver
 
 /**
  * Params the Chronicle reads to restore where you were: `day` (YYYY-MM-DD), `item`
- * (`<type>-<id>`), `view` (`places`), `place` (place id) and `phase` (`plan|go|relive`).
+ * (`<type>-<id>`), `view` (`places|photos|budget|essentials`), `place` (place id), `section` (Essentials section) and `phase` (`plan|go|relive`).
  * They survive every tab change and every trip to the full editor and back.
  *
  * `day` is one calendar day (YYYY-MM-DD, trip-local) with the same meaning in every view: the
@@ -31,7 +31,7 @@ export function resolveLegacyOverride(searchParams: URLSearchParams): LegacyOver
  * Chronicle) keeps `D`. The Timeline scrolls once per mount and per change of `D`; other tabs
  * ignore it.
  */
-export const CHRONICLE_STATE_PARAMS = ['day', 'item', 'view', 'place', 'phase'] as const;
+export const CHRONICLE_STATE_PARAMS = ['day', 'item', 'view', 'place', 'section', 'phase'] as const;
 
 /** URL params for opening a tab: just `tab`, plus any Chronicle state params in `current`. */
 export function buildTabParams(current: URLSearchParams, tab: TabId): URLSearchParams {

@@ -1,13 +1,12 @@
 import Icon from "../ui/Icon";
 import ContourBackdrop from "../brand/ContourBackdrop";
 import { contourSeed } from "../../lib/vendored/contours";
-import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import type { Trip } from "../../types/trip";
 import { TripStatus } from "../../types/trip";
 import type { TripTag } from "../../types/tag";
 import type { Checklist } from "../../types/checklist";
-import { resolveTripCoverUrl } from "../../lib/tripCover";
+import { useTripCoverPhotoUrl } from "../../hooks/useTripCoverPhotoUrl";
 import { useTripTint, tintOverlay, withAlpha } from "../../hooks/useTripTint";
 import TripSeriesBadge from "../TripSeriesBadge";
 import TripHeaderActions from "../TripHeaderActions";
@@ -62,49 +61,7 @@ export default function TripHeroHeader({
   onShare,
   onDuplicate,
 }: TripHeroHeaderProps) {
-  const [coverPhotoUrl, setCoverPhotoUrl] = useState<string | null>(null);
-  const coverBlobUrlRef = useRef<string | null>(null);
-
-  const coverPhoto = trip.coverPhoto;
-  const coverImagePath = trip.coverImagePath;
-  const coverImageThumbnailPath = trip.coverImageThumbnailPath;
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadCoverPhoto = async () => {
-      const { url, blobUrl } = await resolveTripCoverUrl(
-        { coverPhoto, coverImagePath, coverImageThumbnailPath },
-        { preferThumbnail: false }
-      );
-
-      // A newer run has taken over; don't leak the blob it will never display
-      if (cancelled) {
-        if (blobUrl) URL.revokeObjectURL(blobUrl);
-        return;
-      }
-
-      // Revoke the previous blob URL before swapping in the new source
-      if (coverBlobUrlRef.current) {
-        URL.revokeObjectURL(coverBlobUrlRef.current);
-        coverBlobUrlRef.current = null;
-      }
-
-      coverBlobUrlRef.current = blobUrl;
-      setCoverPhotoUrl(url);
-    };
-
-    loadCoverPhoto();
-
-    // Cleanup blob URL when component unmounts or trip changes
-    return () => {
-      cancelled = true;
-      if (coverBlobUrlRef.current) {
-        URL.revokeObjectURL(coverBlobUrlRef.current);
-        coverBlobUrlRef.current = null;
-      }
-    };
-  }, [coverPhoto, coverImagePath, coverImageThumbnailPath]);
+  const coverPhotoUrl = useTripCoverPhotoUrl(trip);
 
   const tagsCount = tags.length;
   const { hero: heroTint, accent: accentTint } = useTripTint(trip.coverColor);
