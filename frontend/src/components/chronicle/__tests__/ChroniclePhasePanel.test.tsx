@@ -32,7 +32,6 @@ function unscheduled(
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     unscheduled: true,
     ...extra,
   };

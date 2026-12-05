@@ -152,7 +152,6 @@ function expenseBlock(extra: Partial<TripExpense> = {}): ChronicleBlock {
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'budget',
     raw: {
       name: 'Dinner',
       notes: null,
@@ -212,7 +211,6 @@ function mealBlock(extra: Partial<FoodLogEntry> = {}, name = 'Trattoria Da Enzo'
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'food-log',
     raw: {
       name,
       dish: meal.dish,

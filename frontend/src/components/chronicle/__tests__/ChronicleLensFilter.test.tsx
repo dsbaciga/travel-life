@@ -24,7 +24,6 @@ const sampleBlocks: ChronicleBlock[] = [
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
   },
   {
     key: 'food-2',
@@ -45,7 +44,6 @@ const sampleBlocks: ChronicleBlock[] = [
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'food-log',
   },
 ];
 

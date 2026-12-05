@@ -19,7 +19,7 @@ interface FormModalFooterProps {
    */
   onSaveAndAddAnother?: () => void;
   /**
-   * Optional content rendered on the left side of the footer (e.g., DraftIndicator).
+   * Optional content rendered on the left side of the footer (e.g., a status note).
    * When provided, the footer uses a two-column justify-between layout.
    */
   leftContent?: ReactNode;
@@ -29,18 +29,17 @@ interface FormModalFooterProps {
  * Shared footer component for FormModal dialogs.
  *
  * Eliminates the duplicated Cancel / "Save & Add Another" / Submit button
- * footer found across ActivityManager, LodgingManager, TransportationManager,
- * and JournalManager.
+ * footer across the trip's form dialogs.
  *
  * Supports:
  * - Cancel button (always visible)
  * - Optional "Save & Add Another" button (hidden in edit mode, full-width second row on phones)
  * - Submit button with loading state
- * - Optional left-side content (e.g., DraftIndicator)
+ * - Optional left-side content (e.g., a status note)
  *
  * @example
  * ```tsx
- * // Simple usage without draft indicator:
+ * // Simple usage:
  * <FormModal footer={
  *   <FormModalFooter
  *     onCancel={handleClose}
@@ -54,7 +53,7 @@ interface FormModalFooterProps {
  *   />
  * }>
  *
- * // With draft indicator on the left:
+ * // With a note on the left:
  * <FormModal footer={
  *   <FormModalFooter
  *     onCancel={handleClose}
@@ -62,13 +61,7 @@ interface FormModalFooterProps {
  *     submitLabel={editingId ? "Update Lodging" : "Add Lodging"}
  *     isEditMode={!!editingId}
  *     onSaveAndAddAnother={handleSaveAndAddAnother}
- *     leftContent={
- *       <DraftIndicator
- *         isSaving={draft.isSaving}
- *         lastSavedAt={draft.lastSavedAt}
- *         show={draft.hasDraft && !editingId}
- *       />
- *     }
+ *     leftContent={<span>Saved on this device</span>}
  *   />
  * }>
  * ```
@@ -116,7 +109,7 @@ export default function FormModalFooter({
     </div>
   );
 
-  // When there is left-side content (e.g., DraftIndicator), use the
+  // When there is left-side content (e.g., a status note), use the
   // two-column layout that matches the existing pattern.
   if (leftContent) {
     return (

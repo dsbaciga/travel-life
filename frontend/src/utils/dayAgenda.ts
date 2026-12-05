@@ -6,7 +6,6 @@ import type { JournalEntry } from '../types/journalEntry';
 import type { FoodLogEntry } from '../types/foodLog';
 import type { TripExpense } from '../types/expense';
 import type { CustomItem } from '../types/customItem';
-import type { TabId } from '../components/trip-detail/tripDetailTabs';
 import { buildDayChronicle, type ChronicleBlock, type ChronicleEntityType } from './dayChronicle';
 import type { AgendaPoint, LocationLink } from './agendaPoints';
 
@@ -48,8 +47,6 @@ export interface AgendaItem {
   point: AgendaPoint | null;
   /** Transportation only: where it ends, for drawing the leg. */
   endPoint: AgendaPoint | null;
-  /** The trip tab that edits this item. */
-  tab: TabId;
   /** Transport only: the two endpoint names, so a row can draw an arrow between them. */
   fromName?: string | null;
   toName?: string | null;
@@ -92,7 +89,6 @@ export function chronicleBlockToAgendaItem(block: ChronicleBlock, number: number
     allDay: block.allDay,
     point: number > 0 ? block.point : null,
     endPoint: number > 0 ? block.endPoint : null,
-    tab: block.legacyTab,
     fromName: block.fromName ?? null,
     toName: block.toName ?? null,
   };

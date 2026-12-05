@@ -440,16 +440,3 @@ export type IconName = keyof typeof ICONS;
 
 /** All registered names, for tests and pickers. */
 export const ICON_NAMES = Object.keys(ICONS) as IconName[];
-
-/**
- * The glyph as an SVG string, for non-React consumers such as Leaflet divIcons
- * (avoids pulling `react-dom/server` into the bundle). The glyph components are
- * plain functions that return an `<svg>` element, so we read its props.
- */
-export function iconSvgString(name: IconName, size = 24): string {
-  const glyph = ICONS[name] as unknown as (props: object) => {
-    props: { viewBox: string; dangerouslySetInnerHTML: { __html: string } };
-  };
-  const { viewBox, dangerouslySetInnerHTML } = glyph({}).props;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${dangerouslySetInnerHTML.__html}</svg>`;
-}

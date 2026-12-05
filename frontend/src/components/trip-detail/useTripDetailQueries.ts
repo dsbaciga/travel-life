@@ -6,20 +6,17 @@ import photoService from "../../services/photo.service";
 import activityService from "../../services/activity.service";
 import transportationService from "../../services/transportation.service";
 import lodgingService from "../../services/lodging.service";
-import savedLinkService from "../../services/savedLink.service";
-import customItemService from "../../services/customItem.service";
 import journalService from "../../services/journalEntry.service";
 import tagService from "../../services/tag.service";
 import companionService from "../../services/companion.service";
 import checklistService from "../../services/checklist.service";
 import expenseService from "../../services/expense.service";
-import { useUnscheduledBlocks } from "./useUnscheduledBlocks";
 
 /**
- * Shared TanStack Query hooks and derived counts for TripDetailPage.
+ * Shared TanStack Query hooks for TripDetailPage: the trip and the lists the Chronicle is given.
  *
  * @param tripId - Numeric trip identifier
- * @returns Trip entities, loading flags, album metadata, and derived counts
+ * @returns Trip entities, the trip's loading flag, the photo total and the budget summary
  */
 export function useTripDetailQueries(tripId: number) {
   const enabled = Boolean(tripId) && !Number.isNaN(tripId);
@@ -30,44 +27,31 @@ export function useTripDetailQueries(tripId: number) {
     enabled,
   });
 
-  const { data: locations = [], isLoading: isLocationsLoading } = useQuery({
+  const { data: locations = [] } = useQuery({
     queryKey: ["locations", tripId],
     queryFn: () => locationService.getLocationsByTrip(tripId),
     enabled,
   });
 
-  const { data: activitiesData, isLoading: isActivitiesLoading } = useQuery({
+  const { data: activitiesData } = useQuery({
     queryKey: ["activities", tripId],
     queryFn: () => activityService.getActivitiesByTrip(tripId),
     enabled,
   });
 
-  const { data: transportationData, isLoading: isTransportationLoading } =
-    useQuery({
-      queryKey: ["transportation", tripId],
-      queryFn: () => transportationService.getTransportationByTrip(tripId),
-      enabled,
-    });
+  const { data: transportationData } = useQuery({
+    queryKey: ["transportation", tripId],
+    queryFn: () => transportationService.getTransportationByTrip(tripId),
+    enabled,
+  });
 
-  const { data: lodgingData, isLoading: isLodgingLoading } = useQuery({
+  const { data: lodgingData } = useQuery({
     queryKey: ["lodging", tripId],
     queryFn: () => lodgingService.getLodgingByTrip(tripId),
     enabled,
   });
 
-  const { data: savedLinksData } = useQuery({
-    queryKey: ["savedLinks", tripId],
-    queryFn: () => savedLinkService.getSavedLinksByTrip(tripId),
-    enabled,
-  });
-
-  const { data: customItemsData } = useQuery({
-    queryKey: ["customItems", tripId],
-    queryFn: () => customItemService.getCustomItemsByTrip(tripId),
-    enabled,
-  });
-
-  const { data: journalData, isLoading: isJournalLoading } = useQuery({
+  const { data: journalData } = useQuery({
     queryKey: ["journal", tripId],
     queryFn: () => journalService.getJournalEntriesByTrip(tripId),
     enabled,
@@ -85,13 +69,13 @@ export function useTripDetailQueries(tripId: number) {
     enabled,
   });
 
-  const { data: companionsData, isLoading: areCompanionsLoading } = useQuery({
+  const { data: companionsData } = useQuery({
     queryKey: ["companions", tripId],
     queryFn: () => companionService.getCompanionsByTrip(tripId),
     enabled,
   });
 
-  const { data: albumsData, isLoading: areAlbumsLoading } = useQuery({
+  const { data: albumsData } = useQuery({
     queryKey: ["albums", tripId],
     queryFn: () => photoService.getAlbumsByTrip(tripId),
     enabled,
@@ -103,75 +87,27 @@ export function useTripDetailQueries(tripId: number) {
     enabled,
   });
 
-  // Only surface budget data on the dashboard when there is a budget set or
-  // at least some recorded spending — the widget hides otherwise
+  // Only surface budget data when there is a budget set or at least some recorded spending
   const budgetData = useMemo(() => {
     if (!budgetSummary) return null;
     if (budgetSummary.budget === null && budgetSummary.spent <= 0) return null;
     return budgetSummary;
   }, [budgetSummary]);
 
-  const {
-    albums = [],
-    unsortedCount: unsortedPhotosCount = 0,
-    totalCount: totalPhotosCount = 0,
-  } = albumsData || {};
-
-  const activitiesCount = useMemo(
-    () => activitiesData?.length ?? 0,
-    [activitiesData]
-  );
-  const transportationCount = useMemo(
-    () => transportationData?.length ?? 0,
-    [transportationData]
-  );
-  const lodgingCount = useMemo(() => lodgingData?.length ?? 0, [lodgingData]);
-  const savedLinksCount = useMemo(
-    () => savedLinksData?.length ?? 0,
-    [savedLinksData]
-  );
-  const customItemsCount = useMemo(
-    () => customItemsData?.length ?? 0,
-    [customItemsData]
-  );
-  // The tab's count is the Triage tray's list, so "Triage (N)" and the tab always agree.
-  const { blocks: unscheduledBlocks } = useUnscheduledBlocks(tripId, trip?.timezone);
-  const unscheduledCount = unscheduledBlocks.length;
-  const journalCount = useMemo(() => journalData?.length ?? 0, [journalData]);
-  const companionsCount = useMemo(
-    () => companionsData?.length ?? 0,
-    [companionsData]
-  );
+  const totalPhotosCount = albumsData?.totalCount ?? 0;
 
   return {
     trip,
     isTripLoading,
     locations,
-    isLocationsLoading,
     activitiesData,
-    isActivitiesLoading,
     transportationData,
-    isTransportationLoading,
     lodgingData,
-    isLodgingLoading,
     journalData,
-    isJournalLoading,
     tags,
     checklists,
     companionsData,
-    areCompanionsLoading,
-    albums,
-    areAlbumsLoading,
-    unsortedPhotosCount,
     totalPhotosCount,
     budgetData,
-    activitiesCount,
-    transportationCount,
-    lodgingCount,
-    savedLinksCount,
-    customItemsCount,
-    unscheduledCount,
-    journalCount,
-    companionsCount,
   };
 }

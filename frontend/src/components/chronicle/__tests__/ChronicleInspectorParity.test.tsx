@@ -84,7 +84,6 @@ function block(key: string, extra: Partial<ChronicleBlock> = {}): ChronicleBlock
     confirmationNumber: null,
     point: null,
     endPoint: null,
-    legacyTab: 'activities',
     raw: {
       name: key,
       notes: null,
@@ -136,7 +135,7 @@ describe('Details panel: Markdown notes', () => {
   });
 
   it('labels a journal entry as the entry and keeps it editable', async () => {
-    await edit(block('journal-4', { entityType: 'journal', legacyTab: 'journal' }));
+    await edit(block('journal-4', { entityType: 'journal' }));
     expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByLabelText('Entry')).toBeInTheDocument();
   });
@@ -170,7 +169,6 @@ describe('Details panel: All day', () => {
     const user = await edit(
       block('custom-5', {
         entityType: 'custom',
-        legacyTab: 'custom',
         allDay: true,
         time: null,
         raw: {
@@ -192,7 +190,7 @@ describe('Details panel: All day', () => {
   });
 
   it('is not offered on a stay', async () => {
-    await edit(block('lodging-3', { entityType: 'lodging', legacyTab: 'lodging', stayRole: 'check-in' }));
+    await edit(block('lodging-3', { entityType: 'lodging', stayRole: 'check-in' }));
     expect(screen.queryByRole('checkbox', { name: 'All day' })).toBeNull();
   });
 });
@@ -217,7 +215,7 @@ describe('Details panel: booking deadlines', () => {
   });
 
   it('commits a deadline that was typed but not added when Save is pressed', async () => {
-    const user = await edit(block('transportation-2', { entityType: 'transportation', legacyTab: 'transportation' }));
+    const user = await edit(block('transportation-2', { entityType: 'transportation' }));
     await user.click(screen.getByRole('button', { name: '+ Add deadline' }));
     fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2026-10-12T10:00' } });
     await save(user);
@@ -226,13 +224,13 @@ describe('Details panel: booking deadlines', () => {
   });
 
   it('is on stays but not on custom items or journal entries', async () => {
-    const { unmount } = renderAndEdit(block('lodging-3', { entityType: 'lodging', legacyTab: 'lodging', stayRole: 'check-in' }));
+    const { unmount } = renderAndEdit(block('lodging-3', { entityType: 'lodging', stayRole: 'check-in' }));
     expect(await screen.findByRole('button', { name: '+ Add deadline' })).toBeInTheDocument();
     unmount();
-    const custom = renderAndEdit(block('custom-5', { entityType: 'custom', legacyTab: 'custom' }));
+    const custom = renderAndEdit(block('custom-5', { entityType: 'custom' }));
     expect(screen.queryByRole('button', { name: '+ Add deadline' })).toBeNull();
     custom.unmount();
-    renderAndEdit(block('journal-4', { entityType: 'journal', legacyTab: 'journal' }));
+    renderAndEdit(block('journal-4', { entityType: 'journal' }));
     expect(screen.queryByRole('button', { name: '+ Add deadline' })).toBeNull();
   });
 
@@ -257,7 +255,6 @@ describe('Details panel: stay address', () => {
   const stay = (address: string | null) =>
     block('lodging-3', {
       entityType: 'lodging',
-      legacyTab: 'lodging',
       stayRole: 'check-in',
       subtitle: address ? `Hotel · ${address}` : 'Hotel',
       raw: {
@@ -364,7 +361,7 @@ describe('Details panel: linked items, dietary badges and the full form', () => 
 
 describe('Details panel: item types', () => {
   it('opens the item type manager from a custom item, in a dialog of its own', async () => {
-    const user = await edit(block('custom-5', { entityType: 'custom', legacyTab: 'custom' }));
+    const user = await edit(block('custom-5', { entityType: 'custom' }));
     await user.click(screen.getByRole('button', { name: 'Manage item types' }));
     expect(await screen.findByRole('heading', { name: 'Manage item types' })).toBeInTheDocument();
     // The edit form is still there underneath.
