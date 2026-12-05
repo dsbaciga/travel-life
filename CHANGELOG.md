@@ -10,7 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Version headings must be exactly `## [X.Y.Z] - YYYY-MM-DD` (no `v` prefix). The
   release workflow (`.github/workflows/release.yml`) extracts the section matching the
   pushed tag and uses it as the GitHub Release body.
-- Add entries under `## [Unreleased]
+- Add entries under `## [Unreleased]` as you work. `release.ps1` / `release.sh` promote
+  that section to the new version heading during a release.
+- A missing or empty section is tolerated by CI - the release body falls back to a
+  generic note rather than failing the workflow.
+
+## [Unreleased]
+
+## [9.0.4] - 2026-12-05
 
 ### Added
 
