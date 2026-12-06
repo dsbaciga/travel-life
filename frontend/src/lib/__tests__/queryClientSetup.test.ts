@@ -9,13 +9,28 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { AxiosError, type AxiosResponse } from 'axios';
 import {
+  createQueryClient,
+  isRateLimitError,
   PERSISTABLE_QUERY_KEYS,
   shouldPersistQuery,
   dehydrateQueryFilter,
 } from '../queryClientSetup';
 
 describe('queryClientSetup', () => {
+  it('QCS-005: queries retry network errors but not a 429', () => {
+    const retry = createQueryClient().getDefaultOptions().queries?.retry;
+    if (typeof retry !== 'function') throw new Error('retry should be a function');
+    const rateLimited = new AxiosError('Too many', '429', undefined, undefined, {
+      status: 429,
+    } as AxiosResponse);
+    expect(isRateLimitError(rateLimited)).toBe(true);
+    expect(retry(0, rateLimited)).toBe(false);
+    expect(retry(0, new Error('Network Error'))).toBe(true);
+    expect(retry(3, new Error('Network Error'))).toBe(false);
+  });
+
   it('QCS-001: PERSISTABLE_QUERY_KEYS includes all core and offline-critical query keys', () => {
     const requiredKeys = [
       'trips',

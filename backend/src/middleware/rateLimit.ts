@@ -15,6 +15,29 @@ const userOrIpKey = (req: Request): string => {
 };
 
 /**
+ * Image bytes proxied from Immich (`GET /api/immich/assets/:id/thumbnail|original`). A photo grid
+ * asks for one per photo, so a single page can make hundreds of these requests.
+ */
+const MEDIA_PATH = /^\/api\/immich\/assets\/[^/]+\/(thumbnail|original)(\?|$)/;
+
+export const isMediaRequest = (req: Pick<Request, 'method' | 'originalUrl'>): boolean =>
+  (req.method === 'GET' || req.method === 'HEAD') && MEDIA_PATH.test(req.originalUrl);
+
+/**
+ * Limiter for proxied image bytes. They are kept out of the general API limiter (see index.ts),
+ * otherwise opening a photo-heavy trip uses up the budget and every other request answers 429.
+ * Per IP, because it runs before `authenticate`.
+ */
+export const mediaRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => !isMediaRequest(req),
+  message: 'Too many requests. Wait a few minutes and try again.',
+});
+
+/**
  * General rate limiter for normal API usage
  * Allows 100 requests per minute per IP
  */
