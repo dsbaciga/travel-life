@@ -44,6 +44,11 @@ export interface ChroniclePhasePanelProps {
   tripTimezone: string;
   /** Go: the weather for today in the trip's time zone, if the trip has any. */
   todayWeather?: WeatherDisplay;
+  /**
+   * Go: the weather for the day on screen. Shown, under that day's label, when today has none
+   * (a trip that is over or has not started has no "today").
+   */
+  dayWeather?: WeatherDisplay;
   /** Go: the next flight still to come (or in the air), if any. */
   nextFlight?: Transportation | null;
   /** 0-based index of the day on screen, for the "+ Day N" buttons. Ignored when `dayLabel` is set. */
@@ -353,18 +358,32 @@ function NoDayDisclosure(props: ChroniclePhasePanelProps) {
 }
 
 /**
- * Today's weather for the Pocket reference, with a way to ask for a fresh forecast. No forecast row
- * when there is none for today; the refresh action stays (it needs a trip and a QueryClient).
+ * The weather for the Pocket reference, with a way to ask for fresh weather. Today's when today is a
+ * day of the trip with weather; otherwise the weather for the day on screen, under that day's label.
+ * With a trip but no weather for either, it says so, so a refresh that finds nothing is not silent.
  */
-function PocketWeather({ weather, tripId }: { weather: WeatherDisplay | undefined; tripId: number | undefined }) {
+function PocketWeather({
+  todayWeather,
+  dayWeather,
+  dayLabel,
+  tripId,
+}: {
+  todayWeather: WeatherDisplay | undefined;
+  dayWeather: WeatherDisplay | undefined;
+  dayLabel: string | undefined;
+  tripId: number | undefined;
+}) {
   const { formatTemperature } = useUnits();
-  const hasForecast = hasWeatherTemperature(weather);
-  if (!hasForecast && tripId === undefined) return null;
+  const showsToday = hasWeatherTemperature(todayWeather) || !dayLabel;
+  const weather = showsToday ? todayWeather : dayWeather;
+  const label = showsToday ? 'Today' : dayLabel;
+  const hasWeather = hasWeatherTemperature(weather);
+  if (!hasWeather && tripId === undefined) return null;
   return (
     <div className="space-y-1">
-      {hasForecast && (
+      {hasWeather ? (
         <div className="flex items-center justify-between gap-2" data-testid="pocket-weather">
-          <span className="text-slate dark:text-dusk-400">Today</span>
+          <span className="text-slate dark:text-dusk-400">{label}</span>
           <span
             className="min-w-0 inline-flex items-center gap-1.5 font-semibold text-charcoal dark:text-white"
             title={weatherSummary(weather, (value) => formatTemperature(value))}
@@ -378,6 +397,11 @@ function PocketWeather({ weather, tripId }: { weather: WeatherDisplay | undefine
                 .join(' / ')}
             </span>
           </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2" data-testid="pocket-weather-empty">
+          <span className="text-slate dark:text-dusk-400">Weather</span>
+          <span className="text-slate dark:text-dusk-400">None for {showsToday ? 'today' : dayLabel}</span>
         </div>
       )}
       {tripId !== undefined && (
@@ -453,7 +477,12 @@ function PocketReference(props: ChroniclePhasePanelProps) {
         <span className="text-slate dark:text-dusk-400">Time zone</span>
         <span className="font-semibold text-charcoal dark:text-white">{friendlyZoneLabel(tripTimezone)}</span>
       </div>
-      <PocketWeather weather={props.todayWeather} tripId={props.tripId} />
+      <PocketWeather
+        todayWeather={props.todayWeather}
+        dayWeather={props.dayWeather}
+        dayLabel={props.dayLabel}
+        tripId={props.tripId}
+      />
       {props.nextFlight && (
         <PocketFlight tripId={props.tripId} flight={props.nextFlight} tripTimezone={tripTimezone} />
       )}
