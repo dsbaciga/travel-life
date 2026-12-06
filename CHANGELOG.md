@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A trip's cover photo now also sits behind its header**, faded so the title and dates stay easy to read.
+- **Emergency numbers now appear only on the Emergency card.** Local norms used to repeat them; it now covers plugs and power, tap water, driving and tipping.
 
 ## [9.0.5] - 2026-12-06
 
