@@ -47,7 +47,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Travel documents / visas | `travelDocument`, `visaRequirement`, `services/_shared/countryCodes` | `TravelDocumentManager`, `home/DocumentAlertsCard` |
 | Emergency info / local norms | `emergencyInfo` | `EmergencyCard`, `components/emergency/`, `LocalNormsCard` |
 | Checklists and packing | `checklist`, `packingSuggestion`, `data/checklist-defaults` | `ChecklistsPage`, `ChecklistDetailPage` |
-| Weather | `weather` | `chronicle/ChronicleWeatherChip`, `WeatherSettings` |
+| Weather (forecasts from OpenWeatherMap; past days from Open-Meteo's archive, no key, with OpenWeatherMap's timemachine as the fallback) | `weather` | `chronicle/ChronicleWeatherChip`, `WeatherSettings` |
 | Language phrases | `languagePhrase`, `tripLanguage`, `data/language-phrases*` | `TripLanguageSelector` |
 | Food log / nearby food (an entry has an optional calendar `date`; the whole trip through the Meals lens lists them, and the Details panel edits one) | `foodLog`, `nearbyFood` | `FoodLogPage`, `chronicle/ChronicleInspector`, `DietaryTagSelector` |
 | Saved links inbox (+ email ingest) | `savedLink`, `linkMetadata`, `emailIngest`, `emailLinkExtractor` | `SavedLinksInboxPage`, `SavedLinksManager`, `LinkIngestSettings` |

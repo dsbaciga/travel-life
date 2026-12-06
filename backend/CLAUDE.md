@@ -22,7 +22,7 @@ working. Changing either secret invalidates all sessions and refresh tokens.
 ### Optional
 
 - `IMMICH_API_URL` and `IMMICH_API_KEY` - For Immich integration
-- `OPENWEATHERMAP_API_KEY` - For weather data
+- `OPENWEATHERMAP_API_KEY` - For weather forecasts (today and ahead). Days already over come from Open-Meteo's archive, which needs no key; the server sends it only coordinates and a date
 - `OVERPASS_URL` - Overpass API server(s) for the mobile app's nearby food search, comma-separated and tried in order (the one that last worked first). Defaults to the public `overpass-api.de` and `overpass.openstreetmap.fr`. The public servers are shared and are sometimes at capacity or slow (a search can then take 10+ seconds), so point this at a self-hosted Overpass instance for heavy use. Results are cached for 10 minutes per ~110 m cell
 - `PLACE_SEARCH_URL` - Nominatim-compatible server used to find a place by name for the mobile food search's "where" (defaults to the public `https://nominatim.openstreetmap.org`, which covers the world; the bundled `NOMINATIM_URL` only holds the regions it was imported with). The public instance asks for an identifying User-Agent and light use: answers are cached for an hour and the per-user limit applies
 - `CITY_BACKFILL_ENABLED` - Set to `false` to turn off the background job that fills in the city of places that have none (defaults to on). It parses the saved address first, then reverse geocodes the coordinates one place at a time, at most one request a second, with a generic `TravelLife` User-Agent. Each place is asked once (`locations.city_looked_up_at`); a run does at most 600 lookups and runs 1 minute after start and every 30 minutes, so a big backlog drains over several runs without blocking startup
