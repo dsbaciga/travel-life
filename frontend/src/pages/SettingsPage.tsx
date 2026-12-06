@@ -188,6 +188,7 @@ export default function SettingsPage() {
           <SegmentedControl
             variant="tabs"
             fullWidth
+            scrollable
             idBase={TAB_ID_BASE}
             ariaLabel="Settings sections"
             options={TAB_OPTIONS}

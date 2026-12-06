@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Settings section tabs are readable on a phone again.** The seven tabs were squeezed into the width of the screen and their labels ran over each other. They now keep their full width and the row scrolls sideways, fading at the edge where there are more.
+
 ## [9.0.5] - 2026-12-06
 
 ### Fixed
