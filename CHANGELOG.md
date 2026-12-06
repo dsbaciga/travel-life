@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The Settings section tabs are readable on a phone again.** The seven tabs were squeezed into the width of the screen and their labels ran over each other. They now keep their full width and the row scrolls sideways, fading at the edge where there are more.
+- **The trip header no longer crowds or cuts off its text on a phone.** The status, dates and "Trip details" now have a row of their own under the title instead of being squeezed beside the Share and Edit buttons, and a long title wraps onto a second line instead of being cut to a few letters.
+
+### Changed
+
+- **A trip's cover photo now also sits behind its header**, faded so the title and dates stay easy to read.
 
 ## [9.0.5] - 2026-12-06
 

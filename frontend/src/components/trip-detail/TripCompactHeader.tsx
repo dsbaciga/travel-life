@@ -45,7 +45,8 @@ interface TripCompactHeaderProps {
  * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. The cover photo shows as a small thumbnail beside the title and in full at the top of the disclosure.
+ * the page. The cover photo shows as a small thumbnail beside the title, washed out behind the header,
+ * and in full at the top of the disclosure.
  */
 export default function TripCompactHeader({
   trip,
@@ -84,67 +85,81 @@ export default function TripCompactHeader({
       className="mb-3 sm:mb-4 rounded-2xl border border-l-4 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800 shadow-sm"
       style={accent ? { borderColor: withAlpha(accent.ring, 0.55), borderLeftColor: accent.ring } : undefined}
     >
-      <div className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-5 sm:py-3">
-        {/* The cover as a small thumbnail, no taller than the title block, so it adds no height */}
+      <div className={`relative px-3 py-2.5 sm:px-5 sm:py-3 ${hasDetails && detailsOpen ? "rounded-t-xl" : "rounded-xl"}`}>
+        {/* The cover behind the header, under a wash of the card colour so the text keeps its contrast.
+            Clipped in its own layer: the card itself must not clip the actions menu. */}
         {coverPhotoUrl && (
-          <img
-            src={coverPhotoUrl}
-            alt=""
-            data-testid="trip-cover-thumbnail"
-            className="h-10 w-10 flex-none rounded-lg object-cover sm:h-12 sm:w-12"
-          />
+          <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-[inherit]">
+            <img
+              src={coverPhotoUrl}
+              alt=""
+              data-testid="trip-cover-background"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-white/80 dark:bg-navy-800/80" />
+          </div>
         )}
-        <div className="min-w-0 flex-1">
+
+        <div className="relative flex items-center gap-3">
+          {coverPhotoUrl && (
+            <img
+              src={coverPhotoUrl}
+              alt=""
+              data-testid="trip-cover-thumbnail"
+              className="h-10 w-10 flex-none rounded-lg object-cover sm:h-12 sm:w-12"
+            />
+          )}
           <h1
             title={trip.title}
-            className="font-display font-semibold tracking-tight text-xl sm:text-2xl leading-tight text-charcoal dark:text-warm-gray truncate"
+            className="min-w-0 flex-1 font-display font-semibold tracking-tight text-xl sm:text-2xl leading-tight text-charcoal dark:text-warm-gray line-clamp-2"
           >
             {trip.title}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-slate dark:text-dusk-400">
-            <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-primary-50 text-primary-800 dark:bg-navy-700 dark:text-warm-gray">
-              {trip.status}
-            </span>
-            <span className="eyebrow tabular-nums">{formatTripDates(trip.startDate, trip.endDate)}</span>
-            {duration && <span className="eyebrow tabular-nums">· {duration}</span>}
-            {dateStatus && dateStatus.toLowerCase() !== trip.status.toLowerCase() && (
-              <span className={`eyebrow tabular-nums ${isActive ? "text-green-600 dark:text-green-400 font-medium" : ""}`}>
-                · {dateStatus}
-              </span>
-            )}
-            <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
-            <SyncStatus tripId={String(trip.id)} compact />
-            <DataFreshnessIndicator tripId={String(trip.id)} showRefreshButton={false} />
-            {hasDetails && (
-              <button
-                type="button"
-                onClick={toggleDetails}
-                aria-expanded={detailsOpen}
-                aria-controls="trip-details-panel"
-                className="inline-flex items-center gap-1 rounded font-medium text-primary-600 dark:text-teal-300 hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]"
-              >
-                <Icon
-                  name="chevronRight"
-                  size={16}
-                  className={`transition-transform ${detailsOpen ? "rotate-90" : ""}`}
-                />
-                Trip details
-              </button>
-            )}
+          <div className="flex flex-none items-center gap-2">
+            <TripHeaderActions
+              tripId={trip.id}
+              tripTitle={trip.title}
+              tagsCount={tags.length}
+              onManageTags={onManageTags}
+              onShare={onShare}
+              onDuplicate={onDuplicate}
+              archived={trip.archived}
+              variant="compact"
+            />
           </div>
         </div>
 
-        <div className="flex flex-none items-center gap-2">
-          <TripHeaderActions
-            tripId={trip.id}
-            tripTitle={trip.title}
-            tagsCount={tags.length}
-            onManageTags={onManageTags}
-            onShare={onShare}
-            onDuplicate={onDuplicate}
-            archived={trip.archived}
-            variant="compact"
-          />
+        {/* Its own full-width row, so the dates and "Trip details" are not squeezed beside the actions */}
+        <div className="relative mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-slate dark:text-dusk-300">
+          <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-primary-50 text-primary-800 dark:bg-navy-700 dark:text-warm-gray">
+            {trip.status}
+          </span>
+          <span className="eyebrow tabular-nums whitespace-nowrap">{formatTripDates(trip.startDate, trip.endDate)}</span>
+          {duration && <span className="eyebrow tabular-nums whitespace-nowrap">· {duration}</span>}
+          {dateStatus && dateStatus.toLowerCase() !== trip.status.toLowerCase() && (
+            <span className={`eyebrow tabular-nums whitespace-nowrap ${isActive ? "text-green-600 dark:text-green-400 font-medium" : ""}`}>
+              · {dateStatus}
+            </span>
+          )}
+          <OfflineStatusBadge tripId={trip.id} size="sm" showLabel />
+          <SyncStatus tripId={String(trip.id)} compact />
+          <DataFreshnessIndicator tripId={String(trip.id)} showRefreshButton={false} />
+          {hasDetails && (
+            <button
+              type="button"
+              onClick={toggleDetails}
+              aria-expanded={detailsOpen}
+              aria-controls="trip-details-panel"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded font-medium text-primary-600 dark:text-teal-300 hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]"
+            >
+              <Icon
+                name="chevronRight"
+                size={16}
+                className={`transition-transform ${detailsOpen ? "rotate-90" : ""}`}
+              />
+              Trip details
+            </button>
+          )}
         </div>
       </div>
 

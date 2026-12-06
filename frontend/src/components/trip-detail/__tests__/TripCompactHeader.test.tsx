@@ -87,6 +87,7 @@ describe('TripCompactHeader', () => {
     renderCompact();
     expect(await screen.findByText('Temples and tea houses.')).toBeInTheDocument();
     expect(screen.queryByTestId('trip-cover-thumbnail')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('trip-cover-background')).not.toBeInTheDocument();
     expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
   });
 
@@ -97,6 +98,14 @@ describe('TripCompactHeader', () => {
     expect(thumb).toHaveAttribute('src', 'https://img.test/kyoto.jpg');
     expect(thumb).toHaveAttribute('alt', '');
     expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
+  });
+
+  it('CHD-004: puts the cover behind the header, hidden from assistive tech', async () => {
+    coverMock.resolve.mockResolvedValue({ url: 'https://img.test/kyoto.jpg', blobUrl: null });
+    renderCompact();
+    const background = await screen.findByTestId('trip-cover-background');
+    expect(background).toHaveAttribute('src', 'https://img.test/kyoto.jpg');
+    expect(background.parentElement).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('CHD-003: shows the full cover at the top of Trip details', async () => {
