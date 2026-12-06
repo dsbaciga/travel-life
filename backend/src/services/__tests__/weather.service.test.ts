@@ -16,6 +16,9 @@
  * - WEA-012: getTripCoordinates falls back through location, activity, lodging
  * - WEA-013: Invalid API key returns 500 error
  * - WEA-014: Rate limiting triggers retry logic
+ * - WEA-020: A past day comes from Open-Meteo's archive, with no OpenWeatherMap call
+ * - WEA-021: When Open-Meteo has no temperatures, OpenWeatherMap's timemachine is tried
+ * - WEA-022: When Open-Meteo fails, OpenWeatherMap's timemachine is tried
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -90,6 +93,7 @@ const mockPrisma = {
   weatherData: {
     findFirst: jest.fn(),
     create: jest.fn(),
+    upsert: jest.fn(),
     update: jest.fn(),
     deleteMany: jest.fn(),
   },
@@ -662,6 +666,115 @@ describe('WeatherService', () => {
       // Service swallows errors and returns empty/null entries (filtered to empty array)
       const result = await weatherService.getWeatherForTrip(1, 1);
       expect(result).toEqual([]);
+    });
+  });
+  describe('past days', () => {
+    const pastTrip = {
+      id: 1,
+      userId: 1,
+      startDate: new Date('2025-06-01'),
+      endDate: new Date('2025-06-01'),
+      user: { weatherApiKey: 'user-weather-key' },
+    };
+
+    const openMeteoDay = {
+      data: {
+        daily: {
+          weather_code: [53],
+          temperature_2m_max: [83.5],
+          temperature_2m_min: [72.6],
+          precipitation_sum: [3.4],
+          wind_speed_10m_max: [11.34],
+          relative_humidity_2m_mean: [77],
+          sunrise: [1748792915],
+          sunset: [1748840987],
+        },
+      },
+    };
+
+    const timemachineDay = {
+      data: {
+        data: [{ dt: 1748772000, temp: 78, humidity: 70, wind_speed: 9, weather: [{ description: 'few clouds', main: 'Clouds' }] }],
+      },
+    };
+
+    beforeEach(() => {
+      // clearAllMocks keeps implementations, so drop whatever earlier tests left behind.
+      mockAxios.get.mockReset();
+      mockPrisma.weatherData.upsert.mockReset();
+      mockPrisma.trip.findUnique.mockResolvedValue(pastTrip);
+      mockPrisma.location.findFirst.mockResolvedValue({
+        id: 10,
+        latitude: 21.2766,
+        longitude: -157.8278,
+        name: 'Waikiki',
+      });
+      mockPrisma.weatherData.findFirst.mockResolvedValue(null);
+      mockPrisma.weatherData.upsert.mockImplementation(async (args: unknown) => ({
+        id: 1,
+        tripId: 1,
+        ...(args as { create: Record<string, unknown> }).create,
+        location: { name: 'Waikiki' },
+      }));
+    });
+
+    it("WEA-020: takes a past day from Open-Meteo's archive without calling OpenWeatherMap", async () => {
+      mockAxios.get.mockResolvedValue(openMeteoDay);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(mockAxios.get).toHaveBeenCalledTimes(1);
+      expect(mockAxios.get).toHaveBeenCalledWith(
+        'https://archive-api.open-meteo.com/v1/archive',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            latitude: 21.2766,
+            longitude: -157.8278,
+            start_date: '2025-06-01',
+            end_date: '2025-06-01',
+            temperature_unit: 'fahrenheit',
+            timezone: 'auto',
+          }),
+        })
+      );
+      // No key is sent to Open-Meteo.
+      const params = (mockAxios.get.mock.calls[0][1] as { params: Record<string, unknown> }).params;
+      expect(params).not.toHaveProperty('appid');
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        temperatureHigh: 84,
+        temperatureLow: 73,
+        conditions: 'drizzle',
+        precipitation: 3.4,
+        humidity: 77,
+        windSpeed: 11.3,
+        sunrise: new Date(1748792915 * 1000),
+        sunset: new Date(1748840987 * 1000),
+        locationName: 'Waikiki',
+      });
+    });
+
+    it("WEA-021: tries OpenWeatherMap's timemachine when Open-Meteo has no temperatures", async () => {
+      mockAxios.get
+        .mockResolvedValueOnce({ data: { daily: { temperature_2m_max: [null], temperature_2m_min: [null] } } })
+        .mockResolvedValueOnce(timemachineDay);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(mockAxios.get).toHaveBeenCalledTimes(2);
+      expect(mockAxios.get.mock.calls[1][0]).toContain('openweathermap.org/data/3.0/onecall/timemachine');
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({ temperatureHigh: 78, conditions: 'few clouds' });
+    });
+
+    it("WEA-022: tries OpenWeatherMap's timemachine when Open-Meteo fails", async () => {
+      mockAxios.get.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(timemachineDay);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(mockAxios.get.mock.calls[1][0]).toContain('openweathermap.org/data/3.0/onecall/timemachine');
+      expect(result).toHaveLength(1);
     });
   });
 });

@@ -1,31 +1,12 @@
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import type {
-  DrivingSide,
-  EmergencyNumbers,
-  TapWaterSafety,
-} from '../constants/countryFacts';
+import type { DrivingSide, TapWaterSafety } from '../constants/countryFacts';
 import { useTripCountries, type AddressBearing } from '../hooks/useTripCountries';
 import Icon, { type IconName } from './ui/Icon';
 
 // =============================================================================
 // PRESENTATION TABLES
 // =============================================================================
-
-/**
- * Display order for emergency services. `universal` leads because a single
- * number that reaches everything is the one worth memorising.
- */
-const EMERGENCY_SERVICES: ReadonlyArray<{
-  key: keyof EmergencyNumbers;
-  label: string;
-  icon: IconName;
-}> = [
-  { key: 'universal', label: 'All emergencies', icon: 'sos' },
-  { key: 'police', label: 'Police', icon: 'police' },
-  { key: 'ambulance', label: 'Ambulance', icon: 'emergency' },
-  { key: 'fire', label: 'Fire', icon: 'fireDept' },
-];
 
 const TAP_WATER_PRESENTATION: Readonly<
   Record<TapWaterSafety, { label: string; detail: string; badgeClass: string }>
@@ -121,9 +102,9 @@ export interface LocalNormsCardProps {
 }
 
 /**
- * Practical conventions for the country a trip is in: emergency numbers,
- * tipping, plugs and voltage, tap water, and which side of the road traffic
- * drives on.
+ * Practical conventions for the country a trip is in: tipping, plugs and
+ * voltage, tap water, and which side of the road traffic drives on. Emergency
+ * numbers are deliberately not here: the emergency card is their one home.
  *
  * Every fact shown comes from `constants/countryFacts`, bundled at build time,
  * so the card renders in full with no network. The country is inferred from
@@ -162,14 +143,6 @@ export default function LocalNormsCard({
     [selectCountry]
   );
 
-  const { known, unknown } = useMemo(() => {
-    const emergency: EmergencyNumbers = selected?.emergency ?? {};
-    return {
-      known: EMERGENCY_SERVICES.filter((service) => Boolean(emergency[service.key])),
-      unknown: EMERGENCY_SERVICES.filter((service) => !emergency[service.key]),
-    };
-  }, [selected]);
-
   const countryPicker = (
     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
       <label htmlFor="local-norms-country" className="label mb-0 whitespace-nowrap">
@@ -202,7 +175,7 @@ export default function LocalNormsCard({
             Local norms
           </h3>
           <p className="text-sm text-slate dark:text-warm-gray/70">
-            Tipping, plugs, tap water, driving side and emergency numbers — bundled offline.
+            Tipping, plugs, tap water and driving side — bundled offline.
           </p>
         </header>
 
@@ -278,42 +251,6 @@ export default function LocalNormsCard({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <NormSection icon="phone" title="Emergency numbers">
-          {known.length > 0 ? (
-            <dl className="space-y-2">
-              {known.map((service) => (
-                <div key={service.key} className="flex items-center justify-between gap-3">
-                  <dt className="flex items-center gap-2 text-sm text-slate dark:text-warm-gray/80">
-                    <Icon name={service.icon} />
-                    {service.label}
-                  </dt>
-                  <dd>
-                    <a
-                      href={`tel:${selected.emergency[service.key]}`}
-                      className="inline-flex min-h-[44px] items-center rounded-lg px-3 font-mono text-lg font-bold text-primary-600 dark:text-gold hover:underline focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50"
-                    >
-                      {selected.emergency[service.key]}
-                    </a>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-slate dark:text-warm-gray/80">
-              No number for {selected.name} is confirmed in this offline dataset. Look one up
-              as soon as you arrive.
-            </p>
-          )}
-
-          {known.length > 0 && unknown.length > 0 && (
-            <Caveat>
-              Not listed: {unknown.map((service) => service.label.toLowerCase()).join(', ')}.
-              That means the number is not confirmed here — not that the service does not
-              exist.
-            </Caveat>
-          )}
-        </NormSection>
-
         <NormSection icon="plug" title="Plugs and power">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             {selected.electricity.plugTypes.map((plug) => (
@@ -357,14 +294,14 @@ export default function LocalNormsCard({
           <p className="mt-1 text-sm text-slate dark:text-warm-gray/80">{driving.detail}</p>
         </NormSection>
 
-        <NormSection icon="money" title="Tipping" className="md:col-span-2">
+        <NormSection icon="money" title="Tipping">
           <p className="text-sm text-slate dark:text-warm-gray/80">{selected.tipping}</p>
         </NormSection>
       </div>
 
       <p className="text-xs text-slate dark:text-warm-gray/60">
-        Bundled reference data — no network needed. Customs and emergency numbers change;
-        treat this as a starting point.
+        Bundled reference data — no network needed. Customs change; treat this as a
+        starting point.
       </p>
     </div>
   );

@@ -274,6 +274,27 @@ describe('Go phase pocket reference', () => {
     expect(screen.queryByRole('button', { name: 'Refresh flights' })).toBeNull();
   });
 
+  it("shows the weather for the day on screen when today has none", () => {
+    setup({ dayWeather: rainy, dayLabel: 'Day 3' });
+    const row = screen.getByTestId('pocket-weather');
+    expect(row).toHaveTextContent('Day 3');
+    expect(row).toHaveTextContent('Light rain, 68°F / 50°F');
+    expect(row).not.toHaveTextContent('Today');
+  });
+
+  it("prefers today's weather over the day on screen", () => {
+    setup({ todayWeather: rainy, dayWeather: { ...rainy, conditions: 'Clear' }, dayLabel: 'Day 3' });
+    const row = screen.getByTestId('pocket-weather');
+    expect(row).toHaveTextContent('Today');
+    expect(row).toHaveTextContent('Light rain');
+  });
+
+  it('says so when neither today nor the day on screen has weather', () => {
+    setup({ dayLabel: 'Day 3' });
+    expect(screen.queryByTestId('pocket-weather')).toBeNull();
+    expect(screen.getByTestId('pocket-weather-empty')).toHaveTextContent('None for Day 3');
+  });
+
   it('shows no weather when today has no temperatures', () => {
     setup({ todayWeather: { ...rainy, high: null, low: null } });
     expect(screen.queryByTestId('pocket-weather')).toBeNull();

@@ -50,6 +50,56 @@ interface OpenWeatherHistoricalResponse {
   }[];
 }
 
+interface OpenMeteoArchiveResponse {
+  daily?: {
+    weather_code?: (number | null)[];
+    temperature_2m_max?: (number | null)[];
+    temperature_2m_min?: (number | null)[];
+    precipitation_sum?: (number | null)[];
+    wind_speed_10m_max?: (number | null)[];
+    relative_humidity_2m_mean?: (number | null)[];
+    sunrise?: (number | null)[];
+    sunset?: (number | null)[];
+  };
+}
+
+/**
+ * WMO weather codes (what Open-Meteo reports) as the short lowercase descriptions OpenWeatherMap
+ * uses, so both sources read the same and the frontend's `getWeatherIcon` keywords match.
+ */
+const WMO_CONDITIONS: Readonly<Record<number, string>> = {
+  0: 'clear sky',
+  1: 'mainly clear',
+  2: 'partly cloudy',
+  3: 'overcast',
+  45: 'fog',
+  48: 'freezing fog',
+  51: 'light drizzle',
+  53: 'drizzle',
+  55: 'heavy drizzle',
+  56: 'freezing drizzle',
+  57: 'freezing drizzle',
+  61: 'light rain',
+  63: 'rain',
+  65: 'heavy rain',
+  66: 'freezing rain',
+  67: 'freezing rain',
+  71: 'light snow',
+  73: 'snow',
+  75: 'heavy snow',
+  77: 'snow',
+  80: 'light rain showers',
+  81: 'rain showers',
+  82: 'heavy rain showers',
+  85: 'light snow',
+  86: 'heavy snow',
+  95: 'thunderstorm',
+  96: 'thunderstorm with hail',
+  99: 'thunderstorm with hail',
+};
+
+const OPEN_METEO_ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive';
+
 /**
  * Simple concurrency limiter - processes promises with max concurrent limit.
  * Avoids unbounded parallel API calls that can trigger rate limiting.
@@ -107,13 +157,15 @@ class WeatherService {
     // Get API key (user's key or system key)
     const apiKey = decryptSecret((await getUserIntegrations(trip.userId)).weatherApiKey) || this.API_KEY;
 
-    if (!apiKey) {
-      console.warn("Weather isn't set up. Add an OpenWeatherMap API key in Settings.");
-      return []; // No API key available
-    }
+    // Generate array of dates in the trip range. Forecasts need an OpenWeatherMap key; days that
+    // are already over come from Open-Meteo, which needs none, so without a key only those are kept.
+    const allDates = this.getDateRange(trip.startDate, trip.endDate);
+    const dates = apiKey ? allDates : allDates.filter((date) => this.isPastDate(date));
 
-    // Generate array of dates in the trip range
-    const dates = this.getDateRange(trip.startDate, trip.endDate);
+    if (dates.length === 0) {
+      if (!apiKey) console.warn("Weather isn't set up. Add an OpenWeatherMap API key in Settings.");
+      return [];
+    }
 
     // Fetch or retrieve weather for each date
     // Each day gets its own coordinates based on locations/activities/lodging for that day
@@ -135,7 +187,7 @@ class WeatherService {
             console.log(`[Weather] ${dateString}: Using location "${coordinates.locationName || 'Unknown'}" (lat: ${coordinates.lat.toFixed(4)}, lon: ${coordinates.lon.toFixed(4)})`);
           }
 
-          return this.getWeatherForDate(tripId, coordinates, date, apiKey);
+          return this.getWeatherForDate(tripId, coordinates, date, apiKey || null);
         },
         5 // Max 5 concurrent API requests to avoid rate limiting
       );
@@ -154,7 +206,7 @@ class WeatherService {
     tripId: number,
     coordinates: { lat: number; lon: number; locationId?: number; locationName?: string },
     date: Date,
-    apiKey: string
+    apiKey: string | null
   ) {
     const dateString = date.toISOString().split('T')[0];
 
@@ -284,27 +336,35 @@ class WeatherService {
   }
 
   /**
-   * Fetch weather from OpenWeatherMap API
+   * Fetch a day's weather.
    *
-   * Uses One Call API 3.0 which requires a separate subscription:
-   * - Forecast data: /data/3.0/onecall (8-day daily forecast)
-   * - Historical data: /data/3.0/onecall/timemachine (requires paid subscription)
+   * - Today and the future: OpenWeatherMap One Call API 3.0, /data/3.0/onecall (8-day daily
+   *   forecast). It needs a key with the One Call subscription (1,000 free calls a day).
+   * - Past days: Open-Meteo's archive first (no key, real daily highs and lows), then
+   *   OpenWeatherMap's /data/3.0/onecall/timemachine when Open-Meteo has nothing and there is a key.
    *
-   * Note: One Call API 3.0 provides 1,000 complimentary daily calls,
-   * additional calls are billed on a pay-per-use basis.
-   *
-   * Returns null if historical data is unavailable (403 error for paid subscription)
+   * Returns null when no source has the day.
    */
   private async fetchWeatherFromAPI(
     lat: number,
     lon: number,
     targetDate: Date,
-    apiKey: string
+    apiKey: string | null
   ): Promise<WeatherDataInput | null> {
     const now = new Date();
     const daysFromNow = Math.floor(
       (targetDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
     );
+
+    if (daysFromNow < 0) {
+      const archived = await this.fetchOpenMeteoHistoricalWeather(lat, lon, targetDate);
+      if (archived) return archived;
+      // Open-Meteo's archive runs a few days behind; OpenWeatherMap can cover the gap.
+      return apiKey ? await this.fetchHistoricalWeather(lat, lon, targetDate, apiKey) : null;
+    }
+
+    // Forecasts need a key
+    if (!apiKey) return null;
 
     // Use One Call API 3.0 for forecast data
     // Supports current + 8-day daily forecast (0-7 days ahead)
@@ -316,12 +376,6 @@ class WeatherService {
     if (daysFromNow > 7) {
       // Use day 7 forecast as placeholder
       return await this.fetchForecastWeather(lat, lon, targetDate, 7, apiKey);
-    }
-
-    // For past dates, try to fetch historical data
-    // Note: Historical data requires a paid One Call API 3.0 subscription
-    if (daysFromNow < 0) {
-      return await this.fetchHistoricalWeather(lat, lon, targetDate, apiKey);
     }
 
     throw new AppError(
@@ -417,6 +471,68 @@ class WeatherService {
         throw new AppError("OpenWeatherMap didn't accept that API key. Check it and try again.", 500);
       }
       throw error;
+    }
+  }
+
+  /**
+   * A past day's weather from Open-Meteo's archive (https://open-meteo.com/en/docs/historical-weather-api).
+   * No key. Only the coordinates and the date are sent. Highs and lows are the real daily extremes
+   * for the place's own calendar day (`timezone=auto`), in Fahrenheit and mph like the rest of the
+   * stored weather.
+   *
+   * Returns null when the archive has no temperatures for the day (it runs a few days behind) or
+   * the request fails, so the caller can try another source.
+   */
+  private async fetchOpenMeteoHistoricalWeather(
+    lat: number,
+    lon: number,
+    targetDate: Date
+  ): Promise<WeatherDataInput | null> {
+    const dateString = targetDate.toISOString().split('T')[0];
+    try {
+      const response = await axios.get<OpenMeteoArchiveResponse>(OPEN_METEO_ARCHIVE_URL, {
+        timeout: 10000,
+        params: {
+          latitude: lat,
+          longitude: lon,
+          start_date: dateString,
+          end_date: dateString,
+          daily:
+            'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,sunrise,sunset',
+          temperature_unit: 'fahrenheit',
+          wind_speed_unit: 'mph',
+          timezone: 'auto',
+          timeformat: 'unixtime',
+        },
+      });
+
+      const daily = response.data?.daily;
+      const high = daily?.temperature_2m_max?.[0] ?? null;
+      const low = daily?.temperature_2m_min?.[0] ?? null;
+      if (high === null || low === null) return null;
+
+      const code = daily?.weather_code?.[0] ?? null;
+      const precipitation = daily?.precipitation_sum?.[0] ?? null;
+      const humidity = daily?.relative_humidity_2m_mean?.[0] ?? null;
+      const windSpeed = daily?.wind_speed_10m_max?.[0] ?? null;
+      const sunrise = daily?.sunrise?.[0] ?? null;
+      const sunset = daily?.sunset?.[0] ?? null;
+
+      return {
+        tripId: 0, // Will be set by caller
+        date: dateString,
+        temperatureHigh: Math.round(high),
+        temperatureLow: Math.round(low),
+        conditions: code !== null ? (WMO_CONDITIONS[code] ?? null) : null,
+        precipitation: precipitation !== null && precipitation > 0 ? Math.round(precipitation * 10) / 10 : null,
+        humidity: humidity !== null ? Math.round(humidity) : null,
+        windSpeed: windSpeed !== null ? Math.round(windSpeed * 10) / 10 : null,
+        sunrise: sunrise ? new Date(sunrise * 1000).toISOString() : null,
+        sunset: sunset ? new Date(sunset * 1000).toISOString() : null,
+      };
+    } catch (error) {
+      console.warn(`Open-Meteo had no weather for ${dateString}:`, (error as Error).message);
+      return null;
     }
   }
 
@@ -553,6 +669,11 @@ class WeatherService {
       }
       throw error;
     }
+  }
+
+  /** True for a trip day (noon UTC, from `getDateRange`) that is already over. */
+  private isPastDate(date: Date): boolean {
+    return date.getTime() < Date.now() - 12 * 60 * 60 * 1000;
   }
 
   /**

@@ -1590,6 +1590,7 @@ export default function TripChronicleView({
       lodging={lodging}
       onOpenBooking={handleOpenBooking}
       todayWeather={todayKey ? weatherByDay[todayKey] : undefined}
+      dayWeather={weatherByDay[selectedDay]}
       nextFlight={phase === 'go' ? nextUpcomingFlight(transportation, new Date()) : null}
       dayLabel={activeDayShortLabel}
       unscheduled={unscheduledBlocks}
