@@ -49,7 +49,7 @@ import pdfImportRoutes from './routes/pdfImport.routes';
 import calendarRoutes from './routes/calendar.routes';
 import memoriesRoutes from './routes/memories.routes';
 import publicShareRoutes from './routes/share.routes';
-import { generalRateLimiter } from './middleware/rateLimit';
+import { generalRateLimiter, isMediaRequest, mediaRateLimiter } from './middleware/rateLimit';
 import expenseRoutes, { budgetSummaryRouter } from './routes/expense.routes';
 import tripSettlementRoutes from './routes/tripSettlement.routes';
 import bookingDeadlineRoutes, { upcomingDeadlinesRouter } from './routes/bookingDeadline.routes';
@@ -175,6 +175,9 @@ const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 1000, // Limit each IP to 1000 requests per windowMs
   message: 'Too many requests. Wait a few minutes and try again.',
+  // Proxied image bytes have their own, larger budget (mediaRateLimiter): a photo grid makes
+  // hundreds of these requests and would otherwise lock the rest of the API out.
+  skip: isMediaRequest,
 });
 
 // Apply silent-refresh rate limiter before auth limiter (more specific route first)
@@ -183,6 +186,7 @@ app.use('/api/auth/silent-refresh', silentRefreshLimiter);
 app.use('/api/auth/oidc/config', silentRefreshLimiter);
 // Apply stricter rate limiting to other auth routes
 app.use('/api/auth', authLimiter);
+app.use('/api', mediaRateLimiter);
 app.use('/api', limiter);
 
 // Body parsing middleware - must be BEFORE CSRF validation so req.cookies is populated

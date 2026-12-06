@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A trip with many Immich photos no longer locks you out with "Too many requests".** Photo thumbnails loaded through the server counted against the same request limit as everything else, so a photo-heavy trip could use it up and the rest of the page (places, cities, saves) stopped loading for several minutes. Thumbnails and full-size Immich photos now have their own, larger limit, and the app no longer repeats a request the server has just refused for being over the limit.
+
 ## [9.0.4] - 2026-12-05
 
 ### Added

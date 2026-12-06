@@ -9,6 +9,7 @@
 
 import { QueryClient, keepPreviousData } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { isAxiosError } from 'axios';
 import { createIDBPersister } from './queryPersister';
 
 // Cache duration constants
@@ -18,6 +19,11 @@ const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 // Maximum age for persisted cache (7 days)
 // After this time, the persisted cache will be discarded and fresh data fetched
 const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000;
+
+/** True for a request the server refused with 429 Too Many Requests. */
+export function isRateLimitError(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 429;
+}
 
 /**
  * Create a QueryClient configured for offline-first PWA support
@@ -48,8 +54,10 @@ export function createQueryClient(): QueryClient {
         refetchOnMount: true,
 
         // Retry failed requests 3 times with exponential backoff
-        // This handles temporary network issues gracefully
-        retry: 3,
+        // This handles temporary network issues gracefully.
+        // Not after a 429: lib/axios.ts has already backed off and retried it, and asking
+        // again only uses up more of the rate limit.
+        retry: (failureCount, error) => !isRateLimitError(error) && failureCount < 3,
         retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
 
         // Use cached data while fetching in background
