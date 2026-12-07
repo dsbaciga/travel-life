@@ -1,6 +1,6 @@
 {
   "name": "travel-life-backend",
-  "version": "9.0.5",
+  "version": "9.0.6",
   "description": "Travel Life Travel Documentation API",
   "main": "dist/index.js",
   "scripts": {
