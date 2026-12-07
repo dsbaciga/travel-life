@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Settings section tabs are readable on a phone again.** The seven tabs were squeezed into the width of the screen and their labels ran over each other. They now keep their full width and the row scrolls sideways, fading at the edge where there are more.
+- **The trip header no longer crowds or cuts off its text on a phone.** The status, dates and "Trip details" now have a row of their own under the title instead of being squeezed beside the Share and Edit buttons, and a long title wraps onto a second line instead of being cut to a few letters.
+- **Maps print again.** "Print with maps" asked an outside map service for each day's map, and that service has shut down, so every map came out as a broken image. The maps are now drawn in the app from the same map tiles as the rest of Travel Life, and a day with stops far apart zooms out far enough to show every pin.
+- **The Pocket reference shows weather for the day you are looking at.** It only ever showed today's weather, so on a trip that is over or has not started there was a "Refresh weather" link and nothing else. It now shows the weather for the day on screen, and says "None for Day 3" when there is none.
+
+### Added
+
+- **Weather for trips you have already taken.** Days that are over now get their weather from Open-Meteo's historical archive, which needs no API key, so a past trip shows each day's real high, low, conditions, rain, wind, sunrise and sunset. Open a past trip and choose "Refresh weather" to fetch it. The server sends Open-Meteo only the place's coordinates and the date. Forecasts for today and ahead still come from OpenWeatherMap.
+
+### Changed
+
+- **A trip's cover photo now also sits behind its header**, faded so the title and dates stay easy to read.
+- **Emergency numbers now appear only on the Emergency card.** Local norms used to repeat them; it now covers plugs and power, tap water, driving and tipping.
+
 ## [9.0.5] - 2026-12-06
 
 ### Fixed

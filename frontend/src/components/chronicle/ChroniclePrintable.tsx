@@ -199,9 +199,9 @@ export function ChroniclePrintMount(printable: ChroniclePrintableProps) {
 /** How long a print waits for its map images before printing without them. */
 export const MAP_LOAD_TIMEOUT_MS = 8000;
 
-/** One promise per print-map image that is still loading; each resolves on load or on error. */
+/** One promise per print-map tile that is still loading; each resolves on load or on error. */
 function pendingMapImages(): Promise<void>[] {
-  return Array.from(document.querySelectorAll<HTMLImageElement>('.print-itinerary-wrapper img.print-mini-map-image'))
+  return Array.from(document.querySelectorAll<HTMLImageElement>('.print-itinerary-wrapper img.print-mini-map-tile'))
     .filter((img) => !img.complete)
     .map(
       (img) =>

@@ -7,8 +7,7 @@
  * - NORMS-003: Unresolved country offers a manual picker instead of an empty card
  * - NORMS-004: The stored Trip.countryCode drives what is shown
  * - NORMS-005: A stored choice outside the detected set is explained, not silent
- * - NORMS-006: Missing emergency numbers are "unconfirmed", never "no such service"
- * - NORMS-007: A country with no confirmed numbers at all still says so usefully
+ * - NORMS-006: Emergency numbers are left to the emergency card
  * - NORMS-008: Mixed-grid countries (JP, BR) are not presented as uniform
  * - NORMS-009: Reverting to "detected" clears the stored override
  * - NORMS-010: Switching the viewed country never rewrites the shared override
@@ -76,11 +75,7 @@ describe('LocalNormsCard', () => {
 
     expect(screen.getByText(/Practical conventions in United Kingdom/i)).toBeInTheDocument();
 
-    // Emergency number, plugs, voltage, water, driving side, tipping all present.
-    // The UK routes all four services to 999, so all four rows render the number.
-    const ukNumbers = screen.getAllByRole('link', { name: '999' });
-    expect(ukNumbers).toHaveLength(4);
-    expect(ukNumbers[0]).toHaveAttribute('href', 'tel:999');
+    // Plugs, voltage, water, driving side, tipping all present.
     expect(screen.getByText('Type G')).toBeInTheDocument();
     expect(screen.getByText('230 V')).toBeInTheDocument();
     expect(screen.getByText('50 Hz')).toBeInTheDocument();
@@ -124,7 +119,6 @@ describe('LocalNormsCard', () => {
     expect(screen.getByText(/could not work out which country/i)).toBeInTheDocument();
     // No norms are invented in the meantime.
     expect(screen.queryByRole('heading', { name: /Tap water/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Emergency numbers/i })).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/Choose a country/i), 'FR');
 
@@ -151,39 +145,12 @@ describe('LocalNormsCard', () => {
     ).toBeInTheDocument();
   });
 
-  it('NORMS-006: omits unknown emergency numbers and calls them unconfirmed, not absent', () => {
-    // Japan's dataset entry has police/ambulance/fire but no universal number.
-    renderCard([at(JAPAN_ADDRESS)]);
+  it('NORMS-006: leaves emergency numbers to the emergency card', () => {
+    renderCard([at(UK_ADDRESS)]);
 
-    expect(screen.getByRole('link', { name: '110' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: '119' })).toHaveLength(2); // ambulance + fire
-
-    // The unknown one is not rendered as a row at all...
-    expect(screen.queryByText('All emergencies')).not.toBeInTheDocument();
-
-    // ...and the reason is stated explicitly: unknown, not non-existent.
-    const caveat = screen.getByText(/Not listed: all emergencies/i);
-    expect(caveat).toHaveTextContent(/not that the service does not exist/i);
-
-    // No "none"/"n\/a" style rendering anywhere in the card.
-    expect(screen.queryByText(/^(none|n\/a|not available)$/i)).not.toBeInTheDocument();
-  });
-
-  it('NORMS-007: every country renders at least one number, so the empty fallback stays defensive', async () => {
-    const { COUNTRY_FACTS } = await import('../../constants/countryFacts');
-
-    // The "no confirmed numbers" copy in the card is a guard against a future
-    // dataset edit. If this assertion ever fails, that path has gone live and
-    // its wording deserves a fresh look rather than a silent blank section.
-    const withoutAnyNumber = Object.values(COUNTRY_FACTS).filter(
-      (facts) => Object.keys(facts.emergency).length === 0
-    );
-    expect(withoutAnyNumber).toEqual([]);
-
-    renderCard([at(JAPAN_ADDRESS)]);
-    expect(
-      screen.queryByText(/is confirmed in this offline dataset/i)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Emergency numbers/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '999' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/emergency/i)).not.toBeInTheDocument();
   });
 
   it('NORMS-008: does not present mixed-grid countries as having one uniform supply', () => {
