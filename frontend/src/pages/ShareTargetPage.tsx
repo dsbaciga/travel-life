@@ -4,7 +4,7 @@ import Icon from '../components/ui/Icon';
 import Notice from '../components/ui/Notice';
 import { useIsAuthenticated, useIsAuthInitialized, useIsAuthLoading } from '../store/authStore';
 import { useAddAnythingStore } from '../store/addAnythingStore';
-import { takeSharedPayload, purgeExpiredShares } from '../utils/shareStashClient';
+import { collectSharedPayload, purgeExpiredShares } from '../utils/shareStashClient';
 import { SHARE_PATH, describeShareError } from '../utils/shareStash';
 
 /**
@@ -33,7 +33,7 @@ export default function ShareTargetPage() {
       return;
     }
     let cancelled = false;
-    void takeSharedPayload(id).then((payload) => {
+    void collectSharedPayload(id).then((payload) => {
       if (cancelled) return;
       if (!payload) {
         setMessage('That share has expired or was already opened. Share it again, or use Add.');

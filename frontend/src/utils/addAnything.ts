@@ -195,6 +195,17 @@ export function bookingTextOf(raw: AddAnythingPayload): string | null {
   return text ? text : null;
 }
 
+/**
+ * What the sheet's textarea starts with. A phone share can carry a link and words
+ * separately; both go in, so the words are kept and become the link's note.
+ */
+export function initialSheetText(prefill: { url?: string; text?: string } | null | undefined): string {
+  const url = prefill?.url?.trim() ?? '';
+  const text = prefill?.text?.trim() ?? '';
+  if (url && text && !text.includes(url)) return `${text}\n${url}`;
+  return text || url;
+}
+
 /** Checks the pick against what the payload allows, falling back to the suggestion. */
 export function resolveKind(classification: Classification, chosen: AddKind | null): AddKind | null {
   if (chosen && classification.available.includes(chosen)) return chosen;

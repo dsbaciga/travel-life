@@ -20,9 +20,11 @@ import {
   classifyPayload,
   describeImportError,
   isImageFile,
+  initialSheetText,
   linkNotesOf,
   linkUrlOf,
   resolveKind,
+  urlFromUriList,
   type AddKind,
 } from '../utils/addAnything';
 
@@ -103,10 +105,12 @@ function SheetBody({
   const importBusy = usePdfImportTrackerStore((state) => state.tracked.length > 0);
 
   const [file, setFile] = useState<File | null>(prefill?.file ?? null);
-  const [text, setText] = useState(prefill?.url ?? prefill?.text ?? '');
+  // The textarea is the only source of text and links. A shared link and the words sent with it
+  // start out together in it, so editing or clearing it changes what is saved.
+  const [text, setText] = useState(() => initialSheetText(prefill));
   const [extraFiles] = useState(prefill?.extraFiles ?? 0);
   const [title] = useState(prefill?.title ?? '');
-  const [chosenKind, setChosenKind] = useState<AddKind | null>(null);
+  const [chosenKind, setChosenKind] = useState<AddKind | null>(prefill?.url && !prefill.file ? 'link' : null);
   const [tripChoice, setTripChoice] = useState<string>(prefill?.tripId ? String(prefill.tripId) : '');
   const [dragOver, setDragOver] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -114,8 +118,8 @@ function SheetBody({
   const fileInput = useRef<HTMLInputElement>(null);
 
   const payload = useMemo(
-    () => ({ file, text, title, url: prefill?.url && !file ? prefill.url : undefined }),
-    [file, text, title, prefill?.url]
+    () => ({ file, text, title }),
+    [file, text, title]
   );
   const classification = useMemo(() => classifyPayload(payload), [payload]);
   const kind = resolveKind(classification, chosenKind);
@@ -149,6 +153,20 @@ function SheetBody({
     setFile(list[0]);
     setChosenKind(null);
     if (list.length > 1) toast('Only one file is read at a time. The others were left out.');
+  };
+
+  /** A drop inside the sheet: a file, else a link, else dropped text. */
+  const takeDrop = (transfer: DataTransfer) => {
+    if (transfer.files && transfer.files.length > 0) {
+      takeFiles(transfer.files);
+      return;
+    }
+    const dropped = urlFromUriList(transfer.getData('text/uri-list') || '') ?? (transfer.getData('text/plain') || '').trim();
+    if (dropped) {
+      setFile(null);
+      setText(dropped);
+      setChosenKind(null);
+    }
   };
 
   const submit = async () => {
@@ -210,7 +228,7 @@ function SheetBody({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        takeFiles(e.dataTransfer.files);
+        takeDrop(e.dataTransfer);
       }}
     >
       <div

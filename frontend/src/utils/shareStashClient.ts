@@ -48,6 +48,24 @@ async function deleteStash(cache: Cache, id: string, fileCount: number): Promise
   for (let i = 0; i < fileCount; i++) await cache.delete(stashRequestUrl(id, i));
 }
 
+const collected = new Map<string, Promise<AddAnythingPrefill | null>>();
+
+/**
+ * `takeSharedPayload`, once per id. A stash is deleted as it is read, so a second
+ * call (React StrictMode re-running an effect, or a dependency change mid-read)
+ * would find nothing and report "expired". Later calls share the first result.
+ */
+export function collectSharedPayload(id: string | null): Promise<AddAnythingPrefill | null> {
+  if (!id) return Promise.resolve(null);
+  const existing = collected.get(id);
+  if (existing) return existing;
+  // Keep only the latest, so parked Files are not held for the life of the tab.
+  collected.clear();
+  const pending = takeSharedPayload(id);
+  collected.set(id, pending);
+  return pending;
+}
+
 /** Removes stashes nobody collected. Safe to call at any time. */
 export async function purgeExpiredShares(): Promise<void> {
   if (typeof caches === 'undefined') return;

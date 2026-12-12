@@ -137,3 +137,48 @@ describe('AddAnythingSheet', () => {
     expect(useAddAnythingStore.getState().isOpen).toBe(false);
   });
 });
+
+describe('AddAnythingSheet edits and shares', () => {
+  it('saves the edited link, not the prefilled one (AAS-008)', async () => {
+    links.createSavedLink.mockResolvedValue({} as never);
+    open({ url: 'https://old.example/a' });
+    fireEvent.change(screen.getByLabelText(/paste a link or text/i), { target: { value: 'https://new.example/b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save link' }));
+    await waitFor(() =>
+      expect(links.createSavedLink).toHaveBeenCalledWith({ url: 'https://new.example/b', tripId: null, notes: undefined })
+    );
+  });
+
+  it('cannot submit once the text is cleared (AAS-009)', () => {
+    open({ url: 'https://old.example/a' });
+    fireEvent.change(screen.getByLabelText(/paste a link or text/i), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+    expect(links.createSavedLink).not.toHaveBeenCalled();
+  });
+
+  it('keeps the words shared with a link as the note (AAS-010)', async () => {
+    links.createSavedLink.mockResolvedValue({} as never);
+    open({ url: 'https://example.com/cafe', text: 'Best coffee in town', title: 'Cafe Sol' });
+    expect(screen.getByLabelText(/paste a link or text/i)).toHaveValue('Best coffee in town\nhttps://example.com/cafe');
+    fireEvent.click(screen.getByRole('button', { name: 'Save link' }));
+    await waitFor(() =>
+      expect(links.createSavedLink).toHaveBeenCalledWith({
+        url: 'https://example.com/cafe',
+        tripId: null,
+        notes: 'Cafe Sol - Best coffee in town',
+      })
+    );
+  });
+
+  it('reads a link dropped inside the sheet (AAS-011)', () => {
+    open();
+    const zone = screen.getByText('Drop a PDF, photo or CSV here').closest('div')!.parentElement!;
+    fireEvent.drop(zone, {
+      dataTransfer: {
+        files: [],
+        getData: (type: string) => (type === 'text/uri-list' ? 'https://dropped.example/x' : ''),
+      },
+    });
+    expect(screen.getByLabelText(/paste a link or text/i)).toHaveValue('https://dropped.example/x');
+  });
+});
