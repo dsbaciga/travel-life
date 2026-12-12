@@ -105,7 +105,7 @@ describe('buildTripStory', () => {
 });
 
 describe('introduction and prompts', () => {
-  it('uses the oldest undated entry, preferring trip entries', () => {
+  it('uses the oldest undated trip entry, and an ordinary undated note is never the introduction', () => {
     const entries = [
       { id: 3, date: null, content: 'note', entryType: 'daily' },
       { id: 5, date: null, content: 'intro 2', entryType: 'trip' },
@@ -114,6 +114,17 @@ describe('introduction and prompts', () => {
     ];
     expect(pickIntroEntry(entries)?.id).toBe(4);
     expect(pickIntroEntry([{ id: 1, date: '2027-05-01', content: 'x' }])).toBeNull();
+    expect(pickIntroEntry([{ id: 3, date: null, content: 'a note', entryType: 'daily' }])).toBeNull();
+    const model = buildTripStory(
+      base({
+        journal: [
+          { id: 3, title: 'Packing', content: 'a note', date: null, entryType: 'daily' },
+          { id: 4, title: null, content: 'intro', date: null, entryType: 'trip' },
+        ],
+      })
+    );
+    expect(model.intro?.id).toBe(4);
+    expect(model.notes.map((n) => n.id)).toEqual([3]);
   });
 
   it('prompts a thin story and stays quiet for a full one', () => {

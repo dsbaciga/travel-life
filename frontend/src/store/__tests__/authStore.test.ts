@@ -167,6 +167,16 @@ describe('authStore sync queue ownership', () => {
 // ===========================================================================
 
 describe('authStore.logout', () => {
+  it('drops unsaved day drafts so the next account cannot see them', async () => {
+    const { useDayDraftStore } = await import('../dayDraftStore');
+    useDayDraftStore.getState().setDraft(7, '2027-05-02', { title: 'T', body: 'B', truncated: false });
+    signIn();
+
+    await useAuthStore.getState().logout();
+
+    expect(useDayDraftStore.getState().drafts).toEqual({});
+  });
+
   it('signs the user out of the store', async () => {
     signIn();
 

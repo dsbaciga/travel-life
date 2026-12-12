@@ -120,6 +120,8 @@ export interface TripStoryModel {
   dateRangeLabel: string | null;
   dayCountLabel: string | null;
   intro: StoryJournalText | null;
+  /** Other undated entries, shown read-only near the end. */
+  notes: StoryJournalText[];
   days: StoryDay[];
   /** Days with a story of their own, in order. */
   storyDays: StoryDay[];
@@ -142,17 +144,16 @@ export function mappablePlaces(
 const hasText = (text: string | null | undefined): boolean => !!text && text.trim().length > 0;
 
 /**
- * The trip-level entry that introduces the trip: the undated one, preferring entries typed `trip`.
+ * The trip's introduction: an undated entry typed `trip`, and only that. Ordinary undated entries
+ * (notes the composer makes) are never the introduction, so editing it can not overwrite one.
  * With several, the oldest wins, so the pick does not change when an entry is added later.
  */
 export function pickIntroEntry<T extends { id: number; date: string | null; entryType?: string; content: string }>(
   entries: T[]
 ): T | null {
-  const undated = entries.filter((e) => !e.date && hasText(e.content));
-  if (undated.length === 0) return null;
-  const typed = undated.filter((e) => e.entryType === 'trip');
-  const pool = typed.length > 0 ? typed : undated;
-  return pool.reduce((first, e) => (e.id < first.id ? e : first));
+  const typed = entries.filter((e) => !e.date && e.entryType === 'trip' && hasText(e.content));
+  if (typed.length === 0) return null;
+  return typed.reduce((first, e) => (e.id < first.id ? e : first));
 }
 
 function nextDay(key: string): string {
@@ -189,6 +190,11 @@ export function buildTripStory(input: BuildStoryInput): TripStoryModel {
 
   const introEntry = pickIntroEntry(input.journal);
   const intro = introEntry ? { id: introEntry.id, title: introEntry.title, content: introEntry.content } : null;
+
+  const notes = input.journal
+    .filter((e) => !e.date && e.id !== introEntry?.id && hasText(e.content))
+    .sort((a, b) => a.id - b.id)
+    .map((e) => ({ id: e.id, title: e.title, content: e.content }));
 
   const journalByDay = new Map<string, StoryJournalText[]>();
   for (const entry of input.journal) {
@@ -294,6 +300,7 @@ export function buildTripStory(input: BuildStoryInput): TripStoryModel {
     dateRangeLabel,
     dayCountLabel: dayCount ? `${dayCount} ${dayCount === 1 ? 'day' : 'days'}` : null,
     intro,
+    notes,
     days,
     storyDays: days.filter((d) => d.hasStory),
     quietDays: days.filter((d) => !d.hasStory),

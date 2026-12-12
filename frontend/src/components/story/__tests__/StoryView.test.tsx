@@ -35,7 +35,7 @@ const model = buildTripStory({
 
 describe('StoryView', () => {
   it('tells the story day by day and folds quiet days', () => {
-    render(<StoryView model={model} photos={[photo]} coverSrc={null} />);
+    render(<StoryView model={model} coverSrc={null} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Portugal' })).toBeInTheDocument();
     expect(screen.getByText('trip')).toBeInTheDocument(); // intro rendered as Markdown
     expect(screen.getByRole('heading', { name: 'Arrival' })).toBeInTheDocument();
@@ -52,15 +52,15 @@ describe('StoryView', () => {
       title: 'Empty', description: null, startDate: null, endDate: null, tripTimezone: null,
       resolveTz, journal: [], photos: [], activities: [], meals: [],
     });
-    render(<StoryView model={empty} photos={[]} coverSrc={null} />);
+    render(<StoryView model={empty} coverSrc={null} />);
     expect(screen.getByText(/No story to tell yet/)).toBeInTheDocument();
   });
 
   it('shows owner-only slots only when given', () => {
-    const { rerender } = render(<StoryView model={model} photos={[photo]} coverSrc={null} />);
+    const { rerender } = render(<StoryView model={model} coverSrc={null} />);
     expect(screen.queryByText('Write this day')).not.toBeInTheDocument();
     rerender(
-      <StoryView model={model} photos={[photo]} coverSrc={null} renderDayAction={() => <span>Write this day</span>} />
+      <StoryView model={model} coverSrc={null} renderDayAction={() => <span>Write this day</span>} />
     );
     expect(screen.getAllByText('Write this day').length).toBeGreaterThan(0);
   });

@@ -61,7 +61,6 @@ export default function PublicTripStoryPage() {
   return (
     <StoryView
       model={model}
-      photos={photos}
       coverSrc={starred ? getSrc(starred, 'large') : null}
       topBar={
         <div className="flex flex-wrap items-center justify-between gap-2">

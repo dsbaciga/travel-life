@@ -76,6 +76,11 @@ export default function TripStoryPage() {
     () => (photosQuery.data ?? []).filter((p) => p.mediaType === 'image').map(toStoryPhoto),
     [photosQuery.data]
   );
+  // The place's own record carries the "hide from maps" flag (an activity's embedded place may not).
+  const hiddenPlaceIds = useMemo(
+    () => new Set(data.locations.filter((l) => l.excludeFromMap).map((l) => l.id)),
+    [data.locations]
+  );
   const introEntry = useMemo(() => pickIntroEntry(data.journalEntries), [data.journalEntries]);
 
   const model = useMemo(() => {
@@ -105,8 +110,15 @@ export default function TripStoryPage() {
             ? {
                 key: `loc-${a.location.id}`,
                 name: a.location.name,
-                latitude: a.location.latitude === null ? null : Number(a.location.latitude),
-                longitude: a.location.longitude === null ? null : Number(a.location.longitude),
+                // A place hidden from maps keeps its name in the story but gets no pin.
+                latitude:
+                  a.location.latitude === null || hiddenPlaceIds.has(a.location.id)
+                    ? null
+                    : Number(a.location.latitude),
+                longitude:
+                  a.location.longitude === null || hiddenPlaceIds.has(a.location.id)
+                    ? null
+                    : Number(a.location.longitude),
               }
             : null,
       })),
@@ -120,7 +132,7 @@ export default function TripStoryPage() {
         orderAgain: m.orderAgain,
       })),
     });
-  }, [trip, resolveTz, data.journalEntries, data.activities, photos, foodQuery.data]);
+  }, [trip, resolveTz, data.journalEntries, data.activities, hiddenPlaceIds, photos, foodQuery.data]);
 
   const coverUrl = useTripCoverPhotoUrl(
     trip ?? { coverPhoto: null, coverImagePath: null, coverImageThumbnailPath: null }
@@ -152,7 +164,6 @@ export default function TripStoryPage() {
   return (
     <StoryView
       model={model}
-      photos={photos}
       coverSrc={coverSrc}
       topBar={
         <div className="flex flex-wrap items-center justify-between gap-2">

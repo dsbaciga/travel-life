@@ -46,6 +46,16 @@ export default function TripIntroEditor({ tripId, existing }: TripIntroEditorPro
 
   const draft = async () => {
     if (isDrafting) return;
+    if (existing && !editing) {
+      const replace = await confirm({
+        title: 'Replace your introduction?',
+        message: 'A new AI draft opens in the editor. Saving it replaces the introduction you have now.',
+        confirmLabel: 'Draft a new one',
+        cancelLabel: 'Keep mine',
+        variant: 'warning',
+      });
+      if (!replace) return;
+    }
     if (dirty) {
       const replace = await confirm({
         title: 'Replace your edits?',

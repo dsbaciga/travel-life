@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
 import StoryDayMap from './StoryDayMap';
@@ -9,8 +9,6 @@ interface StoryViewProps {
   model: TripStoryModel;
   /** Cover image URL, or null for a plain banner. */
   coverSrc: string | null;
-  /** Every photo the page may show, so Immich thumbnails can be fetched together. */
-  photos: StoryPhoto[];
   /** Above the cover: a back link, owner actions. Hidden when printing. */
   topBar?: ReactNode;
   /** Replaces the introduction (the signed-in page puts the editor here). */
@@ -118,18 +116,42 @@ function PhotoGrid({
   );
 }
 
+/** True once the element is within a screen or so of the viewport (and always without observers). */
+function useNearViewport<T extends Element>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T | null>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '800px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [near]);
+  return [ref, near];
+}
+
 function DaySection({
   day,
-  getSrc,
   action,
 }: {
   day: StoryDay;
-  getSrc: (photo: StoryPhoto, size?: StoryPhotoSize) => string | null;
   action: ReactNode;
 }) {
+  // Each day fetches only its own featured photos, and only once it is close to the screen.
+  const [ref, near] = useNearViewport<HTMLElement>();
+  const getSrc = useStoryPhotoSrc(day.photos, near);
   const heading = day.journal.find((j) => j.title?.trim())?.title ?? null;
   return (
     <article
+      ref={ref}
       aria-labelledby={`story-day-${day.key}`}
       data-testid="story-day"
       className="space-y-4 border-t border-gray-200 pt-8 motion-safe:animate-fade-in dark:border-dusk-700 print:break-inside-avoid-page"
@@ -162,14 +184,12 @@ function DaySection({
 export default function StoryView({
   model,
   coverSrc,
-  photos,
   topBar,
   introSlot,
   promptsSlot,
   renderDayAction,
   footer,
 }: StoryViewProps) {
-  const getSrc = useStoryPhotoSrc(photos);
   const nothing = model.storyDays.length === 0 && model.quietDays.every((d) => d.places.length === 0);
 
   return (
@@ -213,8 +233,22 @@ export default function StoryView({
       )}
 
       {model.storyDays.map((day) => (
-        <DaySection key={day.key} day={day} getSrc={getSrc} action={renderDayAction?.(day)} />
+        <DaySection key={day.key} day={day} action={renderDayAction?.(day)} />
       ))}
+
+      {model.notes.length > 0 && (
+        <section aria-label="More notes" className="space-y-4 border-t border-gray-200 pt-8 dark:border-dusk-700">
+          <h2 className="font-display text-2xl font-bold text-charcoal dark:text-white">More notes</h2>
+          {model.notes.map((note) => (
+            <div key={note.id} className="space-y-1">
+              {note.title && <h3 className="font-semibold text-charcoal dark:text-white">{note.title}</h3>}
+              <div className="journal-prose text-charcoal dark:text-warm-gray">
+                <MarkdownRenderer content={note.content} />
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       {model.quietDays.length > 0 && !nothing && (
         <details className="rounded-xl border border-gray-200 p-3 dark:border-dusk-700 print:hidden" data-testid="story-quiet-days">

@@ -55,11 +55,25 @@ describe('TripIntroEditor', () => {
     expect(mocks.createJournalEntry).not.toHaveBeenCalled();
   });
 
+  it('asks before a new draft replaces a saved introduction', async () => {
+    const user = userEvent.setup();
+    renderEditor({ id: 4, content: 'Old intro' });
+    await user.click(screen.getByRole('button', { name: /Draft trip introduction/ }));
+    expect(await screen.findByText('Replace your introduction?')).toBeInTheDocument();
+    expect(mocks.generateTripIntro).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Keep mine' }));
+    expect(mocks.generateTripIntro).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Draft trip introduction/ }));
+    await user.click(await screen.findByRole('button', { name: 'Draft a new one' }));
+    await waitFor(() => expect(mocks.generateTripIntro).toHaveBeenCalled());
+  });
+
   it('keeps the text when drafting fails', async () => {
     mocks.generateTripIntro.mockRejectedValue(new Error('no model'));
     const user = userEvent.setup();
     renderEditor({ id: 4, content: 'Old intro' });
     await user.click(screen.getByRole('button', { name: /Draft trip introduction/ }));
+    await user.click(await screen.findByRole('button', { name: 'Draft a new one' }));
     await waitFor(() => expect(mocks.generateTripIntro).toHaveBeenCalled());
     expect(screen.getByText('Old intro')).toBeInTheDocument();
     expect(screen.queryByText(/AI draft, not saved yet/)).not.toBeInTheDocument();
