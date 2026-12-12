@@ -26,6 +26,7 @@ import type { TripStatusType } from '../../types/trip';
 import type { BookingRow } from '../../utils/nextBookings';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { LocalClock, TripCountdown, UpcomingBookingsList } from './ChronicleTripSummary';
+import TripWrapUpPanelEntry from '../trip-wrap-up/TripWrapUpPanelEntry';
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
@@ -569,6 +570,7 @@ export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
   return (
     <div className="space-y-3">
       <MemoriesCard {...props} />
+      {props.tripId !== undefined && <TripWrapUpPanelEntry tripId={props.tripId} />}
       <NoDayDisclosure {...props} />
     </div>
   );

@@ -219,6 +219,7 @@ export class LocationService {
         visitDatetime: data.visitDatetime ? new Date(data.visitDatetime) : null,
         visitDurationMinutes: data.visitDurationMinutes,
         notes: data.notes,
+        rating: data.rating ?? null,
         excludeFromMap: data.excludeFromMap ?? false,
         openingHours: data.openingHours,
         // Hours arriving with the create request came from the user, so mark them manual

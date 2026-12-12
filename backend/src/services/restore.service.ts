@@ -685,6 +685,12 @@ export async function restoreFromBackup(
                 visitDatetime: locationData.visitDatetime ? new Date(locationData.visitDatetime) : null,
                 visitDurationMinutes: locationData.visitDurationMinutes,
                 notes: locationData.notes,
+                // Absent in older backups: stays unrated. Anything outside 1-5 would violate the
+                // CHECK constraint, so it is dropped rather than failing the whole restore.
+                rating:
+                  Number.isInteger(locationData.rating) && locationData.rating! >= 1 && locationData.rating! <= 5
+                    ? locationData.rating
+                    : null,
                 openingHours: locationData.openingHours,
                 openingHoursSource: locationData.openingHoursSource,
                 timezone: locationData.timezone,

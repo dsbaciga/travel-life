@@ -42,6 +42,8 @@ export const createLocationSchema = z.object({
   visitDatetime: z.string().optional(), // ISO datetime string
   visitDurationMinutes: z.number().min(0).optional(),
   notes: z.string().optional(),
+  // 1-5 stars; omit or send null for "not rated".
+  rating: z.number().int().min(1).max(5).optional().nullable(),
   // Hide this location from trip maps (no marker, excluded from auto-fit bounds/zoom).
   excludeFromMap: optionalBoolean(),
   openingHours: z.string().max(OPENING_HOURS_MAX_LENGTH).optional(),
@@ -67,6 +69,8 @@ export const updateLocationSchema = z.object({
   visitDurationMinutes: optionalPositiveNumber(),
   notes: optionalNotes(),
   isFavorite: optionalBoolean(),
+  // 1-5 stars; null clears the rating.
+  rating: z.number().int().min(1).max(5).nullable().optional(),
   excludeFromMap: optionalBoolean(),
   // Nullable so a user can clear hours they entered by mistake, which also re-opens the
   // location to automatic population from OpenStreetMap.
@@ -125,6 +129,8 @@ export interface LocationResponse {
   visitDurationMinutes: number | null;
   notes: string | null;
   isFavorite: boolean;
+  /** The traveller's own 1-5 star rating, or null when not rated. */
+  rating: number | null;
   /** When true, the location is hidden from trip maps and excluded from auto-fit bounds/zoom. */
   excludeFromMap: boolean;
   /** Raw OSM `opening_hours` specification, or null when unknown. */

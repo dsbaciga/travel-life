@@ -360,6 +360,10 @@ model Location {
   visitDurationMinutes Int?      @map("visit_duration_minutes")
   notes                String?   @db.Text
   isFavorite           Boolean   @default(false) @map("is_favorite")
+  // The traveller's own 1-5 star rating of the place, set from the "Wrap up this trip" flow or the
+  // place form. Null means "not rated". CHECK locations_rating_range_check (migration
+  // 20261211000000_add_location_rating). Private: never part of the public share payload.
+  rating               Int?
   // When true, the location is hidden from trip maps entirely — no marker, and it does not
   // affect auto-fit bounds/zoom. Lets a far-off origin (e.g. home) stay recorded without
   // zooming the map out to span the whole journey.
