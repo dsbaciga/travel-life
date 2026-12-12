@@ -66,7 +66,7 @@ describe('chroniclePlanB', () => {
     high: 62,
     low: 54,
     conditions: 'Light Rain',
-    icon: 'rain',
+    icon: 'weatherRain',
     precipitation: 4.5,
     humidity: 80,
     windSpeed: 10,

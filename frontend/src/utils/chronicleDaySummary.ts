@@ -1,10 +1,11 @@
 import type { ChronicleBlock } from './dayChronicle';
 import type { WeatherDisplay } from '../types/weather';
+import type { IconName } from '../components/ui/Icon';
 import { computeDayPacing, type DayPacingLevel } from './chroniclePacing';
 
 export interface DayRailSummary {
   primaryCity: string | null;
-  weatherIcon: string | null;
+  weatherIcon: IconName | null;
   pacingLevel: DayPacingLevel;
   itemCount: number;
   hasWarning: boolean;

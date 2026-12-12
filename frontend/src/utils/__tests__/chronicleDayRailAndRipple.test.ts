@@ -48,7 +48,7 @@ describe('buildDayRailSummaries', () => {
           high: 72,
           low: 60,
           conditions: 'Sunny',
-          icon: '☀️',
+          icon: 'weatherClear',
           precipitation: 0,
           humidity: 50,
           windSpeed: 5,
@@ -61,7 +61,7 @@ describe('buildDayRailSummaries', () => {
 
     const s1 = summaries.get('2026-10-14')!;
     expect(s1.primaryCity).toBe('Tokyo');
-    expect(s1.weatherIcon).toBe('☀️');
+    expect(s1.weatherIcon).toBe('weatherClear');
     expect(s1.pacingLevel).toBe('balanced');
     expect(s1.hasWarning).toBe(true);
 

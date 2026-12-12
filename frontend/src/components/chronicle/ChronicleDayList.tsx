@@ -2,6 +2,7 @@ import { useDroppable } from '@dnd-kit/core';
 import { formatDateOnly } from '../../utils/timezone';
 import type { DayRailSummary } from '../../utils/chronicleDaySummary';
 import type { DayPacingLevel } from '../../utils/chroniclePacing';
+import Icon from '../ui/Icon';
 
 export interface ChronicleDayListProps {
   days: string[];
@@ -70,9 +71,11 @@ function DayListRow({
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {summary?.weatherIcon && (
-              <span className="text-xs leading-none" aria-hidden="true">
-                {summary.weatherIcon}
-              </span>
+              <Icon
+                name={summary.weatherIcon}
+                size={14}
+                className="shrink-0 opacity-80"
+              />
             )}
             {summary?.hasWarning && (
               <span
