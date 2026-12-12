@@ -148,6 +148,32 @@ describe('ChronicleBlockRow time, type and repetition', () => {
     expect(screen.getByText('GMT+9')).toBeInTheDocument();
   });
 
+  it('shows when a leg arrives, with the date when it runs past midnight', () => {
+    const flight = testBlock('transportation-5', {
+      title: 'New York to Tokyo',
+      time: '2027-03-12T17:00:00.000Z',
+      allDay: false,
+      timezone: 'America/New_York',
+      raw: {
+        name: '', notes: null, cost: null, currency: null,
+        start: '2027-03-12T17:00:00.000Z',
+        arrivalTime: '2027-03-13T07:05:00.000Z',
+        endTimezone: 'Asia/Tokyo',
+      },
+    });
+    render(
+      <ChronicleBlockRow
+        block={flight}
+        dayKey="2027-03-12"
+        isSelected={false}
+        displayCurrency="USD"
+        tripTimezone="Asia/Tokyo"
+        onClick={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Arrives 4:05 PM, Sat, Mar 13')).toBeInTheDocument();
+  });
+
   it('names the kind for assistive tech and does not repeat it in the subtitle', () => {
     const expense = testBlock('expense-4', {
       title: 'Ramen',

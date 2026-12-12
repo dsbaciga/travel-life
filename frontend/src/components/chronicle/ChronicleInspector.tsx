@@ -66,6 +66,7 @@ import { fieldErrorProps } from './fieldErrorProps';
 import { itemNoun } from './chronicleOptions';
 import { chronicleDirectionsDestination } from './chronicleDirections';
 import DirectionsButton from '../DirectionsButton';
+import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
 import { placeLabel } from '../../utils/placeFromGeocode';
 import {
   buildInitialForm,
@@ -853,6 +854,7 @@ function InspectorBody({
   const notesError = fieldErrorProps(`${uid}-notes-error`, errors.notes);
   const dishError = fieldErrorProps(`${uid}-dish-error`, errors.dish);
   const directionsDestination = chronicleDirectionsDestination(block);
+  const arrival = chronicleArrival(block, tripTimezone);
   const displayCost = block.raw?.cost ?? block.cost;
   const displayCurrency = block.raw?.currency ?? block.currency ?? defaultCurrency;
 
@@ -868,7 +870,7 @@ function InspectorBody({
           <span className="sr-only">Details: </span>
           {typeLabel}
         </BadgeHeading>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!isEditing && (
             <button ref={editButtonRef} type="button" onClick={startEditing} className="btn-ghost-sm">
               <Icon name="edit" size={16} />
@@ -1213,7 +1215,7 @@ function InspectorBody({
 
           <dl className="grid grid-cols-2 gap-2 text-sm pt-2 border-t border-gray-100 dark:border-dusk-700">
             <div>
-              <dt className="text-slate dark:text-dusk-400">Time</dt>
+              <dt className="text-slate dark:text-dusk-400">{arrival && !block.unscheduled ? 'Departs' : 'Time'}</dt>
               <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
                 {block.unscheduled
                   ? 'No day yet'
@@ -1222,6 +1224,14 @@ function InspectorBody({
                     : 'All day'}
               </dd>
             </div>
+            {arrival && !block.unscheduled && (
+              <div>
+                <dt className="text-slate dark:text-dusk-400">Arrives</dt>
+                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
+                  {chronicleArrivalLabel(arrival)}
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-slate dark:text-dusk-400">Cost</dt>
               <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">

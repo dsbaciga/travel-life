@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, waitFor, act } from '@testing-library/react';
+import { render, screen, within, waitFor, act, act as reactAct } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -72,13 +72,17 @@ vi.mock('../TripItemComposerModal', () => ({
     isOpen,
     initialNoDay,
     onDirtyChange,
+    dayKey,
+    dayLabel,
   }: {
     isOpen: boolean;
     initialNoDay?: boolean;
+    dayKey?: string | null;
+    dayLabel?: string;
     onDirtyChange?: (dirty: boolean) => void;
   }) =>
     isOpen ? (
-      <button type="button" data-no-day={String(Boolean(initialNoDay))} onClick={() => onDirtyChange?.(true)}>
+      <button type="button" data-no-day={String(Boolean(initialNoDay))} data-target={`${dayLabel} ${dayKey}`} onClick={() => onDirtyChange?.(true)}>
         composer open
       </button>
     ) : null,
@@ -696,6 +700,14 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     mocks.validateTrip.mockResolvedValue(null);
   });
 
+  it('a search command for day 2 opens Day 2, not the second listed day', async () => {
+    renderChronicle({ activities });
+    expect(await screen.findByRole('button', { name: 'Add to Feb 28' })).toBeInTheDocument();
+    reactAct(() => useTripCommandStore.getState().post({ kind: 'goto-day', tripId: 10, day: 2 }));
+    await waitFor(() => expect(search()).toBe('?day=2027-03-02'));
+    expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
+  });
+
   it('numbers days from the trip start and labels a day before it', async () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
@@ -867,6 +879,54 @@ describe('TripChronicleView keyboard shortcuts and leaving with unsaved edits', 
       expect(screen.queryByText('composer open')).not.toBeInTheDocument();
       await user.keyboard('a');
       expect(await screen.findByText('composer open')).toBeInTheDocument();
+    });
+
+    const openWholeTrip = async () => {
+      const user = userEvent.setup();
+      renderChronicle({ activities, url: '/trips/10?day=2027-03-02' });
+      await screen.findByRole('button', { name: 'Add to Day 2' });
+      await user.click(screen.getAllByRole('radio', { name: 'Whole trip' })[0]);
+      return user;
+    };
+
+    it('does not tie Add to the last day viewed in the whole-trip view', async () => {
+      const user = await openWholeTrip();
+      expect(screen.queryByRole('button', { name: /^Add to Day/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Add to trip' }));
+      // The trip has not started: its first day, not 28 February (before the trip) or Day 2 (last viewed).
+      expect(await screen.findByText('composer open')).toHaveAttribute('data-target', 'trip 2027-03-01');
+    });
+
+    it('names the day again on going back to the day view', async () => {
+      const user = await openWholeTrip();
+      await user.click(screen.getAllByRole('radio', { name: 'Day' })[0]);
+      await user.click(screen.getByRole('button', { name: 'Add to Day 2' }));
+      expect(await screen.findByText('composer open')).toHaveAttribute('data-target', 'Day 2 2027-03-02');
+    });
+
+    it('starts on today from the whole-trip view during the trip', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-03-03T03:00:00.000Z'));
+      try {
+        const user = await openWholeTrip();
+        await user.click(screen.getByRole('button', { name: 'Add to trip' }));
+        expect(await screen.findByText('composer open')).toHaveAttribute('data-target', 'trip 2027-03-03');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps the day a search command names, even in the whole-trip view', async () => {
+      await openWholeTrip();
+      reactAct(() =>
+        useTripCommandStore.getState().post({
+          kind: 'compose',
+          tripId: 10,
+          day: 'today',
+          prefill: { type: 'activity', title: 'Ramen', dayKey: '2027-03-03' },
+        })
+      );
+      expect(await screen.findByText('composer open')).toHaveAttribute('data-target', 'Day 3 2027-03-03');
     });
 
     it('closes Details with Escape', async () => {

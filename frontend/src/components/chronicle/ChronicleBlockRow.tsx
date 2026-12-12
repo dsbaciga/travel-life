@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import { homeTimeFor, type HomeTime } from '../../utils/chronicleHomeTime';
+import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
 import formatCurrency from '../../utils/formatCurrency';
 import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
@@ -151,6 +152,7 @@ export default function ChronicleBlockRow({
   const type = CHRONICLE_TYPES[block.entityType];
   const time = rowTime(block, tripTimezone, homeTimezone);
   const subtitle = chronicleSubtitle(block);
+  const arrival = chronicleArrival(block, tripTimezone);
   const hasCost = block.cost != null && block.cost > 0;
   const showPin = showNumber && block.point !== null;
   const inlineId = `inline-details-${dayKey}-${block.key}`;
@@ -259,6 +261,12 @@ export default function ChronicleBlockRow({
             </div>
 
             {subtitle && <p className="truncate text-sm text-slate dark:text-dusk-400">{subtitle}</p>}
+
+            {arrival && (
+              <p className="text-sm tabular-nums text-slate dark:text-dusk-300">
+                Arrives {chronicleArrivalLabel(arrival)}
+              </p>
+            )}
 
             {showNotes && block.notes && (
               <div className="journal-prose line-clamp-3 overflow-hidden pt-1 text-charcoal dark:text-warm-gray">

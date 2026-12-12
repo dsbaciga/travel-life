@@ -4,6 +4,7 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import formatCurrency from '../../utils/formatCurrency';
 import { formatDateOnly, formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
+import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
 import { chronicleSubtitle, chronicleTypeLabel, splitAlsoToday } from './chronicleTypes';
 import { friendlyZoneLabel } from './chronicleOptions';
 import PrintMiniMap from './PrintMiniMap';
@@ -51,7 +52,7 @@ function timeInZone(iso: string, zone: string, tripTimezone: string): string {
 
 /**
  * A timed item's time for print: "start to end" when it has an end, each in its own zone. A zone is
- * named only when it differs from the trip's, as on screen. Untimed items have no time text, except a
+ * named only when it differs from the trip's, and an arrival's day when it is past midnight, as on screen. Untimed items have no time text, except a
  * real all-day activity (it has a start but is flagged all day), which says "All day".
  */
 function printTimeLabel(block: ChronicleBlock, tripTimezone: string): string | null {
@@ -59,12 +60,11 @@ function printTimeLabel(block: ChronicleBlock, tripTimezone: string): string | n
     const isTimedKind = block.entityType === 'activity' || block.entityType === 'custom';
     return isTimedKind && block.raw?.start ? 'All day' : null;
   }
-  const isTransport = block.entityType === 'transportation';
-  const end = isTransport ? block.raw?.arrivalTime : block.raw?.endTime;
   const start = timeInZone(block.time, block.timezone, tripTimezone);
-  if (!end) return start;
-  const endZone = (isTransport && block.raw?.endTimezone) || block.timezone;
-  return `${start} to ${timeInZone(end, endZone, tripTimezone)}`;
+  const arrival = chronicleArrival(block, tripTimezone);
+  if (arrival) return `${start} to ${chronicleArrivalLabel(arrival)}`;
+  const end = block.entityType === 'transportation' ? null : block.raw?.endTime;
+  return end ? `${start} to ${timeInZone(end, block.timezone, tripTimezone)}` : start;
 }
 
 /**
