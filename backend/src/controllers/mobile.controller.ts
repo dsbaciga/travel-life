@@ -1,5 +1,6 @@
 import mobileSyncService from '../services/mobileSync.service';
 import trackService from '../services/track.service';
+import trackInsightsService from '../services/trackInsights.service';
 import receiptService from '../services/receipt.service';
 import pushNotificationService from '../services/pushNotification.service';
 import {
@@ -79,6 +80,39 @@ export const mobilePushController = createCrudController({
       method: 'removeMobileToken',
       bodySchema: unregisterMobilePushTokenSchema,
       buildArgs: (userId, _req, body) => [userId, body],
+    },
+  },
+});
+
+/** The caller's own recorded route, for the web app's map and the "From your route" card. */
+export const trackInsightsController = createCrudController({
+  service: trackInsightsService,
+  handlers: {
+    getTrackSummary: {
+      method: 'getTrackSummary',
+      buildArgs: (userId, req) => [
+        userId,
+        parseId(req.params.tripId, 'tripId'),
+        queryString(req.query.timezone),
+      ],
+    },
+    getRoute: {
+      method: 'getRoute',
+      buildArgs: (userId, req) => [
+        userId,
+        parseId(req.params.tripId, 'tripId'),
+        queryString(req.query.date),
+        queryString(req.query.timezone),
+      ],
+    },
+    getVisits: {
+      method: 'getVisits',
+      buildArgs: (userId, req) => [
+        userId,
+        parseId(req.params.tripId, 'tripId'),
+        queryString(req.query.date) ?? '',
+        queryString(req.query.timezone),
+      ],
     },
   },
 });
