@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The AI trip summary needed only view access.** It writes the trip introduction, so it now needs edit access like the rest of the story.
 - **The public invitation lookup returned too much.** It no longer includes the invitation token, the trip description or the email address of the person who invited you.
+- **Account invitation emails no longer carry text the sender typed.** The email names the inviter with anything link-shaped removed, leaves out their email address, and says only that there is a message; the message itself is now read on the invitation page, as plain text, and only while the invitation is still valid.
 - **A trip id sent with an import is now checked.** An import can only be pointed at a trip you own.
 - **Sign-in and sign-up no longer reload while you type.** The first visit on a device reloaded the page once, which could clear a half-filled form.
 - **An invitation on Home shows the right dates.** West of UTC they were a day early.

@@ -9,6 +9,7 @@ import Icon from '../components/ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import collaborationService from '../services/collaboration.service';
 import { pathAfterInviteSignup } from '../lib/inviteRedirect';
+import InviterMessage from '../components/ui/InviterMessage';
 
 export default function AcceptInvitePage() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -235,6 +236,12 @@ export default function AcceptInvitePage() {
               </p>
             )}
           </div>
+
+          {invitation.message && (
+            <div className="mb-6">
+              <InviterMessage message={invitation.message} inviterName={invitation.invitedBy?.username ?? null} />
+            </div>
+          )}
 
           {/* Description */}
           <div className="bg-cream dark:bg-navy-700 rounded-lg p-4 mb-6">

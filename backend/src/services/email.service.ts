@@ -40,13 +40,6 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Sanitize text for use in email subject/headers (remove CRLF characters)
- */
-function sanitizeHeaderText(text: string): string {
-  return text.replace(/[\r\n]/g, ' ').trim();
-}
-
-/**
  * Validate URL scheme to prevent URL injection attacks
  * Only allows http: and https: schemes
  */
@@ -68,8 +61,8 @@ function validateUrlScheme(url: string): string {
 interface UserInvitationEmailData {
   recipientEmail: string;
   inviterName?: string;
-  inviterEmail?: string;
-  personalMessage?: string;
+  /** Only whether a message exists: its text never goes in the email. */
+  hasPersonalMessage?: boolean;
   acceptUrl: string;
   expiresAt: Date;
 }
@@ -218,44 +211,32 @@ function formatDate(date: Date): string {
 }
 
 /**
- * Generate user invitation email content
+ * Generate user invitation email content. The inviter name is neutralised (no link-shaped text),
+ * and neither the inviter's email address nor the personal message is included: this mail comes
+ * from the server's address and can go to anyone, so sender-typed text must not be able to carry
+ * a phishing link. The recipient reads the message on the invitation page.
  */
 function generateUserInvitationEmail(data: UserInvitationEmailData): { subject: string; text: string; html: string } {
-  // Sanitize inputs for header injection and XSS prevention
-  const safeInviterName = data.inviterName ? sanitizeHeaderText(data.inviterName) : undefined;
-  const safeInviterEmail = data.inviterEmail ? sanitizeHeaderText(data.inviterEmail) : undefined;
-  const safePersonalMessage = data.personalMessage ? data.personalMessage.trim() : undefined;
+  const hasInviterName = !!data.inviterName?.trim();
+  const inviter = neutraliseEmailText(data.inviterName || '', 'Someone');
   // Validate URL scheme to prevent URL injection attacks (e.g., javascript: URLs)
   const safeAcceptUrl = validateUrlScheme(data.acceptUrl);
+  const safeAcceptUrlHtml = escapeHtml(safeAcceptUrl);
 
-  const inviterInfo = safeInviterName
-    ? `${safeInviterName}${safeInviterEmail ? ` (${safeInviterEmail})` : ''}`
-    : 'Someone';
-
-  // HTML-escaped versions for HTML template
-  const inviterInfoHtml = safeInviterName
-    ? `${escapeHtml(safeInviterName)}${safeInviterEmail ? ` (${escapeHtml(safeInviterEmail)})` : ''}`
-    : 'Someone';
-
-  const subject = safeInviterName
-    ? `${safeInviterName} invited you to join Travel Life`
+  const subject = hasInviterName
+    ? `${inviter} invited you to join Travel Life`
     : 'You\'ve been invited to join Travel Life';
 
-  const personalMessageSection = safePersonalMessage
-    ? `\n\nPersonal message from ${safeInviterName || 'the inviter'}:\n"${safePersonalMessage}"`
+  const personalMessageSection = data.hasPersonalMessage
+    ? `\n\n${inviter} also left you a message. Open the invitation to read it.`
     : '';
 
-  const personalMessageHtml = safePersonalMessage
-    ? `
-      <div style="background-color: ${EMAIL_COLORS.cardBg}; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${EMAIL_COLORS.accent};">
-        <p style="margin: 0 0 8px 0; font-weight: 600; color: ${EMAIL_COLORS.headerBg};">Personal message from ${escapeHtml(safeInviterName || 'the inviter')}:</p>
-        <p style="margin: 0; font-style: italic; color: ${EMAIL_COLORS.bodyText};">"${escapeHtml(safePersonalMessage)}"</p>
-      </div>
-    `
+  const personalMessageHtml = data.hasPersonalMessage
+    ? `<p style="margin: 0 0 24px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 15px; line-height: 1.6;">${escapeHtml(inviter)} also left you a message. Open the invitation to read it.</p>`
     : '';
 
   const text = `
-${inviterInfo} has invited you to join Travel Life!
+${inviter} has invited you to join Travel Life!
 
 Travel Life is a personal travel documentation application that helps you plan, track, and remember your adventures. Keep track of your trips, locations, photos, transportation, lodging, and more.
 ${personalMessageSection}
@@ -298,7 +279,7 @@ Travel Life - Document Your Journey
               <h2 style="margin: 0 0 20px 0; color: ${EMAIL_COLORS.headerBg}; font-size: 24px; font-weight: 600;">You're Invited!</h2>
 
               <p style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 16px; line-height: 1.6;">
-                <strong style="color: ${EMAIL_COLORS.headerBg};">${inviterInfoHtml}</strong> has invited you to join Travel Life!
+                <strong style="color: ${EMAIL_COLORS.headerBg};">${escapeHtml(inviter)}</strong> has invited you to join Travel Life!
               </p>
 
               <p style="margin: 0 0 24px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 16px; line-height: 1.6;">
@@ -311,7 +292,7 @@ Travel Life - Document Your Journey
               <table role="presentation" style="width: 100%; margin: 32px 0;">
                 <tr>
                   <td style="text-align: center;">
-                    <a href="${safeAcceptUrl}" style="display: inline-block; background: linear-gradient(135deg, ${EMAIL_COLORS.accent} 0%, ${EMAIL_COLORS.accentEnd} 100%); color: ${EMAIL_COLORS.headerBg}; text-decoration: none; padding: 16px 40px; border-radius: 8px; font-size: 16px; font-weight: 600; box-shadow: 0 4px 6px rgba(212, 165, 116, 0.3);">
+                    <a href="${safeAcceptUrlHtml}" style="display: inline-block; background: linear-gradient(135deg, ${EMAIL_COLORS.accent} 0%, ${EMAIL_COLORS.accentEnd} 100%); color: ${EMAIL_COLORS.headerBg}; text-decoration: none; padding: 16px 40px; border-radius: 8px; font-size: 16px; font-weight: 600; box-shadow: 0 4px 6px rgba(212, 165, 116, 0.3);">
                       Accept Invitation
                     </a>
                   </td>
@@ -326,7 +307,7 @@ Travel Life - Document Your Journey
               <div style="margin: 24px 0 0 0; padding: 16px; background-color: ${EMAIL_COLORS.cardBg}; border-radius: 8px;">
                 <p style="margin: 0 0 8px 0; color: ${EMAIL_COLORS.mutedText}; font-size: 12px;">If the button doesn't work, copy and paste this link:</p>
                 <p style="margin: 0; word-break: break-all; font-size: 12px;">
-                  <a href="${safeAcceptUrl}" style="color: ${EMAIL_COLORS.accent};">${safeAcceptUrl}</a>
+                  <a href="${safeAcceptUrlHtml}" style="color: ${EMAIL_COLORS.accent};">${safeAcceptUrlHtml}</a>
                 </p>
               </div>
             </td>
@@ -354,7 +335,7 @@ Travel Life - Document Your Journey
   return { subject, text, html };
 }
 
-const TRIP_INVITATION_NAME_MAX = 80;
+const INVITATION_EMAIL_TEXT_MAX = 80;
 const LINK_REMOVED = '[link removed]';
 
 // Anything a mail client may turn into a clickable link. A generic shape, not a TLD list.
@@ -393,7 +374,7 @@ export function neutraliseEmailText(raw: string, fallback: string): string {
   for (const pattern of LINK_PATTERNS) text = text.replace(pattern, LINK_REMOVED);
   const rest = text.split(LINK_REMOVED).join('');
   if (!/[\p{L}\p{N}]/u.test(rest)) return fallback;
-  return text.length > TRIP_INVITATION_NAME_MAX ? `${text.slice(0, TRIP_INVITATION_NAME_MAX - 1).trimEnd()}…` : text;
+  return text.length > INVITATION_EMAIL_TEXT_MAX ? `${text.slice(0, INVITATION_EMAIL_TEXT_MAX - 1).trimEnd()}…` : text;
 }
 
 /**
