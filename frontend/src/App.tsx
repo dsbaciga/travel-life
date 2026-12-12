@@ -81,6 +81,7 @@ function lazyWithRetry<T extends React.ComponentType<Record<string, unknown>>>(
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'));
 const AcceptInvitePage = lazyWithRetry(() => import('./pages/AcceptInvitePage'));
+const TripInvitePage = lazyWithRetry(() => import('./pages/TripInvitePage'));
 const PublicTripPage = lazyWithRetry(() => import('./pages/PublicTripPage'));
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
 const TripsPage = lazyWithRetry(() => import('./pages/TripsPage'));
@@ -123,6 +124,7 @@ const STATIC_ROUTE_TITLES: Record<string, string> = {
   '/login': 'Sign in — Travel Life',
   '/register': 'Register — Travel Life',
   '/accept-invite': 'Accept invitation — Travel Life',
+  '/trip-invite': 'Trip invitation — Travel Life',
 };
 
 function resolveRouteTitle(pathname: string): string | null {
@@ -326,6 +328,7 @@ function App() {
               <Route path="/login" element={<ErrorBoundary><LoginPage /></ErrorBoundary>} />
               <Route path="/register" element={<ErrorBoundary><RegisterPage /></ErrorBoundary>} />
               <Route path="/accept-invite" element={<ErrorBoundary><AcceptInvitePage /></ErrorBoundary>} />
+              <Route path="/trip-invite" element={<ErrorBoundary><TripInvitePage /></ErrorBoundary>} />
               <Route path="/share/:token" element={<ErrorBoundary><PublicTripPage /></ErrorBoundary>} />
               <Route
                 path="/dashboard"

@@ -61,6 +61,31 @@ router.get('/invitations', authenticate, collaborationController.getMyInvitation
 
 /**
  * @openapi
+ * /api/collaboration/invitations/token/{token}/accept:
+ *   post:
+ *     summary: Accept an invitation through its emailed token
+ *     description: Only works for the account whose email the invitation was sent to
+ *     tags: [Collaboration]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: token
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Invitation accepted (or already accepted); returns the collaborator with tripId
+ *       403:
+ *         description: Invitation belongs to a different email address
+ *       404:
+ *         description: Invitation not found
+ */
+router.post('/invitations/token/:token/accept', authenticate, collaborationController.acceptInvitationByToken);
+
+/**
+ * @openapi
  * /api/collaboration/invitations/{invitationId}/accept:
  *   post:
  *     summary: Accept an invitation

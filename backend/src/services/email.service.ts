@@ -74,6 +74,17 @@ interface UserInvitationEmailData {
   expiresAt: Date;
 }
 
+interface TripInvitationEmailData {
+  recipientEmail: string;
+  inviterName?: string;
+  inviterEmail?: string;
+  tripTitle: string;
+  permissionLevel: string;
+  personalMessage?: string;
+  acceptUrl: string;
+  expiresAt: Date;
+}
+
 interface EmailOptions {
   to: string;
   subject: string;
@@ -342,6 +353,71 @@ Travel Life - Document Your Journey
   return { subject, text, html };
 }
 
+/**
+ * Generate trip invitation email content. Every interpolated value is escaped for HTML or
+ * stripped of line breaks for the subject; the link is scheme-checked.
+ */
+function generateTripInvitationEmail(data: TripInvitationEmailData): { subject: string; text: string; html: string } {
+  const inviter = sanitizeHeaderText(data.inviterName || 'Someone');
+  const tripTitle = sanitizeHeaderText(data.tripTitle);
+  const message = data.personalMessage ? data.personalMessage.trim() : undefined;
+  const url = validateUrlScheme(data.acceptUrl);
+  const access = data.permissionLevel === 'view' ? 'view' : data.permissionLevel === 'admin' ? 'manage' : 'edit';
+
+  const subject = `${inviter} invited you to the trip "${tripTitle}"`;
+  const text = `
+${inviter} invited you to ${access} the trip "${tripTitle}" on Travel Life.
+${message ? `\nMessage from ${inviter}:\n"${message}"\n` : ''}
+Open the invitation (sign in, or create an account with this email address):
+${url}
+
+This invitation expires on ${formatDate(data.expiresAt)}.
+
+If you didn't expect this invitation, you can safely ignore this email.
+  `.trim();
+
+  const messageHtml = message
+    ? `<div style="background-color: ${EMAIL_COLORS.cardBg}; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${EMAIL_COLORS.accent};"><p style="margin: 0; font-style: italic; color: ${EMAIL_COLORS.bodyText};">"${escapeHtml(message)}"</p></div>`
+    : '';
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Trip invitation</title></head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: ${EMAIL_COLORS.pageBg};">
+  <table role="presentation" style="width: 100%; border-collapse: collapse;"><tr><td style="padding: 40px 20px;">
+    <table role="presentation" style="max-width: 600px; margin: 0 auto; background-color: ${EMAIL_COLORS.white}; border-radius: 12px; overflow: hidden;">
+      <tr><td style="background-color: ${EMAIL_COLORS.headerBg}; padding: 32px; text-align: center;">
+        <h1 style="margin: 0; color: ${EMAIL_COLORS.accent}; font-size: 26px;">Travel Life</h1>
+      </td></tr>
+      <tr><td style="padding: 32px;">
+        <h2 style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.headerBg}; font-size: 22px;">${escapeHtml(tripTitle)}</h2>
+        <p style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 16px; line-height: 1.6;">
+          <strong>${escapeHtml(inviter)}</strong> invited you to ${escapeHtml(access)} this trip.
+        </p>
+        ${messageHtml}
+        <p style="margin: 24px 0; text-align: center;">
+          <a href="${url}" style="display: inline-block; background-color: ${EMAIL_COLORS.accent}; color: ${EMAIL_COLORS.headerBg}; text-decoration: none; padding: 14px 36px; border-radius: 8px; font-size: 16px; font-weight: 600;">Open invitation</a>
+        </p>
+        <p style="margin: 0; color: ${EMAIL_COLORS.mutedText}; font-size: 14px; text-align: center;">
+          Sign in, or create an account with this email address. Expires ${escapeHtml(formatDate(data.expiresAt))}.
+        </p>
+        <p style="margin: 20px 0 0 0; word-break: break-all; font-size: 12px; color: ${EMAIL_COLORS.mutedText};">
+          If the button doesn't work: <a href="${url}" style="color: ${EMAIL_COLORS.accent};">${escapeHtml(url)}</a>
+        </p>
+      </td></tr>
+      <tr><td style="background-color: ${EMAIL_COLORS.cardBg}; padding: 20px 32px; text-align: center;">
+        <p style="margin: 0; color: ${EMAIL_COLORS.mutedText}; font-size: 12px;">If you didn't expect this invitation, you can safely ignore this email.</p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>
+  `.trim();
+
+  return { subject, text, html };
+}
+
 // Validate email configuration on module load
 validateEmailConfiguration();
 
@@ -363,6 +439,14 @@ export const emailService = {
       text,
       html,
     }, smtpOverride);
+  },
+
+  /**
+   * Send a trip invitation email (link to the invitation page)
+   */
+  async sendTripInvitation(data: TripInvitationEmailData, smtpOverride?: SmtpConfig): Promise<boolean> {
+    const { subject, text, html } = generateTripInvitationEmail(data);
+    return sendEmail({ to: data.recipientEmail, subject, text, html }, smtpOverride);
   },
 
   /**

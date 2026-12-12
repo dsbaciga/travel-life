@@ -7,6 +7,8 @@ import type { UserInvitationPublicInfo } from '../types/userInvitation';
 import toast from 'react-hot-toast';
 import Icon from '../components/ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import collaborationService from '../services/collaboration.service';
+import { pathAfterInviteSignup } from '../lib/inviteRedirect';
 
 export default function AcceptInvitePage() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -105,7 +107,10 @@ export default function AcceptInvitePage() {
       await login({ email, password });
 
       toast.success('Account created. Welcome to Travel Life.');
-      navigate('/dashboard');
+      // Someone invited to a trip lands on it; an explicit internal ?redirect= wins.
+      navigate(
+        await pathAfterInviteSignup(searchParams.get('redirect'), () => collaborationService.getMyInvitations())
+      );
     } catch (error: unknown) {
       if (isAxiosError(error)) {
         toast.error(error.response?.data?.message || "Couldn't create account. Try again.");

@@ -85,6 +85,14 @@ const mockPrisma = {
   }),
 };
 
+jest.mock('../email.service', () => ({
+  emailService: { sendTripInvitation: jest.fn().mockResolvedValue(false) },
+}));
+jest.mock('../user.service', () => ({
+  __esModule: true,
+  default: { getEffectiveSmtpConfig: jest.fn().mockResolvedValue(null) },
+}));
+
 jest.mock('../../config/database', () => ({
   __esModule: true,
   default: mockPrisma,

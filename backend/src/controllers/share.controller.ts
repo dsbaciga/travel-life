@@ -7,6 +7,7 @@ import { parseId } from '../http/parseId';
 import { applyUploadContentHeaders } from '../http/uploadHeaders';
 import { requireUserId } from '../auth/controllerHelpers';
 import logger from '../config/logger';
+import { renderSharePreview, renderSharePreviewNotFound } from '../http/sharePreviewPage';
 
 /**
  * Parse the share token from the URL. A malformed token can never match a
@@ -77,6 +78,24 @@ export const shareController = {
       status: 'success',
       data: trip,
     });
+  }),
+
+  /**
+   * HTML with Open Graph tags for link-preview crawlers (the web server routes them here).
+   * A malformed, unknown, rotated or disabled token all get the same 404 page.
+   */
+  getSharePreview: asyncHandler(async (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+
+    const parsed = shareTokenSchema.safeParse(req.params.token);
+    const preview = parsed.success ? await shareService.getSharePreview(parsed.data) : null;
+    if (!preview) {
+      res.status(404).send(renderSharePreviewNotFound());
+      return;
+    }
+    res.status(200).send(renderSharePreview(preview));
   }),
 
   getPublicPhotoFile: asyncHandler(async (req: Request, res: Response) => {

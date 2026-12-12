@@ -51,6 +51,19 @@ export const collaborationController = {
   }),
 
   /**
+   * Accept an invitation through its emailed token (signed-in user must own the invited email)
+   * POST /api/invitations/token/:token/accept
+   */
+  acceptInvitationByToken: asyncHandler(async (req: Request, res: Response) => {
+    const userId = requireUserId(req);
+    const collaborator = await collaborationService.acceptInvitationByToken(userId, req.params.token);
+    res.json({
+      status: 'success',
+      data: collaborator,
+    });
+  }),
+
+  /**
    * Accept an invitation
    * POST /api/invitations/:invitationId/accept
    */

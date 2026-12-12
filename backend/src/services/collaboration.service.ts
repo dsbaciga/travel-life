@@ -8,6 +8,10 @@ import type {
 } from '../types/collaboration.types';
 
 import { PermissionLevel, InvitationStatus } from '../types/collaboration.types';
+import { config } from '../config';
+import logger from '../config/logger';
+import { emailService } from './email.service';
+import userService from './user.service';
 
 // Default invitation expiry: 7 days
 const INVITATION_EXPIRY_DAYS = 7;
@@ -17,6 +21,49 @@ const INVITATION_EXPIRY_DAYS = 7;
  */
 function generateInvitationToken(): string {
   return crypto.randomBytes(32).toString('hex');
+}
+
+/** Path of the page an emailed trip invitation opens (served by the SPA). */
+const TRIP_INVITE_PATH = '/trip-invite';
+
+/**
+ * Email the invitee a link to the invitation page. Best effort: a missing or broken SMTP setup
+ * must not fail the invitation, which also shows up in the invitee's own pending list.
+ */
+async function emailTripInvitation(
+  inviterUserId: number,
+  invitation: {
+    email: string;
+    token: string;
+    permissionLevel: string;
+    message: string | null;
+    expiresAt: Date;
+    trip: { title: string };
+    invitedBy: { username: string; email: string };
+  }
+): Promise<boolean> {
+  try {
+    const smtpOverride = (await userService.getEffectiveSmtpConfig(inviterUserId)) ?? undefined;
+    return await emailService.sendTripInvitation(
+      {
+        recipientEmail: invitation.email,
+        inviterName: invitation.invitedBy.username,
+        inviterEmail: invitation.invitedBy.email,
+        tripTitle: invitation.trip.title,
+        permissionLevel: invitation.permissionLevel,
+        personalMessage: invitation.message ?? undefined,
+        acceptUrl: `${config.frontendUrl}${TRIP_INVITE_PATH}?token=${encodeURIComponent(invitation.token)}`,
+        expiresAt: invitation.expiresAt,
+      },
+      smtpOverride
+    );
+  } catch (error) {
+    logger.warn('Trip invitation email failed', {
+      inviterUserId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
 }
 
 /**
@@ -173,7 +220,8 @@ export const collaborationService = {
         },
       });
 
-      return invitation;
+      const emailSent = await emailTripInvitation(userId, invitation);
+      return { ...invitation, emailSent };
     }
 
     // Create new invitation
@@ -203,7 +251,8 @@ export const collaborationService = {
       },
     });
 
-    return invitation;
+    const emailSent = await emailTripInvitation(userId, invitation);
+    return { ...invitation, emailSent };
   },
 
   /**
@@ -265,35 +314,22 @@ export const collaborationService = {
   },
 
   /**
-   * Get invitation by token
+   * Public preview of an invitation for the page an emailed link opens. Anyone holding the
+   * token can read this, so it carries only what that page needs: the trip title, who invited
+   * you, the invited address (the sign-in and sign-up forms need it) and whether it already has
+   * an account. The token itself, the trip description and the inviter's email stay out.
    */
   async getInvitationByToken(token: string) {
     const invitation = await prisma.tripInvitation.findUnique({
       where: { token },
-      include: {
-        trip: {
-          select: {
-            id: true,
-            title: true,
-            description: true,
-            startDate: true,
-            endDate: true,
-            // Either an uploaded cover image or a photo from the trip's gallery
-            coverImagePath: true,
-            coverImageThumbnailPath: true,
-            coverColor: true,
-            coverPhoto: {
-              select: {
-                id: true,
-                localPath: true,
-                thumbnailPath: true,
-              },
-            },
-          },
-        },
-        invitedBy: {
-          select: { id: true, username: true, email: true },
-        },
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        permissionLevel: true,
+        expiresAt: true,
+        trip: { select: { title: true } },
+        invitedBy: { select: { username: true } },
       },
     });
 
@@ -303,14 +339,72 @@ export const collaborationService = {
 
     // Check if expired
     if (invitation.expiresAt < new Date()) {
-      await prisma.tripInvitation.update({
-        where: { id: invitation.id },
-        data: { status: InvitationStatus.EXPIRED },
-      });
+      if (invitation.status === InvitationStatus.PENDING) {
+        await prisma.tripInvitation.update({
+          where: { id: invitation.id },
+          data: { status: InvitationStatus.EXPIRED },
+        });
+      }
       throw new AppError('This invitation has expired. Ask the person who invited you to send a new one.', 400);
     }
 
-    return invitation;
+    const existingUser = await prisma.user.findUnique({
+      where: { email: invitation.email.toLowerCase() },
+      select: { id: true },
+    });
+
+    return {
+      email: invitation.email,
+      status: invitation.status,
+      permissionLevel: invitation.permissionLevel,
+      expiresAt: invitation.expiresAt,
+      trip: { title: invitation.trip.title },
+      invitedBy: { username: invitation.invitedBy.username },
+      hasAccount: existingUser !== null,
+    };
+  },
+
+  /**
+   * Accept an invitation through its emailed token. The token only works for the invited
+   * address: whoever is signed in must own that email. Idempotent for someone who already joined,
+   * so opening the link twice still lands on the trip.
+   */
+  async acceptInvitationByToken(userId: number, token: string) {
+    const [user, invitation] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true } }),
+      prisma.tripInvitation.findUnique({
+        where: { token },
+        select: { id: true, tripId: true, email: true, status: true },
+      }),
+    ]);
+
+    if (!user) {
+      throw new AppError("We couldn't find that user.", 404);
+    }
+    if (!invitation) {
+      throw new AppError("We couldn't find that invitation.", 404);
+    }
+    if (invitation.email.toLowerCase() !== user.email.toLowerCase()) {
+      throw new AppError(
+        'This invitation was sent to a different email address. Sign in with that account to accept it.',
+        403
+      );
+    }
+
+    const existingCollaborator = await prisma.tripCollaborator.findUnique({
+      where: { tripId_userId: { tripId: invitation.tripId, userId } },
+    });
+    if (existingCollaborator) {
+      if (invitation.status === InvitationStatus.PENDING) {
+        await prisma.tripInvitation.update({
+          where: { id: invitation.id },
+          data: { status: InvitationStatus.ACCEPTED, respondedAt: new Date() },
+        });
+      }
+      return existingCollaborator;
+    }
+
+    return this.acceptInvitation(userId, invitation.id);
   },
 
   /**
@@ -691,7 +785,8 @@ export const collaborationService = {
       },
     });
 
-    return updated;
+    const emailSent = await emailTripInvitation(userId, updated);
+    return { ...updated, emailSent };
   },
 
   /**

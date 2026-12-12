@@ -16,6 +16,7 @@ import HomeStatsStrip from '../components/home/HomeStatsStrip';
 import TripPipelineSection from '../components/home/TripPipelineSection';
 import RecentCompletedTripsSection from '../components/home/RecentCompletedTripsSection';
 import DocumentAlertsCard from '../components/home/DocumentAlertsCard';
+import GettingStartedCard from '../components/home/GettingStartedCard';
 import { usePullToRefresh, PullToRefreshIndicator } from '../hooks/usePullToRefresh';
 import { useActiveTrip, getDayOfTrip, getTripLength } from '../hooks/useActiveTrip';
 import { useTripAgendaData } from '../hooks/useTripAgendaData';
@@ -66,7 +67,7 @@ export default function DashboardPage() {
   const { trip: activeTrip } = useActiveTrip();
 
   // Shares the exact query key and fetch as useActiveTrip and RecentlyViewedWidget.
-  const { data: allTrips = [] } = useQuery<Trip[]>({
+  const { data: allTrips = [], isSuccess: tripsLoaded } = useQuery<Trip[]>({
     queryKey: ['trips', 'active-candidates'],
     queryFn: async () => {
       const response = await tripService.getTrips({ limit: 50, sort: 'startDate-asc' });
@@ -296,6 +297,9 @@ export default function DashboardPage() {
             {/* Needs a decision, so it stays first. Renders nothing when empty. */}
             <PendingInvitations />
 
+            {/* First-run checklist. Renders nothing for an established or finished user. */}
+            <GettingStartedCard trips={tripsLoaded ? allTrips : null} />
+
             {/* Phase A: Currently traveling -> Today agenda */}
             {featuredTrip && inProgress && (
               <section className="card" aria-labelledby="today-agenda-heading">
@@ -406,7 +410,8 @@ export default function DashboardPage() {
 
         {/* Always-present Travel Hub below the fold */}
         <div className="mt-8 space-y-6">
-          <HomeStatsStrip trips={allTrips} />
+          {/* Nothing to count yet: an all-zero strip says nothing. */}
+          {allTrips.length > 0 && <HomeStatsStrip trips={allTrips} />}
 
           <div
             className={`grid grid-cols-1 gap-6 ${

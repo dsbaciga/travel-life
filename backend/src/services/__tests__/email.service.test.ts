@@ -312,4 +312,41 @@ describe('EmailService', () => {
       expect(sentOptions.subject).not.toContain('\n');
     });
   });
+
+  // ============================================================
+  // EM-007: Trip invitation email
+  // ============================================================
+  describe('EM-007: sendTripInvitation', () => {
+    it('links to the invitation page and escapes every interpolated value', async () => {
+      await emailService.sendTripInvitation({
+        recipientEmail: 'friend@example.com',
+        inviterName: '<b>Sam</b>\r\nBcc: x@evil.test',
+        tripTitle: '"><script>alert(1)</script>',
+        permissionLevel: 'edit',
+        personalMessage: '<img src=x onerror=alert(1)>',
+        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
+        expiresAt: new Date('2030-01-01'),
+      });
+
+      const mail = mockSendMail.mock.calls[0][0];
+      expect(mail.to).toBe('friend@example.com');
+      expect(mail.subject).not.toMatch(/[\r\n]/);
+      expect(mail.html).not.toContain('<script>');
+      expect(mail.html).not.toContain('<img src=x');
+      expect(mail.html).toContain('&lt;script&gt;');
+      expect(mail.html).toContain('http://localhost:3000/trip-invite?token=abc');
+      expect(mail.text).toContain('http://localhost:3000/trip-invite?token=abc');
+    });
+
+    it('refuses a non-http link rather than putting it in the email', async () => {
+      await emailService.sendTripInvitation({
+        recipientEmail: 'friend@example.com',
+        tripTitle: 'Lisbon',
+        permissionLevel: 'view',
+        acceptUrl: 'javascript:alert(1)',
+        expiresAt: new Date('2030-01-01'),
+      });
+      expect(mockSendMail.mock.calls[0][0].html).not.toContain('javascript:');
+    });
+  });
 });

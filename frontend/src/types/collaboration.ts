@@ -36,6 +36,8 @@ export interface Collaborator {
 
 export interface TripInvitation {
   id: number;
+  /** Secret emailed to the invitee. Only present on the invitee's own pending list. */
+  token?: string;
   tripId: number;
   email: string;
   permissionLevel: PermissionLevel;
@@ -46,6 +48,18 @@ export interface TripInvitation {
   respondedAt?: string | null;
   trip: TripSummary;
   invitedBy: UserSummary;
+}
+
+/** What the public invitation page may know about a token (no token, no inviter email). */
+export interface TripInvitationPreview {
+  email: string;
+  status: InvitationStatus;
+  permissionLevel: PermissionLevel;
+  expiresAt: string;
+  trip: { title: string };
+  invitedBy: { username: string };
+  /** Whether an account already exists for the invited email. */
+  hasAccount: boolean;
 }
 
 export interface CollaboratorsResponse {
