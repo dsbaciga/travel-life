@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { activityService } from '../../services/activity.service';
@@ -86,6 +86,8 @@ function Ideas({
   const queryClient = useQueryClient();
   const { formatDistance } = useUnits();
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // Places made for a nearby-food suggestion, so a retry after a failed add reuses the place.
+  const createdPlaces = useRef(new Map<string, number>());
 
   const citiesQuery = useQuery({
     queryKey: tripCitiesQueryKey(tripId),
@@ -139,6 +141,13 @@ function Ideas({
       ]);
     } catch (err) {
       toast.error(getApiErrorMessage(err, `Couldn't add ${name}. Try again.`));
+      // A place made for this idea is now saved without an item: show it in the trip's places.
+      if (createdPlaces.current.has(key)) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['locations', tripId] }),
+          queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) }),
+        ]);
+      }
     } finally {
       setBusyKey(null);
     }
@@ -146,6 +155,9 @@ function Ideas({
 
   const addNearbyFood = (place: NearbyFoodPlace) =>
     add(`food:${place.id}`, place.name, async () => {
+      const key = `food:${place.id}`;
+      const existing = createdPlaces.current.get(key);
+      if (existing !== undefined) return { locationId: existing, category: 'Dining' };
       const location = await locationService.createLocation({
         tripId,
         name: place.name,
@@ -154,6 +166,7 @@ function Ideas({
         ...(place.address ? { address: place.address } : {}),
         ...(place.openingHours ? { openingHours: place.openingHours } : {}),
       });
+      createdPlaces.current.set(key, location.id);
       return { locationId: location.id, category: 'Dining' };
     });
 

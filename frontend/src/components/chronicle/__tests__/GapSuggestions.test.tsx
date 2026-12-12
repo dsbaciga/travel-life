@@ -136,4 +136,19 @@ describe('GapSuggestions', () => {
     await waitFor(() => expect(h.toastError).toHaveBeenCalled());
     expect(h.toastSuccess).not.toHaveBeenCalled();
   });
+
+  it('reuses the place made for nearby food when an add is retried', async () => {
+    h.createActivity.mockRejectedValueOnce(new Error('boom'));
+    renderGap();
+    await userEvent.click(screen.getByRole('button', { name: /Ideas nearby/ }));
+    const add = await screen.findByRole('button', { name: 'Add Cafe Uno to this day' });
+    await userEvent.click(add);
+    await waitFor(() => expect(h.toastError).toHaveBeenCalled());
+    await waitFor(() => expect(add).toBeEnabled());
+    await userEvent.click(add);
+    await waitFor(() => expect(h.toastSuccess).toHaveBeenCalled());
+    expect(h.createLocation).toHaveBeenCalledTimes(1);
+    expect(h.createActivity).toHaveBeenCalledTimes(2);
+    expect(h.createActivity).toHaveBeenLastCalledWith(expect.objectContaining({ locationId: 200 }));
+  });
 });
