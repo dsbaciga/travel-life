@@ -57,15 +57,15 @@ export const aiController = {
 
   /**
    * POST /api/trips/:tripId/ai/journal-summary
-   * Generates a narrative trip summary from all journal entries. Does not auto-save.
+   * Drafts the trip introduction (Markdown) from the day journal entries. Needs edit access. Does not auto-save.
    */
   generateJournalSummary: asyncHandler(async (req: Request, res: Response) => {
     const userId = requireUserId(req);
     const tripId = parseId(req.params.tripId, 'tripId');
 
-    const summary = await journalEntryAiService.generateTripSummary(userId, tripId);
+    const { summary, truncated } = await journalEntryAiService.generateTripSummary(userId, tripId);
 
-    res.json({ status: 'success', data: { summary } });
+    res.json({ status: 'success', data: { summary, truncated } });
   }),
 
   /**

@@ -19,7 +19,7 @@ import entityLinkService from '../../services/entityLink.service';
 import savedLinkService from '../../services/savedLink.service';
 import customItemService from '../../services/customItem.service';
 import bookingDeadlineService from '../../services/bookingDeadline.service';
-import journalEntryService, { type JournalDayDraft } from '../../services/journalEntry.service';
+import journalEntryService from '../../services/journalEntry.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
@@ -82,6 +82,8 @@ import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
+import DayDraftPanel from './DayDraftPanel';
+import { useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
@@ -365,7 +367,8 @@ export default function TripChronicleView({
   const [inlineDirty, setInlineDirty] = useState(false);
   const inspectorDirty = sideDirty || inlineDirty;
   const [composerDirty, setComposerDirty] = useState(false);
-  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm);
+  const hasUnsavedDayDraft = useHasUnsavedDayDraft(trip.id);
+  useChronicleLeaveGuard(inspectorDirty, composerDirty || hasUnsavedDayDraft, confirm);
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -373,9 +376,6 @@ export default function TripChronicleView({
   const [bulkMoveDay, setBulkMoveDay] = useState<string>('');
   const [isBulkBusy, setIsBulkBusy] = useState(false);
 
-  // AI day draft state
-  const [aiDraft, setAiDraft] = useState<JournalDayDraft | null>(null);
-  const [isDraftingAi, setIsDraftingAi] = useState(false);
 
   // Shared TanStack Query keys — zero duplicate fetches when switching layouts
   const locationLinksQuery = useQuery({
@@ -556,7 +556,6 @@ export default function TripChronicleView({
   // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
   const daysSignature = days.join(',');
   useEffect(() => {
-    setAiDraft(null);
     setSelectedBulkKeys(new Set());
     setMobileInspectKey(null);
     setBulkMoveDay(daysSignature.split(',').find((d) => d && d !== selectedDay) ?? selectedDay);
@@ -1292,37 +1291,6 @@ export default function TripChronicleView({
     }
   };
 
-  const handleGenerateAiDraft = async () => {
-    if (isDraftingAi) return;
-    setIsDraftingAi(true);
-    try {
-      const draft = await journalEntryService.generateDayDraft(trip.id, selectedDay);
-      setAiDraft(draft);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't draft the day story. Try again."));
-    } finally {
-      setIsDraftingAi(false);
-    }
-  };
-
-  const handleSaveAiDraft = async () => {
-    if (!aiDraft) return;
-    try {
-      await journalEntryService.createJournalEntry({
-        tripId: trip.id,
-        title: aiDraft.title,
-        content: aiDraft.body,
-        entryDate: aiDraft.date,
-        entryType: 'daily',
-      });
-      await queryClient.invalidateQueries({ queryKey: ['journal', trip.id] });
-      toast.success('Saved AI draft to your journal');
-      setAiDraft(null);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't save the draft. Try again."));
-    }
-  };
-
   // "Show details" under the map: the Details tab on desktop; on a phone, back to the stream with the
   // item's inline details open and in view.
   const handleInspectFromMap = (block: ChronicleBlock) => {
@@ -1986,43 +1954,12 @@ export default function TripChronicleView({
 
             {viewMode === 'day' && phase === 'relive' && (
               <>
-                <div className="panel space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="eyebrow text-primary-700 dark:text-gold">
-                      {activeDayLabel} · {formatDateOnly(selectedDay)}
-                    </span>
-                    <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
-                    <button
-                      type="button"
-                      onClick={handleGenerateAiDraft}
-                      disabled={isDraftingAi}
-                      className="btn-ghost-sm"
-                    >
-                      <Icon name="sparkle" size={16} />
-                      {isDraftingAi ? 'Drafting…' : 'AI draft day story'}
-                    </button>
-                  </div>
-                  {aiDraft ? (
-                    <div className="space-y-2 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
-                      <div className="font-display text-lg font-semibold text-charcoal dark:text-white">
-                        {aiDraft.title}
-                      </div>
-                      <p className="journal-prose whitespace-pre-wrap text-charcoal dark:text-warm-gray">{aiDraft.body}</p>
-                      <div className="flex justify-end gap-2 pt-1">
-                        <button type="button" onClick={() => setAiDraft(null)} className="btn-ghost-sm">
-                          Discard
-                        </button>
-                        <button type="button" onClick={handleSaveAiDraft} className="btn btn-secondary btn-sm">
-                          Save to journal
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-slate dark:text-dusk-400">
-                      Everything from this day is below, or let AI write a first draft of the day&apos;s story.
-                    </p>
-                  )}
-                </div>
+                <DayDraftPanel tripId={trip.id} dayKey={selectedDay}>
+                  <span className="eyebrow text-primary-700 dark:text-gold">
+                    {activeDayLabel} · {formatDateOnly(selectedDay)}
+                  </span>
+                  <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+                </DayDraftPanel>
 
                 <DayPhotoStrip
                   tripId={trip.id}
