@@ -1,5 +1,11 @@
 import axios from '../lib/axios';
-import type { PdfImport, PendingEntity } from '../types/pdfImport';
+import type {
+  AcceptAllRequest,
+  AcceptAllResult,
+  ImportTripSuggestion,
+  PdfImport,
+  PendingEntity,
+} from '../types/pdfImport';
 
 class PdfImportService {
   async uploadPdf(file: File, tripId?: number): Promise<PdfImport> {
@@ -60,6 +66,21 @@ class PdfImportService {
 
   async rejectPendingEntity(id: number): Promise<void> {
     await axios.post(`/pdf-imports/pending/${id}/reject`);
+  }
+
+  /** Title and dates for "Create a trip from this", read from the import's pending items. */
+  async getTripSuggestion(importId: number): Promise<ImportTripSuggestion> {
+    const response = await axios.get(`/pdf-imports/${importId}/trip-suggestion`);
+    return response.data;
+  }
+
+  /**
+   * Accepts several pending items of one import into one trip (existing, or new
+   * from `newTrip`). Resolves with a result per item even when some failed.
+   */
+  async acceptAll(importId: number, body: AcceptAllRequest): Promise<AcceptAllResult> {
+    const response = await axios.post(`/pdf-imports/${importId}/accept-all`, body);
+    return response.data;
   }
 
   async reparseImport(id: number): Promise<void> {

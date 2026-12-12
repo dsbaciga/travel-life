@@ -34,3 +34,35 @@ export interface PendingEntity {
   updatedAt: string;
   matchedTrip?: { id: number; title: string } | null;
 }
+
+/** Title and dates to pre-fill "Create a trip from this" (dates are local calendar days). */
+export interface ImportTripSuggestion {
+  title: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export type AcceptItemStatus = 'accepted' | 'already_accepted' | 'skipped' | 'failed';
+
+export interface AcceptItemResult {
+  id: number;
+  status: AcceptItemStatus;
+  createdEntityId?: number | null;
+  createdEntityType?: PendingEntityType | null;
+  error?: string;
+}
+
+export interface AcceptAllResult {
+  /** Null when a new trip was made and then removed again because nothing could be added. */
+  tripId: number | null;
+  tripCreated: boolean;
+  accepted: number;
+  failed: number;
+  results: AcceptItemResult[];
+}
+
+export interface AcceptAllRequest {
+  tripId?: number;
+  newTrip?: { title: string; startDate: string; endDate: string };
+  items?: Array<{ id: number; overrides?: Record<string, unknown> }>;
+}

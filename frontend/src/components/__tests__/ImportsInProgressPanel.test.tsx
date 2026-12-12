@@ -65,14 +65,14 @@ describe('ImportsInProgressPanel', () => {
 
     renderWith(<ImportsInProgressPanel />);
 
-    expect(screen.getByRole('heading', { name: 'Reading PDFs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Reading your imports' })).toBeInTheDocument();
     expect(screen.getByText('flight.pdf')).toBeInTheDocument();
-    expect(await screen.findByText('Waiting: 2 PDFs ahead of it')).toBeInTheDocument();
+    expect(await screen.findByText('Waiting: 2 imports ahead of it')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(service.deletePdfImport).toHaveBeenCalledWith(7));
     await waitFor(() => expect(usePdfImportTrackerStore.getState().tracked).toEqual([]));
-    expect(screen.queryByRole('heading', { name: 'Reading PDFs' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Reading your imports' })).toBeNull();
   });
 
   it('IIP-003: the bottom bar Inbox tab spins while a PDF is read', () => {

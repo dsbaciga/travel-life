@@ -5,7 +5,7 @@ import { useCancelPdfImport } from '../hooks/useCancelPdfImport';
 import { usePdfImportTrackerStore } from '../store/pdfImportTrackerStore';
 
 /**
- * PDFs uploaded but not read yet, each with its place in line and a Cancel
+ * Imports (PDFs, screenshots, pasted text) not read yet, each with its place in line and a Cancel
  * button. `PdfImportWatcher` polls the same `['pdfImport', id]` queries, so this
  * only reads what it already fetched. Renders nothing when nothing is running.
  */
@@ -30,7 +30,7 @@ export default function ImportsInProgressPanel() {
         id="imports-in-progress-heading"
         className="text-lg font-display font-bold text-charcoal dark:text-white mb-1"
       >
-        Reading PDFs
+        Reading your imports
       </h2>
       <p className="text-sm text-slate dark:text-dusk-400 mb-4">
         Bookings found in them will appear here to review.
@@ -52,7 +52,7 @@ export default function ImportsInProgressPanel() {
                   </p>
                   <p className="text-sm text-slate dark:text-dusk-400">
                     {ahead > 0
-                      ? `Waiting: ${ahead} ${ahead === 1 ? 'PDF' : 'PDFs'} ahead of it`
+                      ? `Waiting: ${ahead} ${ahead === 1 ? 'import' : 'imports'} ahead of it`
                       : 'Reading…'}
                   </p>
                 </div>

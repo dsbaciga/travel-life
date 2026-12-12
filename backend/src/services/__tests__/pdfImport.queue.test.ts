@@ -57,6 +57,17 @@ jest.mock('fs', () => ({
   unlinkSync: jest.fn(),
 }));
 
+// file-type is ESM-only; stub a signature sniffer (see receiptScan.service.test.ts).
+jest.mock(
+  'file-type',
+  () => ({
+    __esModule: true,
+    fileTypeFromBuffer: async (buf: Buffer) =>
+      buf.subarray(0, 4).toString('hex') === '89504e47' ? { mime: 'image/png', ext: 'png' } : undefined,
+  }),
+  { virtual: true }
+);
+
 jest.mock('../../config/logger', () => ({
   __esModule: true,
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
