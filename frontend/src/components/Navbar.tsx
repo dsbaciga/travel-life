@@ -320,8 +320,19 @@ const Navbar = memo(function Navbar() {
             <GlobalSearch compact />
           </div>
 
-          {/* Right Side: User Menu + Mobile Toggle */}
+          {/* Right Side: Quick Log + User Menu + Mobile Toggle */}
           <div className="flex items-center space-x-2">
+            {/* Desktop quick-capture button (CaptureSheet is also reachable from MobileBottomNav on phones) */}
+            <button
+              type="button"
+              onClick={() => setShowCapture(true)}
+              aria-haspopup="dialog"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
+            >
+              <Icon name="add" size={18} />
+              <span>Log</span>
+            </button>
+
             {/* Search entry point below md, where the inline search is hidden */}
             <button
               type="button"

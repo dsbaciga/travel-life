@@ -77,6 +77,10 @@ interface TripItemComposerModalProps {
   initialType?: ComposerItemType;
   initialTitle?: string;
   initialNotes?: string;
+  initialCost?: number;
+  initialCurrency?: string;
+  initialTime?: string;
+  initialTransportType?: TransportationType;
   /** Start with "No day yet" chosen (for the types that can wait with no day). */
   initialNoDay?: boolean;
   /** Currency for costs. Falls back to the signed-in user's base currency. */
@@ -177,6 +181,10 @@ export default function TripItemComposerModal({
   initialType = 'activity',
   initialTitle = '',
   initialNotes = '',
+  initialCost,
+  initialCurrency,
+  initialTime,
+  initialTransportType,
   initialNoDay = false,
   defaultCurrency,
   onDirtyChange,
@@ -373,13 +381,13 @@ export default function TripItemComposerModal({
     }
     setTitle(initialTitle);
     setNotes(initialNotes);
-    setCurrency(fallbackCurrency);
+    setCurrency(initialCurrency || fallbackCurrency);
     // Every fresh open starts clean; nothing from a previous save carries over.
     setSecondary('');
-    setCost('');
-    setTime(DEFAULT_START_TIME);
+    setCost(initialCost !== undefined ? String(initialCost) : '');
+    setTime(initialTime || DEFAULT_START_TIME);
     setCheckOutTime('11:00');
-    setTransportType('flight');
+    setTransportType(initialTransportType || 'flight');
     setLodgingType('hotel');
     setExpenseCategory('food');
     setRating(5);
@@ -418,7 +426,7 @@ export default function TripItemComposerModal({
     setBaselineTick((tick) => tick + 1);
     // Reset only when the dialog opens or its starting values change; `applyChain` reads what it needs fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialType, initialTitle, initialNotes, initialNoDay, dayKey, fallbackCurrency]);
+  }, [isOpen, initialType, initialTitle, initialNotes, initialCost, initialCurrency, initialTime, initialTransportType, initialNoDay, dayKey, fallbackCurrency]);
 
   // The trip's legs and stays can arrive after the dialog opens. Chain then, if nothing was typed.
   const chainReady = itemType === 'transportation' ? legs !== undefined : itemType === 'lodging' ? stays !== undefined : false;

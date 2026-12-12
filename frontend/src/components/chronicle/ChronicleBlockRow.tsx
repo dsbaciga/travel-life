@@ -35,6 +35,8 @@ export interface ChronicleBlockRowProps {
   /** Select mode: a checkbox in front of the row. */
   selectMode?: boolean;
   onToggleSelect?: (key: string) => void;
+  /** Go phase: subtly de-emphasize blocks that have already completed today. */
+  dimmed?: boolean;
   onClick: () => void;
   /** Narrow screens have no side Details panel: when set, it shows under the row. */
   inlineInspector?: ReactNode;
@@ -63,14 +65,43 @@ function rowTime(
 export function ChronicleBlockList({
   blocks,
   renderRow,
+  renderBetween,
+  nowLineIndex = null,
+  renderNowLine,
   className = 'space-y-2',
 }: {
   blocks: ChronicleBlock[];
   renderRow: (block: ChronicleBlock) => ReactNode;
+  /** Optional connector rendered between consecutive timed blocks (prev, next, index). */
+  renderBetween?: (prev: ChronicleBlock, next: ChronicleBlock, index: number) => ReactNode;
+  /** Optional index inside the timed list before which the Go-phase Now-Line renders. */
+  nowLineIndex?: number | null;
+  renderNowLine?: () => ReactNode;
   className?: string;
 }) {
   const { timed, alsoToday } = splitAlsoToday(blocks);
-  const rows = (list: ChronicleBlock[]) => (
+  const renderTimed = () => (
+    <ul role="list" className="space-y-2">
+      {timed.map((block, index) => (
+        <Fragment key={block.key}>
+          {nowLineIndex === index && renderNowLine && (
+            <li role="presentation">{renderNowLine()}</li>
+          )}
+          <li className="space-y-2">
+            {renderRow(block)}
+            {index < timed.length - 1 &&
+              renderBetween &&
+              nowLineIndex !== index + 1 &&
+              renderBetween(block, timed[index + 1], index)}
+          </li>
+        </Fragment>
+      ))}
+      {nowLineIndex === timed.length && renderNowLine && (
+        <li role="presentation">{renderNowLine()}</li>
+      )}
+    </ul>
+  );
+  const renderUntimed = (list: ChronicleBlock[]) => (
     <ul role="list" className="space-y-2">
       {list.map((block) => (
         <li key={block.key} className="space-y-2">
@@ -81,11 +112,11 @@ export function ChronicleBlockList({
   );
   return (
     <div className={className}>
-      {timed.length > 0 && rows(timed)}
+      {timed.length > 0 && renderTimed()}
       {alsoToday.length > 0 && (
         <div role="group" aria-label="Also today" data-testid="also-today" className="space-y-2">
           {timed.length > 0 && <div className="eyebrow pt-2 text-slate dark:text-dusk-400">Also today</div>}
-          {rows(alsoToday)}
+          {renderUntimed(alsoToday)}
         </div>
       )}
     </div>
@@ -107,6 +138,7 @@ export default function ChronicleBlockRow({
   overlapsWith,
   selectMode = false,
   onToggleSelect,
+  dimmed = false,
   onClick,
   inlineInspector,
   onCloseInline,
@@ -138,11 +170,11 @@ export default function ChronicleBlockRow({
     <Fragment>
       <div
         data-block-id={`${dayKey}|${block.key}`}
-        className={`flex items-start gap-3 rounded-2xl border bg-white p-3.5 transition-colors dark:bg-navy-800 ${
+        className={`flex items-start gap-3 rounded-2xl border bg-white p-3.5 transition-all dark:bg-navy-800 ${
           isSelected
             ? 'border-primary-500 shadow-sm dark:border-gold'
             : 'border-gray-200 hover:border-primary-300 dark:border-dusk-700 dark:hover:border-dusk-500'
-        }`}
+        } ${dimmed && !isSelected ? 'opacity-70 hover:opacity-100' : ''}`}
       >
         {selectMode && (
           <input

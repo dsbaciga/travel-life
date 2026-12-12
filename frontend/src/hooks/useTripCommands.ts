@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useTripCommandStore } from '../store/tripCommandStore';
+import type { QuickCapturePrefill } from '../utils/quickCaptureParser';
 
 interface UseTripCommandsOptions {
   tripId: number;
@@ -9,13 +10,13 @@ interface UseTripCommandsOptions {
   /** Today in the trip's timezone, or null. */
   todayKey: string | null;
   onSelectDay: (dayKey: string) => void;
-  /** Open the add-to-day composer on the day just selected. */
-  onCompose: () => void;
+  /** Open the add-to-day composer on the day just selected, with optional quick-capture prefill. */
+  onCompose: (prefill?: QuickCapturePrefill) => void;
 }
 
 /**
  * Handles commands the ⌘K palette posts for the open trip: "Add to today",
- * "Add to day N" and "Go to day N". A command for another trip is left alone.
+ * "Add to day N", "Go to day N", and natural-language quick-capture prefills.
  */
 export function useTripCommands({ tripId, days, todayKey, onSelectDay, onCompose }: UseTripCommandsOptions) {
   const pending = useTripCommandStore((state) => state.pending);
@@ -27,19 +28,22 @@ export function useTripCommands({ tripId, days, todayKey, onSelectDay, onCompose
     if (days.length === 0) return;
     clear();
 
+    const prefillDay = pending.kind === 'compose' ? pending.prefill?.dayKey : undefined;
     const dayKey =
-      pending.day === 'today'
-        ? todayKey && days.includes(todayKey)
-          ? todayKey
-          : days[0]
-        : days[pending.day - 1];
+      prefillDay && days.includes(prefillDay)
+        ? prefillDay
+        : pending.day === 'today'
+          ? todayKey && days.includes(todayKey)
+            ? todayKey
+            : days[0]
+          : days[pending.day - 1];
 
     if (!dayKey) {
       toast.error(`This trip has ${days.length} ${days.length === 1 ? 'day' : 'days'}.`);
       return;
     }
     onSelectDay(dayKey);
-    if (pending.kind === 'compose') onCompose();
+    if (pending.kind === 'compose') onCompose(pending.prefill);
   }, [pending, tripId, days, todayKey, onSelectDay, onCompose, clear]);
 }
 

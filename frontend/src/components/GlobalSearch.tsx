@@ -20,14 +20,25 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useMatch } from 'react-router';
+import { getQueryClient } from '../lib/queryClientSetup';
 import { isAxiosError } from 'axios';
+import toast from 'react-hot-toast';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useOfflineSearch, type UnifiedSearchResult } from '../hooks/useOfflineSearch';
 import searchService, { type SearchResult } from '../services/search.service';
+import savedLinkService from '../services/savedLink.service';
+import quickCaptureService from '../services/quickCapture.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
 import { useTripCommandStore } from '../store/tripCommandStore';
+import { useAuthStore } from '../store/authStore';
+import { getApiErrorMessage } from '../lib/errors';
+import {
+  describeParsedCapture,
+  isLlmQuickCaptureCandidate,
+  parseQuickCapture,
+} from '../utils/quickCaptureParser';
 import {
   groupResults,
   iconForType,
@@ -99,6 +110,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const requestGenerationRef = useRef(0);
   const navigate = useNavigate();
   const postTripCommand = useTripCommandStore((state) => state.post);
+  const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
 
   const { isOnline } = useNetworkStatus();
   const {
@@ -247,7 +259,108 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     const filtered = q
       ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
       : actions;
-    if (!onChronicleTrip || openTripId === null) return filtered;
+
+    // Natural-language quick capture (instant offline parser + optional LLM fallback)
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const parsedCapture = parseQuickCapture(query, { todayKey, defaultCurrency: baseCurrency });
+    const captureActions: QuickAction[] = [];
+
+    if (parsedCapture) {
+      if (parsedCapture.kind === 'saved-link') {
+        if (onChronicleTrip && openTripId !== null) {
+          captureActions.push({
+            id: 'quick-capture-link-trip',
+            label: `Save link to this trip`,
+            hint: parsedCapture.url,
+            icon: 'savedLink',
+            run: () => {
+              void savedLinkService
+                .createSavedLink({
+                  url: parsedCapture.url,
+                  notes: parsedCapture.notes,
+                  tripId: openTripId,
+                })
+                .then(() => {
+                  const qc = getQueryClient();
+                  qc.invalidateQueries({ queryKey: ['savedLinks'] });
+                  qc.invalidateQueries({ queryKey: ['savedLinksInboxCount'] });
+                  toast.success('Link saved to trip');
+                })
+                .catch((err) => toast.error(getApiErrorMessage(err, "Couldn't save link.")));
+            },
+          });
+        }
+        captureActions.push({
+          id: 'quick-capture-link-inbox',
+          label: 'Save link to Inbox',
+          hint: parsedCapture.url,
+          icon: 'savedLink',
+          run: () => {
+            void savedLinkService
+              .createSavedLink({ url: parsedCapture.url, notes: parsedCapture.notes })
+              .then(() => {
+                const qc = getQueryClient();
+                qc.invalidateQueries({ queryKey: ['savedLinks'] });
+                qc.invalidateQueries({ queryKey: ['savedLinksInboxCount'] });
+                toast.success('Link saved to Inbox');
+              })
+              .catch((err) => toast.error(getApiErrorMessage(err, "Couldn't save link.")));
+          },
+        });
+      } else if (onChronicleTrip && openTripId !== null) {
+        const { prefill } = parsedCapture;
+        captureActions.push({
+          id: 'quick-capture-item',
+          label: describeParsedCapture(parsedCapture),
+          hint: 'Quick capture',
+          icon: 'sparkle',
+          run: () =>
+            postTripCommand({
+              kind: 'compose',
+              tripId: openTripId,
+              day: prefill.dayNumber ?? 'today',
+              prefill,
+            }),
+        });
+      }
+    } else if (onChronicleTrip && openTripId !== null && isOnline && isLlmQuickCaptureCandidate(query)) {
+      const rawText = query.trim();
+      captureActions.push({
+        id: 'quick-capture-llm',
+        label: `Quick log with AI: "${rawText}"`,
+        hint: 'Uses configured LLM',
+        icon: 'sparkle',
+        run: () => {
+          const toastId = toast.loading('Parsing with AI…');
+          void quickCaptureService
+            .parseWithLlm({ text: rawText, todayKey, defaultCurrency: baseCurrency })
+            .then((res) => {
+              toast.dismiss(toastId);
+              const prefill = res.parsed ?? { type: 'activity' as const, title: rawText };
+              if (!res.llmConfigured) {
+                toast('No AI model configured — opened composer with your text.');
+              }
+              postTripCommand({
+                kind: 'compose',
+                tripId: openTripId,
+                day: prefill.dayNumber ?? 'today',
+                prefill,
+              });
+            })
+            .catch(() => {
+              toast.dismiss(toastId);
+              postTripCommand({
+                kind: 'compose',
+                tripId: openTripId,
+                day: 'today',
+                prefill: { type: 'activity', title: rawText },
+              });
+            });
+        },
+      });
+    }
+
+    if (!onChronicleTrip || openTripId === null) return [...captureActions, ...filtered];
     const tripActions: QuickAction[] = tripActionSpecs(openTripId, query).map((spec) => ({
       id: spec.id,
       label: spec.label,
@@ -255,9 +368,9 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       icon: spec.icon,
       run: () => postTripCommand(spec.command),
     }));
-    // Actions for the open trip come first: they are what you want from the page you are on.
-    return [...tripActions, ...filtered];
-  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand]);
+    // Quick captures & actions for the open trip come first.
+    return [...captureActions, ...tripActions, ...filtered];
+  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand, baseCurrency, isOnline]);
 
   const showOfflineView = isUsingOfflineSearch && query.trim().length >= 2;
 

@@ -77,6 +77,7 @@ import {
   InspectorKindFields,
   InspectorTimingFields,
 } from './InspectorExtraFields';
+import PlanBBackupField from './PlanBBackupField';
 
 interface ChronicleInspectorProps {
   tripId: number;
@@ -1290,6 +1291,10 @@ function InspectorBody({
                 maxDisplay={6}
               />
             </div>
+          )}
+
+          {block.entityType === 'activity' && !block.unscheduled && (
+            <PlanBBackupField tripId={tripId} activityId={block.entityId} />
           )}
 
           {linkEntityType && (

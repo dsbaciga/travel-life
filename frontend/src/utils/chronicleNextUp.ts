@@ -39,3 +39,64 @@ export function findChronicleNextUp(
   const index = stops.indexOf('next');
   return index >= 0 ? { state: 'next', block: timed[index] } : { state: 'done' };
 }
+
+export interface NowLinePosition {
+  /** Index inside the timed blocks array before which the Now-Line should render (0..timed.length), or null when not applicable. */
+  insertBeforeIndex: number | null;
+  /** Block keys that have already ended before `nowMs`. */
+  completedKeys: Set<string>;
+}
+
+/**
+ * Computes where to place the live "Now" hairline within a day's timed blocks and which
+ * blocks have already completed, using the same `computeRouteProgress` rule as `findChronicleNextUp`.
+ */
+export function findNowLinePosition(
+  timedBlocks: readonly ChronicleBlock[],
+  nowMs: number,
+  isToday: boolean
+): NowLinePosition {
+  const completedKeys = new Set<string>();
+  if (!isToday || timedBlocks.length === 0) {
+    return { insertBeforeIndex: null, completedKeys };
+  }
+
+  const valid = timedBlocks
+    .map((b, i) => ({
+      block: b,
+      index: i,
+      start: b.time && !b.allDay ? Date.parse(b.time) : Number.NaN,
+    }))
+    .filter((entry) => !Number.isNaN(entry.start));
+
+  if (valid.length === 0) {
+    return { insertBeforeIndex: null, completedKeys };
+  }
+
+  const { stops } = computeRouteProgress(
+    valid.map((entry) => ({
+      start: entry.start,
+      end: blockEndMs(entry.block),
+      allDay: false,
+    })),
+    nowMs,
+    true
+  );
+
+  let insertBeforeIndex: number | null = null;
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i] === 'past') {
+      completedKeys.add(valid[i].block.key);
+    } else if (insertBeforeIndex === null) {
+      insertBeforeIndex = valid[i].index;
+    }
+  }
+
+  if (insertBeforeIndex === null) {
+    // Every timed block has completed: place the Now-Line after the last timed block.
+    insertBeforeIndex = timedBlocks.length;
+  }
+
+  return { insertBeforeIndex, completedKeys };
+}
+
