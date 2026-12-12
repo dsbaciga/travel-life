@@ -1,3 +1,4 @@
+import { tripLinks } from './tripLinks';
 import { TripStatus, type Trip } from '../types/trip';
 
 /** What the Get started checklist reads. Every field comes from the user's real data. */
@@ -58,7 +59,7 @@ export function buildGettingStartedSteps(facts: GettingStartedFacts): GettingSta
       label: 'Add a booking or activity',
       detail: 'A flight, a stay or something you want to do.',
       done: hasItems,
-      to: firstTrip ? `/trips/${firstTrip.id}` : '/trips/new',
+      to: firstTrip ? tripLinks.dayUrl(firstTrip.id, null) : '/trips/new',
     },
     {
       key: 'import',

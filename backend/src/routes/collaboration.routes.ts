@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
+import { tripInvitationLimiter } from '../middleware/rateLimit';
 import { collaborationController } from '../controllers/collaboration.controller';
 
 const router = Router();
@@ -356,7 +357,7 @@ router.delete('/trips/:tripId/collaborators/:userId', authenticate, collaboratio
  *         description: Trip not found
  */
 router.get('/trips/:tripId/invitations', authenticate, collaborationController.getTripInvitations);
-router.post('/trips/:tripId/invitations', authenticate, collaborationController.sendInvitation);
+router.post('/trips/:tripId/invitations', authenticate, tripInvitationLimiter, collaborationController.sendInvitation);
 
 /**
  * @openapi
@@ -422,6 +423,6 @@ router.delete('/trips/:tripId/invitations/:invitationId', authenticate, collabor
  *       404:
  *         description: Trip or invitation not found
  */
-router.post('/trips/:tripId/invitations/:invitationId/resend', authenticate, collaborationController.resendInvitation);
+router.post('/trips/:tripId/invitations/:invitationId/resend', authenticate, tripInvitationLimiter, collaborationController.resendInvitation);
 
 export default router;

@@ -15,6 +15,7 @@ import userService from './user.service';
 
 // Default invitation expiry: 7 days
 const INVITATION_EXPIRY_DAYS = 7;
+const INVITATION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Generate a secure random token for invitations
@@ -40,11 +41,16 @@ async function emailTripInvitation(
     expiresAt: Date;
     trip: { title: string };
     invitedBy: { username: string; email: string };
-  }
-): Promise<boolean> {
+  },
+  skipForCooldown: boolean
+): Promise<InvitationEmailResult> {
+  if (skipForCooldown) return { emailSent: false, emailSkippedReason: 'cooldown' };
   try {
     const smtpOverride = (await userService.getEffectiveSmtpConfig(inviterUserId)) ?? undefined;
-    return await emailService.sendTripInvitation(
+    if (!smtpOverride && !emailService.isConfigured()) {
+      return { emailSent: false, emailSkippedReason: 'not_configured' };
+    }
+    const sent = await emailService.sendTripInvitation(
       {
         recipientEmail: invitation.email,
         inviterName: invitation.invitedBy.username,
@@ -57,12 +63,13 @@ async function emailTripInvitation(
       },
       smtpOverride
     );
+    return { emailSent: sent, emailSkippedReason: sent ? null : 'failed' };
   } catch (error) {
     logger.warn('Trip invitation email failed', {
       inviterUserId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return { emailSent: false, emailSkippedReason: 'failed' };
   }
 }
 
@@ -70,9 +77,42 @@ async function emailTripInvitation(
  * Get expiry date for invitations
  */
 function getExpiryDate(days: number = INVITATION_EXPIRY_DAYS): Date {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date;
+  // Plain milliseconds, not calendar days: the email cooldown reads "when was this sent" back
+  // out of expiresAt (expiresAt minus the lifetime), which a daylight-saving shift would skew.
+  return new Date(Date.now() + days * INVITATION_LIFETIME_MS);
+}
+
+/**
+ * Minimum time between two emails from the same inviter to the same address, across all of
+ * their trips. Override with TRIP_INVITATION_EMAIL_COOLDOWN_MS (default 10 minutes).
+ */
+const EMAIL_COOLDOWN_MS = Number(process.env.TRIP_INVITATION_EMAIL_COOLDOWN_MS) || 10 * 60 * 1000;
+
+/**
+ * Whether this inviter already emailed this address within the cooldown. There is no "sent at"
+ * column, but every send sets expiresAt to sent time plus the lifetime, so an invitation whose
+ * expiresAt is later than (now - cooldown + lifetime) was emailed within the cooldown. Looks at
+ * every trip and every status, and cancelled invitations are kept (see cancelInvitation), so
+ * cancel and re-invite, or inviting the address to another trip, does not reset it.
+ */
+async function emailedRecently(inviterUserId: number, email: string): Promise<boolean> {
+  const recent = await prisma.tripInvitation.findFirst({
+    where: {
+      invitedByUserId: inviterUserId,
+      email: email.toLowerCase(),
+      expiresAt: { gt: new Date(Date.now() - EMAIL_COOLDOWN_MS + INVITATION_EXPIRY_DAYS * INVITATION_LIFETIME_MS) },
+    },
+    select: { id: true },
+  });
+  return recent !== null;
+}
+
+export type InvitationEmailSkipReason = 'cooldown' | 'not_configured' | 'failed';
+
+export interface InvitationEmailResult {
+  emailSent: boolean;
+  /** Why no email went out (null when it did), so the UI can explain it. */
+  emailSkippedReason: InvitationEmailSkipReason | null;
 }
 
 export const collaborationService = {
@@ -194,15 +234,19 @@ export const collaborationService = {
       },
     });
 
+    // Decided before this call changes any expiresAt, which is what records "last emailed".
+    const inCooldown = await emailedRecently(userId, data.email);
+
     if (existingInvitation) {
       // Update existing invitation with new token and expiry
       const invitation = await prisma.tripInvitation.update({
         where: { id: existingInvitation.id },
         data: {
-          token: generateInvitationToken(),
           permissionLevel: data.permissionLevel,
           message: data.message || null,
-          expiresAt: getExpiryDate(),
+          // In the cooldown no new email goes out, so keep the emailed link (and the expiry,
+          // which records when it was sent) as they are.
+          ...(inCooldown ? {} : { token: generateInvitationToken(), expiresAt: getExpiryDate() }),
         },
         include: {
           trip: {
@@ -220,8 +264,8 @@ export const collaborationService = {
         },
       });
 
-      const emailSent = await emailTripInvitation(userId, invitation);
-      return { ...invitation, emailSent };
+      const emailResult = await emailTripInvitation(userId, invitation, inCooldown);
+      return { ...invitation, ...emailResult };
     }
 
     // Create new invitation
@@ -251,8 +295,8 @@ export const collaborationService = {
       },
     });
 
-    const emailSent = await emailTripInvitation(userId, invitation);
-    return { ...invitation, emailSent };
+    const emailResult = await emailTripInvitation(userId, invitation, inCooldown);
+    return { ...invitation, ...emailResult };
   },
 
   /**
@@ -733,8 +777,11 @@ export const collaborationService = {
       throw new AppError("We couldn't find that invitation.", 404);
     }
 
-    await prisma.tripInvitation.delete({
+    // Kept, not deleted: the row is the record of when this address was last emailed, which the
+    // resend cooldown reads. Marked expired so the link stops working and it leaves every list.
+    await prisma.tripInvitation.update({
       where: { id: invitation.id },
+      data: { status: InvitationStatus.EXPIRED, respondedAt: new Date() },
     });
 
     return { message: 'Invitation cancelled' };
@@ -762,12 +809,16 @@ export const collaborationService = {
       throw new AppError("We couldn't find that invitation.", 404);
     }
 
+    const inCooldown = await emailedRecently(userId, invitation.email);
+
     const updated = await prisma.tripInvitation.update({
       where: { id: invitation.id },
       data: {
-        token: generateInvitationToken(),
-        status: InvitationStatus.PENDING,
-        expiresAt: getExpiryDate(),
+        // In the cooldown nothing is emailed, so the link already sent must keep working: keep
+        // the token and the expiry (which doubles as the "last emailed" time).
+        ...(inCooldown
+          ? { status: InvitationStatus.PENDING }
+          : { token: generateInvitationToken(), status: InvitationStatus.PENDING, expiresAt: getExpiryDate() }),
       },
       include: {
         trip: {
@@ -785,8 +836,8 @@ export const collaborationService = {
       },
     });
 
-    const emailSent = await emailTripInvitation(userId, updated);
-    return { ...updated, emailSent };
+    const emailResult = await emailTripInvitation(userId, updated, inCooldown);
+    return { ...updated, ...emailResult };
   },
 
   /**

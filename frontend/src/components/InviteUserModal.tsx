@@ -3,6 +3,7 @@ import Modal from './Modal';
 import collaborationService from '../services/collaboration.service';
 import type { PermissionLevel, TripInvitation } from '../types/collaboration';
 import toast from 'react-hot-toast';
+import { invitationSentMessage } from '../lib/inviteRedirect';
 
 interface InviteUserModalProps {
   isOpen: boolean;
@@ -50,7 +51,10 @@ export default function InviteUserModal({
         message: message.trim() || undefined,
       });
 
-      toast.success(`Invitation sent to ${email}`);
+      const emailed = invitation.emailSent !== false;
+      const text = invitationSentMessage(email.trim(), invitation);
+      if (emailed) toast.success(text);
+      else toast(text, { duration: 8000 });
       onInvitationSent?.(invitation);
       handleClose();
     } catch (err: unknown) {

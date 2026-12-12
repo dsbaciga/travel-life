@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { isInviteToken, pathAfterInviteSignup, redirectQuery, tripInvitePath } from '../inviteRedirect';
+import { invitationSentMessage, isInviteToken, pathAfterInviteSignup, redirectQuery, tripInvitePath } from '../inviteRedirect';
 
 const TOKEN = 'a'.repeat(64);
 const OTHER = 'b'.repeat(64);
@@ -61,5 +61,21 @@ describe('pathAfterInviteSignup', () => {
     await expect(pathAfterInviteSignup(null, vi.fn().mockRejectedValue(new Error('down')))).resolves.toBe(
       '/dashboard'
     );
+  });
+});
+
+describe('invitationSentMessage', () => {
+  it('confirms an email that went out', () => {
+    expect(invitationSentMessage('a@x.test', { emailSent: true })).toBe('Invitation emailed to a@x.test.');
+  });
+
+  it.each([
+    ['cooldown', /a few minutes ago/],
+    ['not_configured', /can't send email/],
+    ['failed', /couldn't be sent/],
+  ] as const)('explains %s and points to the Home page', (reason, pattern) => {
+    const text = invitationSentMessage('a@x.test', { emailSent: false, emailSkippedReason: reason });
+    expect(text).toMatch(pattern);
+    expect(text).toContain('Home page');
   });
 });

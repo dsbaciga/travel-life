@@ -43,3 +43,21 @@ export async function pathAfterInviteSignup(
   }
   return '/dashboard';
 }
+
+/**
+ * What to tell the inviter after sending or resending, from the response. The person always
+ * sees the invitation on their Home page once they have an account, so every message says so.
+ */
+export function invitationSentMessage(
+  email: string,
+  result: Pick<TripInvitation, 'emailSent' | 'emailSkippedReason'>
+): string {
+  if (result.emailSent) return `Invitation emailed to ${email}.`;
+  const why: Record<string, string> = {
+    cooldown: `We emailed ${email} a few minutes ago, so no second email was sent.`,
+    not_configured: "This server can't send email yet, so no email was sent.",
+    failed: "The email couldn't be sent.",
+  };
+  const reason = why[result.emailSkippedReason ?? 'failed'] ?? why.failed;
+  return `Invitation saved. ${reason} If ${email} has an account, they will see it on their Home page.`;
+}

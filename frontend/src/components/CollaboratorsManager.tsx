@@ -11,6 +11,7 @@ import InviteUserModal from './InviteUserModal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useAuthStore } from '../store/authStore';
 import Icon from './ui/Icon';
+import { invitationSentMessage } from '../lib/inviteRedirect';
 
 interface CollaboratorsManagerProps {
   tripId: number;
@@ -124,8 +125,10 @@ export default function CollaboratorsManager({
 
   const handleResendInvitation = async (invitation: TripInvitation) => {
     try {
-      await collaborationService.resendInvitation(tripId, invitation.id);
-      toast.success(`Invitation resent to ${invitation.email}`);
+      const result = await collaborationService.resendInvitation(tripId, invitation.id);
+      const text = invitationSentMessage(invitation.email, result);
+      if (result.emailSent) toast.success(text);
+      else toast(text, { duration: 8000 });
       loadPendingInvitations();
     } catch (err) {
       console.error('Failed to resend invitation:', err);

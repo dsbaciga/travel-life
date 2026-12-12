@@ -86,7 +86,7 @@ const mockPrisma = {
 };
 
 jest.mock('../email.service', () => ({
-  emailService: { sendTripInvitation: jest.fn().mockResolvedValue(false) },
+  emailService: { sendTripInvitation: jest.fn().mockResolvedValue(false), isConfigured: jest.fn().mockReturnValue(true) },
 }));
 jest.mock('../user.service', () => ({
   __esModule: true,
@@ -329,7 +329,8 @@ describe('CollaborationService', () => {
       mockPrisma.trip.findFirst.mockResolvedValue(mockTrip);
       mockPrisma.trip.findUnique.mockResolvedValue(mockTrip);
       mockPrisma.user.findUnique.mockResolvedValue(null);
-      mockPrisma.tripInvitation.findFirst.mockResolvedValue(mockInvitation);
+      // The pending invitation, then "not emailed recently" for the cooldown check.
+      mockPrisma.tripInvitation.findFirst.mockResolvedValueOnce(mockInvitation).mockResolvedValueOnce(null);
       mockPrisma.tripInvitation.update.mockResolvedValue({
         ...mockInvitation,
         token: 'new-token',
@@ -613,12 +614,15 @@ describe('CollaborationService', () => {
     it('should cancel a pending invitation', async () => {
       mockPrisma.trip.findFirst.mockResolvedValue(mockTrip);
       mockPrisma.tripInvitation.findFirst.mockResolvedValue(mockInvitation);
-      mockPrisma.tripInvitation.delete.mockResolvedValue(mockInvitation);
+      mockPrisma.tripInvitation.update.mockResolvedValue(mockInvitation);
 
       const result = await collaborationService.cancelInvitation(1, 100, 1);
 
-      expect(mockPrisma.tripInvitation.delete).toHaveBeenCalledWith({
+      // Kept (as expired) so the resend cooldown can still see when it was last emailed.
+      expect(mockPrisma.tripInvitation.delete).not.toHaveBeenCalled();
+      expect(mockPrisma.tripInvitation.update).toHaveBeenCalledWith({
         where: { id: mockInvitation.id },
+        data: expect.objectContaining({ status: 'expired' }),
       });
       expect(result.message).toBe('Invitation cancelled');
     });

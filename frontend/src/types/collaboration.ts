@@ -48,7 +48,12 @@ export interface TripInvitation {
   respondedAt?: string | null;
   trip: TripSummary;
   invitedBy: UserSummary;
+  /** Only on the response to sending or resending: whether an email went out. */
+  emailSent?: boolean;
+  emailSkippedReason?: InvitationEmailSkipReason | null;
 }
+
+export type InvitationEmailSkipReason = 'cooldown' | 'not_configured' | 'failed';
 
 /** What the public invitation page may know about a token (no token, no inviter email). */
 export interface TripInvitationPreview {

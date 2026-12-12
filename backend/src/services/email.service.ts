@@ -353,21 +353,43 @@ Travel Life - Document Your Journey
   return { subject, text, html };
 }
 
+/** Longest personal message quoted in a trip invitation email. */
+const TRIP_INVITATION_MESSAGE_MAX = 280;
+const TRIP_INVITATION_NAME_MAX = 80;
+
+/**
+ * Reduce a free-text message to something safe to quote in an email the recipient did not ask
+ * for: one line, capped, and with every URL or bare domain removed so the email cannot carry a
+ * clickable link chosen by the sender.
+ */
+export function cleanInvitationMessage(raw: string): string {
+  const withoutLinks = raw
+    .replace(/\b(?:https?|ftp|mailto|javascript|data):\S*/gi, '[link removed]')
+    .replace(/\bwww\.\S*/gi, '[link removed]')
+    .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|app|dev|xyz|info|biz|me|ly|gl|to|link|click|top|ru|cn|tk)\b\S*/gi, '[link removed]');
+  const oneLine = withoutLinks.replace(/\s+/g, ' ').trim();
+  return oneLine.length > TRIP_INVITATION_MESSAGE_MAX
+    ? `${oneLine.slice(0, TRIP_INVITATION_MESSAGE_MAX - 1).trimEnd()}…`
+    : oneLine;
+}
+
 /**
  * Generate trip invitation email content. Every interpolated value is escaped for HTML or
  * stripped of line breaks for the subject; the link is scheme-checked.
  */
 function generateTripInvitationEmail(data: TripInvitationEmailData): { subject: string; text: string; html: string } {
-  const inviter = sanitizeHeaderText(data.inviterName || 'Someone');
-  const tripTitle = sanitizeHeaderText(data.tripTitle);
-  const message = data.personalMessage ? data.personalMessage.trim() : undefined;
+  const cap = (value: string) =>
+    value.length > TRIP_INVITATION_NAME_MAX ? `${value.slice(0, TRIP_INVITATION_NAME_MAX - 1)}…` : value;
+  const inviter = cap(sanitizeHeaderText(data.inviterName || 'Someone'));
+  const tripTitle = cap(sanitizeHeaderText(data.tripTitle));
+  const message = data.personalMessage ? cleanInvitationMessage(data.personalMessage) || undefined : undefined;
   const url = validateUrlScheme(data.acceptUrl);
   const access = data.permissionLevel === 'view' ? 'view' : data.permissionLevel === 'admin' ? 'manage' : 'edit';
 
   const subject = `${inviter} invited you to the trip "${tripTitle}"`;
   const text = `
 ${inviter} invited you to ${access} the trip "${tripTitle}" on Travel Life.
-${message ? `\nMessage from ${inviter}:\n"${message}"\n` : ''}
+${message ? `\nA message written by ${inviter} (Travel Life did not check it):\n"${message}"\n` : ''}
 Open the invitation (sign in, or create an account with this email address):
 ${url}
 
@@ -377,7 +399,7 @@ If you didn't expect this invitation, you can safely ignore this email.
   `.trim();
 
   const messageHtml = message
-    ? `<div style="background-color: ${EMAIL_COLORS.cardBg}; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${EMAIL_COLORS.accent};"><p style="margin: 0; font-style: italic; color: ${EMAIL_COLORS.bodyText};">"${escapeHtml(message)}"</p></div>`
+    ? `<div style="background-color: ${EMAIL_COLORS.cardBg}; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${EMAIL_COLORS.accent};"><p style="margin: 0 0 6px 0; font-size: 12px; color: ${EMAIL_COLORS.mutedText};">A message written by ${escapeHtml(inviter)}. Travel Life did not check it.</p><p style="margin: 0; font-style: italic; color: ${EMAIL_COLORS.bodyText};">"${escapeHtml(message)}"</p></div>`
     : '';
 
   const html = `

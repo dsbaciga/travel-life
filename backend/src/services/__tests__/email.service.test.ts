@@ -348,5 +348,40 @@ describe('EmailService', () => {
       });
       expect(mockSendMail.mock.calls[0][0].html).not.toContain('javascript:');
     });
+
+    it('caps the personal message, strips links, and says the inviter wrote it', async () => {
+      const long = 'hello '.repeat(200);
+      await emailService.sendTripInvitation({
+        recipientEmail: 'friend@example.com',
+        inviterName: 'Sam',
+        tripTitle: 'Lisbon',
+        permissionLevel: 'view',
+        personalMessage: `Verify at https://evil.test/login or www.evil.test or evil.com/x now. ${long}`,
+        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
+        expiresAt: new Date('2030-01-01'),
+      });
+      const mail = mockSendMail.mock.calls[0][0];
+      for (const body of [mail.text, mail.html]) {
+        expect(body).not.toContain('evil.test');
+        expect(body).not.toContain('evil.com');
+        expect(body).toContain('[link removed]');
+        expect(body).toMatch(/written by Sam/);
+      }
+      expect(mail.html).not.toContain('href="https://evil');
+      const quoted = (mail.text as string).split('"').filter((_, i) => i % 2 === 1)[0];
+      expect(quoted.length).toBeLessThanOrEqual(280);
+    });
+
+    it('caps a very long inviter name and trip title in the subject and body', async () => {
+      await emailService.sendTripInvitation({
+        recipientEmail: 'friend@example.com',
+        inviterName: 'N'.repeat(500),
+        tripTitle: 'T'.repeat(500),
+        permissionLevel: 'view',
+        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
+        expiresAt: new Date('2030-01-01'),
+      });
+      expect(mockSendMail.mock.calls[0][0].subject.length).toBeLessThan(220);
+    });
   });
 });
