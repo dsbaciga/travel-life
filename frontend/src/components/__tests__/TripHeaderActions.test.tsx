@@ -1,18 +1,25 @@
 /**
  * TripHeaderActions: the phone overflow menu.
  *
- * - THA-001: PDF import dialog stays open after the overflow menu closes
+ * - THA-001: Import booking opens the Add anything sheet with this trip picked
  * - THA-002: CSV import dialog stays open after the overflow menu closes
  * - THA-003: Offline copy dialog stays open after the overflow menu closes
- * - THA-004: Closing dialogs, running callbacks, archiving, and edge-aware alignment
+ * - THA-004: a view-only member does not get Edit trip
+ * - Running callbacks, archiving, and edge-aware alignment
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TripHeaderActions from '../TripHeaderActions';
 import tripService from '../../services/trip.service';
+import { useAddAnythingStore } from '../../store/addAnythingStore';
+
+const access = vi.hoisted(() => ({ canEdit: true, isOwner: true }));
+vi.mock('../../hooks/useTripEditAccess', () => ({
+  useTripEditAccess: () => ({ canEdit: access.canEdit, isOwner: access.isOwner, isLoading: false }),
+}));
 
 vi.mock('../../services/trip.service', () => ({
   default: { updateTrip: vi.fn().mockResolvedValue({}) },
@@ -65,21 +72,45 @@ const renderActions = (overrides: Partial<React.ComponentProps<typeof TripHeader
 describe('TripHeaderActions phone menu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    access.canEdit = true;
+    access.isOwner = true;
   });
 
-  it('THA-001: opens the PDF import dialog and keeps it open after the menu closes', async () => {
+  it('THA-004: a view-only member does not get Edit trip in the menu', async () => {
     const user = userEvent.setup();
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit trip' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    cleanup();
+
+    access.canEdit = false;
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Edit trip' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Offline copy' })).toBeInTheDocument();
+  });
+
+  it('THA-005: a collaborator does not get Import booking (the server takes imports for owned trips only)', async () => {
+    const user = userEvent.setup();
+    access.isOwner = false;
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Import booking' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import CSV' })).toBeInTheDocument();
+  });
+
+  it('THA-001: Import booking opens the Add anything sheet with this trip picked', async () => {
+    const user = userEvent.setup();
+    useAddAnythingStore.setState({ isOpen: false, prefill: null });
     renderActions();
 
     await user.click(screen.getByRole('button', { name: 'Trip actions' }));
-    const menu = screen.getByRole('menu');
-    await user.click(within(menu, 'Import PDF'));
+    await user.click(within(screen.getByRole('menu'), 'Import booking'));
 
-    // The menu is gone...
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    // ...and the dialog it launched is still there.
-    expect(await screen.findByText('Drop a booking confirmation PDF here')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upload & Parse' })).toBeInTheDocument();
+    expect(useAddAnythingStore.getState().isOpen).toBe(true);
+    expect(useAddAnythingStore.getState().prefill).toEqual({ tripId: expect.any(Number) });
   });
 
   it('THA-002: opens the CSV import dialog and keeps it open after the menu closes', async () => {
@@ -103,17 +134,6 @@ describe('TripHeaderActions phone menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(await screen.findByText('Download for offline use')).toBeInTheDocument();
     expect(screen.getByText(/Prepare "Kyoto in autumn" for offline access/)).toBeInTheDocument();
-  });
-
-  it('THA-004: closes the PDF import dialog on Cancel', async () => {
-    const user = userEvent.setup();
-    renderActions();
-
-    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
-    await user.click(within(screen.getByRole('menu'), 'Import PDF'));
-    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
-
-    expect(screen.queryByText('Drop a booking confirmation PDF here')).not.toBeInTheDocument();
   });
 
   it('runs the other menu actions and closes the menu', async () => {

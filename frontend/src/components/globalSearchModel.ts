@@ -7,6 +7,8 @@
 import type { SearchResult, SearchResultType } from '../services/search.service';
 import type { IconName } from './ui/iconRegistry';
 import type { TripCommand } from '../store/tripCommandStore';
+import type { AddAnythingPrefill } from '../store/addAnythingStore';
+import { asSingleUrl } from '../utils/addAnything';
 
 interface ResultGroupDef {
   type: SearchResultType;
@@ -107,4 +109,38 @@ export function tripActionSpecs(tripId: number, query: string): TripActionSpec[]
     );
   }
   return specs;
+}
+
+export interface AddAnythingActionSpec {
+  id: string;
+  label: string;
+  hint: string;
+  icon: IconName;
+  prefill?: AddAnythingPrefill;
+}
+
+const ADD_ANYTHING_WORDS = ['add', 'import', 'upload', 'file', 'pdf', 'photo', 'link', 'save', 'paste', 'booking'];
+
+/**
+ * Palette actions that open the Add anything sheet. A query that is a web
+ * address offers to save it; otherwise the generic action shows for an empty
+ * query or one that names what it does.
+ */
+export function addAnythingActionSpecs(query: string): AddAnythingActionSpec[] {
+  const q = query.trim().toLowerCase();
+  const url = asSingleUrl(query);
+  if (url) {
+    return [
+      { id: 'add-anything-link', label: 'Save this link', hint: 'Add anything', icon: 'savedLink', prefill: { url } },
+    ];
+  }
+  const generic: AddAnythingActionSpec = {
+    id: 'add-anything',
+    label: 'Add a booking, file, link or text',
+    hint: 'Add anything',
+    icon: 'upload',
+  };
+  const matches =
+    !q || generic.label.toLowerCase().includes(q) || ADD_ANYTHING_WORDS.some((word) => word.startsWith(q) || q.startsWith(word));
+  return matches ? [generic] : [];
 }

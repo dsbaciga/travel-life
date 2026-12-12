@@ -166,6 +166,7 @@ Points of interest within a trip.
 | visitDatetime | DateTime? | Planned/actual visit time |
 | visitDurationMinutes | Int? | Expected duration |
 | notes | String? | Notes |
+| rating | Int? | 1 to 5 stars (CHECK constraint, migration `20261211000000_add_location_rating`); null is unrated. Visible to everyone on the trip, never in the public share payload |
 
 ### Photo
 

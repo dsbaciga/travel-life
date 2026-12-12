@@ -91,3 +91,39 @@ describe('parseQuickCapture', () => {
     expect(isLlmQuickCaptureCandidate('book a pottery workshop near gion')).toBe(true);
   });
 });
+
+describe('parseQuickCapture time reading (shared with the composer)', () => {
+  const ctx = { todayKey: '2026-10-14', defaultCurrency: 'USD' };
+  const prefillOf = (text: string) => {
+    const res = parseQuickCapture(text, ctx);
+    return res?.kind === 'item' ? res.prefill : null;
+  };
+
+  it('reads a meal word as evening or morning, like the composer', () => {
+    expect(prefillOf('Dinner at 8:30')).toMatchObject({ type: 'food', title: 'Dinner', time: '20:30' });
+    expect(prefillOf('dinner 8:30')?.time).toBe('20:30');
+    expect(prefillOf('Breakfast 8:30')?.time).toBe('08:30');
+    expect(prefillOf('Lunch at 1:15')?.time).toBe('13:15');
+  });
+
+  it('leaves clear times unchanged', () => {
+    expect(prefillOf('Train to Osaka 14:30')?.time).toBe('14:30');
+    expect(prefillOf('Sushi 7pm')?.time).toBe('19:00');
+    expect(prefillOf('Gallery 10:15 am')?.time).toBe('10:15');
+  });
+
+  it('keeps a bare colon time as written when nothing settles it', () => {
+    expect(prefillOf('Walking tour 8:30')?.time).toBe('08:30');
+  });
+
+  it('never reads flight codes, prices or numbers as a time', () => {
+    expect(prefillOf('flight BA117 tomorrow')).toMatchObject({ type: 'transportation', time: undefined });
+    expect(prefillOf('ramen 14.50 EUR')).toMatchObject({ type: 'food', cost: 14.5, time: undefined });
+    expect(prefillOf('Souvenirs $12.30 today')).toMatchObject({ cost: 12.3, time: undefined });
+    expect(parseQuickCapture('Gate 12', ctx)).toBeNull();
+  });
+
+  it('still reads a time next to a price', () => {
+    expect(prefillOf('dinner ¥3000 8:30')).toMatchObject({ type: 'food', cost: 3000, time: '20:30', title: 'dinner' });
+  });
+});

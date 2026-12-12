@@ -144,7 +144,7 @@ describe('PhotoService', () => {
     });
 
     it('should call GET /photos/trip/:tripId with pagination options', async () => {
-      const options = { skip: 0, take: 20, sortBy: 'takenAt', sortOrder: 'desc' };
+      const options = { skip: 0, take: 20, sortBy: 'date' as const, sortOrder: 'desc' as const };
       const mockResponse = { photos: [], total: 0, hasMore: false };
       (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockResponse });
 

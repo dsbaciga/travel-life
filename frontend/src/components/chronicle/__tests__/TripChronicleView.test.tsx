@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   validateTrip: vi.fn(),
 }));
 
+vi.mock('../../../hooks/useTripEditAccess', () => ({
+  useTripEditAccess: () => ({ canEdit: true, isOwner: true, isLoading: false }),
+}));
 vi.mock('../../../services/trip.service', () => ({
   default: { validateTrip: (...args: unknown[]) => mocks.validateTrip(...args), dismissValidationIssue: vi.fn() },
 }));
@@ -63,7 +66,6 @@ vi.mock('../views/ChronicleEssentialsView', () => ({
   ),
 }));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
-vi.mock('../../PdfUploadModal', () => ({ default: () => null }));
 // Stands in for the composer: shows when it is open and can report unsaved edits.
 vi.mock('../TripItemComposerModal', () => ({
   default: ({
@@ -293,7 +295,7 @@ describe('TripChronicleView day workspace', () => {
     const section = screen.getByRole('region', { name: 'Trip essentials' });
     expect(within(section).getByText('Triage tray')).toBeInTheDocument();
     expect(await within(section).findByText('Cancel the ryokan')).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: 'Import PDF' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Import booking' })).toBeInTheDocument();
     // There is no Overview to open from here.
     expect(within(section).queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();

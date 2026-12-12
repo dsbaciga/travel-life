@@ -1,5 +1,5 @@
 import type { DayPacingSummary, DayPacingLevel } from '../../utils/chroniclePacing';
-import { formatGapMinutes } from '../../utils/chronicleConnectors';
+import { formatMinutes } from '../../utils/dayGaps';
 import { useUnits } from '../../hooks/useUnits';
 import Icon from '../ui/Icon';
 
@@ -43,7 +43,7 @@ export default function ChroniclePacingBar({ pacing }: ChroniclePacingBarProps) 
   const style = LEVEL_STYLES[pacing.level];
   const metrics: string[] = [];
   if (pacing.scheduledMinutes > 0) {
-    metrics.push(`${formatGapMinutes(pacing.scheduledMinutes)} scheduled`);
+    metrics.push(`${formatMinutes(pacing.scheduledMinutes)} scheduled`);
   }
   metrics.push(`${pacing.stopCount} ${pacing.stopCount === 1 ? 'stop' : 'stops'}`);
   if (pacing.intraDayDistanceKm >= 0.2) {

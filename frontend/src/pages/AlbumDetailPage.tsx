@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useId, useRef } from "react";
 import { useParams, Link } from "react-router";
 import type { AlbumWithPhotos, Photo } from "../types/photo";
 import type { Trip } from "../types/trip";
-import photoService from "../services/photo.service";
+import photoService, { type PhotoSortField, type PhotoSortOrder } from "../services/photo.service";
 import tripService from "../services/trip.service";
 import PhotoGallery from "../components/PhotoGallery";
 import { useTripEditAccess } from "../hooks/useTripEditAccess";
@@ -99,8 +99,8 @@ export default function AlbumDetailPage() {
   const albumDescriptionId = useId();
 
   // Photo sorting state
-  const sortByRef = useRef<string>("date");
-  const sortOrderRef = useRef<string>("desc");
+  const sortByRef = useRef<PhotoSortField>("date");
+  const sortOrderRef = useRef<PhotoSortOrder>("desc");
 
   // Paged pagination hook for album photos - replaces items instead of accumulating
   const photosPagination = usePagedPagination<Photo>(
@@ -259,7 +259,7 @@ export default function AlbumDetailPage() {
     }
   };
 
-  const handlePhotoSortChange = (sortBy: string, sortOrder: string) => {
+  const handlePhotoSortChange = (sortBy: PhotoSortField, sortOrder: PhotoSortOrder) => {
     sortByRef.current = sortBy;
     sortOrderRef.current = sortOrder;
 

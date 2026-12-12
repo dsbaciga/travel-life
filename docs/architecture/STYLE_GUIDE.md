@@ -979,7 +979,7 @@ collection-style page goes under Library.
 | Today | `/dashboard` | |
 | Trips | `/trips` | |
 | Library | `/library` (dropdown on desktop) | `/albums`, `/places-visited`, `/food-log`, `/checklists`, `/travel-stats`, `/trip-calendar`, `/year-in-review`, `/trip-series`, `/companions` |
-| Inbox | `/saved-links` | |
+| Inbox | `/inbox` | |
 
 - Desktop (`Navbar.tsx`): Library is a dropdown listing its pages, with
   "All of Library" linking to the hub.

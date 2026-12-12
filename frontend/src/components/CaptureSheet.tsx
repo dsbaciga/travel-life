@@ -8,6 +8,7 @@ import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { useAuthStore } from '../store/authStore';
 import { dayKeyInTimezone } from '../utils/timezone';
 import { tripLinks } from '../utils/tripLinks';
+import { useAddAnythingStore } from '../store/addAnythingStore';
 import {
   describeParsedCapture,
   parseQuickCapture,
@@ -102,6 +103,7 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
  */
 export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const navigate = useNavigate();
+  const openAddAnything = useAddAnythingStore((state) => state.open);
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
@@ -351,6 +353,25 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         )}
 
         <div className="px-3 pb-4">
+          {/* Not tied to a trip: files, links and pasted bookings from anywhere. */}
+          <button
+            type="button"
+            onClick={() => {
+              openAddAnything();
+              onClose();
+            }}
+            className="mb-1 flex w-full items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-parchment active:bg-parchment dark:hover:bg-navy-700 dark:active:bg-navy-700"
+          >
+            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-primary-600 text-white dark:bg-gold dark:text-navy-900">
+              <Icon name="upload" size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-body font-semibold text-charcoal dark:text-warm-gray">Add anything</span>
+              <span className="block truncate text-sm text-slate dark:text-warm-gray/60">
+                A booking, photo, link or pasted text
+              </span>
+            </span>
+          </button>
           {trip ? (
             <ul className="flex flex-col">
               {CAPTURE_OPTIONS.map((option) => (

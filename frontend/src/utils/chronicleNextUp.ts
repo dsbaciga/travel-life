@@ -99,4 +99,3 @@ export function findNowLinePosition(
 
   return { insertBeforeIndex, completedKeys };
 }
-

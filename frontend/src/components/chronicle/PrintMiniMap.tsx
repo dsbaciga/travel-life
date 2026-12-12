@@ -5,7 +5,7 @@
  * with the pins laid over them, so printing depends on no third-party "static map" service. Tiles
  * are plain `<img>` elements, which print reliably; the print host waits for them to load.
  */
-import { CARTO_TILE_URLS } from '../../lib/tileUtils';
+import { STILL_MAP_TILES } from '../../lib/tileUtils';
 
 export interface PrintMapPoint {
   latitude: number;
@@ -20,7 +20,7 @@ const MAP_WIDTH = 300;
 const MAP_HEIGHT = 150;
 const TILE_SIZE = 256;
 /** Double-density tiles, drawn at 256px, so the map stays sharp on paper. */
-const TILE_URL = CARTO_TILE_URLS.light.replace('.png', '@2x.png');
+const TILE_URL = STILL_MAP_TILES.url;
 const PIN_RED = '#dc2626';
 const PIN_GREEN = '#16a34a';
 
@@ -132,7 +132,7 @@ function StaticTileMap({ center, zoom, pins, label, loading }: StaticTileMapProp
           background: 'rgba(255,255,255,0.8)',
         }}
       >
-        © OpenStreetMap contributors © CARTO
+        {STILL_MAP_TILES.attribution}
       </span>
     </div>
   );

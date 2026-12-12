@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppTileLayer from '../components/AppTileLayer';
 import MapUnmountGuard from '../components/map/MapUnmountGuard';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { isAxiosError } from 'axios';
 import { MapContainer, Marker, Popup } from 'react-leaflet';
 import { LatLngBounds } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -429,7 +430,13 @@ function TripMap({ trip }: { trip: PublicTrip }) {
   );
 }
 
-function PhotoGrid({ photos }: { photos: PublicPhoto[] }) {
+/**
+ * `photos` are the tiles of this grid; `sequence` is what the lightbox steps through. The page
+ * passes the highlights followed by the other photos to both grids, so arrows move through one
+ * continuous order whichever grid was opened.
+ */
+function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequence?: PublicPhoto[] }) {
+  const photos = sequence ?? tiles;
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const close = useCallback(() => setLightboxIndex(null), []);
@@ -454,18 +461,18 @@ function PhotoGrid({ photos }: { photos: PublicPhoto[] }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxIndex, close, step]);
 
-  if (photos.length === 0) return null;
+  if (tiles.length === 0) return null;
 
   const selected = lightboxIndex !== null ? photos[lightboxIndex] : null;
 
   return (
     <>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3">
-        {photos.map((photo, index) => (
+        {tiles.map((photo) => (
           <button
             key={photo.id}
             type="button"
-            onClick={() => setLightboxIndex(index)}
+            onClick={() => setLightboxIndex(Math.max(0, photos.findIndex((p) => p.id === photo.id)))}
             className="group relative aspect-square overflow-hidden rounded-xl bg-cream dark:bg-dusk-800 border border-primary-100 dark:border-dusk-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-gold"
             aria-label={photo.caption || 'View photo'}
           >
@@ -556,6 +563,8 @@ export default function PublicTripPage() {
   const [trip, setTrip] = useState<PublicTrip | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -567,10 +576,19 @@ export default function PublicTripPage() {
       }
       try {
         setLoading(true);
+        setLoadFailed(false);
+        setNotFound(false);
         const data = await shareService.getPublicTrip(token);
         if (!cancelled) setTrip(data);
-      } catch {
-        if (!cancelled) setNotFound(true);
+      } catch (error) {
+        // A 404 is a dead link; anything else (offline, server trouble) is worth another try.
+        if (!cancelled) {
+          if (isAxiosError(error) && error.response?.status === 404) {
+            setNotFound(true);
+          } else {
+            setLoadFailed(true);
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -579,7 +597,7 @@ export default function PublicTripPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   useEffect(() => {
     if (trip) document.title = `${trip.title} — Travel Life`;
@@ -599,6 +617,24 @@ export default function PublicTripPage() {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800 px-4">
+        <div className="text-center max-w-md">
+          <h1 className="text-2xl font-display font-bold text-charcoal dark:text-white mb-2">
+            Couldn't load this trip
+          </h1>
+          <p className="text-slate dark:text-dusk-400 mb-4">
+            Check your connection and try again.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (notFound || !trip) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream to-parchment dark:from-navy-900 dark:to-navy-800 px-4">
@@ -610,13 +646,24 @@ export default function PublicTripPage() {
             Trip not available
           </h1>
           <p className="text-slate dark:text-dusk-400">
-            This link is invalid or sharing was disabled.
+            This link doesn't work. The owner may have turned sharing off or replaced the link.
           </p>
+          <p className="mt-3 text-slate dark:text-dusk-400">
+            Ask whoever sent it for a new link. If you have a Travel Life account, you can sign in to see trips shared with you.
+          </p>
+          <Link to="/login" className="btn btn-primary mt-5 inline-flex">
+            Go to Travel Life
+          </Link>
         </div>
       </div>
     );
   }
 
+  const highlights = trip.photos.filter((p) => p.isFavorite);
+  const otherPhotos = trip.photos.filter((p) => !p.isFavorite);
+  // One order for the lightbox: highlights first, then everything else.
+  const photoSequence = [...highlights, ...otherPhotos];
+  const hasStory = trip.journalEntries.length > 0 || highlights.length > 0;
   const itinerary = buildItinerary(trip);
   const cityGroups = groupPlacesByCity(trip.locations);
   const startDate = formatDateOnly(trip.startDate);
@@ -653,6 +700,11 @@ export default function PublicTripPage() {
             <div className="text-left max-w-2xl mx-auto pt-2">
               <MarkdownRenderer content={trip.description} compact />
             </div>
+          )}
+          {hasStory && token && (
+            <Link to={`/share/${token}/story`} className="btn btn-secondary inline-flex mt-2">
+              Read the story
+            </Link>
           )}
         </header>
 
@@ -747,18 +799,18 @@ export default function PublicTripPage() {
         )}
 
         {/* Highlights: only photos the owner starred, never auto-picked */}
-        {trip.photos.some((p) => p.isFavorite) && (
+        {highlights.length > 0 && (
           <section aria-label="Highlights">
             <SectionHeading>Highlights</SectionHeading>
-            <PhotoGrid photos={trip.photos.filter((p) => p.isFavorite)} />
+            <PhotoGrid photos={highlights} sequence={photoSequence} />
           </section>
         )}
 
-        {/* Photos */}
-        {trip.photos.length > 0 && (
-          <section aria-label="Photos">
-            <SectionHeading>Photos</SectionHeading>
-            <PhotoGrid photos={trip.photos} />
+        {/* The rest: a highlight is not shown a second time here */}
+        {otherPhotos.length > 0 && (
+          <section aria-label={highlights.length > 0 ? 'More photos' : 'Photos'}>
+            <SectionHeading>{highlights.length > 0 ? 'More photos' : 'Photos'}</SectionHeading>
+            <PhotoGrid photos={otherPhotos} sequence={photoSequence} />
           </section>
         )}
 

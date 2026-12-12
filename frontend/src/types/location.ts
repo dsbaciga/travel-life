@@ -15,6 +15,8 @@ export type Location = {
   visitDurationMinutes: number | null;
   notes: string | null;
   isFavorite: boolean;
+  /** 1-5 stars, or null when not rated. Everyone on the trip sees it; it is not on the public page. */
+  rating?: number | null;
   /** When true, the location is hidden from trip maps and excluded from auto-fit bounds/zoom. */
   excludeFromMap: boolean;
   /** Raw OpenStreetMap `opening_hours` string, e.g. "Mo-Fr 09:00-17:00; Su off". */
@@ -82,6 +84,7 @@ export type CreateLocationInput = {
   visitDatetime?: string;
   visitDurationMinutes?: number;
   notes?: string;
+  rating?: number | null;
   excludeFromMap?: boolean;
   openingHours?: string;
   timezone?: string;

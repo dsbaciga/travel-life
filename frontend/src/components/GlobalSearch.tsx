@@ -32,6 +32,7 @@ import quickCaptureService from '../services/quickCapture.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
 import { useTripCommandStore } from '../store/tripCommandStore';
+import { useAddAnythingStore } from '../store/addAnythingStore';
 import { useAuthStore } from '../store/authStore';
 import { getApiErrorMessage } from '../lib/errors';
 import {
@@ -44,6 +45,7 @@ import {
   iconForType,
   resultSubtitle,
   tripActionSpecs,
+  addAnythingActionSpecs,
 } from './globalSearchModel';
 
 interface QuickAction {
@@ -110,6 +112,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const requestGenerationRef = useRef(0);
   const navigate = useNavigate();
   const postTripCommand = useTripCommandStore((state) => state.post);
+  const openAddAnything = useAddAnythingStore((state) => state.open);
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
 
   const { isOnline } = useNetworkStatus();
@@ -235,10 +238,10 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       },
       {
         id: 'open-inbox',
-        label: 'Open inbox (saved links and PDFs)',
+        label: 'Open inbox (saved links and bookings)',
         hint: 'Inbox',
         icon: 'savedLink',
-        run: () => navigate('/saved-links'),
+        run: () => navigate('/inbox'),
       },
       {
         id: 'open-checklists',
@@ -255,6 +258,13 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         run: () => navigate('/travel-stats'),
       },
     ];
+    const addActions: QuickAction[] = addAnythingActionSpecs(query).map((spec) => ({
+      id: spec.id,
+      label: spec.label,
+      hint: spec.hint,
+      icon: spec.icon,
+      run: () => openAddAnything(spec.prefill),
+    }));
     const q = query.trim().toLowerCase();
     const filtered = q
       ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
@@ -338,7 +348,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
               toast.dismiss(toastId);
               const prefill = res.parsed ?? { type: 'activity' as const, title: rawText };
               if (!res.llmConfigured) {
-                toast('No AI model configured — opened composer with your text.');
+                toast('No AI model is set up. Opened the form with your text.');
               }
               postTripCommand({
                 kind: 'compose',
@@ -360,7 +370,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       });
     }
 
-    if (!onChronicleTrip || openTripId === null) return [...captureActions, ...filtered];
+    if (!onChronicleTrip || openTripId === null) return [...captureActions, ...addActions, ...filtered];
     const tripActions: QuickAction[] = tripActionSpecs(openTripId, query).map((spec) => ({
       id: spec.id,
       label: spec.label,
@@ -368,9 +378,19 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       icon: spec.icon,
       run: () => postTripCommand(spec.command),
     }));
-    // Quick captures & actions for the open trip come first.
-    return [...captureActions, ...tripActions, ...filtered];
-  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand, baseCurrency, isOnline]);
+    // A typed capture comes first, then actions for the open trip (what you want from the
+    // page you are on), then Add anything.
+    return [...captureActions, ...tripActions, ...addActions, ...filtered];
+  }, [
+    navigate,
+    query,
+    onChronicleTrip,
+    openTripId,
+    postTripCommand,
+    openAddAnything,
+    baseCurrency,
+    isOnline,
+  ]);
 
   const showOfflineView = isUsingOfflineSearch && query.trim().length >= 2;
 

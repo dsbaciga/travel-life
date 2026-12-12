@@ -440,8 +440,8 @@ Use these instead of reinventing them; each exists because a plain implementatio
 | Manager list + form state | `useManagerCRUD` | Removes ~150 lines of boilerplate per manager |
 
 Rules of thumb: a dialog must not be rendered *inside* a menu that unmounts when it closes
-(the dialog dies with it; this is how the PDF import button broke on phones, see
-`PdfImportButton`); and never call `setState` then immediately `requestSubmit()` expecting the
+(the dialog dies with it; this is how the PDF import button broke on phones; the
+Add anything sheet avoids it by living in `useAddAnythingStore` at the app root); and never call `setState` then immediately `requestSubmit()` expecting the
 new state.
 
 ## 11. Timezones and Dates

@@ -10,6 +10,7 @@ import FormModalFooter from '../shared/FormModalFooter';
 import FormSection from '../FormSection';
 import LocationSearchMap from '../LocationSearchMap';
 import MarkdownEditor from '../MarkdownEditor';
+import StarRating from '../ui/StarRating';
 
 interface PlaceFormModalProps {
   tripId: number;
@@ -19,6 +20,8 @@ interface PlaceFormModalProps {
   onClose: () => void;
   /** Called with the saved place, after the lists were refreshed. */
   onSaved?: (place: Location) => void;
+  /** Fields to start a new place with (a spot found on the user's recorded route). Ignored when editing. */
+  initial?: Partial<Pick<PlaceFields, 'name' | 'address' | 'city' | 'countryCode' | 'latitude' | 'longitude'>>;
 }
 
 interface PlaceFields {
@@ -33,6 +36,8 @@ interface PlaceFields {
   openingHours: string;
   notes: string;
   isFavorite: boolean;
+  /** 1-5, or null when not rated. */
+  rating: number | null;
   excludeFromMap: boolean;
 }
 
@@ -47,11 +52,12 @@ const EMPTY_FIELDS: PlaceFields = {
   openingHours: '',
   notes: '',
   isFavorite: false,
+  rating: null,
   excludeFromMap: false,
 };
 
-function fieldsFromPlace(place: Location | null): PlaceFields {
-  if (!place) return EMPTY_FIELDS;
+function fieldsFromPlace(place: Location | null, initial?: PlaceFormModalProps['initial']): PlaceFields {
+  if (!place) return initial ? { ...EMPTY_FIELDS, ...initial } : EMPTY_FIELDS;
   return {
     name: place.name,
     address: place.address ?? '',
@@ -63,6 +69,7 @@ function fieldsFromPlace(place: Location | null): PlaceFields {
     openingHours: place.openingHours ?? '',
     notes: place.notes ?? '',
     isFavorite: place.isFavorite,
+    rating: place.rating ?? null,
     excludeFromMap: place.excludeFromMap,
   };
 }
@@ -72,8 +79,8 @@ function fieldsFromPlace(place: Location | null): PlaceFields {
  * "exclude from map". Used from the Places view to edit a place or to save one that no item points
  * at yet. (It is the form the standalone Places list used.)
  */
-export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved }: PlaceFormModalProps) {
-  const [fields, setFields] = useState<PlaceFields>(() => fieldsFromPlace(place));
+export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved, initial }: PlaceFormModalProps) {
+  const [fields, setFields] = useState<PlaceFields>(() => fieldsFromPlace(place, initial));
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { isSubmitting, run } = useSubmitLock();
   // The last name filled in from the map or a search result: a later pick may replace it, but never
@@ -92,9 +99,11 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
   // Start from the place being edited (or an empty form) each time the modal opens.
   useEffect(() => {
     if (isOpen) {
-      setFields(fieldsFromPlace(place));
+      setFields(fieldsFromPlace(place, initial));
       autoFilledNameRef.current = null;
     }
+    // `initial` is read when the modal opens; a new object each render must not reset the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, place]);
 
   const set = <K extends keyof PlaceFields>(key: K, value: PlaceFields[K]) =>
@@ -145,6 +154,9 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
           openingHours: fields.openingHours.trim() || null,
           notes: fields.notes || undefined,
           isFavorite: fields.isFavorite,
+          // Only a rating the user changed here (null clears it): the form may hold an older one
+          // than the place has now, and saving must not put it back.
+          ...(fields.rating !== (place.rating ?? null) ? { rating: fields.rating } : {}),
           excludeFromMap: fields.excludeFromMap,
         });
         toast.success('Place updated');
@@ -160,6 +172,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
           categoryId: fields.categoryId,
           openingHours: fields.openingHours.trim() || undefined,
           notes: fields.notes || undefined,
+          rating: fields.rating,
           excludeFromMap: fields.excludeFromMap,
         });
         if (fields.isFavorite) {
@@ -333,6 +346,29 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
             <label htmlFor="place-favorite" className="text-sm font-medium text-charcoal dark:text-warm-gray">
               Favorite
             </label>
+          </div>
+
+          <div>
+            <span id="place-rating-label" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
+              Rating
+            </span>
+            <div className="flex items-center gap-2">
+              <StarRating
+                value={fields.rating ?? 0}
+                onChange={(value) => set('rating', value)}
+                labelledBy="place-rating-label"
+              />
+              {fields.rating !== null && (
+                <button
+                  type="button"
+                  onClick={() => set('rating', null)}
+                  className="text-sm text-primary-700 dark:text-gold hover:underline"
+                >
+                  Clear rating
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-0.5">Everyone on this trip can see it. It never shows on the public page.</p>
           </div>
 
           <div className="flex items-start gap-2 p-3 bg-gray-50 dark:bg-dusk-700/50 rounded-lg">

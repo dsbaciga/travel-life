@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import FormModal from '../FormModal';
@@ -12,6 +12,7 @@ import ManageItemTypesButton from './ManageItemTypesButton';
 import PlacePicker from '../PlacePicker';
 import TimezoneSelect from '../TimezoneSelect';
 import Icon, { type IconName } from '../ui/Icon';
+import Notice from '../ui/Notice';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
@@ -30,6 +31,9 @@ import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
+import { formatClockLabel, parseQuickTime } from '../../utils/quickAddParse';
+import { isTimedMealPlan } from '../../utils/quickCaptureParser';
+import { formatMinutes, suggestEnd } from '../../utils/suggestedDuration';
 import { chainedStayDefaults, chainedTransportDefaults, dayOfLocal } from '../../utils/itemChaining';
 import type { DeadlineEntityType } from '../../types/bookingDeadline';
 import { isTransportationType, type Transportation, type TransportationType } from '../../types/transportation';
@@ -93,6 +97,9 @@ const FORM_ID = 'chronicle-composer-form';
 
 /** The start time a new item opens with. A chained time only replaces it while it is untouched. */
 const DEFAULT_START_TIME = '10:00';
+
+/** The activity category a reservation is saved under (a default category every account starts with). */
+const DINING_CATEGORY = 'Dining';
 
 const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }> = [
   { id: 'activity', label: 'Activity', icon: 'activity' },
@@ -158,6 +165,11 @@ const ERROR_FIELD_IDS: Record<keyof ComposerErrors, string> = {
   arrival: 'composer-arrival-time',
 };
 
+/** "8:30 PM", or "7:30 PM to 9:30 PM" for a range. */
+function rangeLabel(start: string, end: string | null): string {
+  return end ? `${formatClockLabel(start)} to ${formatClockLabel(end)}` : formatClockLabel(start);
+}
+
 /** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
 function addDays(dayKey: string, days: number): string {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -199,6 +211,8 @@ export default function TripItemComposerModal({
 
   const { isSubmitting, run } = useSubmitLock();
   const addAnother = useSaveAndAddAnother();
+  // The time handed in by quick capture belongs to the first item of the run only.
+  const [capturedTimeSpent, setCapturedTimeSpent] = useState(false);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { data: places = [] } = usePlaces(tripId);
@@ -258,6 +272,16 @@ export default function TripItemComposerModal({
   const [arrivalTime, setArrivalTime] = useState('');
   const [arrivalTimezone, setArrivalTimezone] = useState('');
   const [errors, setErrors] = useState<ComposerErrors>({});
+  // Reading a time out of the title (see utils/quickAddParse). `timeTouched` is set once the user
+  // edits the Time field themselves, after which the title never changes it. `dismissedPhrase` is the
+  // title phrase the user turned the suggestion off for.
+  const [timeTouched, setTimeTouched] = useState(false);
+  const [dismissedPhrase, setDismissedPhrase] = useState<string | null>(null);
+  // The phrase the user switched to its evening reading ("8:30" to 8:30 PM). Only holds while that phrase stays.
+  const [eveningPhrase, setEveningPhrase] = useState<string | null>(null);
+  const [endSuggestionOff, setEndSuggestionOff] = useState(false);
+  // What the Time and End fields held before the title filled them, so removing the phrase puts them back.
+  const titleApplied = useRef<{ prevTime: string; prevEnd: string; setEnd: boolean } | null>(null);
   // Bumped whenever the form is reset, so the "clean" baseline is taken from the reset values.
   const [baselineTick, setBaselineTick] = useState(0);
 
@@ -342,7 +366,7 @@ export default function TripItemComposerModal({
         setTimezone(chained.startTimezone);
         chainedValues.current.timezone = chained.startTimezone;
       }
-      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
+      if (!initialTime && now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
         const chainedTime = chained.departureLocal.slice(11, 16);
         setTime(chainedTime);
         chainedValues.current.time = chainedTime;
@@ -358,7 +382,7 @@ export default function TripItemComposerModal({
         setTimezone(chained.timezone);
         chainedValues.current.timezone = chained.timezone;
       }
-      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
+      if (!initialTime && now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
         const checkIn = chained.checkInLocal.slice(11, 16);
         const checkOutOn = dayOfLocal(chained.checkOutLocal);
         const checkOutAt = chained.checkOutLocal.slice(11, 16);
@@ -374,7 +398,11 @@ export default function TripItemComposerModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setItemType(initialType);
+    // A meal is a log of food eaten and has no time, so a captured "dinner 8:30" with no price is a
+    // booking: open it as a dining activity, as "Save as a reservation" would, and keep the time.
+    const isBooking = isTimedMealPlan({ type: initialType, time: initialTime, cost: initialCost });
+    const openType = isBooking ? 'activity' : initialType;
+    setItemType(openType);
     if (dayKey) {
       setDate(dayKey);
       setCheckOutDate(addDays(dayKey, 1));
@@ -386,6 +414,7 @@ export default function TripItemComposerModal({
     setSecondary('');
     setCost(initialCost !== undefined ? String(initialCost) : '');
     setTime(initialTime || DEFAULT_START_TIME);
+    setCapturedTimeSpent(false);
     setCheckOutTime('11:00');
     setTransportType(initialTransportType || 'flight');
     setLodgingType('hotel');
@@ -400,7 +429,7 @@ export default function TripItemComposerModal({
     setCurrencyDefaulted(false);
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(initialType));
+    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(openType));
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
@@ -409,14 +438,19 @@ export default function TripItemComposerModal({
     setAlsoCreatePlace(false);
     setShowMore(false);
     setTimezone('');
-    setCategory('');
+    setCategory(isBooking ? DINING_CATEGORY : '');
     setReference('');
     setArrivalDate('');
     setArrivalTime('');
     setArrivalTimezone('');
     setErrors({});
+    setTimeTouched(false);
+    setDismissedPhrase(null);
+    setEveningPhrase(null);
+    setEndSuggestionOff(false);
+    titleApplied.current = null;
     chainOpenId.current += 1;
-    applyChain(initialType, {
+    applyChain(openType, {
       title: initialTitle,
       placeId: null,
       date: dayKey ?? todayKey(),
@@ -516,6 +550,95 @@ export default function TripItemComposerModal({
   // "No day yet" only applies to the types that can wait unscheduled.
   const skipDay = noDay && CAN_SKIP_DAY.includes(itemType);
 
+  // A time typed into the title ("Dinner at 8pm") fills the Time field, until the user edits that
+  // field themselves. The phrase is taken out of the saved title, never out of the title box.
+  const timedType =
+    itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging' || itemType === 'custom';
+  const endable = itemType === 'activity' || itemType === 'custom';
+  const parsedTitle = useMemo(() => parseQuickTime(title), [title]);
+  const quickRead =
+    parsedTitle &&
+    timedType &&
+    !skipDay &&
+    !(endable && allDay) &&
+    !timeTouched &&
+    // A time handed in (quick capture) was read already: the title reader must not change it again.
+    // That holds for the first item only; after "Save and add another" the next title is read afresh.
+    !(initialTime && !capturedTimeSpent) &&
+    dismissedPhrase !== parsedTitle.phrase
+      ? parsedTitle
+      : null;
+  // The evening switch applies to the phrase it was made for, and clears when the phrase changes.
+  const eveningOn = Boolean(quickRead?.alternate) && eveningPhrase === quickRead?.phrase;
+  const quick =
+    quickRead && quickRead.alternate && eveningOn
+      ? { ...quickRead, start: quickRead.alternate.start, end: quickRead.alternate.end }
+      : quickRead;
+  useEffect(() => {
+    if (eveningPhrase !== null && parsedTitle?.phrase !== eveningPhrase) setEveningPhrase(null);
+  }, [eveningPhrase, parsedTitle?.phrase]);
+  const quickStart = quick?.start;
+  const quickEnd = endable ? (quick?.end ?? null) : null;
+  const cleanTitle = (quick ? quick.title : title).trim();
+
+  useEffect(() => {
+    const applied = titleApplied.current;
+    if (quickStart) {
+      const state = applied ?? { prevTime: time, prevEnd: endTime, setEnd: false };
+      titleApplied.current = state;
+      setTime(quickStart);
+      if (quickEnd) {
+        setEndTime(quickEnd);
+        state.setEnd = true;
+      } else if (state.setEnd) {
+        setEndTime(state.prevEnd);
+        state.setEnd = false;
+      }
+    } else if (applied) {
+      // The phrase left the title (or was undone): put the fields back as they were.
+      setTime(applied.prevTime);
+      if (applied.setEnd) setEndTime(applied.prevEnd);
+      titleApplied.current = null;
+    }
+    // Reads the current field values only when first applying; it runs when the parsed time changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickStart, quickEnd]);
+
+  // A meal with a time in its title (or on a day still to come) is really a booking: offer the switch.
+  // Without a time in the title, only a meal on a later day reads as one to book: a meal logged
+  // today is usually one already eaten.
+  const mealTime = itemType === 'food' && !skipDay ? parsedTitle : null;
+  const offerReservation =
+    itemType === 'food' &&
+    !skipDay &&
+    Boolean(title.trim() || placeId != null) &&
+    (Boolean(mealTime) || (Boolean(date) && date > todayKey()));
+
+  // A suggested end time. It is only a suggestion until accepted, since other features read a saved end as fact.
+  const placeMinutes = placeId != null ? (places.find((p) => p.id === placeId)?.visitDurationMinutes ?? null) : null;
+  const endSuggestion =
+    endable && !skipDay && !allDay && time && !endTime && !endSuggestionOff
+      ? suggestEnd(time, { placeMinutes, category: itemType === 'activity' ? category : '' })
+      : null;
+
+  /** Meals are a log of food eaten, so a booking becomes a dining activity, carrying over what was typed. */
+  const saveAsReservation = () => {
+    const keepPlace = placeId;
+    const fromTitle = mealTime;
+    changeType('activity');
+    setPlaceId(keepPlace);
+    setCategory(DINING_CATEGORY);
+    if (fromTitle) {
+      setTitle(fromTitle.title);
+      setTime(fromTitle.start);
+      setEndTime(fromTitle.end ?? '');
+      setTimeTouched(true);
+    } else {
+      // The meal had no time; the booking needs one.
+      window.setTimeout(() => document.getElementById('composer-time')?.focus(), 0);
+    }
+  };
+
   // Switching type keeps what every type shares (title, notes, day, time, currency) and clears the
   // fields that only meant something for the previous type.
   const changeType = (next: ComposerItemType) => {
@@ -592,6 +715,12 @@ export default function TripItemComposerModal({
     setArrivalTime('');
     setAlsoCreatePlace(false);
     setErrors({});
+    // The time stays for the next item, as it always has; the title that gave it is gone.
+    titleApplied.current = null;
+    setTimeTouched(false);
+    setDismissedPhrase(null);
+    setEveningPhrase(null);
+    setEndSuggestionOff(false);
     // The next leg or stay follows the one just saved.
     chainOpenId.current += 1;
     applyChain(itemType, { title: '', placeId: null, date, time, timezone });
@@ -647,7 +776,7 @@ export default function TripItemComposerModal({
     addAnother.beginSubmit();
 
     const found: ComposerErrors = {};
-    if (!title.trim()) found.title = 'Add a title to save this.';
+    if (!cleanTitle) found.title = 'Add a title to save this.';
     if (!skipDay && !date) found.date = 'Pick a day to save this.';
 
     // Times are read in the item's zone; they can only be compared once there is a day.
@@ -705,7 +834,7 @@ export default function TripItemComposerModal({
         // A place picked from the list wins over creating a new one.
         let locationId = placeId;
         if (alsoCreatePlace && !locationId && (itemType === 'activity' || itemType === 'lodging')) {
-          const place = await createPlaceNamed(title);
+          const place = await createPlaceNamed(cleanTitle);
           if (place) {
             locationId = place.id;
             // Pick it in the form too, so a retry after a failed save links this place
@@ -720,7 +849,7 @@ export default function TripItemComposerModal({
         if (itemType === 'activity') {
           const created = await activityService.createActivity({
             tripId,
-            name: title.trim(),
+            name: cleanTitle,
             ...(skipDay
               ? {}
               : {
@@ -742,7 +871,7 @@ export default function TripItemComposerModal({
           const created = await transportationService.createTransportation({
             tripId,
             type: transportType,
-            fromLocationName: title.trim(),
+            fromLocationName: cleanTitle,
             toLocationName: secondary.trim() || undefined,
             fromLocationId: placeId,
             toLocationId: endPlaceId,
@@ -759,7 +888,7 @@ export default function TripItemComposerModal({
           const created = await lodgingService.createLodging({
             tripId,
             type: lodgingType,
-            name: title.trim(),
+            name: cleanTitle,
             address: secondary.trim() || undefined,
             locationId,
             checkInDate: isoStart,
@@ -776,7 +905,7 @@ export default function TripItemComposerModal({
           await customItemService.createCustomItem({
             tripId,
             typeId: customTypeId,
-            name: title.trim(),
+            name: cleanTitle,
             ...(skipDay
               ? {}
               : { startTime: isoStart, endTime: endIso, allDay: dayAllDay, timezone: zone }),
@@ -791,8 +920,8 @@ export default function TripItemComposerModal({
         } else if (itemType === 'food') {
           // The meal belongs to the selected day (a calendar date, not an instant).
           const meal = await foodLogService.createEntry(tripId, {
-            restaurantName: title.trim(),
-            dish: secondary.trim() || title.trim(),
+            restaurantName: cleanTitle,
+            dish: secondary.trim() || cleanTitle,
             rating,
             orderAgain,
             ...(skipDay ? {} : { date }),
@@ -808,7 +937,7 @@ export default function TripItemComposerModal({
           await queryClient.invalidateQueries({ queryKey: ['food-log'] });
         } else if (itemType === 'expense') {
           const created = await expenseService.createExpense(tripId, {
-            description: title.trim(),
+            description: cleanTitle,
             category: expenseCategory,
             amount: numericCost ?? 0,
             currency,
@@ -834,8 +963,8 @@ export default function TripItemComposerModal({
         } else if (itemType === 'journal') {
           await journalEntryService.createJournalEntry({
             tripId,
-            title: title.trim(),
-            content: notes.trim() || title.trim(),
+            title: cleanTitle,
+            content: notes.trim() || cleanTitle,
             entryDate: skipDay ? null : date,
             entryType: 'daily',
             locationId: placeId,
@@ -844,9 +973,10 @@ export default function TripItemComposerModal({
         }
 
         if (itemType !== 'expense') invalidatePlaces();
-        // Meals and expenses refresh everything that reads them: the Budget view, totals and settle-up.
+        // Every new item refreshes everything that reads it: the Chronicle, opening-hours checks,
+        // validation, the Budget view and totals. Meals and expenses also feed settle-up.
+        await invalidateTripItems(queryClient, tripId);
         if (itemType === 'food' || itemType === 'expense') {
-          await invalidateTripItems(queryClient, tripId);
           await queryClient.invalidateQueries({ queryKey: ['settle-up', tripId] });
         }
 
@@ -864,6 +994,7 @@ export default function TripItemComposerModal({
               : `Added to ${formatDateOnly(date) || date}`
         );
         if (addAnother.keepOpen()) {
+          setCapturedTimeSpent(true);
           resetFields();
           titleRef.current?.focus();
         } else {
@@ -921,7 +1052,11 @@ export default function TripItemComposerModal({
   const hasActivityEnd = itemType === 'activity' && !skipDay && Boolean(time) && !allDay;
   const hasActivityExtras = itemType === 'activity';
   const hasReference = itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging';
-  const showMoreDetails = hasZone || hasActivityEnd || hasActivityExtras || hasReference;
+  // The confirmation number sits in the main form for bookings (a dining activity, a leg, a stay),
+  // where it is the thing people reach for; any other activity keeps it under "More details".
+  const referenceUp =
+    hasReference && (itemType !== 'activity' || category.trim().toLowerCase() === DINING_CATEGORY.toLowerCase());
+  const showMoreDetails = hasZone || hasActivityEnd || hasActivityExtras || (hasReference && !referenceUp);
 
   const endTimeField = (
     <div>
@@ -934,6 +1069,7 @@ export default function TripItemComposerModal({
         value={endTime}
         disabled={supportsAllDay && allDay}
         onChange={(e) => {
+          if (titleApplied.current) titleApplied.current.setEnd = false;
           setEndTime(e.target.value);
           clearError('endTime');
         }}
@@ -942,6 +1078,22 @@ export default function TripItemComposerModal({
         aria-describedby={endTimeError['aria-describedby']}
       />
       <FieldError id="composer-end-time-error" message={errors.endTime} />
+    </div>
+  );
+
+  const referenceField = (
+    <div>
+      {/* An activity's booking reference is its own field; the label is the same for every type. */}
+      <label htmlFor="composer-reference" className={labelClass}>
+        Confirmation number
+      </label>
+      <input
+        id="composer-reference"
+        type="text"
+        value={reference}
+        onChange={(e) => setReference(e.target.value)}
+        className="input w-full"
+      />
     </div>
   );
 
@@ -1042,6 +1194,19 @@ export default function TripItemComposerModal({
             <FieldError id="composer-title-error" message={errors.title} />
           </div>
 
+          {offerReservation && (
+            <Notice tone="info">
+              <p>
+                {mealTime
+                  ? 'A meal is a log of what you ate. This looks like a booking.'
+                  : 'A meal is a log of what you ate. Booking a table for later?'}
+              </p>
+              <button type="button" className="btn-link-sm mt-1 min-h-[44px] sm:min-h-0" onClick={saveAsReservation}>
+                Save as a reservation
+              </button>
+            </Notice>
+          )}
+
           {/* Optional secondary field */}
           {secondaryLabel && (
             <div>
@@ -1089,7 +1254,7 @@ export default function TripItemComposerModal({
                 <div className="mt-2">
                   <AlsoCreatePlaceOption
                     id="composer-also-create-place"
-                    name={title}
+                    name={cleanTitle}
                     checked={alsoCreatePlace}
                     onChange={setAlsoCreatePlace}
                     disabled={isSubmitting}
@@ -1146,7 +1311,12 @@ export default function TripItemComposerModal({
                     type="time"
                     value={time}
                     disabled={supportsAllDay && allDay}
-                    onChange={(e) => setTime(e.target.value)}
+                    onChange={(e) => {
+                      // From here the time is the user's: the title no longer changes it.
+                      titleApplied.current = null;
+                      setTimeTouched(true);
+                      setTime(e.target.value);
+                    }}
                     aria-describedby="composer-zone-hint"
                     className="input w-full tabular-nums"
                   />
@@ -1187,6 +1357,65 @@ export default function TripItemComposerModal({
             <p id="composer-zone-hint" className="text-sm text-slate dark:text-dusk-400 -mt-2">
               Times are in {friendlyZoneLabel(zone)}.
             </p>
+          )}
+
+          {quick && (
+            <div
+              role="status"
+              className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-gray-200 bg-cream px-3 py-2 text-sm text-charcoal dark:border-dusk-700 dark:bg-navy-900 dark:text-warm-gray"
+            >
+              <Icon name="schedule" size={16} className="flex-shrink-0 text-teal-700 dark:text-teal-300" />
+              <span className="min-w-0">
+                <span className="font-semibold tabular-nums">{rangeLabel(quick.start, quickEnd)}</span>{' '}
+                from your title, set as the time.
+              </span>
+              {quickRead?.alternate && (
+                <button
+                  type="button"
+                  className="btn-link-sm min-h-[44px] sm:min-h-0"
+                  onClick={() => setEveningPhrase(eveningOn ? null : quickRead.phrase)}
+                >
+                  Make it{' '}
+                  {rangeLabel(
+                    eveningOn ? quickRead.start : quickRead.alternate.start,
+                    endable ? (eveningOn ? quickRead.end : quickRead.alternate.end) : null
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-link-sm min-h-[44px] sm:min-h-0"
+                onClick={() => setDismissedPhrase(quick.phrase)}
+              >
+                Undo
+              </button>
+            </div>
+          )}
+          {endSuggestion && (
+            <div
+              role="status"
+              className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-slate dark:border-dusk-600 dark:text-dusk-300"
+            >
+              <span className="min-w-0">
+                Suggested end: <span className="font-semibold tabular-nums">{formatClockLabel(endSuggestion.end)}</span>{' '}
+                ({formatMinutes(endSuggestion.minutes)}
+                {endSuggestion.source === 'place' ? ', from the place' : ''}). Not saved unless you add it.
+              </span>
+              <button
+                type="button"
+                className="btn-link-sm min-h-[44px] sm:min-h-0"
+                onClick={() => setEndTime(endSuggestion.end)}
+              >
+                Add end time
+              </button>
+              <button
+                type="button"
+                className="btn-link-sm min-h-[44px] sm:min-h-0"
+                onClick={() => setEndSuggestionOff(true)}
+              >
+                Dismiss
+              </button>
+            </div>
           )}
 
           {/* Transport arrival: optional, read in the arrival zone */}
@@ -1341,6 +1570,8 @@ export default function TripItemComposerModal({
             </div>
           )}
 
+          {referenceUp && referenceField}
+
           {/* Transport / lodging subtype + cost */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {itemType === 'transportation' && (
@@ -1481,21 +1712,7 @@ export default function TripItemComposerModal({
                     compact={false}
                   />
                 )}
-                {hasReference && (
-                  <div>
-                    {/* An activity's booking reference is its own field; the label is the same for every type. */}
-                    <label htmlFor="composer-reference" className={labelClass}>
-                      Confirmation number
-                    </label>
-                    <input
-                      id="composer-reference"
-                      type="text"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      className="input w-full"
-                    />
-                  </div>
-                )}
+                {hasReference && !referenceUp && referenceField}
               </div>
             </CollapsibleSection>
           )}

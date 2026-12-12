@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import BrandLogo from '../components/BrandLogo';
-import { useNavigate, Link } from 'react-router';
+import { useNavigate, useSearchParams, Link } from 'react-router';
+import { safeRedirectPath } from '../lib/authRedirect';
+import { redirectQuery } from '../lib/inviteRedirect';
 import {
   useAuthStore,
   useRegister,
@@ -21,6 +23,8 @@ export default function RegisterPage() {
   const error = useAuthError();
   const clearError = useClearAuthError();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirect');
 
   // SSO-only mode: registration happens at the identity provider, and the
   // backend refuses password registration anyway — send visitors to login.
@@ -59,7 +63,7 @@ export default function RegisterPage() {
     try {
       await register({ username, email, password });
       toast.success('Welcome to Travel Life.');
-      navigate('/dashboard');
+      navigate(safeRedirectPath(redirectTo));
     } catch {
       toast.error(useAuthStore.getState().error || "Couldn't create your account. Try again.");
     }
@@ -189,7 +193,7 @@ export default function RegisterPage() {
               <p className="text-center text-sm text-slate dark:text-warm-gray font-body">
                 Already have an account?{' '}
                 <Link
-                  to="/login"
+                  to={`/login${redirectQuery(redirectTo)}`}
                   className="text-primary-600 dark:text-sky font-semibold hover:text-accent-500 dark:hover:text-accent-400 transition-colors underline decoration-2 underline-offset-2"
                 >
                   Sign in

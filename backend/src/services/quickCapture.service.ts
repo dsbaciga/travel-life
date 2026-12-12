@@ -1,5 +1,6 @@
 import logger from '../config/logger';
 import { llmService } from './llm.service';
+import { sanitizeForPrompt, stripHtml } from '../security/promptSafety';
 
 export type QuickCaptureItemType =
   | 'activity'
@@ -124,6 +125,15 @@ export function parseLlmQuickCaptureReply(reply: string): LlmQuickCaptureParsed 
   return parsed;
 }
 
+/**
+ * The user's text as it goes into the prompt: control bytes and tags removed (as the other LLM
+ * services do), and any stray angle bracket dropped, so the text can never close or fake the
+ * <quick_capture> tag that fences it.
+ */
+export function sanitizeQuickCaptureText(text: string): string {
+  return stripHtml(sanitizeForPrompt(text)).replace(/[<>]/g, '').trim().slice(0, 500);
+}
+
 class QuickCaptureService {
   async parseWithLlm(
     userId: number,
@@ -137,7 +147,7 @@ class QuickCaptureService {
     const contextLines = [
       input.todayKey ? `todayKey: ${input.todayKey}` : null,
       input.defaultCurrency ? `defaultCurrency: ${input.defaultCurrency}` : null,
-      `<quick_capture>\n${input.text.slice(0, 500)}\n</quick_capture>`,
+      `<quick_capture>\n${sanitizeQuickCaptureText(input.text)}\n</quick_capture>`,
     ]
       .filter(Boolean)
       .join('\n');

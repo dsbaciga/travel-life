@@ -5,6 +5,7 @@ import activityService from '../../services/activity.service';
 import entityLinkService from '../../services/entityLink.service';
 import { isPlanBLink, PLAN_B_LINK_NOTE } from '../../utils/chroniclePlanB';
 import { getApiErrorMessage } from '../../lib/errors';
+import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import Icon from '../ui/Icon';
 
 interface PlanBBackupFieldProps {
@@ -21,6 +22,7 @@ export default function PlanBBackupField({ tripId, activityId }: PlanBBackupFiel
   const queryClient = useQueryClient();
   const selectId = useId();
   const [busy, setBusy] = useState(false);
+  const { canEdit } = useTripEditAccess(tripId);
 
   const { data: activities = [] } = useQuery({
     queryKey: ['activities', tripId],
@@ -41,7 +43,8 @@ export default function PlanBBackupField({ tripId, activityId }: PlanBBackupFiel
 
   const [open, setOpen] = useState(false);
 
-  if (unscheduledCandidates.length === 0 && !existingLink) {
+  // Linking a backup is an edit: a view-only member does not see the field.
+  if (!canEdit || (unscheduledCandidates.length === 0 && !existingLink)) {
     return null;
   }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import photoService from '../services/photo.service';
+import photoService, { type PhotoSortField, type PhotoSortOrder } from '../services/photo.service';
 import type { Photo } from '../types/photo';
 import { usePagedPagination } from './usePagedPagination';
 
@@ -31,8 +31,8 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
   const [filteredPhotos, setFilteredPhotos] = useState<Photo[]>([]);
 
   // Photo sorting state
-  const sortByRef = useRef<string>('date');
-  const sortOrderRef = useRef<string>('desc');
+  const sortByRef = useRef<PhotoSortField>('date');
+  const sortOrderRef = useRef<PhotoSortOrder>('desc');
 
   // `?photo=<id>` deep link (global search): opens that photo in the lightbox.
   const photoParam = searchParams.get('photo');
@@ -126,7 +126,7 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
   }, [tripId]);
 
   // Handle photo sort change
-  const handlePhotoSortChange = (sortBy: string, sortOrder: string) => {
+  const handlePhotoSortChange = (sortBy: PhotoSortField, sortOrder: PhotoSortOrder) => {
     sortByRef.current = sortBy;
     sortOrderRef.current = sortOrder;
 

@@ -741,6 +741,7 @@ export class TripService {
             visitDatetime: null,
             visitDurationMinutes: location.visitDurationMinutes,
             notes: location.notes,
+            rating: location.rating,
             // Opening hours and timezone describe the place itself, not the trip, so they
             // carry over to the copy unchanged.
             openingHours: location.openingHours,
@@ -769,6 +770,7 @@ export class TripService {
             visitDatetime: null,
             visitDurationMinutes: location.visitDurationMinutes,
             notes: location.notes,
+            rating: location.rating,
             // Opening hours and timezone describe the place itself, not the trip, so they
             // carry over to the copy unchanged.
             openingHours: location.openingHours,

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { asyncHandler } from '../http/asyncHandler';
 import { authenticate } from '../middleware/auth';
 import quickCaptureService from '../services/quickCapture.service';
 
@@ -29,7 +30,7 @@ const parseBodySchema = z.object({
 router.use(authenticate);
 router.use(quickCaptureLimiter);
 
-router.post('/parse', async (req: Request, res: Response) => {
+router.post('/parse', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user?.userId;
   if (!userId) {
     res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -44,6 +45,6 @@ router.post('/parse', async (req: Request, res: Response) => {
 
   const result = await quickCaptureService.parseWithLlm(userId, parsedBody.data);
   res.json({ status: 'success', data: result });
-});
+}));
 
 export default router;

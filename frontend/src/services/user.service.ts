@@ -29,6 +29,8 @@ export interface LlmSettingsResponse {
   llmBaseUrl: string | null;
   llmModel: string | null;
   llmConfigured: boolean;
+  /** Whether AI works for this user at all, counting a key set on the server. */
+  aiAvailable: boolean;
 }
 
 export interface UpdateLlmSettingsInput {

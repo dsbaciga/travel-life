@@ -112,10 +112,10 @@ describe('useTripPhotosWorkspace', () => {
     const { result } = renderWorkspace({ enabled: true });
     await waitFor(() => expect(result.current.workspace.filteredPhotos).toHaveLength(2));
     mocks.getPhotosByTrip.mockClear();
-    act(() => result.current.workspace.handlePhotoSortChange('name', 'asc'));
+    act(() => result.current.workspace.handlePhotoSortChange('caption', 'asc'));
     await waitFor(() =>
-      expect(mocks.getPhotosByTrip).toHaveBeenCalledWith(5, expect.objectContaining({ sortBy: 'name', sortOrder: 'asc' }))
+      expect(mocks.getPhotosByTrip).toHaveBeenCalledWith(5, expect.objectContaining({ sortBy: 'caption', sortOrder: 'asc' }))
     );
-    expect(result.current.workspace.sortBy).toBe('name');
+    expect(result.current.workspace.sortBy).toBe('caption');
   });
 });

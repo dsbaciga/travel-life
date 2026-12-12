@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
+import { tripInvitationLimiter } from '../middleware/rateLimit';
 import { collaborationController } from '../controllers/collaboration.controller';
 
 const router = Router();
@@ -58,6 +59,31 @@ router.get('/invitations/token/:token', collaborationController.getInvitationByT
  *         description: Unauthorized
  */
 router.get('/invitations', authenticate, collaborationController.getMyInvitations);
+
+/**
+ * @openapi
+ * /api/collaboration/invitations/token/{token}/accept:
+ *   post:
+ *     summary: Accept an invitation through its emailed token
+ *     description: Only works for the account whose email the invitation was sent to
+ *     tags: [Collaboration]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: token
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Invitation accepted (or already accepted); returns the collaborator with tripId
+ *       403:
+ *         description: Invitation belongs to a different email address
+ *       404:
+ *         description: Invitation not found
+ */
+router.post('/invitations/token/:token/accept', authenticate, collaborationController.acceptInvitationByToken);
 
 /**
  * @openapi
@@ -331,7 +357,7 @@ router.delete('/trips/:tripId/collaborators/:userId', authenticate, collaboratio
  *         description: Trip not found
  */
 router.get('/trips/:tripId/invitations', authenticate, collaborationController.getTripInvitations);
-router.post('/trips/:tripId/invitations', authenticate, collaborationController.sendInvitation);
+router.post('/trips/:tripId/invitations', authenticate, tripInvitationLimiter, collaborationController.sendInvitation);
 
 /**
  * @openapi
@@ -397,6 +423,6 @@ router.delete('/trips/:tripId/invitations/:invitationId', authenticate, collabor
  *       404:
  *         description: Trip or invitation not found
  */
-router.post('/trips/:tripId/invitations/:invitationId/resend', authenticate, collaborationController.resendInvitation);
+router.post('/trips/:tripId/invitations/:invitationId/resend', authenticate, tripInvitationLimiter, collaborationController.resendInvitation);
 
 export default router;

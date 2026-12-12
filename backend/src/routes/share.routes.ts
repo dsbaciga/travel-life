@@ -37,6 +37,10 @@ const router = Router();
  */
 router.get('/trips/:token', shareController.getPublicTrip);
 
+// Server-rendered Open Graph page for link-preview crawlers. The web server sends only
+// crawler User-Agents here (nginx.conf); people get the SPA.
+router.get('/share-preview/:token', shareController.getSharePreview);
+
 // Photo binaries for the shared trip. The /uploads static route requires
 // authentication, so local photos are streamed through these token-scoped
 // endpoints instead.

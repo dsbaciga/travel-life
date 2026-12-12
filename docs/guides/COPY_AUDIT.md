@@ -554,7 +554,6 @@ Files and lines:
 - `fe:components/LocationQuickAdd.tsx`: 106
 - `fe:components/LoyaltyProgramManager.tsx`: 217
 - `fe:components/OpenRouteServiceSettings.tsx`: 153
-- `fe:components/PdfUploadModal.tsx`: 137
 - `fe:components/PhraseBank.tsx`: 77
 - `fe:components/settings/IntegrationsSection.tsx`: 26
 - `fe:components/shared/FormModalFooter.tsx`: 81

@@ -47,4 +47,6 @@ export type OidcConfig = {
   passwordLoginDisabled: boolean;
   /** Self-service sign-up is closed (DISABLE_REGISTRATION); absent on older servers. */
   registrationDisabled?: boolean;
+  /** A first SSO sign-in creates the account; absent on older servers. */
+  autoProvision?: boolean;
 }

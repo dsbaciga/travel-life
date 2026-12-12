@@ -48,7 +48,8 @@ export default function TripDetailPage() {
 
   const [showTagsModal, setShowTagsModal] = useState(false);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
-  const [showShareModal, setShowShareModal] = useState(false);
+  // `?share=1` (from the trip edit form) opens Share trip straight away.
+  const [showShareModal, setShowShareModal] = useState(searchParams.get("share") === "1");
 
   const {
     trip,

@@ -19,7 +19,7 @@ import entityLinkService from '../../services/entityLink.service';
 import savedLinkService from '../../services/savedLink.service';
 import customItemService from '../../services/customItem.service';
 import bookingDeadlineService from '../../services/bookingDeadline.service';
-import journalEntryService, { type JournalDayDraft } from '../../services/journalEntry.service';
+import journalEntryService from '../../services/journalEntry.service';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
@@ -61,18 +61,17 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { findChronicleNextUp, findNowLinePosition } from '../../utils/chronicleNextUp';
-import { buildBlockConnectors } from '../../utils/chronicleConnectors';
 import { computeDayPacing } from '../../utils/chroniclePacing';
 import { findWeatherSwapSuggestions, type WeatherSwapSuggestion } from '../../utils/chroniclePlanB';
 import { buildDayRailSummaries } from '../../utils/chronicleDaySummary';
 import { buildRippleShiftPlan } from '../../utils/chronicleRippleShift';
 import { splitAlsoToday, CHRONICLE_TYPES } from './chronicleTypes';
 import ChronicleDraggable, { type ChronicleDragData } from './ChronicleDraggable';
-import ChronicleGapConnector from './ChronicleGapConnector';
 import ChronicleNowLine from './ChronicleNowLine';
 import ChroniclePacingBar from './ChroniclePacingBar';
 import ChronicleWeatherSwapBanner from './ChronicleWeatherSwapBanner';
@@ -90,7 +89,6 @@ import { getApiErrorMessage } from '../../lib/errors';
 import formatCurrency from '../../utils/formatCurrency';
 import AgendaMap from '../agenda/AgendaMap';
 import Modal from '../Modal';
-import PdfUploadModal from '../PdfUploadModal';
 import Icon from '../ui/Icon';
 import SegmentedControl from '../ui/SegmentedControl';
 import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
@@ -102,17 +100,25 @@ import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
+import DayDraftPanel from './DayDraftPanel';
+import { useAddAnythingStore } from '../../store/addAnythingStore';
+import { useDayDraftStore, useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
+import ChronicleRainNotice from './ChronicleRainNotice';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
+import { useGapRenderer } from './useGapRenderer';
+import { useGapExtras } from './useGapExtras';
+import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
+import { useOpeningChecks } from '../../hooks/useOpeningChecks';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
 import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
@@ -120,6 +126,7 @@ import TripItemComposerModal, { type ComposerItemType } from './TripItemComposer
 import { friendlyZoneLabel } from './chronicleOptions';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { useShowHomeTime } from './useShowHomeTime';
+import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
 
@@ -271,17 +278,64 @@ function GoHeroCard({
   );
 }
 
-function GoDayStreamWithNowLine({
+/** Stands in for the gap renderer while items are being selected. */
+const hideGapLines = (): React.ReactNode => null;
+
+/**
+ * The day's blocks with their gap lines. During Go on today it also keeps the 30 s clock tick
+ * that moves the Now-Line and dims finished items, so the rest of the page stays still.
+ * The Now-Line sits between two items; a gap line, when there is one, stays inside the next
+ * item's list entry directly above that item.
+ */
+function DayStreamWithTimeline({
   blocks,
-  connectors,
+  renderGap,
+  isGoToday,
   selectMode,
+  canEdit,
   tripTimezone,
   onCompose,
   renderRow,
 }: {
   blocks: ChronicleBlock[];
-  connectors: ReturnType<typeof buildBlockConnectors>;
+  renderGap: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => React.ReactNode;
+  isGoToday: boolean;
   selectMode: boolean;
+  /** The Now-Line's quick-add buttons are editing controls. */
+  canEdit: boolean;
+  tripTimezone: string;
+  onCompose: (type: ComposerItemType) => void;
+  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
+}) {
+  if (isGoToday) {
+    return (
+      <GoDayStream
+        blocks={blocks}
+        renderGap={renderGap}
+        selectMode={selectMode}
+        canEdit={canEdit}
+        tripTimezone={tripTimezone}
+        onCompose={onCompose}
+        renderRow={renderRow}
+      />
+    );
+  }
+  return <ChronicleBlockList blocks={blocks} renderGap={renderGap} renderRow={(block) => renderRow(block, false)} />;
+}
+
+function GoDayStream({
+  blocks,
+  renderGap,
+  selectMode,
+  canEdit,
+  tripTimezone,
+  onCompose,
+  renderRow,
+}: {
+  blocks: ChronicleBlock[];
+  renderGap: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => React.ReactNode;
+  selectMode: boolean;
+  canEdit: boolean;
   tripTimezone: string;
   onCompose: (type: ComposerItemType) => void;
   renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
@@ -296,74 +350,13 @@ function GoDayStreamWithNowLine({
   return (
     <ChronicleBlockList
       blocks={blocks}
+      renderGap={renderGap}
       renderRow={(block) => renderRow(block, nowPos.completedKeys.has(block.key))}
-      renderBetween={
-        selectMode
-          ? undefined
-          : (_prev, _next, index) => {
-              const conn = connectors[index];
-              return conn ? <ChronicleGapConnector connector={conn} /> : null;
-            }
-      }
       nowLineIndex={nowPos.insertBeforeIndex}
       renderNowLine={
         !selectMode
-          ? () => <ChronicleNowLine tripTimezone={tripTimezone} onCompose={onCompose} />
+          ? () => <ChronicleNowLine tripTimezone={tripTimezone} onCompose={canEdit ? onCompose : undefined} />
           : undefined
-      }
-    />
-  );
-}
-
-/**
- * Day stream wrapper that computes in-between connectors and, during Go phase on Today,
- * isolates the 30s clock tick needed for the live Now-Line and completed-row dimming.
- */
-function DayStreamWithTimeline({
-  blocks,
-  isGoToday,
-  selectMode,
-  tripTimezone,
-  onCompose,
-  renderRow,
-}: {
-  blocks: ChronicleBlock[];
-  isGoToday: boolean;
-  selectMode: boolean;
-  tripTimezone: string;
-  onCompose: (type: ComposerItemType) => void;
-  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
-}) {
-  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
-  const connectors = useMemo(
-    () => (selectMode ? [] : buildBlockConnectors(timed)),
-    [timed, selectMode]
-  );
-
-  if (isGoToday) {
-    return (
-      <GoDayStreamWithNowLine
-        blocks={blocks}
-        connectors={connectors}
-        selectMode={selectMode}
-        tripTimezone={tripTimezone}
-        onCompose={onCompose}
-        renderRow={renderRow}
-      />
-    );
-  }
-
-  return (
-    <ChronicleBlockList
-      blocks={blocks}
-      renderRow={(block) => renderRow(block, false)}
-      renderBetween={
-        selectMode
-          ? undefined
-          : (_prev, _next, index) => {
-              const conn = connectors[index];
-              return conn ? <ChronicleGapConnector connector={conn} /> : null;
-            }
       }
     />
   );
@@ -422,7 +415,6 @@ export default function TripChronicleView({
   const [mapScope, setMapScope] = useState<MapScope>('day');
   const [mapFullscreen, setMapFullscreen] = useState(false);
   const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
-  const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   // Browse by day (the stream), or one of the other views in its place: Places, Photos, Budget or
   // Essentials. The browse switch on desktop and the surface switch on a phone both pick it.
@@ -487,7 +479,12 @@ export default function TripChronicleView({
   const [inlineDirty, setInlineDirty] = useState(false);
   const inspectorDirty = sideDirty || inlineDirty;
   const [composerDirty, setComposerDirty] = useState(false);
-  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm);
+  const hasUnsavedDayDraft = useHasUnsavedDayDraft(trip.id);
+  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm, {
+    dirty: hasUnsavedDayDraft,
+    // Leaving on purpose drops the drafts, so they don't ask again or linger.
+    onDiscard: () => useDayDraftStore.getState().clearTripDrafts(trip.id),
+  });
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -495,9 +492,6 @@ export default function TripChronicleView({
   const [bulkMoveDay, setBulkMoveDay] = useState<string>('');
   const [isBulkBusy, setIsBulkBusy] = useState(false);
 
-  // AI day draft state
-  const [aiDraft, setAiDraft] = useState<JournalDayDraft | null>(null);
-  const [isDraftingAi, setIsDraftingAi] = useState(false);
 
   // Shared TanStack Query keys — zero duplicate fetches when switching layouts
   const locationLinksQuery = useQuery({
@@ -557,6 +551,7 @@ export default function TripChronicleView({
   };
 
   const weatherByDisplayKey = useTripWeather(trip.id);
+  const openingCheckFor = useOpeningChecks(trip.id);
 
   const resolveEntityTz = useMemo(
     () => (entityTz: string | null | undefined) => resolveTz(entityTz, trip.timezone),
@@ -685,7 +680,6 @@ export default function TripChronicleView({
   // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
   const daysSignature = days.join(',');
   useEffect(() => {
-    setAiDraft(null);
     setSelectedBulkKeys(new Set());
     setMobileInspectKey(null);
     setBulkMoveDay(daysSignature.split(',').find((d) => d && d !== selectedDay) ?? selectedDay);
@@ -763,6 +757,11 @@ export default function TripChronicleView({
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
   const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
+  const { canEdit: canEditTrip, isOwner: isTripOwner } = useTripEditAccess(trip.id);
+  const dayGapExtras = useGapExtras(trip.id, selectedDay, canEditTrip, phase);
+  // Selecting items is not the time for gap lines, Directions or ideas: no connectors, no requests.
+  const renderGapLines = useGapRenderer(selectMode ? undefined : trip.id, dayBlocks, dayGapExtras);
+  const renderDayGap = selectMode ? hideGapLines : renderGapLines;
 
   // Every day's blocks: the whole-trip view, the attention links and printing all read them. Built
   // once per data change (one pass per day), and only when one of those needs them.
@@ -868,20 +867,33 @@ export default function TripChronicleView({
   );
 
   const dayPacing = useMemo(() => computeDayPacing(dayBlocks), [dayBlocks]);
-  const weatherSwapSuggestion = useMemo<WeatherSwapSuggestion | null>(() => {
-    if (viewMode !== 'day' || (phase !== 'plan' && phase !== 'go')) return null;
-    const suggestions = findWeatherSwapSuggestions({
+  // Rain on a day has two surfaces: this Plan B swap banner (a rainy-day backup is linked to an
+  // outdoor activity) and ChronicleRainNotice (rain is likely and another day looks dry). Only one
+  // may speak for a day. THIS IS WHERE THAT IS DECIDED: when any swap suggestion exists for the
+  // day on screen, `swapSuggestionDays` holds that day and the rain notice skips it. It is built
+  // from every suggestion, dismissed or not, so dismissing the banner does not hand the day to the
+  // rain notice. Swapping is an edit, so a view-only member gets no suggestions here and the rain
+  // notice, which only points at a day, may speak.
+  const daySwapSuggestions = useMemo<WeatherSwapSuggestion[]>(() => {
+    if (!canEditTrip || viewMode !== 'day' || (phase !== 'plan' && phase !== 'go')) return [];
+    return findWeatherSwapSuggestions({
       dayBlocks,
       unscheduledBlocks,
       entityLinks: activityLinks,
       weather: weatherByDay[selectedDay],
     });
-    return (
-      suggestions.find(
+  }, [canEditTrip, viewMode, phase, dayBlocks, unscheduledBlocks, activityLinks, weatherByDay, selectedDay]);
+  const swapSuggestionDays = useMemo<ReadonlySet<string>>(
+    () => (daySwapSuggestions.length > 0 ? new Set([selectedDay]) : new Set<string>()),
+    [daySwapSuggestions, selectedDay]
+  );
+  const weatherSwapSuggestion = useMemo<WeatherSwapSuggestion | null>(
+    () =>
+      daySwapSuggestions.find(
         (s) => !dismissedWeatherSwaps.has(`${selectedDay}:${s.outdoor.entityId}:${s.backup.entityId}`)
-      ) ?? null
-    );
-  }, [viewMode, phase, dayBlocks, unscheduledBlocks, activityLinks, weatherByDay, selectedDay, dismissedWeatherSwaps]);
+      ) ?? null,
+    [daySwapSuggestions, dismissedWeatherSwaps, selectedDay]
+  );
 
   const handleWeatherSwap = useCallback(
     async (suggestion: WeatherSwapSuggestion) => {
@@ -1476,21 +1488,13 @@ export default function TripChronicleView({
         )
       );
     } finally {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
-      ]);
+      await invalidateTripItems(queryClient, trip.id);
       setIsBulkBusy(false);
     }
   };
 
   // Drag-to-day (desktop Plan phase) + per-day Day Rail telemetry
-  const dragToDayEnabled = isDesktop && phase === 'plan' && !selectMode && !inspectorDirty;
+  const dragToDayEnabled = canEditTrip && isDesktop && phase === 'plan' && !selectMode && !inspectorDirty;
   const [activeDrag, setActiveDrag] = useState<ChronicleDragData | null>(null);
   const dndSensors = useSensors(
     useSensor(PointerSensor, {
@@ -1520,18 +1524,32 @@ export default function TripChronicleView({
         else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
         else await expenseService.updateExpense(trip.id, patch.id, patch.data);
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
-      ]);
+      await invalidateTripItems(queryClient, trip.id);
     },
     [queryClient, trip.id]
   );
+
+  // What a screen reader hears while dragging: the item's title and the day's name, not dnd-kit's ids.
+  const dragAnnouncements = useMemo<Announcements>(() => {
+    const titleOf = (active: { data: { current?: unknown } }) =>
+      (active.data.current as ChronicleDragData | undefined)?.block.title || 'Item';
+    const dayOf = (over: { data: { current?: unknown } } | null) => {
+      const day = (over?.data.current as { targetDay?: string } | undefined)?.targetDay;
+      return day ? getDayLabel(day) : null;
+    };
+    return {
+      onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
+      onDragOver: ({ active, over }) => {
+        const day = dayOf(over);
+        return day ? `${titleOf(active)} is over ${day}.` : `${titleOf(active)} is not over a day.`;
+      },
+      onDragEnd: ({ active, over }) => {
+        const day = dayOf(over);
+        return day ? `Dropped ${titleOf(active)} on ${day}.` : `Dropped ${titleOf(active)}. It was not moved.`;
+      },
+      onDragCancel: ({ active }) => `Cancelled. ${titleOf(active)} was not moved.`,
+    };
+  }, [getDayLabel]);
 
   const handleChronicleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as ChronicleDragData | undefined;
@@ -1650,14 +1668,9 @@ export default function TripChronicleView({
         else if (b.entityType === 'custom') await customItemService.deleteCustomItem(b.entityId);
       }
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
+        invalidateTripItems(queryClient, trip.id),
+        // Meals are listed per trip by invalidateTripItems; this also refreshes the all-trips food log.
         queryClient.invalidateQueries({ queryKey: ['food-log'] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
       ]);
       toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
       setSelectedBulkKeys(new Set());
@@ -1667,37 +1680,6 @@ export default function TripChronicleView({
       toast.error(getApiErrorMessage(err, "Couldn't delete the selected items. Try again."));
     } finally {
       setIsBulkBusy(false);
-    }
-  };
-
-  const handleGenerateAiDraft = async () => {
-    if (isDraftingAi) return;
-    setIsDraftingAi(true);
-    try {
-      const draft = await journalEntryService.generateDayDraft(trip.id, selectedDay);
-      setAiDraft(draft);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't draft the day story. Try again."));
-    } finally {
-      setIsDraftingAi(false);
-    }
-  };
-
-  const handleSaveAiDraft = async () => {
-    if (!aiDraft) return;
-    try {
-      await journalEntryService.createJournalEntry({
-        tripId: trip.id,
-        title: aiDraft.title,
-        content: aiDraft.body,
-        entryDate: aiDraft.date,
-        entryType: 'daily',
-      });
-      await queryClient.invalidateQueries({ queryKey: ['journal', trip.id] });
-      toast.success('Saved AI draft to your journal');
-      setAiDraft(null);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't save the draft. Try again."));
     }
   };
 
@@ -1711,11 +1693,22 @@ export default function TripChronicleView({
     setScrollTarget({ day: selectedDay, key: block.key });
   };
 
+  const recordedRoute = useChronicleRecordedRoute({
+    tripId: trip.id,
+    userId,
+    mapScope,
+    selectedDay,
+    tripTimezone,
+    hasPins: agendaItems.some((item) => item.point !== null && item.number > 0),
+  });
+
   const renderActiveMap = (heightClass: string) => {
     if (mapScope === 'trip') {
       return (
         <Suspense fallback={<LoadingSpinner label="Loading the trip map…" className={heightClass} />}>
-          <TripMap transportations={transportation} height="100%" />
+          <TripMap transportations={transportation} height="100%">
+            {recordedRoute.layer}
+          </TripMap>
         </Suspense>
       );
     }
@@ -1732,7 +1725,9 @@ export default function TripChronicleView({
         activeKey={selectedBlock?.key ?? null}
         onSelect={handleSelectBlock}
         className="h-full"
-      />
+      >
+        {recordedRoute.layer}
+      </AgendaMap>
     );
   };
 
@@ -1747,6 +1742,7 @@ export default function TripChronicleView({
       dayKey={selectedDay}
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
+      openingCheck={block ? openingCheckFor(block) : undefined}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}
@@ -1803,6 +1799,8 @@ export default function TripChronicleView({
           <div className="h-[340px] overflow-hidden rounded-2xl border border-gray-200 dark:border-dusk-700 lg:h-[400px]">
             {renderActiveMap('h-full')}
           </div>
+
+          {recordedRoute.controls}
 
           {mapScope === 'day' && selectedBlock && (
             <div className="panel-tight flex items-center justify-between gap-2 text-sm">
@@ -1994,9 +1992,11 @@ export default function TripChronicleView({
           notes: [link.url, link.notes].filter(Boolean).join('\n'),
         })
       }
-      onImportPdf={() => setPdfUploadOpen(true)}
+      onImportBooking={() => useAddAnythingStore.getState().open({ tripId: trip.id })}
+      canImportBooking={isTripOwner}
       onOpenView={(section) => handleChangeBrowse('essentials', section)}
       onShare={onShare}
+      dayKey={selectedDay}
       attention={
         <ChronicleAttentionCard
           tripId={trip.id}
@@ -2012,12 +2012,13 @@ export default function TripChronicleView({
   );
 
   const addLabel = selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
-  const addButton = (
+  // Adding is an edit: a view-only member does not get the button.
+  const addButton = canEditTrip ? (
     <button type="button" onClick={() => openComposer('activity')} className="btn btn-primary btn-sm">
       <Icon name="add" size={16} />
       <span>{addLabel}</span>
     </button>
-  );
+  ) : null;
   // The side panel's tab on screen: on a phone the Map surface shows the map, on desktop the tabs pick.
   const activeContextTab: ContextTab = mobileSurface === 'map' ? 'map' : rightTab;
   const canJumpToToday = Boolean(todayKey && days.includes(todayKey) && todayKey !== selectedDay);
@@ -2242,6 +2243,7 @@ export default function TripChronicleView({
       {/* Main 3-pane workspace */}
       <DndContext
         sensors={dndSensors}
+        accessibility={{ announcements: dragAnnouncements }}
         onDragStart={handleChronicleDragStart}
         onDragEnd={handleChronicleDragEnd}
       >
@@ -2372,43 +2374,12 @@ export default function TripChronicleView({
 
             {viewMode === 'day' && phase === 'relive' && (
               <>
-                <div className="panel space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="eyebrow text-primary-700 dark:text-gold">
-                      {activeDayLabel} · {formatDateOnly(selectedDay)}
-                    </span>
-                    <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
-                    <button
-                      type="button"
-                      onClick={handleGenerateAiDraft}
-                      disabled={isDraftingAi}
-                      className="btn-ghost-sm"
-                    >
-                      <Icon name="sparkle" size={16} />
-                      {isDraftingAi ? 'Drafting…' : 'AI draft day story'}
-                    </button>
-                  </div>
-                  {aiDraft ? (
-                    <div className="space-y-2 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900">
-                      <div className="font-display text-lg font-semibold text-charcoal dark:text-white">
-                        {aiDraft.title}
-                      </div>
-                      <p className="journal-prose whitespace-pre-wrap text-charcoal dark:text-warm-gray">{aiDraft.body}</p>
-                      <div className="flex justify-end gap-2 pt-1">
-                        <button type="button" onClick={() => setAiDraft(null)} className="btn-ghost-sm">
-                          Discard
-                        </button>
-                        <button type="button" onClick={handleSaveAiDraft} className="btn btn-secondary btn-sm">
-                          Save to journal
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-slate dark:text-dusk-400">
-                      Everything from this day is below, or let AI write a first draft of the day&apos;s story.
-                    </p>
-                  )}
-                </div>
+                <DayDraftPanel tripId={trip.id} dayKey={selectedDay}>
+                  <span className="eyebrow text-primary-700 dark:text-gold">
+                    {activeDayLabel} · {formatDateOnly(selectedDay)}
+                  </span>
+                  <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+                </DayDraftPanel>
 
                 <DayPhotoStrip
                   tripId={trip.id}
@@ -2432,7 +2403,7 @@ export default function TripChronicleView({
             {/* Day pacing meter in Plan phase */}
             {viewMode === 'day' && phase === 'plan' && <ChroniclePacingBar pacing={dayPacing} />}
 
-            {/* Weather-aware Plan B swap suggestion */}
+            {/* Weather-aware Plan B swap suggestion. See daySwapSuggestions for how it and the rain notice share a day. */}
             {weatherSwapSuggestion && (
               <ChronicleWeatherSwapBanner
                 dayLabel={activeDayShortLabel}
@@ -2449,6 +2420,20 @@ export default function TripChronicleView({
                     return next;
                   })
                 }
+              />
+            )}
+
+            {isDaysView && phase === 'plan' && (
+              <ChronicleRainNotice
+                tripId={trip.id}
+                days={days}
+                weatherByDay={weatherByDay}
+                todayKey={todayKey}
+                activities={activities}
+                resolveEntityTz={resolveEntityTz}
+                getDayLabel={getDayLabel}
+                skipDays={swapSuggestionDays}
+                onGoToDay={requestDay}
               />
             )}
 
@@ -2478,6 +2463,11 @@ export default function TripChronicleView({
               <ChronicleTripStream
                 days={days}
                 blocksByDay={tripVisibleByDay}
+                gapBlocksByDay={allDayBlocks}
+                tripId={trip.id}
+                canEdit={canEditTrip}
+                phase={phase}
+                openingCheckFor={openingCheckFor}
                 overlapsByDay={tripOverlapsByDay}
                 todayKey={todayKey}
                 weatherByDay={weatherByDay}
@@ -2515,8 +2505,10 @@ export default function TripChronicleView({
             ) : (
               <DayStreamWithTimeline
                 blocks={visibleBlocks}
+                renderGap={renderDayGap}
                 isGoToday={phase === 'go' && selectedDay === todayKey}
                 selectMode={selectMode}
+                canEdit={canEditTrip}
                 tripTimezone={tripTimezone}
                 onCompose={openComposer}
                 renderRow={(block, dimmed) => (
@@ -2535,6 +2527,7 @@ export default function TripChronicleView({
                       tripTimezone={tripTimezone}
                       homeTimezone={homeTimeZone}
                       overlapsWith={dayOverlaps.get(block.key)}
+                      openingCheck={openingCheckFor(block)}
                       selectMode={selectMode}
                       onToggleSelect={toggleBulkKey}
                       dimmed={dimmed}
@@ -2679,13 +2672,6 @@ export default function TripChronicleView({
           />
         </Suspense>
       </Modal>
-
-      {/* PDF Booking Import Modal */}
-      <PdfUploadModal
-        isOpen={pdfUploadOpen}
-        onClose={() => setPdfUploadOpen(false)}
-        tripId={trip.id}
-      />
 
       <ConfirmDialogComponent />
       {/* Browser print (Ctrl+P): the print stylesheet hides everything but a print wrapper, so the

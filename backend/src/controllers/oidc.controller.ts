@@ -73,6 +73,8 @@ export const oidcController = {
         passwordLoginDisabled: config.auth.passwordLoginDisabled && config.oidc.enabled,
         // Lets the login page hide "create an account" when sign-up is closed.
         registrationDisabled: config.auth.registrationDisabled,
+        // Whether signing in with SSO creates an account for someone new (OIDC_AUTO_PROVISION).
+        autoProvision: config.oidc.enabled && config.oidc.autoProvision,
       },
     });
   }),

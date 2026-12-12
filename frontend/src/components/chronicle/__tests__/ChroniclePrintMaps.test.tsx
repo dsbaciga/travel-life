@@ -77,7 +77,8 @@ describe('ChroniclePrintable maps', () => {
     const tiles = Array.from(map.querySelectorAll<HTMLImageElement>('img.print-mini-map-tile'));
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) {
-      expect(tile.src).toMatch(/^https:\/\/a\.basemaps\.cartocdn\.com\/light_all\/\d+\/\d+\/\d+@2x\.png/);
+      // No CARTO key in tests, so the OpenStreetMap fallback: CARTO would answer with placeholders.
+      expect(tile.src).toMatch(/^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
       expect(tile.getAttribute('loading')).toBe('eager');
     }
     expect(container.querySelectorAll('.print-mini-map-image')).toHaveLength(1);

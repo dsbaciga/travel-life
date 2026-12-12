@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router';
+import { buildTripStoryUrl } from '../../utils/tripLinks';
 import type { Transportation } from '../../types/transportation';
 import type { WeatherDisplay } from '../../types/weather';
 import flightTrackingService from '../../services/flightTracking.service';
@@ -26,6 +28,8 @@ import type { TripStatusType } from '../../types/trip';
 import type { BookingRow } from '../../utils/nextBookings';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { LocalClock, TripCountdown, UpcomingBookingsList } from './ChronicleTripSummary';
+import TripWrapUpPanelEntry from '../trip-wrap-up/TripWrapUpPanelEntry';
+import FromYourRouteCard from './FromYourRouteCard';
 import ChronicleDraggable from './ChronicleDraggable';
 
 export interface ChroniclePhasePanelProps {
@@ -82,12 +86,16 @@ export interface ChroniclePhasePanelProps {
   noDayOpen: boolean;
   onNoDayOpenChange: (open: boolean) => void;
   onUseSavedLink: (link: SavedLink) => void;
-  onImportPdf: () => void;
+  onImportBooking: () => void;
+  /** Importing a booking is the trip owner's. */
+  canImportBooking?: boolean;
   /** Opens a section of the Chronicle's Essentials view (deadlines, emergency card, local norms). */
   onOpenView: (section: EssentialsSection) => void;
   onShare: () => void;
   /** Plan only: shown above the Triage tray (the "things need attention" card). */
   attention?: ReactNode;
+  /** Relive: the day on screen (YYYY-MM-DD), for the "From your route" card. */
+  dayKey?: string;
 }
 
 const cardClass = 'panel';
@@ -204,7 +212,7 @@ function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean 
       {unscheduled.length === 0 && links.length === 0 ? (
         <EmptyState.Compact
           icon="checklist"
-          message="Nothing with no day yet. Import a PDF or save a link to fill this tray."
+          message="Nothing with no day yet. Import a booking or save a link to fill this tray."
           className="py-3 text-sm"
         />
       ) : (
@@ -320,15 +328,17 @@ function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean 
 }
 
 function TriageTray(props: ChroniclePhasePanelProps) {
-  const { onImportPdf } = props;
+  const { onImportBooking } = props;
   return (
     <div className={`${cardClass} space-y-2.5`}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="eyebrow text-primary-700 dark:text-gold">Triage tray</h3>
-        <button type="button" onClick={onImportPdf} className="btn-link-sm">
-          <Icon name="add" size={16} />
-          Import PDF
-        </button>
+        {props.canImportBooking && (
+          <button type="button" onClick={onImportBooking} className="btn-link-sm">
+            <Icon name="add" size={16} />
+            Import booking
+          </button>
+        )}
       </div>
       <NoDayItems {...props} withSavedLinks />
       <div>
@@ -518,7 +528,7 @@ function PocketReference(props: ChroniclePhasePanelProps) {
   );
 }
 
-function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhasePanelProps) {
+function MemoriesCard({ tripId, totalPhotosCount, journalCount, onShare }: ChroniclePhasePanelProps) {
   return (
     <div className={`${cardClass} space-y-2.5 text-sm`}>
       <h3 className="eyebrow text-primary-700 dark:text-gold">Trip memories</h3>
@@ -528,8 +538,13 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
         <strong className="text-charcoal dark:text-white">{journalCount}</strong>{' '}
         {journalCount === 1 ? 'journal entry' : 'journal entries'}
       </div>
+      {tripId !== undefined && (
+        <Link to={buildTripStoryUrl(tripId)} className="btn btn-secondary btn-sm w-full">
+          Read the trip story
+        </Link>
+      )}
       <button type="button" onClick={onShare} className="btn btn-secondary btn-sm w-full">
-        Share trip story
+        Share trip
       </button>
     </div>
   );
@@ -577,7 +592,11 @@ export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
   }
   return (
     <div className="space-y-3">
+      {props.tripId !== undefined && props.dayKey && (
+        <FromYourRouteCard tripId={props.tripId} dayKey={props.dayKey} tripTimezone={props.tripTimezone} />
+      )}
       <MemoriesCard {...props} />
+      {props.tripId !== undefined && <TripWrapUpPanelEntry tripId={props.tripId} />}
       <NoDayDisclosure {...props} />
     </div>
   );

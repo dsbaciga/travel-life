@@ -48,7 +48,7 @@ const MobileBottomNav = memo(function MobileBottomNav() {
     enabled: !!user,
   });
   const inboxCount = (savedLinksInboxData?.count ?? 0) + (pendingCountData?.count ?? 0);
-  // PDFs still being read: the Inbox shows a spinner instead of a banner.
+  // Imports still being read: the Inbox shows a spinner instead of a banner.
   const readingPdfs = usePdfImportTrackerStore((state) => state.tracked.length);
 
   const isActive = (paths: string[]) =>
@@ -68,7 +68,7 @@ const MobileBottomNav = memo(function MobileBottomNav() {
         icon: React.ReactNode;
         label: string;
         badge?: number;
-        /** Something for this destination is in progress (a PDF being read). */
+        /** Something for this destination is in progress (a booking being read). */
         busy?: boolean;
         onClick?: () => void;
       }
@@ -104,7 +104,7 @@ const MobileBottomNav = memo(function MobileBottomNav() {
     },
     {
       kind: 'link',
-      path: '/saved-links',
+      path: '/inbox',
       icon: (
         <Icon name="savedLink" size={24} />
       ),
@@ -173,7 +173,7 @@ const MobileBottomNav = memo(function MobileBottomNav() {
                 <span className={`text-xs font-medium mt-1 ${active ? 'font-semibold' : ''}`}>
                   {item.label}
                   {badge > 0 && <span className="sr-only">, {badge} waiting</span>}
-                  {item.busy && <span className="sr-only">, reading a PDF</span>}
+                  {item.busy && <span className="sr-only">, reading a booking</span>}
                 </span>
               </Link>
             );

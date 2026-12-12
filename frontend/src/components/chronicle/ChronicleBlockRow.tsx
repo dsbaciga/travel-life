@@ -7,6 +7,8 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
+import { ChronicleHoursChip } from './ChronicleHoursChip';
+import type { ActivityOpeningCheck } from '../../types/openingCheck';
 import FlightStatusBadge from '../FlightStatusBadge';
 import { StarRatingDisplay } from '../ui/StarRating';
 import { useIsDesktop } from './useIsDesktop';
@@ -32,6 +34,8 @@ export interface ChronicleBlockRowProps {
   homeTimezone?: string | null;
   /** Other items this one overlaps with, for the overlap chip. */
   overlapsWith?: string[];
+  /** What the place's opening hours say about this visit, for the "Closed Mondays" chip. */
+  openingCheck?: ActivityOpeningCheck | null;
   /** Select mode: a checkbox in front of the row. */
   selectMode?: boolean;
   onToggleSelect?: (key: string) => void;
@@ -65,40 +69,40 @@ function rowTime(
 export function ChronicleBlockList({
   blocks,
   renderRow,
-  renderBetween,
+  renderGap,
   nowLineIndex = null,
   renderNowLine,
   className = 'space-y-2',
 }: {
   blocks: ChronicleBlock[];
   renderRow: (block: ChronicleBlock) => ReactNode;
-  /** Optional connector rendered between consecutive timed blocks (prev, next, index). */
-  renderBetween?: (prev: ChronicleBlock, next: ChronicleBlock, index: number) => ReactNode;
-  /** Optional index inside the timed list before which the Go-phase Now-Line renders. */
+  /**
+   * Drawn directly above a timed row: what happens between the item before it and this one, so
+   * rows that take no time (a hotel check-in) cannot sit between the connector and the item it
+   * leads to. Gets the keys of the timed rows on screen.
+   */
+  renderGap?: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => ReactNode;
+  /** Index in the timed list before which the Go-phase Now-Line renders. */
   nowLineIndex?: number | null;
   renderNowLine?: () => ReactNode;
   className?: string;
 }) {
   const { timed, alsoToday } = splitAlsoToday(blocks);
+  const timedKeys = new Set(timed.map((block) => block.key));
   const renderTimed = () => (
     <ul role="list" className="space-y-2">
       {timed.map((block, index) => (
         <Fragment key={block.key}>
-          {nowLineIndex === index && renderNowLine && (
-            <li role="presentation">{renderNowLine()}</li>
-          )}
+          {nowLineIndex === index && renderNowLine && <li role="presentation">{renderNowLine()}</li>}
+          {/* The gap stays inside this item's li, directly above the item it leads to, even when
+              the Now-Line sits just before it. */}
           <li className="space-y-2">
+            {renderGap?.(block, timedKeys)}
             {renderRow(block)}
-            {index < timed.length - 1 &&
-              renderBetween &&
-              nowLineIndex !== index + 1 &&
-              renderBetween(block, timed[index + 1], index)}
           </li>
         </Fragment>
       ))}
-      {nowLineIndex === timed.length && renderNowLine && (
-        <li role="presentation">{renderNowLine()}</li>
-      )}
+      {nowLineIndex === timed.length && renderNowLine && <li role="presentation">{renderNowLine()}</li>}
     </ul>
   );
   const renderUntimed = (list: ChronicleBlock[]) => (
@@ -136,6 +140,7 @@ export default function ChronicleBlockRow({
   tripTimezone,
   homeTimezone,
   overlapsWith,
+  openingCheck,
   selectMode = false,
   onToggleSelect,
   dimmed = false,
@@ -267,6 +272,7 @@ export default function ChronicleBlockRow({
                 <span className="tabular-nums">Confirmation number {block.confirmationNumber}</span>
               )}
               <ChronicleOverlapChip with={overlapsWith} />
+              <ChronicleHoursChip check={openingCheck} />
               <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
               <FlightStatusBadge flightTracking={block.flightTracking} compact />
             </div>

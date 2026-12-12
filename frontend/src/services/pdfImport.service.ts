@@ -1,5 +1,11 @@
 import axios from '../lib/axios';
-import type { PdfImport, PendingEntity } from '../types/pdfImport';
+import type {
+  AcceptAllRequest,
+  AcceptAllResult,
+  ImportTripSuggestion,
+  PdfImport,
+  PendingEntity,
+} from '../types/pdfImport';
 
 class PdfImportService {
   async uploadPdf(file: File, tripId?: number): Promise<PdfImport> {
@@ -10,6 +16,24 @@ class PdfImportService {
     }
     const response = await axios.post('/pdf-imports/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  }
+
+  /**
+   * Uploads a PDF, JPEG, PNG, WebP or HEIC booking for reading. Same endpoint as
+   * `uploadPdf`; the server decides by content which types it accepts and answers
+   * 415 for the rest.
+   */
+  async uploadFile(file: File, tripId?: number): Promise<PdfImport> {
+    return this.uploadPdf(file, tripId);
+  }
+
+  /** Sends pasted text (a booking email, say) for reading. At most 50,000 characters. */
+  async importText(text: string, tripId?: number): Promise<PdfImport> {
+    const response = await axios.post('/pdf-imports/text', {
+      text,
+      ...(tripId !== undefined ? { tripId } : {}),
     });
     return response.data;
   }
@@ -60,6 +84,21 @@ class PdfImportService {
 
   async rejectPendingEntity(id: number): Promise<void> {
     await axios.post(`/pdf-imports/pending/${id}/reject`);
+  }
+
+  /** Title and dates for "Create a trip from this", read from the import's pending items. */
+  async getTripSuggestion(importId: number): Promise<ImportTripSuggestion> {
+    const response = await axios.get(`/pdf-imports/${importId}/trip-suggestion`);
+    return response.data;
+  }
+
+  /**
+   * Accepts several pending items of one import into one trip (existing, or new
+   * from `newTrip`). Resolves with a result per item even when some failed.
+   */
+  async acceptAll(importId: number, body: AcceptAllRequest): Promise<AcceptAllResult> {
+    const response = await axios.post(`/pdf-imports/${importId}/accept-all`, body);
+    return response.data;
   }
 
   async reparseImport(id: number): Promise<void> {

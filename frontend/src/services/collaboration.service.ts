@@ -1,6 +1,7 @@
 import axios from '../lib/axios';
 import type {
   TripInvitation,
+  TripInvitationPreview,
   Collaborator,
   CollaboratorsResponse,
   SendInvitationInput,
@@ -25,8 +26,17 @@ const collaborationService = {
   /**
    * Get invitation details by token (for invite links)
    */
-  async getInvitationByToken(token: string): Promise<TripInvitation> {
+  async getInvitationByToken(token: string): Promise<TripInvitationPreview> {
     const response = await axios.get(`/invitations/token/${token}`);
+    return response.data;
+  },
+
+  /**
+   * Accept an invitation through its emailed token. Only works for the signed-in account whose
+   * email the invitation was sent to. Resolves to the collaborator, whose tripId is the trip.
+   */
+  async acceptInvitationByToken(token: string): Promise<Collaborator> {
+    const response = await axios.post(`/invitations/token/${token}/accept`);
     return response.data;
   },
 

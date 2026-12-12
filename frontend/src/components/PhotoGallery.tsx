@@ -2,7 +2,10 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Photo, PhotoAlbum } from "../types/photo";
 import { stripMarkdown } from "../utils/stripMarkdown";
-import photoService from "../services/photo.service";
+import photoService, {
+  type PhotoSortField,
+  type PhotoSortOrder,
+} from "../services/photo.service";
 import toast from "react-hot-toast";
 import { getFullAssetUrl } from "../lib/config";
 import { getAccessToken } from "../lib/axios";
@@ -28,16 +31,6 @@ const VIRTUAL_GRID_COLUMNS = 4;
 const VIRTUAL_ROW_HEIGHT = 260;
 /** Number of rows to render outside the visible area */
 const VIRTUAL_OVERSCAN = 3;
-
-/**
- * Sort fields the photos API accepts, mirroring the backend `PhotoSortBy`
- * enum. The value is forwarded verbatim as `sortBy`, and the query schema
- * rejects anything outside this set with a 400.
- */
-type PhotoSortField = "date" | "caption" | "created";
-
-/** Sort directions the photos API accepts. */
-type PhotoSortOrder = "asc" | "desc";
 
 function isPhotoSortField(value: string): value is PhotoSortField {
   return value === "date" || value === "caption" || value === "created";
@@ -132,7 +125,7 @@ interface PhotoGalleryProps {
   onLoadAllPhotos?: () => Promise<void>;
   currentAlbumId?: number | null;
   onPhotosRemovedFromAlbum?: () => void;
-  onSortChange?: (sortBy: string, sortOrder: string) => void;
+  onSortChange?: (sortBy: PhotoSortField, sortOrder: PhotoSortOrder) => void;
   /** Called after a favorite star change has been saved to the server. */
   onFavoriteChanged?: (photoId: number, isFavorite: boolean) => void;
   /**

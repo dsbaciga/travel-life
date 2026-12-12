@@ -5,8 +5,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripService from '../services/trip.service';
 import { EllipsisVerticalIcon } from './icons';
-import PdfImportButton from './PdfImportButton';
-import PdfUploadModal from './PdfUploadModal';
+import { useAddAnythingStore } from '../store/addAnythingStore';
+import { useTripEditAccess } from '../hooks/useTripEditAccess';
 import BulkImportModal from './BulkImportModal';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
@@ -47,13 +47,14 @@ export default function TripHeaderActions({
   variant = 'plain',
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
+  // Editing the trip's details is for people who can edit it; the server enforces the same.
+  const { canEdit, isOwner } = useTripEditAccess(tripId);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Which edge of the trigger the menu hangs from. The header wraps on
   // phones, so the trigger can sit at the left edge of the screen (below the
   // title) or at the right (beside it); a right-anchored menu opened from the
   // left edge ran off screen.
   const [menuAlign, setMenuAlign] = useState<'left' | 'right'>('right');
-  const [isPdfImportOpen, setIsPdfImportOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isOfflineDownloadOpen, setIsOfflineDownloadOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -105,19 +106,9 @@ export default function TripHeaderActions({
 
   const dialogs = (
     <>
-      {/* Launched from the menu, but rendered outside it: the menu's contents
-          unmount when it closes, and choosing an item closes it. A dialog owned
-          by something inside the menu was unmounted by the same tap that opened
-          it, so Import PDF did nothing on a phone. */}
-      {isPdfImportOpen && (
-        <PdfUploadModal
-          tripId={tripId}
-          isOpen={isPdfImportOpen}
-          onClose={() => setIsPdfImportOpen(false)}
-        />
-      )}
-
-      {/* Same reason as the PDF dialog above: owned here, outside the menu. */}
+      {/* Launched from the menu, but rendered outside it: the menu's contents unmount when it
+          closes, and choosing an item closes it. A dialog owned by something inside the menu was
+          unmounted by the same tap that opened it. */}
       {isCsvImportOpen && (
         <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
       )}
@@ -133,6 +124,9 @@ export default function TripHeaderActions({
       )}
     </>
   );
+
+  /** The Add anything sheet is mounted once at the app root; this just opens it with the trip picked. */
+  const importBooking = () => useAddAnythingStore.getState().open({ tripId });
 
   const openMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!isMenuOpen) {
@@ -154,10 +148,12 @@ export default function TripHeaderActions({
               <span className="hidden sm:inline">Share</span>
             </button>
           )}
-          <Link to={`/trips/${tripId}/edit`} className={compactButton} aria-label="Edit trip">
-            <Icon name="edit" size={16} className="flex-shrink-0 sm:hidden" />
-            <span className="hidden sm:inline">Edit trip</span>
-          </Link>
+          {canEdit && (
+            <Link to={`/trips/${tripId}/edit`} className={compactButton} aria-label="Edit trip">
+              <Icon name="edit" size={16} className="flex-shrink-0 sm:hidden" />
+              <span className="hidden sm:inline">Edit trip</span>
+            </Link>
+          )}
           <div className="relative flex-none" ref={menuRef}>
             <button
               type="button"
@@ -177,9 +173,11 @@ export default function TripHeaderActions({
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
                   Manage tags ({tagsCount})
                 </button>
-                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
-                  Import PDF
-                </button>
+                {isOwner && (
+                  <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+                    Import booking
+                  </button>
+                )}
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
                   Import CSV
                 </button>
@@ -226,15 +224,19 @@ export default function TripHeaderActions({
             role="menu"
             className={`absolute ${menuAlign === 'left' ? 'left-0' : 'right-0'} top-12 z-40 w-56 overflow-hidden rounded-xl border border-primary-100 bg-white shadow-xl dark:border-gold/20 dark:bg-navy-800`}
           >
-            <Link role="menuitem" to={`/trips/${tripId}/edit`} className={menuItemClasses} onClick={() => setIsMenuOpen(false)}>
-              Edit trip
-            </Link>
+            {canEdit && (
+              <Link role="menuitem" to={`/trips/${tripId}/edit`} className={menuItemClasses} onClick={() => setIsMenuOpen(false)}>
+                Edit trip
+              </Link>
+            )}
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
               Manage tags ({tagsCount})
             </button>
-            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
-              Import PDF
-            </button>
+            {isOwner && (
+              <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+                Import booking
+              </button>
+            )}
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
               Import CSV
             </button>
@@ -262,17 +264,24 @@ export default function TripHeaderActions({
       {/* Order: change the trip (edit, tags), bring things in (imports), send
           it out (share, offline copy; the page's export button follows this group). */}
       <div className="hidden sm:flex flex-row gap-2 flex-shrink-0">
-        <Link to={`/trips/${tripId}/edit`} className={inlineButton}>
-          <Icon name="edit" className="w-4 h-4 flex-shrink-0" />
-          Edit trip
-        </Link>
+        {canEdit && (
+          <Link to={`/trips/${tripId}/edit`} className={inlineButton}>
+            <Icon name="edit" className="w-4 h-4 flex-shrink-0" />
+            Edit trip
+          </Link>
+        )}
 
         <button type="button" onClick={onManageTags} className={inlineButton}>
           <Icon name="tag" className="w-4 h-4 flex-shrink-0" />
           Manage tags ({tagsCount})
         </button>
 
-        <PdfImportButton tripId={tripId} />
+        {isOwner && (
+          <button type="button" onClick={importBooking} className={inlineButton}>
+            <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
+            Import booking
+          </button>
+        )}
 
         <button type="button" onClick={() => setIsCsvImportOpen(true)} className={inlineButton}>
           <Icon name="upload" className="w-4 h-4 flex-shrink-0" />

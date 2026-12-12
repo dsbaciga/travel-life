@@ -16,6 +16,14 @@ export type JournalDayDraft = {
   truncated: boolean;
 };
 
+/** A draft introduction to a whole trip. Not saved anywhere. */
+export type TripIntroDraft = {
+  /** Markdown */
+  summary: string;
+  /** True when some entries were shortened to fit the prompt. */
+  truncated: boolean;
+};
+
 class JournalEntryService {
   async createJournalEntry(data: CreateJournalEntryInput): Promise<JournalEntry> {
     const response = await api.post('/journal', data);
@@ -46,6 +54,15 @@ class JournalEntryService {
    */
   async generateDayDraft(tripId: number, date: string): Promise<JournalDayDraft> {
     const response = await api.post<JournalDayDraft>(`/trips/${tripId}/ai/journal-day-draft`, { date });
+    return response.data;
+  }
+
+  /**
+   * Ask the AI for an introduction to the whole trip, written from its day entries. Returns text
+   * only; the server saves nothing. Needs edit access.
+   */
+  async generateTripIntro(tripId: number): Promise<TripIntroDraft> {
+    const response = await api.post<TripIntroDraft>(`/trips/${tripId}/ai/journal-summary`);
     return response.data;
   }
 

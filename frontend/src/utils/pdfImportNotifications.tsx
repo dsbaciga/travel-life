@@ -5,7 +5,7 @@ import { buildTripItemUrl, buildTripPlaceUrl } from './tripLinks';
 
 /** Inbox URL that opens the review dialog for one import. */
 export function pdfImportReviewPath(importId: number): string {
-  return `/saved-links?reviewImport=${importId}`;
+  return `/inbox?reviewImport=${importId}`;
 }
 
 /**
@@ -21,18 +21,18 @@ export function createdEntityPath(tripId: number, type: PendingEntityType, id: n
 export type BannerAction = { label: string; to: string } | { label: string; onClick: () => void };
 
 export interface BannerContent {
-  /** `working` shows a spinner: the PDF is still being read. */
+  /** `working` shows a spinner: the booking is still being read. */
   tone: 'success' | 'neutral' | 'error' | 'working';
   title: string;
   body: string;
   action?: BannerAction;
 }
 
-/** Shown while the model reads the PDF, replaced in place by the result banner. */
+/** Shown while the model reads the booking, replaced in place by the result banner. */
 export function describeImportInProgress(
   name: string,
   onCancel: () => void,
-  /** PDFs ahead of this one in the server's queue; 0 or absent = being read. */
+  /** imports ahead of this one in the server's queue; 0 or absent = being read. */
   queuePosition?: number | null
 ): BannerContent {
   const ahead = queuePosition ?? 0;
@@ -40,7 +40,7 @@ export function describeImportInProgress(
     return {
       tone: 'working',
       title: `Waiting to read ${name}`,
-      body: `${ahead} ${ahead === 1 ? 'PDF' : 'PDFs'} ahead of it. Follow it in your Inbox; we'll let you know when it's ready.`,
+      body: `${ahead} ${ahead === 1 ? 'import' : 'imports'} ahead of it. Follow it in your Inbox; we'll let you know when it's ready.`,
       action: { label: 'Cancel', onClick: onCancel },
     };
   }
@@ -62,7 +62,7 @@ export function describeFinishedImport(
       tone: 'neutral',
       title: `Still working on ${name}`,
       body: 'This is taking longer than usual. Anything it finds will appear in your Inbox.',
-      action: { label: 'Open inbox', to: '/saved-links' },
+      action: { label: 'Open inbox', to: '/inbox' },
     };
   }
 
@@ -85,7 +85,7 @@ export function describeFinishedImport(
       return {
         tone: 'neutral',
         title: `Nothing found in ${name}`,
-        body: 'No bookings could be read from this PDF.',
+        body: 'No bookings could be read from this.',
       };
     case 'PARSE_FAILED':
     default:

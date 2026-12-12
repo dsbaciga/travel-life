@@ -12,11 +12,9 @@ const quickCaptureService = {
     todayKey?: string;
     defaultCurrency?: string;
   }): Promise<QuickCaptureLlmResponse> {
-    const response = await axios.post<{ status: string; data: QuickCaptureLlmResponse }>(
-      '/quick-capture/parse',
-      input
-    );
-    return response.data.data;
+    // lib/axios unwraps the { status, data } envelope, so response.data is already the payload.
+    const response = await axios.post<QuickCaptureLlmResponse>('/quick-capture/parse', input);
+    return response.data;
   },
 };
 

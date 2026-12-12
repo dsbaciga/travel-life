@@ -3,9 +3,12 @@ import AppToaster from './components/AppToaster';
 import React, { useEffect, useState, Suspense } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
 import PdfImportWatcher from './components/PdfImportWatcher';
+import AddAnythingSheet from './components/AddAnythingSheet';
+import GlobalDropTarget from './components/GlobalDropTarget';
 import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
+import LegacyInboxRedirect from './components/LegacyInboxRedirect';
 import Navbar from './components/Navbar';
 import HomeTimezonePrompt from './components/HomeTimezonePrompt';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -81,11 +84,14 @@ function lazyWithRetry<T extends React.ComponentType<Record<string, unknown>>>(
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'));
 const AcceptInvitePage = lazyWithRetry(() => import('./pages/AcceptInvitePage'));
+const TripInvitePage = lazyWithRetry(() => import('./pages/TripInvitePage'));
 const PublicTripPage = lazyWithRetry(() => import('./pages/PublicTripPage'));
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
 const TripsPage = lazyWithRetry(() => import('./pages/TripsPage'));
 const TripFormPage = lazyWithRetry(() => import('./pages/TripFormPage'));
 const TripDetailPage = lazyWithRetry(() => import('./pages/TripDetailPage'));
+const TripStoryPage = lazyWithRetry(() => import('./pages/TripStoryPage'));
+const PublicTripStoryPage = lazyWithRetry(() => import('./pages/PublicTripStoryPage'));
 const AlbumDetailPage = lazyWithRetry(() => import('./pages/AlbumDetailPage'));
 const GlobalAlbumsPage = lazyWithRetry(() => import('./pages/GlobalAlbumsPage'));
 const CompanionsPage = lazyWithRetry(() => import('./pages/CompanionsPage'));
@@ -97,6 +103,7 @@ const TravelStatsPage = lazyWithRetry(() => import('./pages/TravelStatsPage'));
 const TripCalendarPage = lazyWithRetry(() => import('./pages/TripCalendarPage'));
 const ChecklistsPage = lazyWithRetry(() => import('./pages/ChecklistsPage'));
 const SavedLinksInboxPage = lazyWithRetry(() => import('./pages/SavedLinksInboxPage'));
+const ShareTargetPage = lazyWithRetry(() => import('./pages/ShareTargetPage'));
 const FoodLogPage = lazyWithRetry(() => import('./pages/FoodLogPage'));
 const YearInReviewPage = lazyWithRetry(() => import('./pages/YearInReviewPage'));
 const ChecklistDetailPage = lazyWithRetry(() => import('./pages/ChecklistDetailPage'));
@@ -118,11 +125,13 @@ const STATIC_ROUTE_TITLES: Record<string, string> = {
   '/companions': 'Companions — Travel Life',
   '/trip-calendar': 'Trip calendar — Travel Life',
   '/trip-series': 'Trip series — Travel Life',
-  '/saved-links': 'Inbox — Travel Life',
+  '/inbox': 'Inbox — Travel Life',
+  '/share-target': 'Add — Travel Life',
   '/settings': 'Settings — Travel Life',
   '/login': 'Sign in — Travel Life',
   '/register': 'Register — Travel Life',
   '/accept-invite': 'Accept invitation — Travel Life',
+  '/trip-invite': 'Trip invitation — Travel Life',
 };
 
 function resolveRouteTitle(pathname: string): string | null {
@@ -142,6 +151,12 @@ function resolveRouteTitle(pathname: string): string | null {
   }
   if (/^\/trip-series\/[^/]+$/.test(normalized)) {
     return 'Trip series — Travel Life';
+  }
+  if (/^\/trips\/[^/]+\/story$/.test(normalized)) {
+    return 'Trip story — Travel Life';
+  }
+  if (/^\/share\/[^/]+\/story$/.test(normalized)) {
+    return null; // PublicTripStoryPage names the trip
   }
   // TripDetailPage (/trips/:id) and PublicTripPage (/share/:token) set trip-specific titles
   if (/^\/trips\/[^/]+$/.test(normalized) || /^\/share\/[^/]+$/.test(normalized)) {
@@ -300,6 +315,8 @@ function App() {
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
           <PdfImportWatcher />
+          <AddAnythingSheet />
+          <GlobalDropTarget />
           <KeyboardShortcutsHelp />
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">
@@ -326,7 +343,9 @@ function App() {
               <Route path="/login" element={<ErrorBoundary><LoginPage /></ErrorBoundary>} />
               <Route path="/register" element={<ErrorBoundary><RegisterPage /></ErrorBoundary>} />
               <Route path="/accept-invite" element={<ErrorBoundary><AcceptInvitePage /></ErrorBoundary>} />
+              <Route path="/trip-invite" element={<ErrorBoundary><TripInvitePage /></ErrorBoundary>} />
               <Route path="/share/:token" element={<ErrorBoundary><PublicTripPage /></ErrorBoundary>} />
+              <Route path="/share/:token/story" element={<ErrorBoundary><PublicTripStoryPage /></ErrorBoundary>} />
               <Route
                 path="/dashboard"
                 element={
@@ -363,6 +382,16 @@ function App() {
                   <ProtectedRoute>
                     <ErrorBoundary>
                       <TripDetailPage />
+                    </ErrorBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/trips/:id/story"
+                element={
+                  <ProtectedRoute>
+                    <ErrorBoundary>
+                      <TripStoryPage />
                     </ErrorBoundary>
                   </ProtectedRoute>
                 }
@@ -487,8 +516,17 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              {/* Phone share-sheet landing; handles its own sign-in redirect so the payload survives it. */}
               <Route
-                path="/saved-links"
+                path="/share-target"
+                element={
+                  <ErrorBoundary>
+                    <ShareTargetPage />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/inbox"
                 element={
                   <ProtectedRoute>
                     <ErrorBoundary>
@@ -497,6 +535,8 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              {/* Old address of the Inbox; notifications and bookmarks still use it. */}
+              <Route path="/saved-links" element={<LegacyInboxRedirect />} />
               <Route
                 path="/checklists/:id"
                 element={

@@ -19,7 +19,7 @@ interface NavLinkEntry {
   onClick?: () => void;
   /** Optional count pill, e.g. unassigned saved links. Hidden when 0. */
   badge?: number;
-  /** Shows a small spinner: something here is in progress (a PDF being read). */
+  /** Shows a small spinner: something here is in progress (a booking being read). */
   busy?: boolean;
   /** Extra path prefixes that also mark this item active. */
   alsoActiveFor?: string[];
@@ -77,7 +77,7 @@ function NavLink({
             data-testid="nav-busy"
             className="ml-1.5 inline-block align-[-2px] w-3 h-3 rounded-full border-2 border-primary-600 dark:border-gold border-t-transparent animate-spin motion-reduce:animate-none"
             role="img"
-            aria-label="Reading a PDF"
+            aria-label="Reading a booking"
           />
         )}
       </span>
@@ -122,7 +122,7 @@ const Navbar = memo(function Navbar() {
     enabled: !!user,
   });
   const savedLinksInboxCount = savedLinksInboxData?.count ?? 0;
-  // PDFs still being read: the Inbox shows a spinner instead of a banner.
+  // Imports (PDFs, photos, pasted text) still being read: the Inbox shows a spinner instead of a banner.
   const readingPdfs = usePdfImportTrackerStore((state) => state.tracked.length);
 
   const handleLogout = () => {
@@ -224,7 +224,7 @@ const Navbar = memo(function Navbar() {
       ],
     },
     // Saved links waiting to be filed plus parsed bookings waiting for review.
-    { path: "/saved-links", label: "Inbox", badge: savedLinksInboxCount + pendingCount, busy: readingPdfs > 0 },
+    { path: "/inbox", label: "Inbox", badge: savedLinksInboxCount + pendingCount, busy: readingPdfs > 0 },
   ];
 
   return (
@@ -322,12 +322,12 @@ const Navbar = memo(function Navbar() {
 
           {/* Right Side: Quick Log + User Menu + Mobile Toggle */}
           <div className="flex items-center space-x-2">
-            {/* Desktop quick-capture button (CaptureSheet is also reachable from MobileBottomNav on phones) */}
+            {/* Log: opens the capture sheet. On phones the bottom bar has the same Log button. */}
             <button
               type="button"
               onClick={() => setShowCapture(true)}
               aria-haspopup="dialog"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
             >
               <Icon name="add" size={18} />
               <span>Log</span>

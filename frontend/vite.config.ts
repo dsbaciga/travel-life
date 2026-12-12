@@ -102,6 +102,35 @@ export default defineConfig({
             icons: [{ src: '/icons/icon-96.png', sizes: '96x96' }]
           }
         ],
+        // Appears in the phone's share sheet. The service worker (src/sw.ts) takes the
+        // POST, parks it and redirects into the app, where the user confirms.
+        // The path and limits live in src/utils/shareStash.ts.
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [
+              {
+                name: 'files',
+                accept: [
+                  'application/pdf',
+                  'image/jpeg',
+                  'image/png',
+                  'image/webp',
+                  'image/heic',
+                  'image/heif',
+                  'text/csv',
+                  '.pdf',
+                  '.csv',
+                ]
+              }
+            ]
+          }
+        },
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],

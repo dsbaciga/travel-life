@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import photoService from "../services/photo.service";
+import photoService, { type PhotoSortField, type PhotoSortOrder } from "../services/photo.service";
 import type { Photo } from "../types/photo";
 
 /** Query key prefix for server-filtered favorites lists (all scopes, sorts, pages). */
@@ -31,8 +31,8 @@ function pageNumbersFor(currentPage: number, totalPages: number): (number | "ell
 interface UseFavoritePhotosOptions {
   tripId: number;
   scope: FavoritesScope;
-  sortBy: string;
-  sortOrder: string;
+  sortBy: PhotoSortField;
+  sortOrder: PhotoSortOrder;
   /** The query only runs while the Favorites filter is on. */
   enabled: boolean;
 }

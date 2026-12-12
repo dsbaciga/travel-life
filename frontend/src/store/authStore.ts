@@ -4,6 +4,7 @@ import type { User, LoginInput, RegisterInput } from '../types/auth';
 import authService from '../services/auth.service';
 import { setAccessToken, registerAuthClearCallback } from '../lib/tokenManager';
 import { clearPersistedCache } from '../lib/queryPersister';
+import { useDayDraftStore } from './dayDraftStore';
 import { getQueryClient } from '../lib/queryClientSetup';
 import { offlineService } from '../services/offline.service';
 import offlineAuthService from '../services/offlineAuth.service';
@@ -76,6 +77,7 @@ async function clearCachedUserData(
     ['offline auth session', () => offlineAuthService.clearOfflineSession()],
     ['service worker caches', () => clearServiceWorkerCaches()],
     ['PDF imports in progress', () => usePdfImportTrackerStore.getState().clear()],
+    ['unsaved day drafts', () => useDayDraftStore.setState({ drafts: {} })],
   ];
 
   // The sync queue is unsynced *user work*, not a cache — the only copy of

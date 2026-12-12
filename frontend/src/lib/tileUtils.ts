@@ -61,6 +61,15 @@ export const CARTO_TILE_URLS = {
 } as const;
 
 /**
+ * Tiles for the small still maps (print sheet, trip story), which draw `<img>` tiles themselves.
+ * Same rule as `getMapTileConfig`: without a CARTO key every CARTO tile is an "API KEY REQUIRED"
+ * placeholder, so use OpenStreetMap.
+ */
+export const STILL_MAP_TILES = CARTO_KEY_QUERY
+  ? { url: CARTO_TILE_URLS.light.replace('.png', '@2x.png'), attribution: '© OpenStreetMap contributors © CARTO' }
+  : { url: OSM_TILE_URL, attribution: '© OpenStreetMap contributors' };
+
+/**
  * Average tile size in bytes (approximately 20KB for typical OSM tiles)
  */
 export const AVERAGE_TILE_SIZE_BYTES = 20 * 1024;

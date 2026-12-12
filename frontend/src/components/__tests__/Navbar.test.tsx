@@ -5,6 +5,7 @@
  * - NAV-001: The mobile menu opens and shows the links, Settings and Logout
  * - NAV-002: The drawer and its overlay are not inside the backdrop-blurred <nav>
  * - NAV-003: Choosing Settings or the overlay closes the menu
+ * - NAV-004: One desktop button, labelled Log, opens the capture sheet (no second Add button)
  *
  * NAV-002 is the regression guard. A backdrop-filter makes an element the
  * containing block for position:fixed descendants, so a drawer inside the nav is
@@ -86,5 +87,18 @@ describe('Navbar mobile menu', () => {
     expect(container.querySelector('div.fixed.inset-0')).not.toBeNull();
     fireEvent.click(container.querySelector('div.fixed.inset-0') as Element);
     expect(container.querySelector('div.fixed.inset-0')).toBeNull();
+  });
+});
+
+describe('Navbar capture button', () => {
+  it('NAV-004: has one Log button with a 44px minimum height and no Add button', () => {
+    renderNavbar();
+    // The tablet menu has its own Log entry; the top bar's desktop button is the one that shows from lg up.
+    const log = screen.getAllByRole('button', { name: 'Log' }).find((el) => el.className.includes('lg:inline-flex'));
+    expect(log).toBeDefined();
+    if (!log) return;
+    expect(log).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(log.className).toContain('min-h-[44px]');
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
   });
 });

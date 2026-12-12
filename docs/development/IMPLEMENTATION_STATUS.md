@@ -282,7 +282,7 @@ Version: v8.1.0
 - [x] PDF import and parsing services (`pdfImport.service.ts`, `pdfParser.service.ts`)
 - [x] LLM-powered extraction of bookings (flights, hotels, activities) from uploaded PDFs
 - [x] Pending entity review workflow (`PendingEntity` model)
-- [x] PDF import button, upload modal, and review modal UI (`PdfImportButton.tsx`, `PdfUploadModal.tsx`, `PdfReviewModal.tsx`)
+- [x] Booking import UI: the Add anything sheet (`AddAnythingSheet.tsx`) and the review modal (`PdfReviewModal.tsx`); the old PDF import button and upload modal were removed
 - [x] Replaces the previous email-import feature (removed in v5.4.0)
 
 ### Budget & Multi-Currency

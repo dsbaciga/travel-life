@@ -2,6 +2,7 @@ import { QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-qu
 import { useCallback, useContext } from 'react';
 import locationService from '../services/location.service';
 import type { Location } from '../types/location';
+import { openingChecksQueryKey } from './useOpeningChecks';
 
 /** Query key of a trip's places. Shared by the trip page, the place picker and the Places view. */
 export const placesQueryKey = (tripId: number) => ['locations', tripId] as const;
@@ -28,6 +29,8 @@ export function useInvalidatePlaces(tripId: number) {
   return useCallback(() => {
     void queryClient?.invalidateQueries({ queryKey: placesQueryKey(tripId) });
     void queryClient?.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) });
+    // Opening hours come from the place, so its checks are stale once the place changes.
+    void queryClient?.invalidateQueries({ queryKey: openingChecksQueryKey(tripId) });
   }, [queryClient, tripId]);
 }
 

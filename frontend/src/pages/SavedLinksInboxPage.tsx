@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { getApiErrorMessage } from "../lib/errors";
@@ -18,7 +19,9 @@ import BulkActionBar from "../components/BulkActionBar";
 import PageHeader from "../components/PageHeader";
 import PendingImportsPanel from "../components/PendingImportsPanel";
 import ImportsInProgressPanel from "../components/ImportsInProgressPanel";
-import EmptyState from "../components/EmptyState";
+import Icon from "../components/ui/Icon";
+import { useAddAnythingStore } from "../store/addAnythingStore";
+import { assignLinksToTrip, describeBulkAssign } from "../utils/savedLinkBulk";
 import { ListItemSkeleton } from "../components/SkeletonLoader";
 
 /** Matches the navbar badge's poll, so the list and the count agree. */
@@ -42,6 +45,8 @@ export default function SavedLinksInboxPage() {
   const [assigning, setAssigning] = useState<number | null>(null);
   const bulkSelection = useBulkSelection<SavedLink>();
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isBulkAssigning, setIsBulkAssigning] = useState(false);
+  const openAddAnything = useAddAnythingStore((state) => state.open);
 
   const { data: links, isLoading } = useQuery({
     queryKey: ["savedLinks", "inbox"],
@@ -126,6 +131,35 @@ export default function SavedLinksInboxPage() {
     }
   };
 
+  /** One PATCH per link; links that fail stay selected so the user can retry them. */
+  const handleBulkAssign = async (tripId: number) => {
+    const ids = bulkSelection.getSelectedIds();
+    const trip = trips?.find((candidate) => candidate.id === tripId);
+    if (ids.length === 0 || !trip) return;
+
+    setIsBulkAssigning(true);
+    try {
+      const outcome = await assignLinksToTrip(ids, tripId, (id, data) =>
+        savedLinkService.updateSavedLink(id, data),
+      );
+      const message = describeBulkAssign(outcome, trip.title);
+      if (outcome.failed.length === 0) {
+        toast.success(message);
+        bulkSelection.exitSelectionMode();
+      } else if (outcome.succeeded.length === 0) {
+        toast.error(message);
+      } else {
+        toast.error(message);
+        bulkSelection.selectAll(
+          (links ?? []).filter((link) => outcome.failed.includes(link.id)),
+        );
+      }
+      refreshData();
+    } finally {
+      setIsBulkAssigning(false);
+    }
+  };
+
   const handleBulkDelete = async () => {
     const ids = bulkSelection.getSelectedIds();
     if (ids.length === 0) return;
@@ -187,6 +221,11 @@ export default function SavedLinksInboxPage() {
       <PageHeader
         title="Inbox"
         subtitle="Saved links and imported bookings that aren't on a trip yet"
+        action={{
+          label: "Add anything",
+          icon: "upload",
+          onClick: () => openAddAnything(),
+        }}
       />
 
       <ImportsInProgressPanel />
@@ -244,11 +283,7 @@ export default function SavedLinksInboxPage() {
       {isLoading ? (
         <ListItemSkeleton count={3} />
       ) : !links || links.length === 0 ? (
-        <EmptyState
-          icon="savedLink"
-          message="Inbox is empty"
-          subMessage="Links you save without picking a trip will land here"
-        />
+        <InboxEmptyGuide onAdd={() => openAddAnything()} />
       ) : (
         <div className="space-y-4">
           {/* Inbox-wide actions. "Delete All Unassigned" stands apart from the
@@ -379,11 +414,104 @@ export default function SavedLinksInboxPage() {
           onExitSelectionMode={bulkSelection.exitSelectionMode}
           onBulkDelete={handleBulkDelete}
           isDeleting={isBulkDeleting}
+          customActions={
+            <select
+              className="input py-2 text-sm max-w-[12rem] sm:max-w-[16rem]"
+              value=""
+              disabled={isBulkAssigning || isBulkDeleting}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                if (value) void handleBulkAssign(value);
+              }}
+              aria-label="Assign selected links to a trip"
+            >
+              <option value="">
+                {isBulkAssigning ? "Moving…" : "Assign to trip…"}
+              </option>
+              {(trips ?? []).map((trip) => (
+                <option key={trip.id} value={trip.id}>
+                  {trip.title}
+                </option>
+              ))}
+            </select>
+          }
         />
       )}
 
       <ConfirmDialogComponent />
     </div>
     </div>
+  );
+}
+
+/** Shown when the Inbox has nothing in it: says what can land here and how. */
+function InboxEmptyGuide({ onAdd }: { onAdd: () => void }) {
+  const ways: Array<{ icon: "savedLink" | "pdf" | "smartphone" | "mail"; title: string; body: React.ReactNode }> = [
+    {
+      icon: "savedLink",
+      title: "Links",
+      body: "Paste an address above, or drop a link anywhere on the page. It lands here until you pick a trip.",
+    },
+    {
+      icon: "pdf",
+      title: "PDFs and photos",
+      body: "Drop a booking confirmation or a screenshot of one. Travel Life reads it and offers the details for you to accept.",
+    },
+    {
+      icon: "smartphone",
+      title: "Share from your phone",
+      body: "Install Travel Life to your home screen, then pick it from the share sheet in your browser, mail or photos app.",
+    },
+    {
+      icon: "mail",
+      title: "Forward an email",
+      body: (
+        <>
+          Forward a link to your inbox address.{" "}
+          <Link
+            to="/settings?tab=integrations"
+            className="font-medium underline text-primary-600 dark:text-gold"
+          >
+            Set up email forwarding
+          </Link>
+          .
+        </>
+      ),
+    },
+  ];
+  return (
+    <section className="card" aria-labelledby="inbox-empty-title">
+      <h2
+        id="inbox-empty-title"
+        className="font-display text-lg font-bold text-charcoal dark:text-warm-gray"
+      >
+        Your Inbox is empty
+      </h2>
+      <p className="mt-1 text-sm text-slate dark:text-dusk-400">
+        Anything you save without choosing a trip waits here. Four ways to send it:
+      </p>
+      <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+        {ways.map((way) => (
+          <li key={way.title} className="flex gap-3">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-parchment text-primary-600 dark:bg-navy-900 dark:text-gold">
+              <Icon name={way.icon} size={22} />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-semibold text-charcoal dark:text-warm-gray">
+                {way.title}
+              </span>
+              <span className="block text-sm text-slate dark:text-dusk-400">
+                {way.body}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-5">
+        <button type="button" className="btn btn-primary" onClick={onAdd}>
+          Add anything
+        </button>
+      </div>
+    </section>
   );
 }

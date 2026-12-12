@@ -15,7 +15,7 @@ describe('describeFinishedImport', () => {
     expect(content.tone).toBe('success');
     expect(content.title).toBe('hotel.pdf is ready');
     expect(content.body).toBe('Found 2 bookings to review.');
-    expect(content.action).toEqual({ label: 'Review', to: '/saved-links?reviewImport=7' });
+    expect(content.action).toEqual({ label: 'Review', to: '/inbox?reviewImport=7' });
   });
 
   it('uses the singular for one booking', () => {
@@ -35,7 +35,7 @@ describe('describeFinishedImport', () => {
     });
     expect(content.tone).toBe('error');
     expect(content.body).toContain('timeout of 300000ms');
-    expect(content.action).toMatchObject({ to: '/saved-links?reviewImport=7' });
+    expect(content.action).toMatchObject({ to: '/inbox?reviewImport=7' });
   });
 
   it('has no action when nothing was found', () => {
@@ -47,13 +47,13 @@ describe('describeFinishedImport', () => {
   it('points at the Inbox when polling gave up', () => {
     const content = describeFinishedImport('a.pdf', null);
     expect(content.title).toBe('Still working on a.pdf');
-    expect(content.action).toMatchObject({ to: '/saved-links' });
+    expect(content.action).toMatchObject({ to: '/inbox' });
   });
 });
 
 describe('deep links', () => {
   it('builds the inbox review path', () => {
-    expect(pdfImportReviewPath(12)).toBe('/saved-links?reviewImport=12');
+    expect(pdfImportReviewPath(12)).toBe('/inbox?reviewImport=12');
   });
 
   it('opens the created item in the Chronicle', () => {
@@ -69,17 +69,17 @@ describe('deep links', () => {
 describe('describeImportInProgress', () => {
   const noop = () => {};
 
-  it('says it is reading when the PDF has its turn', () => {
+  it('says it is reading when the import has its turn', () => {
     expect(describeImportInProgress('a.pdf', noop).title).toBe('Reading a.pdf…');
     expect(describeImportInProgress('a.pdf', noop, 0).title).toBe('Reading a.pdf…');
   });
 
-  it('says how many PDFs are ahead while it waits, and still offers Cancel', () => {
+  it('says how many imports are ahead while it waits, and still offers Cancel', () => {
     const one = describeImportInProgress('a.pdf', noop, 1);
     expect(one.title).toBe('Waiting to read a.pdf');
-    expect(one.body).toMatch(/^1 PDF ahead of it\./);
+    expect(one.body).toMatch(/^1 import ahead of it\./);
     expect(one.action).toMatchObject({ label: 'Cancel' });
-    expect(describeImportInProgress('a.pdf', noop, 3).body).toMatch(/^3 PDFs ahead of it\./);
+    expect(describeImportInProgress('a.pdf', noop, 3).body).toMatch(/^3 imports ahead of it\./);
   });
 });
 

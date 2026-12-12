@@ -1,74 +1,77 @@
-import type { BlockConnector } from '../../utils/chronicleConnectors';
-import { formatGapMinutes, MIN_FREE_GAP_MINUTES } from '../../utils/chronicleConnectors';
-import { useUnits } from '../../hooks/useUnits';
+import type { ReactNode } from 'react';
 import DirectionsButton from '../DirectionsButton';
 import Icon from '../ui/Icon';
+import { haversineKm } from '../../utils/routePlanner';
+import {
+  SAME_PLACE_KM,
+  WALK_MAX_KM,
+  summarizeGap,
+  type DayGap,
+  type GapTone,
+  type TravelEstimate,
+} from '../../utils/dayGaps';
 
-interface ChronicleGapConnectorProps {
-  connector: BlockConnector;
+const TONE_CLASS: Record<GapTone, string> = {
+  quiet: 'text-slate dark:text-dusk-400',
+  tight: 'font-semibold text-amber-800 dark:text-amber-300',
+  impossible: 'font-semibold text-red-700 dark:text-red-300',
+};
+
+export interface ChronicleGapConnectorProps {
+  gap: DayGap;
+  travel?: TravelEstimate | null;
+  /** Names for the directions link: where the earlier item ends and the later item's place. */
+  fromName?: string | null;
+  toName?: string | null;
+  /** Extra content under the connector (the gap suggestions). */
+  renderGapExtras?: (gap: DayGap, travel: TravelEstimate | null | undefined) => ReactNode;
 }
 
 /**
- * Subtle vertical connector strip between two consecutive timed Chronicle blocks.
- * Shows free windows, walking/travel distance estimates, tight-connection warnings,
- * and a one-tap Directions trigger when both stops have coordinates.
+ * What happens between two timed items: travel time and spare time, or just the free time of a
+ * long open stretch. Quiet text; a tight or impossible connection also gets an icon and a spoken
+ * prefix, so the warning is not colour alone. When both ends have coordinates and are not the
+ * same place, a one-tap directions button sits at the end of the line. Hidden in print. Renders
+ * nothing when there is nothing to say, nothing to open and nothing extra to show.
  */
-export default function ChronicleGapConnector({ connector }: ChronicleGapConnectorProps) {
-  const { formatDistance } = useUnits();
-  const { gapMinutes, distanceKm, estimatedMinutes, mode, isTight, origin, destination } = connector;
+export default function ChronicleGapConnector({
+  gap,
+  travel,
+  fromName,
+  toName,
+  renderGapExtras,
+}: ChronicleGapConnectorProps) {
+  const summary = summarizeGap(gap, travel);
+  const extras = renderGapExtras?.(gap, travel);
+  const hopKm = gap.from && gap.to ? haversineKm(gap.from, gap.to) : null;
+  const canNavigate = gap.from != null && gap.to != null && hopKm !== null && hopKm >= SAME_PLACE_KM;
+  if (!summary && !extras && !canNavigate) return null;
 
-  const showFreeGap = !isTight && gapMinutes !== null && gapMinutes >= MIN_FREE_GAP_MINUTES;
-
+  const icon = summary?.tone === 'quiet' ? (summary.mode === 'walk' ? 'walk' : summary.mode === 'drive' ? 'car' : 'schedule') : 'alert';
+  // The travel result decides the mode; without one, a short hop is walked.
+  const mode = travel ? (travel.mode === 'walk' ? 'walking' : 'driving') : (hopKm ?? 0) <= WALK_MAX_KM ? 'walking' : 'driving';
   return (
-    <div
-      data-testid="chronicle-gap-connector"
-      className="relative flex items-center gap-2 py-0.5 pl-[3.25rem] sm:pl-[5.5rem] text-xs"
-    >
-      {/* Vertical stem connecting the two cards */}
-      <span
-        aria-hidden="true"
-        className={`h-6 w-0.5 shrink-0 rounded-full ${
-          isTight
-            ? 'bg-amber-400 dark:bg-amber-500/80'
-            : 'bg-gray-200 dark:bg-dusk-700'
-        }`}
-      />
-
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {isTight && gapMinutes !== null && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
-            <Icon name="alert" size={12} />
-            {gapMinutes === 0 ? 'Back-to-back' : `${formatGapMinutes(gapMinutes)} gap`}
-            {estimatedMinutes !== null && ` · ~${formatGapMinutes(estimatedMinutes)} ${mode === 'walking' ? 'walk' : 'travel'}`}
-          </span>
-        )}
-
-        {showFreeGap && gapMinutes !== null && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-cream px-2 py-0.5 text-slate dark:bg-navy-900 dark:text-dusk-300">
-            {formatGapMinutes(gapMinutes)} free
-          </span>
-        )}
-
-        {!isTight && distanceKm !== null && estimatedMinutes !== null && (
-          <span className="inline-flex items-center gap-1 text-slate dark:text-dusk-400 tabular-nums">
-            <Icon name="route" size={12} className="shrink-0 opacity-75" />
-            <span>
-              {formatDistance(distanceKm)} · ~{formatGapMinutes(estimatedMinutes)}{' '}
-              {mode === 'walking' ? 'walk' : 'travel'}
-            </span>
-          </span>
-        )}
-
-        {origin && destination && (
-          <DirectionsButton
-            origin={origin}
-            destination={destination}
-            mode={mode ?? 'driving'}
-            variant="icon"
-            className="[&>button]:h-7 [&>button]:w-7 [&>button]:min-h-0 [&>button]:min-w-0 [&>button]:rounded-full [&>button]:p-1 [&>button]:text-slate hover:[&>button]:text-primary-600 dark:hover:[&>button]:text-gold"
-          />
-        )}
-      </div>
+    <div data-testid="chronicle-gap" data-tone={summary?.tone} className="print:hidden pl-3">
+      {(summary || canNavigate) && (
+        <div className="flex items-center gap-1.5">
+          {summary && (
+            <p className={`flex items-center gap-1.5 py-0.5 text-xs ${TONE_CLASS[summary.tone]}`}>
+              <Icon name={icon} size={14} className="shrink-0" aria-hidden="true" />
+              <span>{summary.text}</span>
+            </p>
+          )}
+          {canNavigate && gap.from && gap.to && (
+            <DirectionsButton
+              origin={{ ...gap.from, name: fromName }}
+              destination={{ ...gap.to, name: toName }}
+              mode={mode}
+              variant="icon"
+              className="[&>button]:h-7 [&>button]:w-7 [&>button]:min-h-0 [&>button]:min-w-0 [&>button]:rounded-full [&>button]:p-1 max-lg:[&>button]:h-11 max-lg:[&>button]:w-11 [&>button]:text-slate hover:[&>button]:text-primary-600 dark:hover:[&>button]:text-gold"
+            />
+          )}
+        </div>
+      )}
+      {extras}
     </div>
   );
 }

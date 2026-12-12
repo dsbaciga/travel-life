@@ -12,6 +12,7 @@ import authService from '../services/auth.service';
 import type { OidcConfig } from '../types/auth';
 import toast from 'react-hot-toast';
 import { safeRedirectPath } from '../lib/authRedirect';
+import { redirectQuery } from '../lib/inviteRedirect';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -195,7 +196,7 @@ export default function LoginPage() {
               <p className="text-center text-sm text-slate dark:text-warm-gray font-body">
                 Don't have an account?{' '}
                 <Link
-                  to="/register"
+                  to={`/register${redirectQuery(redirectParam)}`}
                   className="text-primary-600 dark:text-sky font-semibold hover:text-accent-500 dark:hover:text-accent-400 transition-colors underline decoration-2 underline-offset-2"
                 >
                   Register

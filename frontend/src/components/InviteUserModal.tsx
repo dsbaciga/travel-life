@@ -3,6 +3,8 @@ import Modal from './Modal';
 import collaborationService from '../services/collaboration.service';
 import type { PermissionLevel, TripInvitation } from '../types/collaboration';
 import toast from 'react-hot-toast';
+import { invitationSentMessage } from '../lib/inviteRedirect';
+import { useSignupAccess } from '../hooks/useSignupAccess';
 
 interface InviteUserModalProps {
   isOpen: boolean;
@@ -30,6 +32,7 @@ export default function InviteUserModal({
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const signup = useSignupAccess(isOpen);
   const emailId = useId();
   const permissionId = useId();
   const messageId = useId();
@@ -50,7 +53,11 @@ export default function InviteUserModal({
         message: message.trim() || undefined,
       });
 
-      toast.success(`Invitation sent to ${email}`);
+      // Green only when the email really went out; a saved invitation with no email is news, not success.
+      const emailed = invitation.emailSent === true;
+      const text = invitationSentMessage(email.trim(), invitation);
+      if (emailed) toast.success(text);
+      else toast(text, { duration: 8000 });
       onInvitationSent?.(invitation);
       handleClose();
     } catch (err: unknown) {
@@ -124,6 +131,13 @@ export default function InviteUserModal({
             autoFocus
             className="w-full px-3 py-2 border border-gray-300 dark:border-gold/30 rounded-lg bg-white dark:bg-navy-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-gold focus:border-transparent"
           />
+          {/* The same note for every address, so it says nothing about who has an account. */}
+          {signup.closed && (
+            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-1">
+              Signing up is closed on this server. Someone without an account can't join until they're
+              invited to the server.
+            </p>
+          )}
         </div>
 
         {/* Permission Level */}

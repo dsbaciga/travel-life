@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Icon from './ui/Icon';
 import { useMemo } from "react";
 import { MapContainer, TileLayer, Polyline, Marker, Popup, Tooltip } from "react-leaflet";
@@ -11,6 +12,8 @@ import { useUnits } from "../hooks/useUnits";
 interface TripMapProps {
   transportations: Transportation[];
   height?: string;
+  /** Extra Leaflet layers drawn inside the map (the recorded route). */
+  children?: ReactNode;
 }
 
 // Land and sea transportation types (excluding flights)
@@ -75,7 +78,7 @@ const calculateBounds = (
   ];
 };
 
-export default function TripMap({ transportations, height = "500px" }: TripMapProps) {
+export default function TripMap({ transportations, height = "500px", children }: TripMapProps) {
   const tileConfig = useMapTiles();
   const { formatDistance } = useUnits();
 
@@ -104,7 +107,7 @@ export default function TripMap({ transportations, height = "500px" }: TripMapPr
   const defaultCenter: [number, number] = [40, -95]; // Center of US
   const defaultZoom = 4;
 
-  if (groundTransportations.length === 0) {
+  if (groundTransportations.length === 0 && !children) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-gray-500 dark:text-dusk-400">
         <Icon name="map" className="w-16 h-16 mb-4 text-gray-300 dark:text-dusk-600" />
@@ -239,6 +242,7 @@ export default function TripMap({ transportations, height = "500px" }: TripMapPr
               </div>
             );
           })}
+          {children}
         </MapContainer>
       </div>
 

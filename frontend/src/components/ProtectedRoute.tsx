@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { useIsAuthenticated, useIsAuthInitialized, useIsAuthLoading } from '../store/authStore';
 
 interface ProtectedRouteProps {
@@ -9,6 +9,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const isAuthenticated = useIsAuthenticated();
   const isInitialized = useIsAuthInitialized();
   const isLoading = useIsAuthLoading();
+  const location = useLocation();
 
   // Wait for auth initialization before making redirect decision
   if (!isInitialized || isLoading) {
@@ -23,7 +24,9 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    // Carry the full address (query and hash too) through sign-in so a deep link survives it.
+    const back = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={`/login?redirect=${encodeURIComponent(back)}`} replace />;
   }
 
   return <>{children}</>;

@@ -74,6 +74,18 @@ interface UserInvitationEmailData {
   expiresAt: Date;
 }
 
+interface TripInvitationEmailData {
+  recipientEmail: string;
+  inviterName?: string;
+  inviterEmail?: string;
+  tripTitle: string;
+  permissionLevel: string;
+  /** Only whether there is one: the text is shown on the invitation page, never in the email. */
+  hasPersonalMessage?: boolean;
+  acceptUrl: string;
+  expiresAt: Date;
+}
+
 interface EmailOptions {
   to: string;
   subject: string;
@@ -342,6 +354,112 @@ Travel Life - Document Your Journey
   return { subject, text, html };
 }
 
+const TRIP_INVITATION_NAME_MAX = 80;
+const LINK_REMOVED = '[link removed]';
+
+// Anything a mail client may turn into a clickable link. A generic shape, not a TLD list.
+const DOT = '[.\\u3002\\uFF0E\\uFF61]';
+const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?';
+const FINAL_LABEL = '(?:xn--[a-z0-9-]*[a-z0-9]|\\p{L}{2,})';
+const LINK_PATTERNS: RegExp[] = [
+  // scheme://anything and the opaque schemes
+  /\b[a-z][a-z0-9+.-]*:\/\/\S*/giu,
+  /\b(?:https?|ftp|mailto|tel|javascript|data|file|sms):\S*/giu,
+  // user@host.tld
+  new RegExp(`[^\\s@<>()]+@${LABEL}(?:${DOT}${LABEL})*${DOT}${FINAL_LABEL}`, 'giu'),
+  // www.anything
+  /\bwww[.\u3002\uFF0E\uFF61]\S*/giu,
+  // 1.2.3.4 with an optional :port/path
+  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.]*\d)(?::\d+)?(?:[/?#]\S*)?/gu,
+  // label.label with a final label of 2+ letters (or punycode), then an optional path
+  new RegExp(
+    `(?<![\\p{L}\\p{N}@-])${LABEL}(?:${DOT}${LABEL})*${DOT}${FINAL_LABEL}(?![\\p{L}\\p{N}-])(?:[/?#:]\\S*)?`,
+    'giu'
+  ),
+];
+
+/**
+ * Make a short user-controlled string safe to put in an email the recipient did not ask for: one
+ * line, no invisible characters, capped, and every link-shaped run replaced so no mail client
+ * auto-links it. Returns `fallback` when nothing but links (or nothing) is left.
+ */
+export function neutraliseEmailText(raw: string, fallback: string): string {
+  let text = raw
+    // Invisible characters are dropped (not spaced) so "evil\u200b.com" is still seen as a host.
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]+/g, '')
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const pattern of LINK_PATTERNS) text = text.replace(pattern, LINK_REMOVED);
+  const rest = text.split(LINK_REMOVED).join('');
+  if (!/[\p{L}\p{N}]/u.test(rest)) return fallback;
+  return text.length > TRIP_INVITATION_NAME_MAX ? `${text.slice(0, TRIP_INVITATION_NAME_MAX - 1).trimEnd()}…` : text;
+}
+
+/**
+ * Generate trip invitation email content. Every interpolated value is escaped for HTML or
+ * stripped of line breaks for the subject; the link is scheme-checked.
+ */
+function generateTripInvitationEmail(data: TripInvitationEmailData): { subject: string; text: string; html: string } {
+  const inviter = neutraliseEmailText(data.inviterName || '', 'Someone');
+  const tripTitle = neutraliseEmailText(data.tripTitle, 'a trip');
+  const url = validateUrlScheme(data.acceptUrl);
+  const access = data.permissionLevel === 'view' ? 'view' : data.permissionLevel === 'admin' ? 'manage' : 'edit';
+
+  const subject = `${inviter} invited you to the trip "${tripTitle}"`;
+  const text = `
+${inviter} invited you to ${access} the trip "${tripTitle}" on Travel Life.
+${data.hasPersonalMessage ? `\n${inviter} also left you a message. Open the invitation to read it.\n` : ''}
+Open the invitation (sign in, or create an account with this email address):
+${url}
+
+This invitation expires on ${formatDate(data.expiresAt)}.
+
+If you didn't expect this invitation, you can safely ignore this email.
+  `.trim();
+
+  const messageHtml = data.hasPersonalMessage
+    ? `<p style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 15px;">${escapeHtml(inviter)} also left you a message. Open the invitation to read it.</p>`
+    : '';
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Trip invitation</title></head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: ${EMAIL_COLORS.pageBg};">
+  <table role="presentation" style="width: 100%; border-collapse: collapse;"><tr><td style="padding: 40px 20px;">
+    <table role="presentation" style="max-width: 600px; margin: 0 auto; background-color: ${EMAIL_COLORS.white}; border-radius: 12px; overflow: hidden;">
+      <tr><td style="background-color: ${EMAIL_COLORS.headerBg}; padding: 32px; text-align: center;">
+        <h1 style="margin: 0; color: ${EMAIL_COLORS.accent}; font-size: 26px;">Travel Life</h1>
+      </td></tr>
+      <tr><td style="padding: 32px;">
+        <h2 style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.headerBg}; font-size: 22px;">${escapeHtml(tripTitle)}</h2>
+        <p style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 16px; line-height: 1.6;">
+          <strong>${escapeHtml(inviter)}</strong> invited you to ${escapeHtml(access)} this trip.
+        </p>
+        ${messageHtml}
+        <p style="margin: 24px 0; text-align: center;">
+          <a href="${url}" style="display: inline-block; background-color: ${EMAIL_COLORS.accent}; color: ${EMAIL_COLORS.headerBg}; text-decoration: none; padding: 14px 36px; border-radius: 8px; font-size: 16px; font-weight: 600;">Open invitation</a>
+        </p>
+        <p style="margin: 0; color: ${EMAIL_COLORS.mutedText}; font-size: 14px; text-align: center;">
+          Sign in, or create an account with this email address. Expires ${escapeHtml(formatDate(data.expiresAt))}.
+        </p>
+        <p style="margin: 20px 0 0 0; word-break: break-all; font-size: 12px; color: ${EMAIL_COLORS.mutedText};">
+          If the button doesn't work: <a href="${url}" style="color: ${EMAIL_COLORS.accent};">${escapeHtml(url)}</a>
+        </p>
+      </td></tr>
+      <tr><td style="background-color: ${EMAIL_COLORS.cardBg}; padding: 20px 32px; text-align: center;">
+        <p style="margin: 0; color: ${EMAIL_COLORS.mutedText}; font-size: 12px;">If you didn't expect this invitation, you can safely ignore this email.</p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>
+  `.trim();
+
+  return { subject, text, html };
+}
+
 // Validate email configuration on module load
 validateEmailConfiguration();
 
@@ -363,6 +481,14 @@ export const emailService = {
       text,
       html,
     }, smtpOverride);
+  },
+
+  /**
+   * Send a trip invitation email (link to the invitation page)
+   */
+  async sendTripInvitation(data: TripInvitationEmailData, smtpOverride?: SmtpConfig): Promise<boolean> {
+    const { subject, text, html } = generateTripInvitationEmail(data);
+    return sendEmail({ to: data.recipientEmail, subject, text, html }, smtpOverride);
   },
 
   /**

@@ -902,6 +902,33 @@ describe('RestoreService', () => {
       expect(mockTx.photo.update).not.toHaveBeenCalled();
     });
 
+    it('RST-008g: location ratings restore, older backups stay unrated, out-of-range values are dropped', async () => {
+      const trip = fullBackup.trips[0];
+      const backup = {
+        ...fullBackup,
+        trips: [
+          {
+            ...trip,
+            locations: [
+              { id: 1, name: 'Rated', rating: 4 },
+              { id: 2, name: 'Old backup, no rating field' },
+              { id: 3, name: 'Null', rating: null },
+              { id: 4, name: 'Too high', rating: 9 },
+              { id: 5, name: 'Fractional', rating: 2.5 },
+            ],
+            photos: [],
+            journalEntries: [],
+            entityLinks: [],
+          },
+        ],
+      } as unknown as BackupData;
+
+      await restoreFromBackup(1, backup);
+
+      const ratings = mockTx.location.create.mock.calls.map((c) => (c[0] as { data: { rating: number | null } }).data.rating);
+      expect(ratings).toEqual([4, null, null, null, null]);
+    });
+
     it('RST-008d: a pre-1.7.0 lodging place link is promoted to lodging.locationId; non-place links are untouched', async () => {
       const trip = fullBackup.trips[0];
       const backup = {

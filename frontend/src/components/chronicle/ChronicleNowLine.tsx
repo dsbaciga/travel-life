@@ -5,7 +5,8 @@ import type { ComposerItemType } from './TripItemComposerModal';
 
 interface ChronicleNowLineProps {
   tripTimezone: string;
-  onCompose: (type: ComposerItemType) => void;
+  /** Quick-add buttons. Left out for a view-only member, who cannot add anything. */
+  onCompose?: (type: ComposerItemType) => void;
 }
 
 /**
@@ -28,6 +29,7 @@ export default function ChronicleNowLine({ tripTimezone, onCompose }: ChronicleN
         Now · {clock}
       </span>
       <span className="h-px min-w-[2rem] flex-1 bg-primary-500/60 dark:bg-gold/60" aria-hidden="true" />
+      {onCompose && (
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -54,6 +56,7 @@ export default function ChronicleNowLine({ tripTimezone, onCompose }: ChronicleN
           Note
         </button>
       </div>
+      )}
     </div>
   );
 }

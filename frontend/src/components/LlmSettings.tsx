@@ -166,7 +166,7 @@ export default function LlmSettings() {
 
   const title = 'AI (LLM)';
   const description =
-    'Connect an OpenAI-compatible server for PDF booking import, journal summaries and suggestions, and link suggestions.';
+    'Connect an OpenAI-compatible server for booking import, journal summaries and suggestions, and link suggestions.';
 
   if (isLoading) {
     return (
@@ -308,7 +308,7 @@ export default function LlmSettings() {
           <li>If the LLM is in a separate compose project, join the networks or use <code>host.docker.internal</code>.</li>
           <li>Leave the API key blank and no auth header will be sent.</li>
           <li>
-            For PDF import, prefer a 7B+ instruction-tuned model (e.g., <code>llama3.1:8b</code>,{' '}
+            For booking import, prefer a 7B+ instruction-tuned model (e.g., <code>llama3.1:8b</code>,{' '}
             <code>qwen2.5:7b-instruct</code>). Smaller models often produce invalid JSON.
           </li>
           <li>First-call latency can be high while the model loads; subsequent calls are faster.</li>

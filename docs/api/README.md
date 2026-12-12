@@ -750,18 +750,27 @@ AI features are trip-scoped and mounted under `/api/trips/:tripId/ai`. All AI en
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
 | GET | `/api/trips/:tripId/ai/link-suggestions` | Get AI-suggested entity links for a trip | Yes |
-| POST | `/api/trips/:tripId/ai/journal-summary` | Generate an AI summary of the trip's journal entries | Yes |
+| POST | `/api/trips/:tripId/ai/journal-summary` | Draft the trip introduction (Markdown) from the day journal entries; needs edit access; returns `{ summary, truncated }`, saves nothing | Yes |
 | POST | `/api/trips/:tripId/ai/journal-day-draft` | Draft a journal entry (title + Markdown) for one calendar day. Body `{ "date": "YYYY-MM-DD" }`; needs edit access. The date must be within the trip's dates plus one day either side (open on a side with no date); otherwise `422` naming the trip's range. Returns text only and never creates an entry. `422` if the day has nothing recorded, `503` if no AI key is configured, `502` on provider failure | Yes |
 
 > Related: `POST /api/journal/:id/ai-enhance` (see Journal Entries) also uses AI to enhance a single journal entry.
 
-### PDF Imports (`/api/pdf-imports`)
+### Quick Capture (`/api/quick-capture`)
 
-Upload travel documents (PDFs) and let AI extract trip data into pending entities for review. The upload and reparse endpoints are rate limited (per-user AI limiter).
+The web app parses a typed note ("ramen 1400 yen today") on the device first. This endpoint is only the fallback for notes the offline parser does not understand. Rate limited (20 per minute per client).
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| POST | `/upload` | Upload a PDF for AI parsing (`multipart/form-data`, max 25MB) | Yes |
+| POST | `/api/quick-capture/parse` | Body `{ text (1-500 chars), todayKey?, defaultCurrency? }`. Asks the user's configured LLM to turn the note into an item pre-fill. Returns `{ llmConfigured, parsed }`; `parsed` is `null` when no LLM is configured or the reply is unusable. The text is sanitized before it reaches the prompt and nothing is saved | Yes |
+
+### PDF Imports (`/api/pdf-imports`)
+
+Import bookings from a PDF, a screenshot (JPEG, PNG, WebP, HEIC) or pasted text and let AI extract trip data into pending entities for review. Upload, text and reparse are rate limited (per-user AI limiter). A user has one import waiting or being read at a time (409 otherwise). The file type is checked from its bytes, not its name or MIME type.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/upload` | Upload a PDF or screenshot for AI parsing (`multipart/form-data`, field `file`, max 25MB; images 10MB) | Yes |
+| POST | `/text` | Import pasted text (JSON `{ text, tripId? }`, 1 to 50,000 characters); same response as `/upload` | Yes |
 | GET | `/pending/count` | Get the count of pending (unreviewed) extracted entities | Yes |
 | GET | `/pending` | List pending extracted entities awaiting review | Yes |
 | PUT | `/pending/:id` | Update a pending extracted entity before accepting | Yes |
@@ -769,6 +778,8 @@ Upload travel documents (PDFs) and let AI extract trip data into pending entitie
 | POST | `/pending/:id/reject` | Reject a pending entity | Yes |
 | GET | `/` | List the user's PDF imports | Yes |
 | GET | `/:id` | Get a PDF import by ID | Yes |
+| GET | `/:id/trip-suggestion` | Title and local-date start/end to pre-fill a new trip from the import's pending items | Yes |
+| POST | `/:id/accept-all` | Accept pending items into one trip: `{ tripId }` or `{ newTrip: { title, startDate, endDate } }`, optional `items: [{ id, overrides? }]`. Per-item results; safe to retry; 409 while another accept-all for the import runs; a new trip left with nothing added is removed again | Yes |
 | POST | `/:id/reparse` | Re-run AI parsing on an existing import | Yes |
 | DELETE | `/:id` | Delete a PDF import | Yes |
 
@@ -1024,7 +1035,7 @@ curl -X POST \
 Other multipart uploads:
 
 - Companion avatars: `POST /api/companions/:id/avatar`, field `avatar` (max 5MB)
-- PDF imports: `POST /api/pdf-imports/upload`, field `file` (max 25MB, PDF only)
+- Booking imports: `POST /api/pdf-imports/upload`, field `file` (max 25MB; PDF, or JPEG/PNG/WebP/HEIC up to 10MB)
 - Backup restore: `POST /api/backup/restore`, field `backup`
 
 ## Rate Limiting

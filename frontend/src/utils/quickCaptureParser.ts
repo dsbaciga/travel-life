@@ -1,6 +1,7 @@
 import type { ComposerItemType } from '../components/chronicle/TripItemComposerModal';
 import type { TransportationType } from '../types/transportation';
 import { addDaysToDayKey } from './chronicleBulkMove';
+import { formatClockLabel, parseQuickTime } from './quickAddParse';
 
 export interface QuickCapturePrefill {
   type: ComposerItemType;
@@ -99,29 +100,14 @@ const TRANSPORT_KEYWORDS: Array<{ regex: RegExp; transportType: TransportationTy
 
 const FLIGHT_CODE_REGEX = /\b([A-Z]{2})\s?(\d{1,4})\b/;
 
+/**
+ * The time in the text, read by the same reader the trip composer uses for titles, so "Dinner 8:30"
+ * is 20:30, "Breakfast 8:30" is 08:30, and flight codes, gate numbers and prices are never a time.
+ * `rest` is the text with the time phrase taken out.
+ */
 function extractTime(text: string): { time?: string; rest: string } {
-  // 12-hour format: 7pm, 7:30pm, 10:15 am
-  const m12 = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
-  if (m12) {
-    let hour = Number(m12[1]);
-    const min = m12[2] ? Number(m12[2]) : 0;
-    const meridiem = m12[3].toLowerCase();
-    if (hour >= 1 && hour <= 12 && min >= 0 && min <= 59) {
-      if (meridiem === 'pm' && hour !== 12) hour += 12;
-      if (meridiem === 'am' && hour === 12) hour = 0;
-      const time = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-      return { time, rest: text.replace(m12[0], ' ') };
-    }
-  }
-
-  // 24-hour format: 14:30, 09:05 (must have colon so plain numbers aren't matched)
-  const m24 = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-  if (m24) {
-    const time = `${String(Number(m24[1])).padStart(2, '0')}:${m24[2]}`;
-    return { time, rest: text.replace(m24[0], ' ') };
-  }
-
-  return { rest: text };
+  const read = parseQuickTime(text, { allowEmptyTitle: true });
+  return read ? { time: read.start, rest: read.title } : { rest: text };
 }
 
 function extractRelativeDay(
@@ -322,13 +308,19 @@ const TYPE_LABELS: Record<ComposerItemType, string> = {
   custom: 'Custom',
 };
 
+/** A meal with a time and no price yet is a plan, not a log: the composer opens it as a reservation. */
+export function isTimedMealPlan(item: { type: ComposerItemType; time?: string; cost?: number }): boolean {
+  return item.type === 'food' && Boolean(item.time) && item.cost === undefined;
+}
+
 /** Compact human-readable preview label for a parsed quick capture. */
 export function describeParsedCapture(parsed: ParsedQuickCapture): string {
   if (parsed.kind === 'saved-link') {
     return `Save link: ${parsed.url}`;
   }
   const { prefill } = parsed;
-  const parts = [`Log ${TYPE_LABELS[prefill.type]}: "${prefill.title}"`];
+  const verb = isTimedMealPlan(prefill) ? 'Add reservation' : `Log ${TYPE_LABELS[prefill.type]}`;
+  const parts = [`${verb}: "${prefill.title}"`];
   if (prefill.cost !== undefined) {
     parts.push(prefill.currency ? `${prefill.currency} ${prefill.cost}` : `${prefill.cost}`);
   }
@@ -338,7 +330,7 @@ export function describeParsedCapture(parsed: ParsedQuickCapture): string {
     parts.push(prefill.dayKey);
   }
   if (prefill.time) {
-    parts.push(prefill.time);
+    parts.push(formatClockLabel(prefill.time));
   }
   return parts.join(' · ');
 }

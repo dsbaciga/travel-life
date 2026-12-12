@@ -18,7 +18,7 @@ import { AppError } from '../errors/errors';
  */
 
 export const PDF_USER_BUSY_MESSAGE =
-  'You already have a PDF waiting or being read. Wait for it to finish, or cancel it.';
+  'You already have an import waiting or being read. Wait for it to finish, or cancel it.';
 
 export interface ParseJob {
   pdfImportId: number;

@@ -91,7 +91,7 @@ describe('useTripEditAccess', () => {
 
   it('is not editable and does not fetch without a trip id', () => {
     const { result } = renderHook(() => useTripEditAccess(undefined), { wrapper: wrapper(newClient()) });
-    expect(result.current).toEqual({ canEdit: false, isLoading: false });
+    expect(result.current).toEqual({ canEdit: false, isOwner: false, isLoading: false });
     expect(mockedCollab.getPermissionLevel).not.toHaveBeenCalled();
   });
 });

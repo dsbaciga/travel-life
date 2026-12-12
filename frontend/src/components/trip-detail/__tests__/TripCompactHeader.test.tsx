@@ -13,6 +13,9 @@ import type { TripTag } from '../../../types/tag';
 import { installMemoryLocalStorage } from '../../../test/memoryStorage';
 
 const coverMock = vi.hoisted(() => ({ resolve: vi.fn() }));
+vi.mock('../../../hooks/useTripEditAccess', () => ({
+  useTripEditAccess: () => ({ canEdit: true, isOwner: true, isLoading: false }),
+}));
 vi.mock('../../../lib/tripCover', () => ({
   resolveTripCoverUrl: (...args: unknown[]) => coverMock.resolve(...args),
 }));
@@ -166,7 +169,7 @@ describe('TripCompactHeader', () => {
     const labels = within(menu).getAllByRole('menuitem').map((el) => el.textContent?.trim());
     expect(labels).toEqual([
       'Manage tags (1)',
-      'Import PDF',
+      'Import booking',
       'Import CSV',
       'Offline copy',
       'Duplicate trip',
