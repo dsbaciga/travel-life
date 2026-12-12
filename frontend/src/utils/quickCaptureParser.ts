@@ -1,7 +1,7 @@
 import type { ComposerItemType } from '../components/chronicle/TripItemComposerModal';
 import type { TransportationType } from '../types/transportation';
 import { addDaysToDayKey } from './chronicleBulkMove';
-import { parseQuickTime } from './quickAddParse';
+import { formatClockLabel, parseQuickTime } from './quickAddParse';
 
 export interface QuickCapturePrefill {
   type: ComposerItemType;
@@ -308,13 +308,19 @@ const TYPE_LABELS: Record<ComposerItemType, string> = {
   custom: 'Custom',
 };
 
+/** A meal with a time and no price yet is a plan, not a log: the composer opens it as a reservation. */
+export function isTimedMealPlan(item: { type: ComposerItemType; time?: string; cost?: number }): boolean {
+  return item.type === 'food' && Boolean(item.time) && item.cost === undefined;
+}
+
 /** Compact human-readable preview label for a parsed quick capture. */
 export function describeParsedCapture(parsed: ParsedQuickCapture): string {
   if (parsed.kind === 'saved-link') {
     return `Save link: ${parsed.url}`;
   }
   const { prefill } = parsed;
-  const parts = [`Log ${TYPE_LABELS[prefill.type]}: "${prefill.title}"`];
+  const verb = isTimedMealPlan(prefill) ? 'Add reservation' : `Log ${TYPE_LABELS[prefill.type]}`;
+  const parts = [`${verb}: "${prefill.title}"`];
   if (prefill.cost !== undefined) {
     parts.push(prefill.currency ? `${prefill.currency} ${prefill.cost}` : `${prefill.cost}`);
   }
@@ -324,7 +330,7 @@ export function describeParsedCapture(parsed: ParsedQuickCapture): string {
     parts.push(prefill.dayKey);
   }
   if (prefill.time) {
-    parts.push(prefill.time);
+    parts.push(formatClockLabel(prefill.time));
   }
   return parts.join(' · ');
 }

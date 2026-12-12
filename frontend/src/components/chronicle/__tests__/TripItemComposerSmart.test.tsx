@@ -315,6 +315,20 @@ describe('Composer: reservations', () => {
     expect(mocks.createEntry).not.toHaveBeenCalled();
   });
 
+  it('opens a captured meal with a time and no price as a dining activity at that time', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'food', initialTitle: 'dinner', initialTime: '20:30' });
+    expect(timeInput().value).toBe('20:30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({ name: 'dinner', category: 'Dining', startTime: '2099-06-15T18:30:00.000Z' });
+  });
+
+  it('keeps a captured meal with a price as a meal', () => {
+    renderComposer({ initialType: 'food', initialTitle: 'ramen', initialTime: '20:30', initialCost: 12 });
+    expect(screen.getByLabelText(/Restaurant or cafe/)).toHaveValue('ramen');
+  });
+
   it('offers it for a future meal with no time and asks for the time', async () => {
     const user = userEvent.setup();
     renderComposer({ initialType: 'food' });

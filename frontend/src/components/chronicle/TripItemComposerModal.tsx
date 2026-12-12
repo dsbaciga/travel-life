@@ -32,6 +32,7 @@ import { useAuthStore } from '../../store/authStore';
 import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import { formatClockLabel, parseQuickTime } from '../../utils/quickAddParse';
+import { isTimedMealPlan } from '../../utils/quickCaptureParser';
 import { formatMinutes, suggestEnd } from '../../utils/suggestedDuration';
 import { chainedStayDefaults, chainedTransportDefaults, dayOfLocal } from '../../utils/itemChaining';
 import type { DeadlineEntityType } from '../../types/bookingDeadline';
@@ -363,7 +364,7 @@ export default function TripItemComposerModal({
         setTimezone(chained.startTimezone);
         chainedValues.current.timezone = chained.startTimezone;
       }
-      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
+      if (!initialTime && now.time === DEFAULT_START_TIME && dayOfLocal(chained.departureLocal) === now.date) {
         const chainedTime = chained.departureLocal.slice(11, 16);
         setTime(chainedTime);
         chainedValues.current.time = chainedTime;
@@ -379,7 +380,7 @@ export default function TripItemComposerModal({
         setTimezone(chained.timezone);
         chainedValues.current.timezone = chained.timezone;
       }
-      if (now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
+      if (!initialTime && now.time === DEFAULT_START_TIME && dayOfLocal(chained.checkInLocal) === now.date) {
         const checkIn = chained.checkInLocal.slice(11, 16);
         const checkOutOn = dayOfLocal(chained.checkOutLocal);
         const checkOutAt = chained.checkOutLocal.slice(11, 16);
@@ -395,7 +396,11 @@ export default function TripItemComposerModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setItemType(initialType);
+    // A meal is a log of food eaten and has no time, so a captured "dinner 8:30" with no price is a
+    // booking: open it as a dining activity, as "Save as a reservation" would, and keep the time.
+    const isBooking = isTimedMealPlan({ type: initialType, time: initialTime, cost: initialCost });
+    const openType = isBooking ? 'activity' : initialType;
+    setItemType(openType);
     if (dayKey) {
       setDate(dayKey);
       setCheckOutDate(addDays(dayKey, 1));
@@ -421,7 +426,7 @@ export default function TripItemComposerModal({
     setCurrencyDefaulted(false);
     setPlaceId(null);
     setEndPlaceId(null);
-    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(initialType));
+    setNoDay(initialNoDay && CAN_SKIP_DAY.includes(openType));
     setCustomTypeId(null);
     setUrl('');
     setConfirmation('');
@@ -430,7 +435,7 @@ export default function TripItemComposerModal({
     setAlsoCreatePlace(false);
     setShowMore(false);
     setTimezone('');
-    setCategory('');
+    setCategory(isBooking ? DINING_CATEGORY : '');
     setReference('');
     setArrivalDate('');
     setArrivalTime('');
@@ -442,7 +447,7 @@ export default function TripItemComposerModal({
     setEndSuggestionOff(false);
     titleApplied.current = null;
     chainOpenId.current += 1;
-    applyChain(initialType, {
+    applyChain(openType, {
       title: initialTitle,
       placeId: null,
       date: dayKey ?? todayKey(),

@@ -125,7 +125,7 @@ const STATIC_ROUTE_TITLES: Record<string, string> = {
   '/companions': 'Companions — Travel Life',
   '/trip-calendar': 'Trip calendar — Travel Life',
   '/trip-series': 'Trip series — Travel Life',
-  '/saved-links': 'Inbox — Travel Life',
+  '/inbox': 'Inbox — Travel Life',
   '/share-target': 'Add — Travel Life',
   '/settings': 'Settings — Travel Life',
   '/login': 'Sign in — Travel Life',
