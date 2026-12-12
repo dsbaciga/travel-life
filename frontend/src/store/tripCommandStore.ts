@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 
+import type { QuickCapturePrefill } from '../utils/quickCaptureParser';
+
 /**
  * A request from outside the Chronicle (the ⌘K palette) to act on the open trip.
  * The Chronicle owns the composer and the selected day, so the palette posts a
  * command here and the Chronicle consumes it (see `useTripCommands`).
  */
 export type TripCommand =
-  | { kind: 'compose'; tripId: number; day: 'today' | number }
+  | { kind: 'compose'; tripId: number; day: 'today' | number; prefill?: QuickCapturePrefill }
   | { kind: 'goto-day'; tripId: number; day: 'today' | number };
 
 interface TripCommandState {

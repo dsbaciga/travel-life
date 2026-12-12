@@ -26,9 +26,12 @@ import type { TripStatusType } from '../../types/trip';
 import type { BookingRow } from '../../utils/nextBookings';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { LocalClock, TripCountdown, UpcomingBookingsList } from './ChronicleTripSummary';
+import ChronicleDraggable from './ChronicleDraggable';
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
+  /** Plan on desktop: enable dragging Triage items onto days in the Day Rail. */
+  dragEnabled?: boolean;
   /** Go: the trip, for refreshing its flights and weather. */
   tripId?: number;
   /** Plan: the trip's first day, for the countdown. No date, no countdown. */
@@ -212,52 +215,58 @@ function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean 
             const pickerOpen = pickerKey === block.key;
             return (
               <li key={block.key} className="space-y-2">
-                <div
-                  className={`${rowClass} ${inspectedKey === block.key ? 'border-primary-500 dark:border-gold' : ''}`}
+                <ChronicleDraggable
+                  id={`triage:${block.key}`}
+                  data={{ source: 'triage', block, fromDay: null }}
+                  disabled={!props.dragEnabled}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onInspect(block)}
-                    aria-label={`Open ${title}`}
-                    aria-current={inspectedKey === block.key ? 'true' : undefined}
-                    className="focus-ring min-w-0 flex-1 rounded-lg text-left"
+                  <div
+                    className={`${rowClass} ${inspectedKey === block.key ? 'border-primary-500 dark:border-gold' : ''}`}
                   >
-                    <div className="text-xs font-semibold text-slate dark:text-dusk-400">
-                      {chronicleTypeLabel(block.entityType)}
-                      {category ? ` · ${category}` : ''}
-                    </div>
-                    <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">{title}</div>
-                    {(block.place || block.endPlace) && (
-                      <div className="mt-1">
-                        <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
-                      </div>
-                    )}
-                  </button>
-                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => onSchedule(block)}
-                      className={pillButtonClass}
-                      title={`Schedule on ${dayLabel}`}
-                      aria-label={`Schedule ${title} on ${dayLabel}`}
+                      onClick={() => onInspect(block)}
+                      aria-label={`Open ${title}`}
+                      aria-current={inspectedKey === block.key ? 'true' : undefined}
+                      className="focus-ring min-w-0 flex-1 rounded-lg text-left"
                     >
-                      <Icon name="add" size={16} />
-                      {dayLabel}
+                      <div className="text-xs font-semibold text-slate dark:text-dusk-400">
+                        {chronicleTypeLabel(block.entityType)}
+                        {category ? ` · ${category}` : ''}
+                      </div>
+                      <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">{title}</div>
+                      {(block.place || block.endPlace) && (
+                        <div className="mt-1">
+                          <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
+                        </div>
+                      )}
                     </button>
-                    {props.days.length > 0 && (
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setPickerKey(pickerOpen ? null : block.key)}
-                        className="btn-ghost-sm min-w-[44px] !px-2"
-                        title="Choose another day"
-                        aria-label={`Choose another day for ${title}`}
-                        aria-expanded={pickerOpen}
+                        onClick={() => onSchedule(block)}
+                        className={pillButtonClass}
+                        title={`Schedule on ${dayLabel}`}
+                        aria-label={`Schedule ${title} on ${dayLabel}`}
                       >
-                        <Icon name={pickerOpen ? 'collapse' : 'calendar'} size={16} />
+                        <Icon name="add" size={16} />
+                        {dayLabel}
                       </button>
-                    )}
+                      {props.days.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPickerKey(pickerOpen ? null : block.key)}
+                          className="btn-ghost-sm min-w-[44px] !px-2"
+                          title="Choose another day"
+                          aria-label={`Choose another day for ${title}`}
+                          aria-expanded={pickerOpen}
+                        >
+                          <Icon name={pickerOpen ? 'collapse' : 'calendar'} size={16} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </ChronicleDraggable>
                 {pickerOpen && (
                   <PickDay
                     block={block}

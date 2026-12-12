@@ -55,13 +55,33 @@ import {
   type ChronicleView,
   type EssentialsSection,
 } from '../../utils/chronicleUrlState';
-import { findChronicleNextUp } from '../../utils/chronicleNextUp';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { findChronicleNextUp, findNowLinePosition } from '../../utils/chronicleNextUp';
+import { buildBlockConnectors } from '../../utils/chronicleConnectors';
+import { computeDayPacing } from '../../utils/chroniclePacing';
+import { findWeatherSwapSuggestions, type WeatherSwapSuggestion } from '../../utils/chroniclePlanB';
+import { buildDayRailSummaries } from '../../utils/chronicleDaySummary';
+import { buildRippleShiftPlan } from '../../utils/chronicleRippleShift';
+import { splitAlsoToday, CHRONICLE_TYPES } from './chronicleTypes';
+import ChronicleDraggable, { type ChronicleDragData } from './ChronicleDraggable';
+import ChronicleGapConnector from './ChronicleGapConnector';
+import ChronicleNowLine from './ChronicleNowLine';
+import ChroniclePacingBar from './ChroniclePacingBar';
+import ChronicleWeatherSwapBanner from './ChronicleWeatherSwapBanner';
 import DirectionsButton from '../DirectionsButton';
 import { chronicleDirectionsDestination, chronicleDirectionsOrigin } from './chronicleDirections';
 import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
-import { planBulkMove } from '../../utils/chronicleBulkMove';
+import { planBulkMove, type BulkMovePatch } from '../../utils/chronicleBulkMove';
 import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
@@ -251,6 +271,104 @@ function GoHeroCard({
   );
 }
 
+function GoDayStreamWithNowLine({
+  blocks,
+  connectors,
+  selectMode,
+  tripTimezone,
+  onCompose,
+  renderRow,
+}: {
+  blocks: ChronicleBlock[];
+  connectors: ReturnType<typeof buildBlockConnectors>;
+  selectMode: boolean;
+  tripTimezone: string;
+  onCompose: (type: ComposerItemType) => void;
+  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
+}) {
+  const now = useNow(30_000);
+  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
+  const nowPos = useMemo(
+    () => findNowLinePosition(timed, now.getTime(), !selectMode),
+    [timed, now, selectMode]
+  );
+
+  return (
+    <ChronicleBlockList
+      blocks={blocks}
+      renderRow={(block) => renderRow(block, nowPos.completedKeys.has(block.key))}
+      renderBetween={
+        selectMode
+          ? undefined
+          : (_prev, _next, index) => {
+              const conn = connectors[index];
+              return conn ? <ChronicleGapConnector connector={conn} /> : null;
+            }
+      }
+      nowLineIndex={nowPos.insertBeforeIndex}
+      renderNowLine={
+        !selectMode
+          ? () => <ChronicleNowLine tripTimezone={tripTimezone} onCompose={onCompose} />
+          : undefined
+      }
+    />
+  );
+}
+
+/**
+ * Day stream wrapper that computes in-between connectors and, during Go phase on Today,
+ * isolates the 30s clock tick needed for the live Now-Line and completed-row dimming.
+ */
+function DayStreamWithTimeline({
+  blocks,
+  isGoToday,
+  selectMode,
+  tripTimezone,
+  onCompose,
+  renderRow,
+}: {
+  blocks: ChronicleBlock[];
+  isGoToday: boolean;
+  selectMode: boolean;
+  tripTimezone: string;
+  onCompose: (type: ComposerItemType) => void;
+  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
+}) {
+  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
+  const connectors = useMemo(
+    () => (selectMode ? [] : buildBlockConnectors(timed)),
+    [timed, selectMode]
+  );
+
+  if (isGoToday) {
+    return (
+      <GoDayStreamWithNowLine
+        blocks={blocks}
+        connectors={connectors}
+        selectMode={selectMode}
+        tripTimezone={tripTimezone}
+        onCompose={onCompose}
+        renderRow={renderRow}
+      />
+    );
+  }
+
+  return (
+    <ChronicleBlockList
+      blocks={blocks}
+      renderRow={(block) => renderRow(block, false)}
+      renderBetween={
+        selectMode
+          ? undefined
+          : (_prev, _next, index) => {
+              const conn = connectors[index];
+              return conn ? <ChronicleGapConnector connector={conn} /> : null;
+            }
+      }
+    />
+  );
+}
+
 export default function TripChronicleView({
   trip,
   activities,
@@ -351,11 +469,15 @@ export default function TripChronicleView({
     });
   };
 
-  // Composer modal state (supports pre-fill from Saved Links)
+  // Composer modal state (supports pre-fill from Saved Links and Quick Capture)
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerType, setComposerType] = useState<ComposerItemType>('activity');
   const [composerTitle, setComposerTitle] = useState('');
   const [composerNotes, setComposerNotes] = useState('');
+  const [composerCost, setComposerCost] = useState<number | undefined>(undefined);
+  const [composerCurrency, setComposerCurrency] = useState<string | undefined>(undefined);
+  const [composerTime, setComposerTime] = useState<string | undefined>(undefined);
+  const [composerTransportType, setComposerTransportType] = useState<Transportation['type'] | undefined>(undefined);
   const [composerNoDay, setComposerNoDay] = useState(false);
   // Go and Relive tuck the items with no day yet behind a count; this is whether that disclosure is open.
   const [noDayOpen, setNoDayOpen] = useState(false);
@@ -403,12 +525,19 @@ export default function TripChronicleView({
     queryKey: ['deadlines', 'trip', trip.id],
     queryFn: () => bookingDeadlineService.getDeadlinesByTrip(trip.id),
   });
+  const activityLinksQuery = useQuery({
+    queryKey: ['activityLinks', trip.id],
+    queryFn: () => entityLinkService.getLinksByTargetType(trip.id, 'ACTIVITY'),
+  });
   const { data: locationLinks = [] } = locationLinksQuery;
+  const { data: activityLinks = [] } = activityLinksQuery;
   const { data: foodLogs = [] } = foodLogsQuery;
   const { data: expenses = [] } = expensesQuery;
   const { data: savedLinks = [] } = savedLinksQuery;
   const { data: customItems = [] } = customItemsQuery;
   const { data: deadlines = [] } = deadlinesQuery;
+  const [dismissedWeatherSwaps, setDismissedWeatherSwaps] = useState<Set<string>>(() => new Set());
+  const [isWeatherSwapping, setIsWeatherSwapping] = useState(false);
 
   // A failed or still-loading query must not read as an empty day.
   const dataQueries = [
@@ -639,7 +768,12 @@ export default function TripChronicleView({
   // once per data change (one pass per day), and only when one of those needs them.
   // An `?item=` link with no day needs every day's blocks to find the item's day.
   const itemNeedsDay = urlState.item !== null && (urlState.day === null || !days.includes(urlState.day));
-  const needAllDays = viewMode === 'trip' || phase === 'plan' || printRequest !== null || itemNeedsDay;
+  const needAllDays =
+    viewMode === 'trip' ||
+    phase === 'plan' ||
+    printRequest !== null ||
+    itemNeedsDay ||
+    (isDesktop && !isFullWidthView);
   const allDayBlocks = useMemo(() => {
     const byDay = new Map<string, ChronicleBlock[]>();
     if (!needAllDays) return byDay;
@@ -733,6 +867,94 @@ export default function TripChronicleView({
     [dayBlocks, unscheduledBlocks, visibleBlocks, selectedKey]
   );
 
+  const dayPacing = useMemo(() => computeDayPacing(dayBlocks), [dayBlocks]);
+  const weatherSwapSuggestion = useMemo<WeatherSwapSuggestion | null>(() => {
+    if (viewMode !== 'day' || (phase !== 'plan' && phase !== 'go')) return null;
+    const suggestions = findWeatherSwapSuggestions({
+      dayBlocks,
+      unscheduledBlocks,
+      entityLinks: activityLinks,
+      weather: weatherByDay[selectedDay],
+    });
+    return (
+      suggestions.find(
+        (s) => !dismissedWeatherSwaps.has(`${selectedDay}:${s.outdoor.entityId}:${s.backup.entityId}`)
+      ) ?? null
+    );
+  }, [viewMode, phase, dayBlocks, unscheduledBlocks, activityLinks, weatherByDay, selectedDay, dismissedWeatherSwaps]);
+
+  const handleWeatherSwap = useCallback(
+    async (suggestion: WeatherSwapSuggestion) => {
+      const outdoorAct = activities.find((a) => a.id === suggestion.outdoor.entityId);
+      const backupAct = activities.find((a) => a.id === suggestion.backup.entityId);
+      if (!outdoorAct || !backupAct) return;
+
+      const prevOutdoorSlot = {
+        startTime: outdoorAct.startTime,
+        endTime: outdoorAct.endTime,
+        timezone: outdoorAct.timezone,
+        allDay: outdoorAct.allDay,
+      };
+      const prevBackupSlot = {
+        startTime: backupAct.startTime,
+        endTime: backupAct.endTime,
+        timezone: backupAct.timezone,
+        allDay: backupAct.allDay,
+      };
+
+      setIsWeatherSwapping(true);
+      try {
+        await Promise.all([
+          activityService.updateActivity(backupAct.id, {
+            startTime: prevOutdoorSlot.startTime,
+            endTime: prevOutdoorSlot.endTime,
+            timezone: prevOutdoorSlot.timezone,
+            allDay: prevOutdoorSlot.allDay,
+          }),
+          activityService.updateActivity(outdoorAct.id, {
+            startTime: null,
+            endTime: null,
+          }),
+        ]);
+        await invalidateTripItems(queryClient, trip.id);
+        toast.success(
+          (t) => (
+            <span className="flex items-center gap-2">
+              <span>
+                Swapped in <strong>{backupAct.name}</strong>.
+              </span>
+              <button
+                type="button"
+                className="font-semibold underline text-primary-700 dark:text-gold"
+                onClick={async () => {
+                  toast.dismiss(t.id);
+                  try {
+                    await Promise.all([
+                      activityService.updateActivity(outdoorAct.id, prevOutdoorSlot),
+                      activityService.updateActivity(backupAct.id, prevBackupSlot),
+                    ]);
+                    await invalidateTripItems(queryClient, trip.id);
+                    toast.success('Swap undone.');
+                  } catch (err) {
+                    toast.error(getApiErrorMessage(err, "Couldn't undo swap."));
+                  }
+                }}
+              >
+                Undo
+              </button>
+            </span>
+          ),
+          { duration: 8000 }
+        );
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't swap activities. Try again."));
+      } finally {
+        setIsWeatherSwapping(false);
+      }
+    },
+    [activities, queryClient, trip.id]
+  );
+
   const activeDayInfo = dayInfo(selectedDay);
   const activeDayLabel = tripDayLabel(activeDayInfo);
   const activeDayShortLabel = tripDayShortLabel(activeDayInfo);
@@ -802,23 +1024,43 @@ export default function TripChronicleView({
 
   const openComposer = (
     type: ComposerItemType = 'activity',
-    prefill?: { title?: string; notes?: string; noDay?: boolean }
+    prefill?: {
+      title?: string;
+      notes?: string;
+      noDay?: boolean;
+      cost?: number;
+      currency?: string;
+      time?: string;
+      transportType?: Transportation['type'];
+    }
   ) => {
     setComposerType(type);
     setComposerNoDay(prefill?.noDay ?? false);
     setComposerTitle(prefill?.title ?? '');
     setComposerNotes(prefill?.notes ?? '');
+    setComposerCost(prefill?.cost);
+    setComposerCurrency(prefill?.currency);
+    setComposerTime(prefill?.time);
+    setComposerTransportType(prefill?.transportType);
     setComposerOpen(true);
   };
 
-  // ⌘K palette commands: "Add to today", "Add to day N", "Go to day N".
+  // ⌘K palette commands: "Add to today", "Add to day N", "Go to day N", and Quick Capture.
   useTripCommands({
     tripId: trip.id,
     days,
     todayKey,
     // From another view the day stream is not on screen: go back to Days first.
     onSelectDay: (day) => (isDaysView ? requestDay(day) : handleJumpToDay(day)),
-    onCompose: () => openComposer('activity'),
+    onCompose: (prefill) =>
+      openComposer(prefill?.type ?? 'activity', {
+        title: prefill?.title,
+        notes: prefill?.notes,
+        cost: prefill?.cost,
+        currency: prefill?.currency,
+        time: prefill?.time,
+        transportType: prefill?.transportType,
+      }),
   });
 
   const toggleBulkKey = (key: string) => {
@@ -1247,6 +1489,142 @@ export default function TripChronicleView({
     }
   };
 
+  // Drag-to-day (desktop Plan phase) + per-day Day Rail telemetry
+  const dragToDayEnabled = isDesktop && phase === 'plan' && !selectMode && !inspectorDirty;
+  const [activeDrag, setActiveDrag] = useState<ChronicleDragData | null>(null);
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 },
+    })
+  );
+
+  const dayRailSummaries = useMemo(
+    () =>
+      buildDayRailSummaries({
+        days,
+        blocksByDay: allDayBlocks,
+        overlapsByDay: tripOverlapsByDay,
+        weatherByDay,
+      }),
+    [days, allDayBlocks, tripOverlapsByDay, weatherByDay]
+  );
+
+  const applyBulkMovePatches = useCallback(
+    async (patches: readonly BulkMovePatch[]) => {
+      for (const patch of patches) {
+        if (patch.kind === 'activity') await activityService.updateActivity(patch.id, patch.data);
+        else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
+        else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
+        else if (patch.kind === 'custom') await customItemService.updateCustomItem(patch.id, patch.data);
+        else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
+        else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
+        else await expenseService.updateExpense(trip.id, patch.id, patch.data);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
+        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
+      ]);
+    },
+    [queryClient, trip.id]
+  );
+
+  const handleChronicleDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as ChronicleDragData | undefined;
+    setActiveDrag(data ?? null);
+  }, []);
+
+  const handleChronicleDragEnd = useCallback(
+    async (event: DragEndEvent) => {
+      setActiveDrag(null);
+      const dragData = event.active.data.current as ChronicleDragData | undefined;
+      const targetDay = event.over?.data.current?.targetDay as string | undefined;
+      if (!dragData || !targetDay) return;
+
+      if (dragData.source === 'triage') {
+        await handleScheduleOnDay(dragData.block, targetDay);
+        return;
+      }
+
+      const { block, fromDay } = dragData;
+      if (!fromDay || fromDay === targetDay) return;
+
+      const entities = { activities, transportation, lodging, foodLogs, customItems };
+      const { patches } = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz);
+      if (patches.length === 0) {
+        toast.error("Couldn't move that item to another day.");
+        return;
+      }
+
+      const ripplePlan = buildRippleShiftPlan({
+        movedBlock: block,
+        fromDay,
+        toDay: targetDay,
+        days,
+        blocksByDay: allDayBlocks,
+        entities,
+        resolveEntityTz,
+      });
+
+      try {
+        await applyBulkMovePatches(patches);
+        if (ripplePlan) {
+          const sign = ripplePlan.deltaDays > 0 ? `+${ripplePlan.deltaDays}` : `${ripplePlan.deltaDays}`;
+          const dayWord = Math.abs(ripplePlan.deltaDays) === 1 ? 'day' : 'days';
+          toast.success(
+            (t) => (
+              <span className="flex flex-wrap items-center gap-2">
+                <span>
+                  Moved <strong>{block.title}</strong> ({sign} {dayWord}). Shift the next {ripplePlan.itemCount}{' '}
+                  {ripplePlan.itemCount === 1 ? 'item' : 'items'} too?
+                </span>
+                <button
+                  type="button"
+                  className="font-semibold underline text-primary-700 dark:text-gold"
+                  onClick={async () => {
+                    toast.dismiss(t.id);
+                    try {
+                      await applyBulkMovePatches(ripplePlan.patches);
+                      toast.success(
+                        `Shifted ${ripplePlan.itemCount} downstream ${ripplePlan.itemCount === 1 ? 'item' : 'items'} by ${sign} ${dayWord}.`
+                      );
+                    } catch (err) {
+                      toast.error(getApiErrorMessage(err, "Couldn't shift downstream items."));
+                    }
+                  }}
+                >
+                  Shift all
+                </button>
+              </span>
+            ),
+            { duration: 9000 }
+          );
+        } else {
+          toast.success(`Moved ${block.title} to ${getDayLabel(targetDay)}.`);
+        }
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't move that item. Try again."));
+      }
+    },
+    [
+      activities,
+      transportation,
+      lodging,
+      foodLogs,
+      customItems,
+      days,
+      allDayBlocks,
+      resolveEntityTz,
+      applyBulkMovePatches,
+      handleScheduleOnDay,
+      getDayLabel,
+    ]
+  );
+
   // Bulk delete selected stream blocks
   const handleBulkDelete = async () => {
     if (bulkTargets.length === 0 || isBulkBusy) return;
@@ -1582,6 +1960,7 @@ export default function TripChronicleView({
   const phasePanel = (
     <ChroniclePhasePanel
       phase={phase}
+      dragEnabled={dragToDayEnabled}
       tripId={trip.id}
       tripTimezone={tripTimezone}
       tripStartDate={trip.startDate}
@@ -1861,6 +2240,11 @@ export default function TripChronicleView({
       </div>
 
       {/* Main 3-pane workspace */}
+      <DndContext
+        sensors={dndSensors}
+        onDragStart={handleChronicleDragStart}
+        onDragEnd={handleChronicleDragEnd}
+      >
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         {/* LEFT PANE: the day list + the phase's card (desktop). Days and Places only: the other views use the full width. */}
         {!isFullWidthView && (
@@ -1881,6 +2265,8 @@ export default function TripChronicleView({
                   todayKey={todayKey}
                   getDayLabel={getDayLabel}
                   scrollable
+                  summaries={dayRailSummaries}
+                  dropTargetEnabled={dragToDayEnabled}
                   onSelect={(d) => {
                     if (!isDaysView) {
                       updateUrl({ day: d, item: null, view: null, place: null, section: null });
@@ -2043,6 +2429,29 @@ export default function TripChronicleView({
               </div>
             )}
 
+            {/* Day pacing meter in Plan phase */}
+            {viewMode === 'day' && phase === 'plan' && <ChroniclePacingBar pacing={dayPacing} />}
+
+            {/* Weather-aware Plan B swap suggestion */}
+            {weatherSwapSuggestion && (
+              <ChronicleWeatherSwapBanner
+                dayLabel={activeDayShortLabel}
+                conditions={weatherByDay[selectedDay]?.conditions}
+                suggestion={weatherSwapSuggestion}
+                isSwapping={isWeatherSwapping}
+                onSwap={handleWeatherSwap}
+                onDismiss={() =>
+                  setDismissedWeatherSwaps((prev) => {
+                    const next = new Set(prev);
+                    next.add(
+                      `${selectedDay}:${weatherSwapSuggestion.outdoor.entityId}:${weatherSwapSuggestion.backup.entityId}`
+                    );
+                    return next;
+                  })
+                }
+              />
+            )}
+
             {/* Lens filter */}
             <ChronicleLensFilter
               blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
@@ -2104,25 +2513,36 @@ export default function TripChronicleView({
                 </div>
               ))
             ) : (
-              <ChronicleBlockList
+              <DayStreamWithTimeline
                 blocks={visibleBlocks}
-                renderRow={(block) => (
-                  <ChronicleBlockRow
+                isGoToday={phase === 'go' && selectedDay === todayKey}
+                selectMode={selectMode}
+                tripTimezone={tripTimezone}
+                onCompose={openComposer}
+                renderRow={(block, dimmed) => (
+                  <ChronicleDraggable
                     key={block.key}
-                    block={block}
-                    dayKey={selectedDay}
-                    isSelected={selectMode ? selectedBulkKeys.has(block.key) : selectedBlock?.key === block.key}
-                    showNotes={phase === 'relive'}
-                    displayCurrency={displayCurrency}
-                    tripTimezone={tripTimezone}
-                    homeTimezone={homeTimeZone}
-                    overlapsWith={dayOverlaps.get(block.key)}
-                    selectMode={selectMode}
-                    onToggleSelect={toggleBulkKey}
-                    onClick={() => handleStreamBlockClick(block.key)}
-                    inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInlineInspector(block) : undefined}
-                    onCloseInline={closeInlineDetails}
-                  />
+                    id={`stream:${selectedDay}:${block.key}`}
+                    data={{ source: 'stream', block, fromDay: selectedDay }}
+                    disabled={!dragToDayEnabled || block.stayRole === 'staying'}
+                  >
+                    <ChronicleBlockRow
+                      block={block}
+                      dayKey={selectedDay}
+                      isSelected={selectMode ? selectedBulkKeys.has(block.key) : selectedBlock?.key === block.key}
+                      showNotes={phase === 'relive'}
+                      displayCurrency={displayCurrency}
+                      tripTimezone={tripTimezone}
+                      homeTimezone={homeTimeZone}
+                      overlapsWith={dayOverlaps.get(block.key)}
+                      selectMode={selectMode}
+                      onToggleSelect={toggleBulkKey}
+                      dimmed={dimmed}
+                      onClick={() => handleStreamBlockClick(block.key)}
+                      inlineInspector={!selectMode && mobileInspectKey === block.key ? renderInlineInspector(block) : undefined}
+                      onCloseInline={closeInlineDetails}
+                    />
+                  </ChronicleDraggable>
                 )}
               />
             )}
@@ -2175,6 +2595,19 @@ export default function TripChronicleView({
           </aside>
         )}
       </div>
+      <DragOverlay dropAnimation={null}>
+        {activeDrag && (
+          <div className="pointer-events-none flex max-w-xs items-center gap-2 rounded-xl border border-primary-500 bg-white px-3 py-2 text-sm font-semibold text-charcoal shadow-xl dark:border-gold dark:bg-navy-800 dark:text-white">
+            <Icon
+              name={CHRONICLE_TYPES[activeDrag.block.entityType].icon}
+              size={16}
+              className="shrink-0 text-primary-600 dark:text-gold"
+            />
+            <span className="truncate">{activeDrag.block.title}</span>
+          </div>
+        )}
+      </DragOverlay>
+      </DndContext>
 
       {/* Tells screen readers which item Details now shows */}
       <div aria-live="polite" className="sr-only">
@@ -2188,6 +2621,7 @@ export default function TripChronicleView({
           selectedDay={selectedDay}
           todayKey={todayKey}
           getDayLabel={getDayLabel}
+          summaries={dayRailSummaries}
           onSelect={(day) => {
             handleJumpToDay(day);
             setDayPickerOpen(false);
@@ -2207,6 +2641,10 @@ export default function TripChronicleView({
         initialType={composerType}
         initialTitle={composerTitle}
         initialNotes={composerNotes}
+        initialCost={composerCost}
+        initialCurrency={composerCurrency}
+        initialTime={composerTime}
+        initialTransportType={composerTransportType}
         initialNoDay={composerNoDay}
         defaultCurrency={displayCurrency}
       />
