@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-12
+
 ### Added
 
 - **Travel time and free time between items.** Between two timed items of a day, one quiet line shows the walk or drive ("12 min walk · 40 min spare"), warns when the connection is tight or does not fit, and shows open stretches from 45 minutes ("1 h free"). Travel times are fetched for days near the screen, with a per-user limit (`TRAVEL_TIMES_RATE_LIMIT_MAX`). When both stops have a location, a Directions button on the same line opens your maps app from the first stop to the next. Hops of 1.5 km or less are walked; the rest are driven, with a straight-line estimate when no route is available.
@@ -58,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sign-in and sign-up no longer reload while you type.** The first visit on a device reloaded the page once, which could clear a half-filled form.
 - **An invitation on Home shows the right dates.** West of UTC they were a day early.
 - **Printed maps work without a CARTO key.** They fall back to OpenStreetMap like the other maps, instead of showing "API KEY REQUIRED".
+
+### Upgrade notes
+
+- **Back up the database before deploying.** This release adds one migration, `20261211000000_add_location_rating`, which adds a nullable `locations.rating` column and changes nothing existing. `npx prisma migrate deploy` applies it.
+- **Trip invitations now send real email** if a mail server is set up. Before this release they only showed up in the app.
+- **Deploy both images.** Link previews and sharing from a phone need the nginx config in the new frontend image.
+- **New optional settings:** `TRAVEL_TIMES_RATE_LIMIT_MAX` and the three `TRIP_INVITATION_*` limits. All have defaults.
 
 ## [9.0.6] - 2026-12-07
 

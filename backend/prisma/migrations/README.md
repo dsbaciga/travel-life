@@ -161,6 +161,15 @@ DATABASE_URL=postgresql://... node scripts/refresh-migration-checksums.js --appl
   It rewrites only the `checksum` column of `_prisma_migrations` for the edited migrations
   (a fixed list inside the script). It runs no migration SQL and touches no table.
 
+## Migrations added 2026-12-11 (safe on a populated database)
+
+Released in 9.1.0. Additive: one nullable column, nothing existing is changed. Apply with
+`prisma migrate deploy`.
+
+| Migration | What it does |
+| --- | --- |
+| `20261211000000_add_location_rating` | Adds `locations.rating` (`INTEGER`), a 1 to 5 star rating of a place, with a CHECK constraint that `schema.prisma` cannot show. `NULL` means not rated. |
+
 ## Migrations added 2026-11-28 (safe on a populated database)
 
 Released in 8.3.1. Additive: one nullable column, nothing existing is changed. Apply with
