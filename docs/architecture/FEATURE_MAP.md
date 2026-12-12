@@ -73,8 +73,9 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Auth (password, refresh, CSRF) | `auth`, `auth/`, `middleware/auth`, `security/csrf`, `tokenBlacklist` | `authStore`, `lib/tokenManager`, `lib/axios`, `LoginPage` |
 | SSO / OIDC | `oidc.service`, `oidc.controller` (routes are in `auth.routes`), `http/mobileSignInPages` | `LoginPage` |
 | Users, settings, invitations (incl. units setting; a user's integration secrets and display preferences live in `user_integrations` / `user_preferences`, read and written only through `services/_shared/userSettings`) | `user`, `userInvitation`, `services/_shared/userSettings` | `SettingsPage`, `components/settings/`, `InviteUserModal`, `AcceptInvitePage` |
-| Collaboration (trip collaborators, permissions) | `collaboration`, `services/_shared/tripAccess`, `tripPermissions`, `travelPartnerRequest` | `CollaboratorsManager`, `TravelPartnerSettings` |
-| Public share links | `share`, `validation/share` | `ShareTripModal`, `PublicTripPage` |
+| Collaboration (trip collaborators, permissions) | `collaboration`, `services/_shared/tripAccess`, `tripPermissions`, `travelPartnerRequest`; invitation emails `emailService.sendTripInvitation` (throttled by `tripInvitationLimiter` and a per-address cooldown) | `CollaboratorsManager`, `TravelPartnerSettings`, `TripInvitePage` (`/trip-invite?token=`), `lib/inviteRedirect` |
+| Public share links, and link previews for chat apps (nginx sends preview crawlers to `GET /api/public/share-preview/:token`) | `share`, `validation/share`, `http/sharePreviewPage` | `ShareTripModal` (people and public link), `trip-detail/PublicLinkManager`, `PublicTripPage` |
+| First-run checklist on Home | none (reads trips, imports and links) | `home/GettingStartedCard`, `utils/gettingStarted` |
 | Calendar feed (iCal subscription) | `calendarFeed`, `calendar.routes` | `CalendarFeedSettings`, `TripCalendarPage` |
 | Backup / restore (signed, scheduled) | `backup`, `backupIntegrity`, `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
 
