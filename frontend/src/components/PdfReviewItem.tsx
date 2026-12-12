@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import Icon from './ui/Icon';
 import type { PendingEntity } from '../types/pdfImport';
-import { ENTITY_FIELDS, ENTITY_TYPE_LABELS, describeEntity } from '../utils/pdfImportReview';
+import { ENTITY_FIELDS, ENTITY_TYPE_LABELS, describeBookingWhen, describeEntity } from '../utils/pdfImportReview';
 
 export type ReviewItemState =
   | { kind: 'pending' }
@@ -44,6 +44,7 @@ export default function PdfReviewItem({
   const panelId = useId();
   const label = ENTITY_TYPE_LABELS[entity.entityType];
   const title = describeEntity(data) ?? label;
+  const when = describeBookingWhen(entity.entityType, data);
   const fields = ENTITY_FIELDS[entity.entityType].filter((f) => data[f] !== undefined && data[f] !== null);
   const settled = state.kind === 'accepted' || state.kind === 'rejected';
 
@@ -59,6 +60,11 @@ export default function PdfReviewItem({
         <div className="min-w-0">
           <p className="text-xs text-stone-500 dark:text-dusk-400 eyebrow">{label}</p>
           <p className="font-medium text-charcoal dark:text-warm-gray break-words">{title}</p>
+          {when && (
+            <p className="text-sm text-stone-600 dark:text-dusk-300 break-words" data-testid="review-item-when">
+              {when}
+            </p>
+          )}
           <span className={`mt-1 inline-flex px-2 py-0.5 rounded text-xs font-medium ${confidenceClasses(entity.confidence)}`}>
             {Math.round(entity.confidence * 100)}% sure
           </span>

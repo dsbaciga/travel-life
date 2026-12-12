@@ -322,7 +322,11 @@ export interface StoryPrompt {
  * Gentle suggestions for an owner whose story is thin. At most three, most useful first, and none
  * for a story that is already well told.
  */
-export function buildStoryPrompts(model: TripStoryModel): StoryPrompt[] {
+export function buildStoryPrompts(
+  model: TripStoryModel,
+  /** The photos could not be loaded, so what they say about photos (none, none starred) is unknown. */
+  options: { photosUnavailable?: boolean } = {}
+): StoryPrompt[] {
   const prompts: StoryPrompt[] = [];
   if (!model.intro) {
     prompts.push({ kind: 'intro', message: 'Add an introduction to set the scene for the whole trip.' });
@@ -338,7 +342,10 @@ export function buildStoryPrompts(model: TripStoryModel): StoryPrompt[] {
           : `${unwritten.length} days have no journal entry yet. A few lines each would bring them to life.`,
     });
   }
-  if (model.photoTotal === 0) {
+  // Without the photos we cannot say there are none, or that none are starred.
+  if (options.photosUnavailable) {
+    // no photo prompt
+  } else if (model.photoTotal === 0) {
     prompts.push({ kind: 'photos', message: 'Add photos from the trip and they will appear here, day by day.' });
   } else if (!model.hasStarredPhotos) {
     prompts.push({

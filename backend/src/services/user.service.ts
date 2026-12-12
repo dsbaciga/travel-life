@@ -4,6 +4,7 @@ import { AppError } from '../errors/errors';
 import { UpdateUserSettingsInput } from '../types/userSettings.types';
 import bcrypt from 'bcrypt';
 import { hashPassword } from '../auth/password';
+import { llmService } from './llm.service';
 import { companionService } from './companion.service';
 import { invalidatePasswordVersionCache } from '../middleware/auth';
 import { buildConditionalUpdateData } from '../services/_shared/prismaUpdateData';
@@ -203,6 +204,8 @@ class UserService {
       llmModel: user.llmModel,
       // Configured if user set a base URL (local no-auth) or an API key
       llmConfigured: !!(user.llmApiKey || user.llmBaseUrl),
+      // Whether AI features work for this user at all, counting a key set on the server
+      aiAvailable: await llmService.isConfigured(userId),
     };
   }
 

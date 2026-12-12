@@ -229,7 +229,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         label: 'Open inbox (saved links and bookings)',
         hint: 'Inbox',
         icon: 'savedLink',
-        run: () => navigate('/saved-links'),
+        run: () => navigate('/inbox'),
       },
       {
         id: 'open-checklists',

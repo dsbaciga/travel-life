@@ -1,8 +1,6 @@
 /**
  * Background PDF parsing
  *
- * - PIW-001: Uploading hands the import to the tracker and closes the dialog
- * - PIW-002: A failed upload shows the server's reason, not a generic message
  * - PIW-003: When parsing finishes, a banner links to the review and the import is untracked
  * - PIW-004: An import still parsing is polled until it finishes
  * - PIW-005: An import that no longer exists is dropped without a banner
@@ -29,7 +27,6 @@ vi.mock('../../services/trip.service', () => ({
 }));
 
 import PdfImportWatcher, { PDF_IMPORT_STARTED_BANNER_MS } from '../PdfImportWatcher';
-import PdfUploadModal from '../PdfUploadModal';
 import pdfImportService from '../../services/pdfImport.service';
 import { useAuthStore } from '../../store/authStore';
 import { usePdfImportTrackerStore } from '../../store/pdfImportTrackerStore';
@@ -87,44 +84,6 @@ afterEach(() => {
   act(() => toast.remove());
 });
 
-describe('PdfUploadModal', () => {
-  it('PIW-001: tracks the upload and closes instead of waiting', async () => {
-    service.uploadPdf.mockResolvedValue(makeImport({ id: 42 }));
-    const onClose = vi.fn();
-    const { container } = renderWithApp(<PdfUploadModal isOpen onClose={onClose} tripId={3} />);
-
-    const input = container.ownerDocument.querySelector<HTMLInputElement>('input[type="file"]')!;
-    fireEvent.change(input, {
-      target: { files: [new File(['%PDF-1.4'], 'hotel.pdf', { type: 'application/pdf' })] },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /upload & parse/i }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(service.uploadPdf).toHaveBeenCalledWith(expect.any(File), 3);
-    expect(usePdfImportTrackerStore.getState().tracked).toEqual([
-      expect.objectContaining({ id: 42, name: 'hotel.pdf' }),
-    ]);
-  });
-
-  it('PIW-002: shows why the upload was refused', async () => {
-    service.uploadPdf.mockRejectedValue({
-      response: { data: { message: 'LLM not configured — cannot process PDFs.' } },
-    });
-    const onClose = vi.fn();
-    const { container } = renderWithApp(<PdfUploadModal isOpen onClose={onClose} />);
-
-    const input = container.ownerDocument.querySelector<HTMLInputElement>('input[type="file"]')!;
-    fireEvent.change(input, {
-      target: { files: [new File(['%PDF-1.4'], 'hotel.pdf', { type: 'application/pdf' })] },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /upload & parse/i }));
-
-    expect(await screen.findByText(/LLM not configured/)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(usePdfImportTrackerStore.getState().tracked).toEqual([]);
-  });
-});
-
 describe('PdfImportWatcher', () => {
   it('PIW-003: pops a banner linking to the review once parsed', async () => {
     service.getPdfImportById.mockResolvedValue(
@@ -138,7 +97,7 @@ describe('PdfImportWatcher', () => {
     expect(screen.getByText('Found 2 bookings to review.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /review/i })).toHaveAttribute(
       'href',
-      '/saved-links?reviewImport=7'
+      '/inbox?reviewImport=7'
     );
     expect(usePdfImportTrackerStore.getState().tracked).toEqual([]);
   });

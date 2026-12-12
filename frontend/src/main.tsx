@@ -33,6 +33,9 @@ declare global {
 // Register service worker for PWA functionality
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   const wb = new Workbox('/sw.js');
+  // Read now: by the time 'controlling' fires there is always a controller, so checking then
+  // reloaded the page on a first visit too, wiping whatever was being typed into sign-in or sign-up.
+  const hadController = navigator.serviceWorker.controller !== null;
 
   // Event fired when a new service worker has installed but is waiting to activate
   wb.addEventListener('waiting', () => {
@@ -45,7 +48,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   wb.addEventListener('controlling', () => {
     console.log('[SW] Service worker now controlling the page');
     // Reload only if there was a previous controller (meaning this is an update)
-    if (navigator.serviceWorker.controller) {
+    if (hadController) {
       window.location.reload();
     }
   });

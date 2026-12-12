@@ -72,7 +72,11 @@ export function ChronicleBlockList({
 }: {
   blocks: ChronicleBlock[];
   renderRow: (block: ChronicleBlock) => ReactNode;
-  /** Drawn under a timed row: what happens before the next one. Gets the keys of the timed rows on screen. */
+  /**
+   * Drawn directly above a timed row: what happens between the item before it and this one, so
+   * rows that take no time (a hotel check-in) cannot sit between the connector and the item it
+   * leads to. Gets the keys of the timed rows on screen.
+   */
   renderGap?: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => ReactNode;
   className?: string;
 }) {
@@ -82,8 +86,8 @@ export function ChronicleBlockList({
     <ul role="list" className="space-y-2">
       {list.map((block) => (
         <li key={block.key} className="space-y-2">
-          {renderRow(block)}
           {withGaps && renderGap?.(block, timedKeys)}
+          {renderRow(block)}
         </li>
       ))}
     </ul>

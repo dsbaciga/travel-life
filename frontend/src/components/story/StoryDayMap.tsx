@@ -1,10 +1,10 @@
-import { CARTO_TILE_URLS } from '../../lib/tileUtils';
+import { STILL_MAP_TILES } from '../../lib/tileUtils';
 import { mappablePlaces, type StoryPlace } from '../../utils/tripStory';
 
 const WIDTH = 720;
 const HEIGHT = 240;
 const TILE = 256;
-const TILE_URL = CARTO_TILE_URLS.light.replace('.png', '@2x.png');
+const TILE_URL = STILL_MAP_TILES.url;
 
 interface Point {
   latitude: number;
@@ -114,7 +114,7 @@ export default function StoryDayMap({ places, label }: StoryDayMapProps) {
         );
       })}
       <span className="absolute bottom-0 right-0 bg-white/80 px-1 text-[9px] leading-3 text-gray-700">
-        © OpenStreetMap contributors © CARTO
+        {STILL_MAP_TILES.attribution}
       </span>
     </div>
   );

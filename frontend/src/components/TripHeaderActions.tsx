@@ -5,8 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripService from '../services/trip.service';
 import { EllipsisVerticalIcon } from './icons';
-import PdfImportButton from './PdfImportButton';
-import PdfUploadModal from './PdfUploadModal';
+import { useAddAnythingStore } from '../store/addAnythingStore';
 import BulkImportModal from './BulkImportModal';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
@@ -53,7 +52,6 @@ export default function TripHeaderActions({
   // title) or at the right (beside it); a right-anchored menu opened from the
   // left edge ran off screen.
   const [menuAlign, setMenuAlign] = useState<'left' | 'right'>('right');
-  const [isPdfImportOpen, setIsPdfImportOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isOfflineDownloadOpen, setIsOfflineDownloadOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -105,19 +103,9 @@ export default function TripHeaderActions({
 
   const dialogs = (
     <>
-      {/* Launched from the menu, but rendered outside it: the menu's contents
-          unmount when it closes, and choosing an item closes it. A dialog owned
-          by something inside the menu was unmounted by the same tap that opened
-          it, so Import PDF did nothing on a phone. */}
-      {isPdfImportOpen && (
-        <PdfUploadModal
-          tripId={tripId}
-          isOpen={isPdfImportOpen}
-          onClose={() => setIsPdfImportOpen(false)}
-        />
-      )}
-
-      {/* Same reason as the PDF dialog above: owned here, outside the menu. */}
+      {/* Launched from the menu, but rendered outside it: the menu's contents unmount when it
+          closes, and choosing an item closes it. A dialog owned by something inside the menu was
+          unmounted by the same tap that opened it. */}
       {isCsvImportOpen && (
         <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
       )}
@@ -133,6 +121,9 @@ export default function TripHeaderActions({
       )}
     </>
   );
+
+  /** The Add anything sheet is mounted once at the app root; this just opens it with the trip picked. */
+  const importBooking = () => useAddAnythingStore.getState().open({ tripId });
 
   const openMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!isMenuOpen) {
@@ -177,8 +168,8 @@ export default function TripHeaderActions({
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
                   Manage tags ({tagsCount})
                 </button>
-                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
-                  Import PDF
+                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+                  Import booking
                 </button>
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
                   Import CSV
@@ -232,8 +223,8 @@ export default function TripHeaderActions({
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
               Manage tags ({tagsCount})
             </button>
-            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsPdfImportOpen(true); }}>
-              Import PDF
+            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+              Import booking
             </button>
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
               Import CSV
@@ -272,7 +263,10 @@ export default function TripHeaderActions({
           Manage tags ({tagsCount})
         </button>
 
-        <PdfImportButton tripId={tripId} />
+        <button type="button" onClick={importBooking} className={inlineButton}>
+          <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
+          Import booking
+        </button>
 
         <button type="button" onClick={() => setIsCsvImportOpen(true)} className={inlineButton}>
           <Icon name="upload" className="w-4 h-4 flex-shrink-0" />

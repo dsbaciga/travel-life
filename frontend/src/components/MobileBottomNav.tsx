@@ -104,7 +104,7 @@ const MobileBottomNav = memo(function MobileBottomNav() {
     },
     {
       kind: 'link',
-      path: '/saved-links',
+      path: '/inbox',
       icon: (
         <Icon name="savedLink" size={24} />
       ),

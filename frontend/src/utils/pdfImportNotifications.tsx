@@ -5,7 +5,7 @@ import { buildTripItemUrl, buildTripPlaceUrl } from './tripLinks';
 
 /** Inbox URL that opens the review dialog for one import. */
 export function pdfImportReviewPath(importId: number): string {
-  return `/saved-links?reviewImport=${importId}`;
+  return `/inbox?reviewImport=${importId}`;
 }
 
 /**
@@ -62,7 +62,7 @@ export function describeFinishedImport(
       tone: 'neutral',
       title: `Still working on ${name}`,
       body: 'This is taking longer than usual. Anything it finds will appear in your Inbox.',
-      action: { label: 'Open inbox', to: '/saved-links' },
+      action: { label: 'Open inbox', to: '/inbox' },
     };
   }
 

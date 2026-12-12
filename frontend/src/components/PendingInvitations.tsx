@@ -6,6 +6,7 @@ import { getApiErrorMessage } from '../lib/errors';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router';
 import Icon from './ui/Icon';
+import { formatDateOnly } from '../utils/timezone';
 
 const PERMISSION_LABELS: Record<PermissionLevel, string> = {
   view: 'View only',
@@ -69,15 +70,6 @@ export default function PendingInvitations({ onUpdate }: PendingInvitationsProps
     }
   };
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return '';
-    return new Date(dateString).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
   if (loading) {
     return (
       <div className="animate-pulse space-y-3">
@@ -138,8 +130,8 @@ export default function PendingInvitations({ onUpdate }: PendingInvitationsProps
                 </h4>
                 {invitation.trip.startDate && (
                   <p className="text-sm text-gray-500 dark:text-dusk-400">
-                    {formatDate(invitation.trip.startDate)}
-                    {invitation.trip.endDate && ` - ${formatDate(invitation.trip.endDate)}`}
+                    {formatDateOnly(invitation.trip.startDate)}
+                    {invitation.trip.endDate && ` - ${formatDateOnly(invitation.trip.endDate)}`}
                   </p>
                 )}
                 <p className="text-sm text-gray-500 dark:text-dusk-400 mt-1">

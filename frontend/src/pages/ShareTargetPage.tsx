@@ -40,7 +40,7 @@ export default function ShareTargetPage() {
         return;
       }
       open(payload);
-      navigate('/saved-links', { replace: true });
+      navigate('/inbox', { replace: true });
     });
     return () => {
       cancelled = true;

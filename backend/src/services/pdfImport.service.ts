@@ -341,7 +341,7 @@ class PdfImportService {
       // is preferred over throwing away all of the LLM's work.
       const results = await Promise.allSettled(
         entities.map(async (entity) => {
-          const matchedTripId = hintTripId ?? await this.matchTrip(userId, entity.data);
+          const matchedTripId = hintTripId ?? (await this.matchTrip(userId, entity.data))?.id ?? null;
           return prisma.pendingEntity.create({
             data: {
               pdfImportId,
@@ -440,7 +440,7 @@ class PdfImportService {
    * Match a trip by date overlap from entity data dates.
    * Returns the most recently started trip that overlaps the entity dates.
    */
-  private async matchTrip(userId: number, entityData: Record<string, unknown>): Promise<number | null> {
+  private async matchTrip(userId: number, entityData: Record<string, unknown>): Promise<{ id: number; title: string } | null> {
     const dateFields = ['checkInDate', 'checkOutDate', 'departureTime', 'arrivalTime', 'startTime', 'endTime', 'visitDate'];
     const dates: Date[] = [];
     for (const field of dateFields) {
@@ -455,16 +455,15 @@ class PdfImportService {
     const earliest = new Date(Math.min(...dates.map((d) => d.getTime())));
     const latest = new Date(Math.max(...dates.map((d) => d.getTime())));
 
-    const trip = await prisma.trip.findFirst({
+    return prisma.trip.findFirst({
       where: {
         userId,
         startDate: { lte: latest },
         endDate: { gte: earliest },
       },
       orderBy: { startDate: 'desc' },
-      select: { id: true },
+      select: { id: true, title: true },
     });
-    return trip?.id ?? null;
   }
 
   async getPdfImports(userId: number, status?: string, limit = 20, offset = 0) {
@@ -488,7 +487,7 @@ class PdfImportService {
   }
 
   async getPendingEntities(userId: number, opts: { pdfImportId?: number; status?: string; entityType?: string }) {
-    return prisma.pendingEntity.findMany({
+    const entities = await prisma.pendingEntity.findMany({
       where: {
         userId,
         ...(opts.pdfImportId !== undefined ? { pdfImportId: opts.pdfImportId } : {}),
@@ -498,6 +497,16 @@ class PdfImportService {
       include: { matchedTrip: { select: { id: true, title: true } } },
       orderBy: { createdAt: 'asc' },
     });
+
+    // The stored match dates from when the import was read. A trip created since then may
+    // cover these dates, so look again for anything still waiting without one.
+    return Promise.all(
+      entities.map(async (entity) => {
+        if (entity.matchedTripId !== null || entity.status !== 'PENDING') return entity;
+        const trip = await this.matchTrip(userId, entity.parsedData as Record<string, unknown>);
+        return trip ? { ...entity, matchedTripId: trip.id, matchedTrip: trip } : entity;
+      })
+    );
   }
 
   async getPendingCount(userId: number): Promise<number> {

@@ -66,7 +66,7 @@ export function buildGettingStartedSteps(facts: GettingStartedFacts): GettingSta
       label: 'Import a booking',
       detail: 'Upload a PDF or screenshot, or paste an email, in the Inbox.',
       done: facts.importCount > 0,
-      to: '/saved-links',
+      to: '/inbox',
     },
     {
       key: 'link',
@@ -75,7 +75,7 @@ export function buildGettingStartedSteps(facts: GettingStartedFacts): GettingSta
         ? `Paste one in the Inbox, or forward it to ${facts.ingestMailbox}.`
         : 'Paste an article or a map in the Inbox to file it later.',
       done: facts.linkCount > 0,
-      to: '/saved-links',
+      to: '/inbox',
     },
   ];
 

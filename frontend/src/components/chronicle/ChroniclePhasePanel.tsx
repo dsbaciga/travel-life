@@ -83,7 +83,7 @@ export interface ChroniclePhasePanelProps {
   noDayOpen: boolean;
   onNoDayOpenChange: (open: boolean) => void;
   onUseSavedLink: (link: SavedLink) => void;
-  onImportPdf: () => void;
+  onImportBooking: () => void;
   /** Opens a section of the Chronicle's Essentials view (deadlines, emergency card, local norms). */
   onOpenView: (section: EssentialsSection) => void;
   onShare: () => void;
@@ -207,7 +207,7 @@ function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean 
       {unscheduled.length === 0 && links.length === 0 ? (
         <EmptyState.Compact
           icon="checklist"
-          message="Nothing with no day yet. Import a PDF or save a link to fill this tray."
+          message="Nothing with no day yet. Import a booking or save a link to fill this tray."
           className="py-3 text-sm"
         />
       ) : (
@@ -317,14 +317,14 @@ function NoDayItems(props: ChroniclePhasePanelProps & { withSavedLinks: boolean 
 }
 
 function TriageTray(props: ChroniclePhasePanelProps) {
-  const { onImportPdf } = props;
+  const { onImportBooking } = props;
   return (
     <div className={`${cardClass} space-y-2.5`}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="eyebrow text-primary-700 dark:text-gold">Triage tray</h3>
-        <button type="button" onClick={onImportPdf} className="btn-link-sm">
+        <button type="button" onClick={onImportBooking} className="btn-link-sm">
           <Icon name="add" size={16} />
-          Import PDF
+          Import booking
         </button>
       </div>
       <NoDayItems {...props} withSavedLinks />

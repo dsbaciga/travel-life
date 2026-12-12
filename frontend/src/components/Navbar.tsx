@@ -224,7 +224,7 @@ const Navbar = memo(function Navbar() {
       ],
     },
     // Saved links waiting to be filed plus parsed bookings waiting for review.
-    { path: "/saved-links", label: "Inbox", badge: savedLinksInboxCount + pendingCount, busy: readingPdfs > 0 },
+    { path: "/inbox", label: "Inbox", badge: savedLinksInboxCount + pendingCount, busy: readingPdfs > 0 },
   ];
 
   return (

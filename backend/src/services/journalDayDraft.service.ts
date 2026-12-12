@@ -201,7 +201,10 @@ class JournalDayDraftService {
       throw err;
     }
 
-    const parsed = parseDayDraftReply(reply, `Journal for ${date}`);
+    // `date` is a calendar day, so UTC here only keeps it on that day.
+    const dayLabel = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(`${date}T00:00:00Z`));
+    const parsed = parseDayDraftReply(reply, dayLabel);
     if (!parsed.body) {
       throw new AppError('The AI draft came back empty. Try again.', 502);
     }

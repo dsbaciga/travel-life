@@ -84,7 +84,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Feature | Backend | Frontend |
 | ------- | ------- | -------- |
 | LLM client + prompt safety | `llm`, `security/promptSafety` | `LlmSettings` |
-| Booking import (PDFs, JPEG/PNG/WebP/HEIC screenshots, pasted text; review all at once, accept all, create a trip from an import) | `pdfImport`, `pdfParser`, `pdfImportReview` (suggest a trip, accept all), `services/_shared/importSource` | `PdfImportButton`, `PdfUploadModal`, `PdfReviewModal`, `PendingImportsPanel`, `ImportsInProgressPanel` (Inbox list of imports being read), `PdfImportWatcher`, `useCancelPdfImport`, `usePdfImportPolling`, `utils/pdfImportReview` |
+| Booking import (PDFs, JPEG/PNG/WebP/HEIC screenshots, pasted text; review all at once, accept all, create a trip from an import) | `pdfImport`, `pdfParser`, `pdfImportReview` (suggest a trip, accept all), `services/_shared/importSource` | `AddAnythingSheet` (opened from the trip page with `open({ tripId })`), `PdfReviewModal`, `PendingImportsPanel`, `ImportsInProgressPanel` (Inbox list of imports being read), `PdfImportWatcher`, `useCancelPdfImport`, `usePdfImportPolling`, `utils/pdfImportReview` |
 | AI suggestions (links, packing, albums) | `aiSuggestion`, `packingSuggestion` | `AlbumSuggestions` |
 | Push notifications | `pushNotification`, `push.routes`, `config/cron` | `PushNotificationSettings`, `push.service`, `sw.ts` |
 | On This Day / Year in Review | `memories` | `widgets/OnThisDayWidget`, `YearInReviewPage` |

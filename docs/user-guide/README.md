@@ -389,8 +389,8 @@ Before anything is saved, you review what the AI found:
 Extracted bookings that you have not accepted or rejected yet wait in the **Inbox**
 (see [Inbox](#inbox-saved-links-and-email-ingest)), where the Inbox badge counts them.
 
-> PDF Import relies on the AI/LLM service being configured. If AI features are
-> disabled or no LLM API key is set, PDF Import will be unavailable. See the
+> Booking import relies on the AI/LLM service being configured. If AI features are
+> disabled or no LLM API key is set, booking import will be unavailable. See the
 > **AI / LLM** entry under [External Services](#external-services).
 
 ---

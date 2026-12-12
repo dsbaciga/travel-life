@@ -75,7 +75,7 @@ function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
     noDayOpen: false,
     onNoDayOpenChange: vi.fn(),
     onUseSavedLink: vi.fn(),
-    onImportPdf: vi.fn(),
+    onImportBooking: vi.fn(),
     onOpenView: vi.fn(),
     onShare: vi.fn(),
     ...overrides,
@@ -124,12 +124,12 @@ describe('Triage tray', () => {
     expect(screen.getByText(/set its time in Details/)).toBeInTheDocument();
   });
 
-  it('keeps the empty state and the PDF import', async () => {
+  it('keeps the empty state and the booking import', async () => {
     const user = userEvent.setup();
     const props = setup();
     expect(screen.getByText(/Nothing with no day yet/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Import PDF' }));
-    expect(props.onImportPdf).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Import booking' }));
+    expect(props.onImportBooking).toHaveBeenCalled();
   });
 
   it('lists upcoming booking deadlines and links to the Deadlines tab', async () => {

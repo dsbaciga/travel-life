@@ -27,7 +27,7 @@ async function fetchAllTripPhotos(tripId: number): Promise<Photo[]> {
     const result = await photoService.getPhotosByTrip(tripId, {
       skip: page * PAGE_SIZE,
       take: PAGE_SIZE,
-      sortBy: 'takenAt',
+      sortBy: 'date',
       sortOrder: 'asc',
     });
     all.push(...result.photos);
@@ -175,6 +175,14 @@ export default function TripStoryPage() {
             <Icon name="print" size={16} />
             Print
           </button>
+          {photosQuery.isError && (
+            <div role="alert" className="basis-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900 print:hidden dark:border-red-400/30 dark:bg-red-900/20 dark:text-red-100">
+              Couldn&apos;t load the photos for this story.{' '}
+              <button type="button" onClick={() => void photosQuery.refetch()} className="focus-ring rounded font-semibold underline">
+                Try again
+              </button>
+            </div>
+          )}
         </div>
       }
       introSlot={canEdit ? <TripIntroEditor tripId={tripId} existing={introEntry} /> : undefined}
@@ -184,6 +192,7 @@ export default function TripStoryPage() {
             model={model}
             dayUrl={(day) => buildTripDayUrl(tripId, day)}
             photosUrl={buildTripViewUrl(tripId, 'photos')}
+            photosUnavailable={photosQuery.isError}
           />
         ) : null
       }

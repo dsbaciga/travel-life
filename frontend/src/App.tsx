@@ -8,6 +8,7 @@ import GlobalDropTarget from './components/GlobalDropTarget';
 import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
+import LegacyInboxRedirect from './components/LegacyInboxRedirect';
 import Navbar from './components/Navbar';
 import HomeTimezonePrompt from './components/HomeTimezonePrompt';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -525,7 +526,7 @@ function App() {
                 }
               />
               <Route
-                path="/saved-links"
+                path="/inbox"
                 element={
                   <ProtectedRoute>
                     <ErrorBoundary>
@@ -534,6 +535,8 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              {/* Old address of the Inbox; notifications and bookmarks still use it. */}
+              <Route path="/saved-links" element={<LegacyInboxRedirect />} />
               <Route
                 path="/checklists/:id"
                 element={

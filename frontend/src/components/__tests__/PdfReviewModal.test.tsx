@@ -202,4 +202,20 @@ describe('PdfReviewModal', () => {
     expect(await screen.findByText('Dismissed')).toBeInTheDocument();
     expect(service.rejectPendingEntity).toHaveBeenCalledWith(1);
   });
+
+  it('shows when each booking is, and its confirmation, and follows edits', async () => {
+    service.getPendingEntities.mockResolvedValue([
+      entity(1, { matchedTripId: 5, parsedData: { name: 'Hotel 1', checkInDate: '2027-04-11', checkOutDate: '2027-04-15', confirmationNumber: 'TPX9QK' } }),
+      entity(2, { matchedTripId: 5, entityType: 'ACTIVITY', parsedData: { name: 'Tour', startTime: 'soon' } }),
+    ]);
+    renderModal();
+    await screen.findByText('Hotel 1');
+    const lines = screen.getAllByTestId('review-item-when');
+    expect(lines[0]).toHaveTextContent('Apr 11 to Apr 15, 2027 · Confirmation TPX9QK');
+    expect(lines[1]).toHaveTextContent('No date found');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit details' })[0]);
+    fireEvent.change(screen.getByLabelText('check Out Date'), { target: { value: '2027-04-16' } });
+    expect(screen.getAllByTestId('review-item-when')[0]).toHaveTextContent('Apr 11 to Apr 16, 2027');
+  });
 });

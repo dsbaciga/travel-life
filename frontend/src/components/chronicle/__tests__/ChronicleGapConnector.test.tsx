@@ -131,6 +131,26 @@ describe('useGapRenderer in a block list', () => {
     expect(await screen.findByText('4 h free')).toBeInTheDocument();
   });
 
+  it('draws the connector directly above the item it leads to, not under a check-in in between (GAP-010)', async () => {
+    getTravelTimes.mockResolvedValue([{ mode: 'drive', distanceKm: 20, durationMinutes: 24, source: 'route' }]);
+    const checkIn = { ...block('c', at(15), null), entityType: 'lodging' as const, title: 'Check in' };
+    const tour = block('a', at(9), A, at(10, 30));
+    const dinner = block('b', at(20), B);
+    wrap(<Harness blocks={[tour, checkIn, dinner]} />);
+
+    const gapEl = await screen.findByTestId('chronicle-gap');
+    const items = Array.from(document.querySelectorAll('ul > li'));
+    expect(items).toHaveLength(3);
+    // Order in the list: tour, check in, then the connector directly above dinner.
+    expect(items[0].textContent).toBe('a');
+    expect(items[1].textContent).toBe('Check in');
+    expect(items[1].querySelector('[data-testid="chronicle-gap"]')).toBeNull();
+    expect(items[2].firstElementChild).toBe(gapEl);
+    expect(items[2].lastElementChild?.textContent).toBe('b');
+    // Valid markup: the connector sits inside its list item, which is a direct child of the list.
+    expect(gapEl.closest('li')?.parentElement?.tagName).toBe('UL');
+  });
+
   it('makes no request without coordinates', () => {
     wrap(<Harness blocks={[block('a', at(13), null, at(15)), block('b', at(15, 10), null)]} />);
     expect(getTravelTimes).not.toHaveBeenCalled();

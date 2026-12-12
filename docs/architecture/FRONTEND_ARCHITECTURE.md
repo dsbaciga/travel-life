@@ -664,7 +664,7 @@ for protected pages — each protected route is individually wrapped in a
   {/*   /places-visited, /checklists, /checklists/:id             */}
   {/*   /trip-series, /trip-series/:id, /settings                 */}
   {/*   /library, /travel-stats, /trip-calendar, /year-in-review  */}
-  {/*   /food-log, /saved-links                                   */}
+  {/*   /food-log, /inbox                                         */}
 </Routes>
 ```
 
@@ -672,7 +672,7 @@ for protected pages — each protected route is individually wrapped in a
 
 `Navbar` (top bar) and `MobileBottomNav` (below `md`) are rendered once in
 `App.tsx`, outside `<Routes>`. There are four destinations: Today
-(`/dashboard`), Trips, Library and Inbox (`/saved-links`). Library is a
+(`/dashboard`), Trips, Library and Inbox (`/inbox`). Library is a
 dropdown on desktop and the `/library` hub page on mobile; both list the same
 collection pages. See "App Navigation" in the
 [Style Guide](STYLE_GUIDE.md) for the table and for what to touch when adding

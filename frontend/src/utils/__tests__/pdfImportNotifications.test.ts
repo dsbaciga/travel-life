@@ -15,7 +15,7 @@ describe('describeFinishedImport', () => {
     expect(content.tone).toBe('success');
     expect(content.title).toBe('hotel.pdf is ready');
     expect(content.body).toBe('Found 2 bookings to review.');
-    expect(content.action).toEqual({ label: 'Review', to: '/saved-links?reviewImport=7' });
+    expect(content.action).toEqual({ label: 'Review', to: '/inbox?reviewImport=7' });
   });
 
   it('uses the singular for one booking', () => {
@@ -35,7 +35,7 @@ describe('describeFinishedImport', () => {
     });
     expect(content.tone).toBe('error');
     expect(content.body).toContain('timeout of 300000ms');
-    expect(content.action).toMatchObject({ to: '/saved-links?reviewImport=7' });
+    expect(content.action).toMatchObject({ to: '/inbox?reviewImport=7' });
   });
 
   it('has no action when nothing was found', () => {
@@ -47,13 +47,13 @@ describe('describeFinishedImport', () => {
   it('points at the Inbox when polling gave up', () => {
     const content = describeFinishedImport('a.pdf', null);
     expect(content.title).toBe('Still working on a.pdf');
-    expect(content.action).toMatchObject({ to: '/saved-links' });
+    expect(content.action).toMatchObject({ to: '/inbox' });
   });
 });
 
 describe('deep links', () => {
   it('builds the inbox review path', () => {
-    expect(pdfImportReviewPath(12)).toBe('/saved-links?reviewImport=12');
+    expect(pdfImportReviewPath(12)).toBe('/inbox?reviewImport=12');
   });
 
   it('opens the created item in the Chronicle', () => {

@@ -384,7 +384,7 @@ export default function DashboardPage() {
             {/* Always-present attention items (independent of travel phase) */}
             {linkCount + importCount > 0 && (
               <Link
-                to="/saved-links"
+                to="/inbox"
                 className="card flex items-center justify-between gap-4 hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
               >
                 <span className="min-w-0">

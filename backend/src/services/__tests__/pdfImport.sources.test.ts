@@ -11,6 +11,7 @@ const mockPdfImportUpdateMany = jest.fn();
 const mockPdfImportFindFirst = jest.fn();
 const mockPdfImportDelete = jest.fn();
 const mockTripFindFirst = jest.fn();
+const mockPendingFindMany = jest.fn();
 const mockWriteFileSync = jest.fn();
 const mockUnlinkSync = jest.fn();
 const mockReadFile = jest.fn<(path: string, enc?: string) => Promise<Buffer | string>>();
@@ -25,7 +26,7 @@ jest.mock('../../config/database', () => ({
       findFirst: (...a: unknown[]) => mockPdfImportFindFirst(...a),
       findMany: jest.fn(async () => []),
     },
-    pendingEntity: { deleteMany: jest.fn(async () => ({ count: 0 })), create: jest.fn() },
+    pendingEntity: { deleteMany: jest.fn(async () => ({ count: 0 })), create: jest.fn(), findMany: (...a: unknown[]) => mockPendingFindMany(...a) },
     trip: { findFirst: (...a: unknown[]) => mockTripFindFirst(...a), findMany: jest.fn() },
     entityLink: { findMany: jest.fn(async () => []) },
     $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
@@ -244,5 +245,27 @@ describe('reparse and delete choose by stored type', () => {
     await expect(pdfImportService.deletePdfImport(3, 50)).rejects.toMatchObject({ statusCode: 404 });
     await expect(pdfImportService.reparseImport(3, 50)).rejects.toMatchObject({ statusCode: 404 });
     expect(mockUnlinkSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('getPendingEntities', () => {
+  const entity = (extra: object) => ({
+    id: 1, status: 'PENDING', matchedTripId: null, matchedTrip: null,
+    parsedData: { checkInDate: '2027-04-11', checkOutDate: '2027-04-15' }, ...extra,
+  });
+
+  it('matches a trip created after the import was read', async () => {
+    mockPendingFindMany.mockResolvedValue([entity({})] as never);
+    mockTripFindFirst.mockResolvedValue({ id: 9, title: 'Lisbon' } as never);
+    const [found] = await pdfImportService.getPendingEntities(1, {});
+    expect(found).toMatchObject({ matchedTripId: 9, matchedTrip: { id: 9, title: 'Lisbon' } });
+  });
+
+  it('leaves stored matches and finished entries alone', async () => {
+    mockTripFindFirst.mockClear();
+    mockPendingFindMany.mockResolvedValue([entity({ matchedTripId: 3 }), entity({ status: 'ACCEPTED' })] as never);
+    const found = await pdfImportService.getPendingEntities(1, {});
+    expect(found.map((e) => e.matchedTripId)).toEqual([3, null]);
+    expect(mockTripFindFirst).not.toHaveBeenCalled();
   });
 });

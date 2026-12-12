@@ -141,6 +141,14 @@ describe('introduction and prompts', () => {
     );
     expect(buildStoryPrompts(full)).toEqual([]);
   });
+
+  it('does not say there are no photos when they could not be loaded', () => {
+    const empty = buildTripStory(base({}));
+    expect(buildStoryPrompts(empty).map((p) => p.kind)).toContain('photos');
+    expect(buildStoryPrompts(empty, { photosUnavailable: true }).map((p) => p.kind)).not.toContain('photos');
+    const thin = buildTripStory(base({ photos: [photo(1, '2027-05-02T12:00:00.000Z')] }));
+    expect(buildStoryPrompts(thin, { photosUnavailable: true }).map((p) => p.kind)).not.toContain('stars');
+  });
 });
 
 describe('public story privacy', () => {

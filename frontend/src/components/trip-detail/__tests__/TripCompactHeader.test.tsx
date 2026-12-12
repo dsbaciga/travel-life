@@ -166,7 +166,7 @@ describe('TripCompactHeader', () => {
     const labels = within(menu).getAllByRole('menuitem').map((el) => el.textContent?.trim());
     expect(labels).toEqual([
       'Manage tags (1)',
-      'Import PDF',
+      'Import booking',
       'Import CSV',
       'Offline copy',
       'Duplicate trip',

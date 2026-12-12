@@ -136,7 +136,7 @@ function SheetBody({
     enabled: kind === 'booking',
     staleTime: 60_000,
   });
-  const aiMissing = kind === 'booking' && llm !== undefined && !llm.llmConfigured;
+  const aiMissing = kind === 'booking' && llm !== undefined && !llm.aiAvailable;
 
   const tripId = tripChoice ? Number(tripChoice) : undefined;
   const needsTrip = kind === 'csv';

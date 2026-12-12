@@ -6,12 +6,14 @@ interface StoryPromptsProps {
   model: TripStoryModel;
   dayUrl: (dayKey: string) => string;
   photosUrl: string;
+  /** The photo request failed: do not claim there are no photos. */
+  photosUnavailable?: boolean;
 }
 
 /** Gentle suggestions for the owner when the story is thin. Renders nothing for a full story. */
-export default function StoryPrompts({ model, dayUrl, photosUrl }: StoryPromptsProps) {
+export default function StoryPrompts({ model, dayUrl, photosUrl, photosUnavailable }: StoryPromptsProps) {
   // The introduction has its own buttons right above this; no need to point at it twice.
-  const prompts = buildStoryPrompts(model);
+  const prompts = buildStoryPrompts(model, { photosUnavailable });
   if (prompts.length === 0) return null;
   return (
     <Notice title="To make this story richer" className="print:hidden">

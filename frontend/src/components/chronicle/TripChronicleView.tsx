@@ -70,7 +70,6 @@ import { getApiErrorMessage } from '../../lib/errors';
 import formatCurrency from '../../utils/formatCurrency';
 import AgendaMap from '../agenda/AgendaMap';
 import Modal from '../Modal';
-import PdfUploadModal from '../PdfUploadModal';
 import Icon from '../ui/Icon';
 import SegmentedControl from '../ui/SegmentedControl';
 import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
@@ -83,6 +82,7 @@ import ChronicleLensFilter from './ChronicleLensFilter';
 import ChronicleInspector from './ChronicleInspector';
 import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
 import DayDraftPanel from './DayDraftPanel';
+import { useAddAnythingStore } from '../../store/addAnythingStore';
 import { useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
@@ -312,7 +312,6 @@ export default function TripChronicleView({
   const [mapScope, setMapScope] = useState<MapScope>('day');
   const [mapFullscreen, setMapFullscreen] = useState(false);
   const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
-  const [pdfUploadOpen, setPdfUploadOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   // Browse by day (the stream), or one of the other views in its place: Places, Photos, Budget or
   // Essentials. The browse switch on desktop and the surface switch on a phone both pick it.
@@ -1609,7 +1608,7 @@ export default function TripChronicleView({
           notes: [link.url, link.notes].filter(Boolean).join('\n'),
         })
       }
-      onImportPdf={() => setPdfUploadOpen(true)}
+      onImportBooking={() => useAddAnythingStore.getState().open({ tripId: trip.id })}
       onOpenView={(section) => handleChangeBrowse('essentials', section)}
       onShare={onShare}
       dayKey={selectedDay}
@@ -2225,13 +2224,6 @@ export default function TripChronicleView({
           />
         </Suspense>
       </Modal>
-
-      {/* PDF Booking Import Modal */}
-      <PdfUploadModal
-        isOpen={pdfUploadOpen}
-        onClose={() => setPdfUploadOpen(false)}
-        tripId={trip.id}
-      />
 
       <ConfirmDialogComponent />
       {/* Browser print (Ctrl+P): the print stylesheet hides everything but a print wrapper, so the

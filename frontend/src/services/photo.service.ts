@@ -12,6 +12,15 @@ import type {
   AllAlbumsResponse,
 } from '../types/photo';
 
+/**
+ * Sort fields the photos API accepts, mirroring the backend `PhotoSortBy` enum. The value goes
+ * out verbatim as `sortBy`, and the query schema rejects anything else with a 400.
+ */
+export type PhotoSortField = 'date' | 'caption' | 'created';
+
+/** Sort directions the photos API accepts. */
+export type PhotoSortOrder = 'asc' | 'desc';
+
 class PhotoService {
   async uploadPhoto(file: File, data: UploadPhotoInput, options?: { signal?: AbortSignal }): Promise<Photo> {
     const formData = new FormData();
@@ -70,8 +79,8 @@ class PhotoService {
     options?: {
       skip?: number;
       take?: number;
-      sortBy?: string;
-      sortOrder?: string;
+      sortBy?: PhotoSortField;
+      sortOrder?: PhotoSortOrder;
       /** Only return starred photos (the trip highlight set). */
       favoritesOnly?: boolean;
     }
@@ -87,8 +96,8 @@ class PhotoService {
     options?: {
       skip?: number;
       take?: number;
-      sortBy?: string;
-      sortOrder?: string;
+      sortBy?: PhotoSortField;
+      sortOrder?: PhotoSortOrder;
       favoritesOnly?: boolean;
     }
   ): Promise<{ photos: Photo[]; total: number; hasMore: boolean }> {
@@ -150,8 +159,8 @@ class PhotoService {
     options?: {
       skip?: number;
       take?: number;
-      sortBy?: string;
-      sortOrder?: string;
+      sortBy?: PhotoSortField;
+      sortOrder?: PhotoSortOrder;
       favoritesOnly?: boolean;
     }
   ): Promise<AlbumWithPhotos> {

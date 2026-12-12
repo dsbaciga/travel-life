@@ -149,7 +149,7 @@ describe('ChroniclePhasePanel trip summary', () => {
     noDayOpen: false,
     onNoDayOpenChange: vi.fn(),
     onUseSavedLink: vi.fn(),
-    onImportPdf: vi.fn(),
+    onImportBooking: vi.fn(),
     onOpenView: vi.fn(),
     onShare: vi.fn(),
   };

@@ -287,7 +287,7 @@ router.put('/openrouteservice-settings', userController.updateOpenrouteserviceSe
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: LLM settings (llmApiKeySet, llmBaseUrl, llmModel, llmConfigured)
+ *         description: LLM settings (llmApiKeySet, llmBaseUrl, llmModel, llmConfigured, and aiAvailable, which also counts a key set on the server)
  *       401:
  *         description: Unauthorized
  *   put:

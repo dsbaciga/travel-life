@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Share trip has both kinds of sharing in one place:** the people on the trip and the public link (create, copy, replace, turn off). The trip edit form now points there.
 - **The public trip page** no longer shows highlights twice, explains a link that has stopped working, and links to the story.
 - **"Share trip story" is now "Share trip"** in the Relive panel; it opens the sharing dialog, and the story has its own "Read the trip story" button.
+- **The Inbox lives at `/inbox`.** The old `/saved-links` address still works and sends you there.
+- **"Import PDF" on the trip page is now "Import booking"** and opens the Add anything sheet with the trip picked, so it takes screenshots and pasted text too.
+- **Signing in takes you back to the page you opened**, not to Home.
 - **Booking wording in the top bar and search.** The Inbox spinner reads "Reading a booking", and search says "saved links and bookings", since an import can be a PDF, a photo or pasted text.
 
 ### Fixed
@@ -46,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The AI trip summary needed only view access.** It writes the trip introduction, so it now needs edit access like the rest of the story.
 - **The public invitation lookup returned too much.** It no longer includes the invitation token, the trip description or the email address of the person who invited you.
 - **A trip id sent with an import is now checked.** An import can only be pointed at a trip you own.
+- **Sign-in and sign-up no longer reload while you type.** The first visit on a device reloaded the page once, which could clear a half-filled form.
+- **An invitation on Home shows the right dates.** West of UTC they were a day early.
+- **Printed maps work without a CARTO key.** They fall back to OpenStreetMap like the other maps, instead of showing "API KEY REQUIRED".
 
 ## [9.0.6] - 2026-12-07
 

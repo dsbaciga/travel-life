@@ -8,6 +8,7 @@
  * - AAS-005: Without AI the booking action is blocked and links to its settings
  * - AAS-006: A booking waits while another import is still being read
  * - AAS-007: A CSV needs a trip and opens the import wizard with the file
+ * - AAS-012: A 409 shows the server's own message and keeps the sheet open
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -63,7 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useAddAnythingStore.setState({ isOpen: false, prefill: null });
   usePdfImportTrackerStore.setState({ tracked: [] });
-  user.getLlmSettings.mockResolvedValue({ llmApiKeySet: true, llmBaseUrl: null, llmModel: null, llmConfigured: true });
+  user.getLlmSettings.mockResolvedValue({ llmApiKeySet: true, llmBaseUrl: null, llmModel: null, llmConfigured: true, aiAvailable: true });
 });
 
 describe('AddAnythingSheet', () => {
@@ -109,8 +110,22 @@ describe('AddAnythingSheet', () => {
     expect(useAddAnythingStore.getState().isOpen).toBe(true);
   });
 
+  it('shows the server message on a 409 and keeps the sheet open (AAS-012)', async () => {
+    const errorSpy = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    imports.importText.mockRejectedValue(
+      Object.assign(new Error('x'), {
+        isAxiosError: true,
+        response: { status: 409, data: { message: 'Another booking is being read by the model.' } },
+      })
+    );
+    open({ text: BOOKING, tripId: 4 });
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Another booking is being read by the model.'));
+    expect(useAddAnythingStore.getState().isOpen).toBe(true);
+  });
+
   it('blocks reading when AI is not configured and links to settings (AAS-005)', async () => {
-    user.getLlmSettings.mockResolvedValue({ llmApiKeySet: false, llmBaseUrl: null, llmModel: null, llmConfigured: false });
+    user.getLlmSettings.mockResolvedValue({ llmApiKeySet: false, llmBaseUrl: null, llmModel: null, llmConfigured: false, aiAvailable: false });
     open({ text: BOOKING });
     const link = await screen.findByRole('link', { name: /Set up AI in Settings/ });
     expect(link).toHaveAttribute('href', '/settings?tab=integrations');
