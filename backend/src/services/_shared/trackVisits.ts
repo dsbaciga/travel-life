@@ -3,6 +3,7 @@ import {
   cleanTrackPoints,
   coverageFraction,
   distanceToStretchMeters,
+  longestUncoveredMs,
   isContinuous,
   isImpossibleJump,
   type CleanPoint,
@@ -30,10 +31,21 @@ export const STOP_RADIUS_M = 100;
 export const MIN_STOP_MINUTES = 30;
 /** A single "stop" longer than this is the phone being left somewhere or off, not a visit. */
 export const MAX_STOP_MINUTES = 6 * 60;
+/**
+ * A stop is bounded by its first and last fix (a still phone records nothing in between), so those two
+ * fixes may be this far apart in time. Beyond it the phone was more likely off than still: a day
+ * resumed at the hotel must not read as a 12-hour stop. Three hours covers a long lunch or a show.
+ */
+export const STOP_MAX_SILENT_GAP_MS = 3 * 60 * 60 * 1000;
 /** Share of the awake daytime the trail must cover before "Skipped?" is said at all. */
 export const MIN_DAY_COVERAGE = 0.7;
 /** Share of a timed item's own window (padded) the trail must cover. */
 export const MIN_ITEM_COVERAGE = 0.8;
+/**
+ * An item with no time of its own could have been visited in any hole of the trail, so it is judged
+ * only when no hole in the coverage window is longer than this.
+ */
+export const MAX_HOLE_FOR_UNTIMED_MS = 45 * 60 * 1000;
 /** Padding around a timed item's own start and end when judging coverage. */
 export const ITEM_WINDOW_PAD_MS = 30 * 60 * 1000;
 /** A timed item without an end is judged over this long. */
@@ -123,7 +135,7 @@ function findStops(points: readonly CleanPoint[], radiusM: number): RawStop[] {
     while (
       j < points.length &&
       haversineMeters(points[i], points[j]) <= radiusM &&
-      isContinuous(points[j - 1], points[j])
+      isContinuous(points[j - 1], points[j], STOP_MAX_SILENT_GAP_MS)
     ) {
       j++;
     }
@@ -154,11 +166,14 @@ export function detectVisits(input: DetectVisitsInput): VisitDetection {
 
   const fraction = coverageFraction(day, window.coverageStartMs, window.coverageEndMs);
   const good = fraction >= MIN_DAY_COVERAGE;
+  const noBigHole =
+    longestUncoveredMs(day, window.coverageStartMs, window.coverageEndMs) <= MAX_HOLE_FOR_UNTIMED_MS;
 
   const skipped: SkippedItem[] = [];
   if (good) {
     for (const item of items) {
       if (near(item, ignorePlaces, KNOWN_PLACE_RADIUS_M)) continue;
+      if (item.startMs == null && !noBigHole) continue;
       if (item.startMs != null) {
         const end = item.endMs ?? item.startMs + DEFAULT_ITEM_MS;
         const itemCoverage = coverageFraction(

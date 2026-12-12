@@ -11,10 +11,14 @@ const mocks = vi.hoisted(() => ({
   getVisits: vi.fn(),
   deleteActivity: vi.fn(),
   reverseGeocode: vi.fn(),
+  getCollaborators: vi.fn(),
   canEdit: { value: true },
 }));
 
 vi.mock('../../../services/tripTrack.service', () => ({ default: { getVisits: mocks.getVisits } }));
+vi.mock('../../../services/collaboration.service', () => ({
+  default: { getCollaborators: mocks.getCollaborators },
+}));
 vi.mock('../../../services/activity.service', () => ({ default: { deleteActivity: mocks.deleteActivity } }));
 vi.mock('../../../services/geocoding.service', () => ({
   default: { reverseGeocode: mocks.reverseGeocode },
@@ -52,6 +56,7 @@ describe('FromYourRouteCard', () => {
     vi.clearAllMocks();
     installMemoryLocalStorage();
     mocks.canEdit.value = true;
+    mocks.getCollaborators.mockResolvedValue({ owner: null, collaborators: [{ id: 1 }] });
     useAuthStore.setState({ user: { id: 7 } } as never);
     mocks.getVisits.mockResolvedValue({
       date: '2027-03-14',
@@ -110,6 +115,21 @@ describe('FromYourRouteCard', () => {
     expect(mocks.deleteActivity).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(mocks.deleteActivity).toHaveBeenCalledWith(5));
+  });
+
+  it('the confirmation says the delete is for everyone when the trip has other members', async () => {
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, skipped' }));
+    expect(await screen.findByText(/removes it for everyone on the trip/)).toBeInTheDocument();
+    expect(screen.getByText(/can't be undone/)).toBeInTheDocument();
+  });
+
+  it('a solo trip keeps the plain wording', async () => {
+    mocks.getCollaborators.mockResolvedValue({ owner: null, collaborators: [] });
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, skipped' }));
+    expect(await screen.findByText(/can't be undone/)).toBeInTheDocument();
+    expect(screen.queryByText(/everyone on the trip/)).not.toBeInTheDocument();
   });
 
   it('cancelling the confirmation deletes nothing', async () => {

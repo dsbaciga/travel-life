@@ -27,6 +27,16 @@ export const MAX_ACCURACY_M = 100;
 export const MAX_GAP_MS = 20 * 60 * 1000;
 /** Two fixes this close together mean the phone stayed put across a gap. */
 export const STATIONARY_RADIUS_M = 100;
+/**
+ * How long a silent stretch between two fixes at the same spot may count as "the phone was recording
+ * and you stayed put" when judging coverage. The recorder (mobile/src/tasks/location.ts) uses a 25 m
+ * distance filter, no time interval, and pauses itself when still, so a still phone really is silent
+ * for hours, and a phone whose app was killed looks exactly the same. Neither can be told apart, so
+ * only a short silence counts as covered: 45 minutes fits a coffee stop or a short visit, while a
+ * longer gap proves nothing (a killed app that resumes at the hotel must not read as a covered day).
+ * A longer gap counts as not covered at all, not up to this limit.
+ */
+export const COVERAGE_MAX_STATIONARY_GAP_MS = 45 * 60 * 1000;
 /** Faster than this (m/s, about 1,080 km/h) between two fixes is a GPS glitch, not travel. */
 export const MAX_PLAUSIBLE_SPEED_MPS = 300;
 /** Default Douglas-Peucker tolerance, metres. */
@@ -69,10 +79,16 @@ export function cleanTrackPoints(
   return { points: deduped, droppedPoor };
 }
 
-/** True when the trail is continuous between two consecutive fixes (see the module note). */
-export function isContinuous(a: CleanPoint, b: CleanPoint): boolean {
+/**
+ * True when the trail is continuous between two consecutive fixes (see the module note). A silent
+ * gap over MAX_GAP_MS counts only when the fixes are at the same spot and the gap is at most
+ * `maxStationaryGapMs` (unlimited by default, which is right for drawing a line: joining two fixes
+ * at one spot is harmless).
+ */
+export function isContinuous(a: CleanPoint, b: CleanPoint, maxStationaryGapMs: number = Infinity): boolean {
   const gap = b.t - a.t;
   if (gap <= MAX_GAP_MS) return true;
+  if (gap > maxStationaryGapMs) return false;
   return haversineMeters(a, b) <= STATIONARY_RADIUS_M;
 }
 
@@ -236,10 +252,35 @@ export function coverageFraction(points: readonly CleanPoint[], fromMs: number, 
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
     const b = points[i];
-    if (!isContinuous(a, b) || isImpossibleJump(a, b)) continue;
+    if (!isContinuous(a, b, COVERAGE_MAX_STATIONARY_GAP_MS) || isImpossibleJump(a, b)) continue;
     const start = Math.max(a.t, fromMs);
     const end = Math.min(b.t, toMs);
     if (end > start) covered += end - start;
   }
   return Math.min(1, covered / window);
+}
+
+/**
+ * The longest stretch of `[fromMs, toMs]` the trail does not cover (same rule as
+ * {@link coverageFraction}), including time before the first and after the last fix.
+ * An item with no time of its own could have been visited in any such stretch.
+ */
+export function longestUncoveredMs(points: readonly CleanPoint[], fromMs: number, toMs: number): number {
+  if (!(toMs > fromMs)) return 0;
+  const covered: Array<[number, number]> = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!isContinuous(a, b, COVERAGE_MAX_STATIONARY_GAP_MS) || isImpossibleJump(a, b)) continue;
+    const start = Math.max(a.t, fromMs);
+    const end = Math.min(b.t, toMs);
+    if (end > start) covered.push([start, end]);
+  }
+  let longest = 0;
+  let cursor = fromMs;
+  for (const [start, end] of covered) {
+    longest = Math.max(longest, start - cursor);
+    cursor = Math.max(cursor, end);
+  }
+  return Math.max(longest, toMs - cursor);
 }

@@ -8,6 +8,7 @@
  * - TRV-005: a 30+ minute stop matching nothing is reported
  * - TRV-006: stops at a known place, lodging or transport hub are ignored
  * - TRV-007: short stops, night stops and stops across a hole are ignored
+ * - TRV-008: a silent day (app killed, resumed at the hotel) says nothing; a real lunch and an app killed mid-day are judged safely
  */
 import { describe, it, expect } from '@jest/globals';
 import { detectVisits, type DayWindow } from '../trackVisits';
@@ -169,5 +170,53 @@ describe('detectVisits', () => {
   it('TRV-007 a long gap between two fixes that are far apart is not a stop', () => {
     const pts = [fix(at(9), 30, 10.2), fix(at(11), 30.2, 10.2)];
     expect(detectVisits({ ...base, points: pts, items: [] }).stops).toEqual([]);
+  });
+
+  describe('silent gaps are not evidence (TRV-008)', () => {
+    const items = [
+      { id: 1, name: 'Museum', latitude: 48.02, longitude: 10.05, startMs: null, endMs: null },
+      { id: 2, name: 'Market', latitude: 48.03, longitude: 10.06, startMs: null, endMs: null },
+      { id: 3, name: 'Tower', latitude: 48.04, longitude: 10.07, startMs: at(13), endMs: at(14) },
+    ];
+
+    it('hotel at 08:00, app killed, resumed at the hotel at 20:00: nothing is skipped or a stop', () => {
+      const pts = [fix(at(8), 48, 10), fix(at(8, 5), 48.0002, 10), fix(at(20), 48.0001, 10), fix(at(20, 5), 48.0002, 10)];
+      const r = detectVisits({ ...base, points: pts, items });
+      expect(r.coverage.good).toBe(false);
+      expect(r.skipped).toEqual([]);
+      expect(r.stops).toEqual([]);
+    });
+
+    it('a long real lunch with normal fixes around it keeps the day judged, and the lunch is a stop', () => {
+      const pts: RawTrackPoint[] = [];
+      // Walk 08:00-12:00 (10 min fixes), sit still 12:00-13:20 with no fixes, walk again 13:20-20:00.
+      for (let i = 0; i <= 24; i++) pts.push(fix(at(8) + i * 10 * MIN, 48 + i * 0.0009, 10.2));
+      const lat = 48 + 24 * 0.0009;
+      for (let i = 0; i <= 40; i++) pts.push(fix(at(13, 20) + i * 10 * MIN, lat + 0.0002 + i * 0.0009, 10.2));
+      const r = detectVisits({ ...base, points: pts, items: [] });
+      expect(r.stops).toHaveLength(1);
+      expect(r.stops[0].durationMinutes).toBe(80);
+      // The 80 minute silence is not covered, but it is not a hole big enough to matter to timed items elsewhere.
+      expect(r.coverage.fraction).toBeLessThan(1);
+    });
+
+    it('an app killed for 2 hours mid-day: untimed items are not judged, timed ones outside the hole are', () => {
+      const pts: RawTrackPoint[] = [];
+      for (let i = 0; i <= 72; i++) {
+        const t = at(8) + i * 10 * MIN;
+        if (t > at(12) && t < at(14)) continue; // killed 12:00-14:00 (the user stood at 48.02,10.2... somewhere)
+        pts.push(fix(t, 48 + i * 0.0001, 10));
+      }
+      const r = detectVisits({ ...base, points: pts, items });
+      expect(r.coverage.good).toBe(true); // 10 of 12 hours covered
+      expect(r.skipped.map((s) => s.id)).not.toContain(1); // untimed: could have been visited in the hole
+      expect(r.skipped.map((s) => s.id)).not.toContain(2);
+      expect(r.skipped.map((s) => s.id)).not.toContain(3); // timed inside the hole: own window uncovered
+    });
+
+    it('a stop bridged only by a 4 hour silence is not reported', () => {
+      const pts = [fix(at(9), 30, 10.2), fix(at(13), 30.0003, 10.2)];
+      expect(detectVisits({ ...base, points: pts, items: [] }).stops).toEqual([]);
+    });
   });
 });

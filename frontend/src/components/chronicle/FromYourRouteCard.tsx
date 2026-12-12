@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import tripTrackService from '../../services/tripTrack.service';
+import collaborationService from '../../services/collaboration.service';
 import activityService from '../../services/activity.service';
 import geocodingService, { cityFromGeocode, countryCodeFromGeocode } from '../../services/geocoding.service';
 import invalidateTripItems from '../../lib/invalidateTripItems';
@@ -75,6 +76,16 @@ export default function FromYourRouteCard({ tripId, dayKey, tripTimezone }: From
     retry: false,
   });
 
+  // Only used to word the delete confirmation. If it cannot be read, assume the trip is shared.
+  const { data: members } = useQuery({
+    queryKey: ['tripMemberCount', tripId],
+    queryFn: () => collaborationService.getCollaborators(tripId),
+    enabled: canEdit,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const hasOtherMembers = members ? members.collaborators.length > 0 : true;
+
   const dismiss = useCallback(
     (id: string) => {
       const next = new Set(dismissedIds);
@@ -88,7 +99,9 @@ export default function FromYourRouteCard({ tripId, dayKey, tripTimezone }: From
   const handleSkipped = async (itemId: number, name: string) => {
     const confirmed = await confirm({
       title: 'Remove this from the trip?',
-      message: `"${name}" will be deleted from your itinerary. This can't be undone.`,
+      message: hasOtherMembers
+        ? `"${name}" will be deleted. This removes it for everyone on the trip, and it can't be undone. Your route only shows where you went.`
+        : `"${name}" will be deleted from your itinerary. This can't be undone.`,
       confirmLabel: 'Delete',
       variant: 'danger',
     });
