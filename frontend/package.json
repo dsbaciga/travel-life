@@ -1,7 +1,7 @@
 {
   "name": "travel-life-frontend",
   "private": true,
-  "version": "9.0.6",
+  "version": "9.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
