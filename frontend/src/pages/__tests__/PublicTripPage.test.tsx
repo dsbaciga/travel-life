@@ -10,7 +10,7 @@
  * - PTP-006: An older payload without the new fields still renders
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { PublicTrip } from '../../services/share.service';
 
@@ -247,5 +247,82 @@ describe('PublicTripPage', () => {
     await renderPage(trip);
     expect(screen.getByText('Castelo')).toBeInTheDocument();
     expect(screen.getByText('Train')).toBeInTheDocument();
+  });
+
+  const photo = (id: number, isFavorite: boolean, caption: string) => ({
+    id,
+    caption,
+    takenAt: null,
+    isFavorite,
+    url: `/api/public/trips/tok/photos/${id}/file`,
+    thumbnailUrl: `/api/public/trips/tok/photos/${id}/thumbnail`,
+  });
+
+  it('PTP-007: a highlight is not shown again under More photos, and the lightbox runs highlights first', async () => {
+    const trip = baseTrip();
+    trip.photos = [photo(1, false, 'plain one'), photo(2, true, 'starred'), photo(3, false, 'plain two')];
+    await renderPage(trip);
+
+    const highlights = screen.getByRole('region', { name: 'Highlights' });
+    const more = screen.getByRole('region', { name: 'More photos' });
+    expect(within(highlights).getAllByRole('button')).toHaveLength(1);
+    expect(within(more).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'plain one',
+      'plain two',
+    ]);
+
+    // Open the first "more" photo: the next photo in the lightbox is the other plain one,
+    // and going back lands on the highlight that leads the sequence.
+    fireEvent.click(within(more).getByLabelText('plain one'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('img')).toHaveAttribute('alt', 'plain one');
+    fireEvent.click(within(dialog).getByLabelText('Previous photo'));
+    expect(within(dialog).getByRole('img')).toHaveAttribute('alt', 'starred');
+  });
+
+  it('PTP-008: with no highlights the photos keep the plain Photos heading', async () => {
+    const trip = baseTrip();
+    trip.photos = [photo(1, false, 'only')];
+    await renderPage(trip);
+    expect(screen.getByRole('region', { name: 'Photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Highlights' })).toBeNull();
+  });
+
+  it('PTP-009: Read the story appears only with journal text or highlights', async () => {
+    const withStory = baseTrip();
+    withStory.photos = [photo(2, true, 'starred')];
+    await renderPage(withStory);
+    expect(screen.getByRole('link', { name: 'Read the story' })).toHaveAttribute('href', '/share/tok/story');
+    cleanup();
+
+    await renderPage(baseTrip());
+    expect(screen.queryByRole('link', { name: 'Read the story' })).toBeNull();
+  });
+
+  it('PTP-010: a dead link explains why and offers a next step', async () => {
+    h.getPublicTrip.mockRejectedValue(Object.assign(new Error('nf'), { isAxiosError: true, response: { status: 404 } }));
+    render(
+      <MemoryRouter initialEntries={['/share/tok']}>
+        <Routes>
+          <Route path="/share/:token" element={<PublicTripPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('heading', { name: 'Trip not available' })).toBeInTheDocument();
+    expect(screen.getByText(/Ask whoever sent it for a new link/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Travel Life' })).toHaveAttribute('href', '/login');
+  });
+
+  it('PTP-011: a network failure offers a retry instead of claiming the link is dead', async () => {
+    h.getPublicTrip.mockRejectedValue(new Error('offline'));
+    render(
+      <MemoryRouter initialEntries={['/share/tok']}>
+        <Routes>
+          <Route path="/share/:token" element={<PublicTripPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('heading', { name: "Couldn't load this trip" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

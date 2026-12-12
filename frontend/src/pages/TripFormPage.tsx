@@ -1,12 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { timezoneOptionsFor } from '../utils/timezone';
 import TripLanguageSelector from '../components/TripLanguageSelector';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
 import userService from '../services/user.service';
-import shareService from '../services/share.service';
-import type { ShareInfo } from '../services/share.service';
 import { TripStatus, PrivacyLevel } from '../types/trip';
 import type { Trip, TripStatusType, PrivacyLevelType } from '../types/trip';
 import type { TripCoverSource } from '../lib/tripCover';
@@ -50,9 +48,7 @@ export default function TripFormPage() {
   const [userTripTypes, setUserTripTypes] = useState<TripTypeCategory[]>([]);
   const [travelPartnerSettings, setTravelPartnerSettings] = useState<TravelPartnerSettings | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [shareInfo, setShareInfo] = useState<ShareInfo>({ shareEnabled: false, shareToken: null, sharePath: null });
   const [cover, setCover] = useState<TripCoverSource>({});
-  const [shareLoading, setShareLoading] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   /**
    * Optional fields are collapsed on a new trip and always expanded when
@@ -145,13 +141,8 @@ export default function TripFormPage() {
         coverPhoto: trip.coverPhoto,
       });
 
-      // Share link state (the backend only returns shareToken to the owner)
+      // Only the owner is pointed at sharing
       setIsOwner(currentUser?.id === trip.userId);
-      setShareInfo({
-        shareEnabled: trip.shareEnabled ?? false,
-        shareToken: trip.shareToken ?? null,
-        sharePath: trip.shareToken ? `/share/${trip.shareToken}` : null,
-      });
 
       // Store initial values for dirty tracking
       initialValuesRef.current = {
@@ -172,60 +163,6 @@ export default function TripFormPage() {
       setLoading(false);
     }
   }, [navigate, currentUser]);
-
-  // ---- Share link management (owner only) ----
-
-  const shareUrl = shareInfo.shareToken
-    ? `${window.location.origin}/share/${shareInfo.shareToken}`
-    : null;
-
-  const runShareAction = async (
-    action: () => Promise<ShareInfo>,
-    successMessage: string,
-    errorMessage: string
-  ) => {
-    try {
-      setShareLoading(true);
-      const info = await action();
-      setShareInfo(info);
-      toast.success(successMessage);
-    } catch {
-      toast.error(errorMessage);
-    } finally {
-      setShareLoading(false);
-    }
-  };
-
-  const handleEnableShare = () =>
-    runShareAction(
-      () => shareService.enableShare(parseInt(id as string)),
-      'Sharing enabled',
-      "Couldn't enable sharing. Try again."
-    );
-
-  const handleRotateShare = () =>
-    runShareAction(
-      () => shareService.rotateShareToken(parseInt(id as string)),
-      'New share link generated — the old link no longer works',
-      "Couldn't regenerate share link. Try again."
-    );
-
-  const handleDisableShare = () =>
-    runShareAction(
-      () => shareService.disableShare(parseInt(id as string)),
-      'Sharing disabled',
-      "Couldn't disable sharing. Try again."
-    );
-
-  const handleCopyShareUrl = async () => {
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success('Share link copied to clipboard');
-    } catch {
-      toast.error("Couldn't copy link. Try again.");
-    }
-  };
 
   /**
    * Cover changes are saved immediately by their own endpoints (like the share link
@@ -617,71 +554,19 @@ export default function TripFormPage() {
               </>
             )}
 
-            {/* Public share link (owner only, edit mode only) */}
+            {/* Sharing (owner only, edit mode only): everything lives in Share trip on the trip page */}
             {isEdit && isOwner && (
-              <div className="p-4 bg-parchment dark:bg-dusk-900/40 border border-warm-gray dark:border-dusk-700 rounded-lg space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-medium text-charcoal dark:text-warm-gray flex items-center gap-2">
-                      <Icon name="link" size={16} />
-                      Public share link
-                    </h3>
-                    <p className="text-sm text-slate dark:text-dusk-400 mt-1">
-                      Anyone with the link can view a read-only version of this trip. No account needed.
-                      Costs, confirmation numbers, and booking details are never shown.
-                    </p>
-                  </div>
-                </div>
-
-                {shareInfo.shareEnabled && shareUrl ? (
-                  <>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={shareUrl}
-                        onFocus={(e) => e.target.select()}
-                        className="input flex-1 font-mono text-sm"
-                        aria-label="Share link"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleCopyShareUrl}
-                        disabled={shareLoading}
-                        className="btn btn-primary"
-                      >
-                        Copy link
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={handleRotateShare}
-                        disabled={shareLoading}
-                        className="btn btn-secondary"
-                      >
-                        Regenerate link
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDisableShare}
-                        disabled={shareLoading}
-                        className="btn-link-danger-sm"
-                      >
-                        Disable sharing
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleEnableShare}
-                    disabled={shareLoading}
-                    className="btn btn-primary"
-                  >
-                    {shareLoading ? 'Enabling…' : 'Enable sharing'}
-                  </button>
-                )}
+              <div className="p-4 bg-parchment dark:bg-dusk-900/40 border border-warm-gray dark:border-dusk-700 rounded-lg">
+                <h3 className="font-medium text-charcoal dark:text-warm-gray flex items-center gap-2">
+                  <Icon name="share" size={16} />
+                  Sharing
+                </h3>
+                <p className="text-sm text-slate dark:text-dusk-400 mt-1">
+                  People and the public link are managed together in Share trip.
+                </p>
+                <Link to={`/trips/${id}?share=1`} className="btn btn-secondary mt-3 inline-flex">
+                  Open Share trip
+                </Link>
               </div>
             )}
 

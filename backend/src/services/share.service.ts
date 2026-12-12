@@ -3,6 +3,7 @@ import path from 'path';
 import prisma from '../config/database';
 import { config } from '../config';
 import { AppError } from '../errors/errors';
+import type { SharePreviewData } from '../http/sharePreviewPage';
 
 /**
  * Share service — public trip sharing via unguessable share links.
@@ -168,6 +169,9 @@ const toNumberOrNull = (value: unknown): number | null => {
   const num = Number(value);
   return Number.isFinite(num) ? num : null;
 };
+
+/** Origin of the app as written in FRONTEND_URL, without a trailing slash. */
+const appOrigin = (): string => config.frontendUrl.replace(/\/+$/, '');
 
 /** Owner-only guard: the trip must exist AND belong to the user. */
 const requireOwnedTrip = async (userId: number, tripId: number) => {
@@ -507,6 +511,46 @@ class ShareService {
             ? `/api/public/trips/${token}/photos/${photo.id}/thumbnail`
             : `/api/public/trips/${token}/photos/${photo.id}/file`,
         })),
+    };
+  }
+
+  /**
+   * Data for the link-preview page crawlers see instead of the SPA. Returns null unless a trip
+   * has this exact token AND sharing is enabled, so unknown, rotated and disabled tokens are
+   * indistinguishable. Only the title, the dates and a cover image URL leave this method; the
+   * image is always a token-scoped public photo route, never an uploads path.
+   */
+  async getSharePreview(token: string): Promise<SharePreviewData | null> {
+    const trip = await prisma.trip.findFirst({
+      where: { shareToken: token, shareEnabled: true },
+      select: {
+        title: true,
+        startDate: true,
+        endDate: true,
+        coverPhoto: { select: { id: true, source: true, mediaType: true, localPath: true } },
+        photos: {
+          where: { source: 'local', mediaType: 'image', isFavorite: true, localPath: { not: null } },
+          select: { id: true },
+          orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
+          take: 1,
+        },
+      },
+    });
+    if (!trip) return null;
+
+    const cover = trip.coverPhoto;
+    const coverId =
+      cover && cover.source === 'local' && cover.mediaType === 'image' && cover.localPath
+        ? cover.id
+        : (trip.photos[0]?.id ?? null);
+    const origin = appOrigin();
+
+    return {
+      title: trip.title,
+      startDate: trip.startDate ? trip.startDate.toISOString().split('T')[0] : null,
+      endDate: trip.endDate ? trip.endDate.toISOString().split('T')[0] : null,
+      pageUrl: `${origin}/share/${token}`,
+      imageUrl: coverId !== null ? `${origin}/api/public/trips/${token}/photos/${coverId}/file` : null,
     };
   }
 
