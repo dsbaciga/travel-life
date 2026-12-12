@@ -1,4 +1,5 @@
 import { unlinkSync, mkdirSync, writeFileSync } from 'fs';
+import { readFile } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import prisma from '../config/database';
@@ -8,6 +9,14 @@ import { AppError } from '../errors/errors';
 import { TransportationType, type TransportationTypeEnum } from '../types/transportation.types';
 import { LodgingType, type LodgingTypeEnum } from '../types/lodging.types';
 import { pdfParserService } from './pdfParser.service';
+import { normaliseImage } from './receiptScan.service';
+import {
+  detectImportKind,
+  friendlyTextName,
+  sourceKindFromPath,
+  storedExtensionFor,
+  type ImportSourceKind,
+} from './_shared/importSource';
 import { llmEndpointKey, type ResolvedLlmConfig } from './llm.service';
 import { pdfParseQueue } from './pdfParseQueue';
 import { cleanupEntityLinks } from './_shared/entityLinkCleanup';
@@ -125,9 +134,9 @@ function resolveStoredPath(storedPath: string): string {
   return absolute;
 }
 
-// One PDF at a time per LLM machine, one per user, taking turns: see pdfParseQueue.ts.
+// One import at a time per LLM machine, one per user, taking turns: see pdfParseQueue.ts.
 
-/** Test hook: whether a PDF is being read right now (on one LLM machine, or any). */
+/** Test hook: whether an import is being read right now (on one LLM machine, or any). */
 export function isPdfParsingBusy(key?: string): boolean {
   return pdfParseQueue.isBusy(key);
 }
@@ -142,31 +151,79 @@ interface ClaimedLlm {
 async function requireLlm(userId: number): Promise<ClaimedLlm> {
   const llmConfig = await pdfParserService.resolveLlm(userId);
   if (!llmConfig) {
-    throw new AppError("PDF import needs AI features, which aren't set up on this server. Ask the admin to add an LLM key.", 503);
+    throw new AppError("Importing bookings needs AI features, which aren't set up on this server. Ask the admin to add an LLM key.", 503);
   }
   return { key: llmEndpointKey(llmConfig.baseUrl), llmConfig };
 }
 
 class PdfImportService {
   /**
-   * Validates PDF magic bytes (%PDF), stores the file and queues it for reading.
-   * Returns right after creating the DB record; reading happens in the
-   * background. If the LLM machine is busy the import waits its turn (status
-   * UPLOADED, `queuePosition` > 0). Refused with 409 if this user already has
-   * a PDF waiting or being read (see pdfParseQueue).
+   * Checks what the file really is (PDF or a JPEG/PNG/WebP/HEIC image, from its
+   * bytes), stores it and queues it for reading. Returns right after creating
+   * the DB record; reading happens in the background. If the LLM machine is
+   * busy the import waits its turn (status UPLOADED, `queuePosition` > 0).
+   * Refused with 409 if this user already has an import waiting or being read
+   * (see pdfParseQueue).
    */
   async uploadAndProcess(userId: number, file: MulterFile, hintTripId?: number) {
     const llm = await requireLlm(userId);
     pdfParseQueue.reserveUser(userId);
     let queued = false;
     try {
-      const { pdfImport, absolutePath } = await this.storeUpload(userId, file);
+      if (hintTripId !== undefined) await this.verifyHintTrip(userId, hintTripId);
+      if (!file.buffer) {
+        throw new AppError("That file didn't upload. Try again.", 400);
+      }
+      const kind = await detectImportKind(file.buffer);
+      // Screenshots are shrunk and re-encoded as JPEG (this also drops GPS and
+      // other metadata) before they are stored or sent to a model.
+      const stored = kind === 'image' ? await normaliseImage(file.buffer) : file.buffer;
+      const { pdfImport, absolutePath } = await this.storeSource(userId, {
+        kind,
+        buffer: stored,
+        originalName: file.originalname,
+        size: file.size,
+      });
       this.enqueueParse(llm, pdfImport.id, userId, absolutePath, file.originalname, hintTripId);
       queued = true;
       return { ...pdfImport, queuePosition: pdfParseQueue.position(pdfImport.id) };
     } finally {
       // Never became a job, which would free the user's place when it ends.
       if (!queued) pdfParseQueue.releaseUser(userId);
+    }
+  }
+
+  /**
+   * Queues pasted text (an email, a confirmation page) exactly like an upload.
+   * The text is kept as a .txt file beside the PDFs so reparse, cancel and
+   * restart recovery work the same way. Same 409 rule as an upload.
+   */
+  async submitText(userId: number, text: string, hintTripId?: number) {
+    const llm = await requireLlm(userId);
+    pdfParseQueue.reserveUser(userId);
+    let queued = false;
+    try {
+      if (hintTripId !== undefined) await this.verifyHintTrip(userId, hintTripId);
+      const buffer = Buffer.from(text, 'utf8');
+      const { pdfImport, absolutePath } = await this.storeSource(userId, {
+        kind: 'text',
+        buffer,
+        originalName: friendlyTextName(text),
+        size: buffer.length,
+      });
+      this.enqueueParse(llm, pdfImport.id, userId, absolutePath, pdfImport.originalName, hintTripId);
+      queued = true;
+      return { ...pdfImport, queuePosition: pdfParseQueue.position(pdfImport.id) };
+    } finally {
+      if (!queued) pdfParseQueue.releaseUser(userId);
+    }
+  }
+
+  /** A trip hint is shown back to the user (matched trip title), so it must be theirs. */
+  private async verifyHintTrip(userId: number, tripId: number): Promise<void> {
+    const trip = await prisma.trip.findFirst({ where: { id: tripId, userId }, select: { id: true } });
+    if (!trip) {
+      throw new AppError("We couldn't find that trip, or you don't have access to it.", 404);
     }
   }
 
@@ -204,22 +261,18 @@ class PdfImportService {
     });
   }
 
-  /** Validates and saves an upload as an UPLOADED import (waiting to be read). */
-  private async storeUpload(userId: number, file: MulterFile) {
-    // Validate PDF magic bytes
-    if (!file.buffer) {
-      throw new AppError("That file didn't upload. Try again.", 400);
-    }
-    const buffer = file.buffer;
-    if (!buffer.slice(0, 4).toString('ascii').startsWith('%PDF')) {
-      throw new AppError("That file isn't a valid PDF.", 400);
-    }
+  /** Saves a source (already checked and, for images, normalised) as an UPLOADED import. */
+  private async storeSource(
+    userId: number,
+    source: { kind: ImportSourceKind; buffer: Buffer; originalName: string; size: number }
+  ) {
+    const { kind, buffer } = source;
 
     // Ensure upload directory exists
     const pdfDir = join(config.upload.dir, 'pdfs', String(userId));
     mkdirSync(pdfDir, { recursive: true });
 
-    const storedFilename = `${randomUUID()}.pdf`;
+    const storedFilename = `${randomUUID()}${storedExtensionFor(kind)}`;
     // Use forward slashes explicitly so the value stored in the DB is portable
     // across Windows (dev) and Linux (Docker / prod). resolveStoredPath() uses
     // path.resolve() which normalizes either separator on each platform.
@@ -230,9 +283,9 @@ class PdfImportService {
     const pdfImport = await prisma.pdfImport.create({
       data: {
         userId,
-        originalName: file.originalname,
+        originalName: source.originalName,
         storedPath,
-        fileSizeBytes: file.size,
+        fileSizeBytes: source.size,
         status: PdfImportStatus.UPLOADED,
       },
     });
@@ -267,9 +320,7 @@ class PdfImportService {
     llmConfig?: ResolvedLlmConfig
   ): Promise<void> {
     try {
-      const text = await pdfParserService.extractText(absolutePath);
-      if (signal?.aborted) return;
-      const { entities } = await pdfParserService.parseDocument(text, filename, {
+      const { entities } = await this.readEntities(absolutePath, filename, {
         userId,
         llmConfig,
         signal,
@@ -365,6 +416,26 @@ class PdfImportService {
     }
   }
 
+  /** Reads the stored source (PDF, screenshot or pasted text) with the LLM. */
+  private async readEntities(
+    absolutePath: string,
+    filename: string,
+    opts: { userId: number; llmConfig?: ResolvedLlmConfig; signal?: AbortSignal }
+  ) {
+    const kind = sourceKindFromPath(absolutePath);
+    if (kind === 'image') {
+      const jpeg = await readFile(absolutePath);
+      return pdfParserService.parseImage(jpeg.toString('base64'), filename, opts);
+    }
+    if (kind === 'text') {
+      const text = await readFile(absolutePath, 'utf8');
+      return pdfParserService.parseText(text, filename, opts);
+    }
+    const text = await pdfParserService.extractText(absolutePath);
+    if (opts.signal?.aborted) return { entities: [] };
+    return pdfParserService.parseDocument(text, filename, opts);
+  }
+
   /**
    * Match a trip by date overlap from entity data dates.
    * Returns the most recently started trip that overlaps the entity dates.
@@ -411,8 +482,8 @@ class PdfImportService {
       where: { id, userId },
       include: { _count: { select: { pendingEntities: true } } },
     });
-    if (!record) throw new AppError("We couldn't find that PDF import.", 404);
-    // 0 = being read, n = n PDFs ahead of it, null = not in the queue.
+    if (!record) throw new AppError("We couldn't find that import.", 404);
+    // 0 = being read, n = n imports ahead of it, null = not in the queue.
     return { ...record, queuePosition: pdfParseQueue.position(id) };
   }
 
@@ -644,13 +715,13 @@ class PdfImportService {
 
   async reparseImport(userId: number, id: number) {
     const record = await prisma.pdfImport.findFirst({ where: { id, userId } });
-    if (!record) throw new AppError("We couldn't find that PDF import.", 404);
+    if (!record) throw new AppError("We couldn't find that import.", 404);
     if (
       record.status === PdfImportStatus.PARSING ||
       record.status === PdfImportStatus.UPLOADED ||
       pdfParseQueue.position(id) !== null
     ) {
-      throw new AppError('This PDF is already waiting or being read', 409);
+      throw new AppError('This import is already waiting or being read', 409);
     }
 
     const llm = await requireLlm(userId);
@@ -685,7 +756,7 @@ class PdfImportService {
    */
   async deletePdfImport(userId: number, id: number) {
     const record = await prisma.pdfImport.findFirst({ where: { id, userId } });
-    if (!record) throw new AppError("We couldn't find that PDF import.", 404);
+    if (!record) throw new AppError("We couldn't find that import.", 404);
 
     if (pdfParseQueue.cancel(id)) {
       logger.info('Cancelled PDF import waiting or being read', { pdfImportId: id });
@@ -695,7 +766,7 @@ class PdfImportService {
     try {
       unlinkSync(absolutePath);
     } catch (err) {
-      logger.warn('Could not delete PDF file from disk', { path: absolutePath, err });
+      logger.warn('Could not delete import file from disk', { path: absolutePath, err });
     }
 
     // EntityLink has no FK to pdf_imports (sourceId/targetId are plain Ints), so
@@ -748,12 +819,12 @@ class PdfImportService {
       // One bad record must not stop the server from starting.
       try {
         if (pdfParseQueue.hasUser(record.userId)) {
-          await fail('The server restarted before this PDF was read. Try again.');
+          await fail('The server restarted before this was read. Try again.');
           continue;
         }
         const llmConfig = await pdfParserService.resolveLlm(record.userId);
         if (!llmConfig) {
-          await fail('LLM not configured — cannot process PDFs.');
+          await fail('LLM not configured — cannot read imports.');
           continue;
         }
         const absolutePath = resolveStoredPath(record.storedPath);
@@ -772,7 +843,7 @@ class PdfImportService {
         requeued++;
       } catch (err) {
         logger.error('Could not re-queue PDF import after restart', { pdfImportId: record.id, err });
-        await fail('The server restarted before this PDF was read. Try again.').catch(() => {});
+        await fail('The server restarted before this was read. Try again.').catch(() => {});
       }
     }
     if (requeued > 0) logger.info(`Re-queued ${requeued} PDF import(s) after restart`);

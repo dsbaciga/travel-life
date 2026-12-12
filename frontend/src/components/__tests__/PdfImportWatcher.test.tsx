@@ -179,7 +179,7 @@ describe('PdfImportWatcher', () => {
     renderWithApp(<PdfImportWatcher />);
 
     expect(await screen.findByText('Waiting to read hotel.pdf')).toBeInTheDocument();
-    expect(screen.getByText(/1 PDF ahead of it/)).toBeInTheDocument();
+    expect(screen.getByText(/1 import ahead of it/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(await screen.findByText('hotel.pdf is ready', {}, { timeout: 8000 })).toBeInTheDocument();
     // Moving from the queue to being read does not pop a second banner; the

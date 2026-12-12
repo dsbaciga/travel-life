@@ -26,7 +26,7 @@ function summarise(entities: PendingEntity[]): string {
 }
 
 /**
- * Bookings parsed out of uploaded PDFs that have not been accepted or
+ * Bookings read from imported PDFs, screenshots or pasted text that have not been accepted or
  * rejected yet. They are counted in the Inbox badge, so the Inbox is where
  * they are reviewed. Renders nothing when there is nothing waiting.
  */
@@ -34,7 +34,7 @@ export default function PendingImportsPanel() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedImportId, setSelectedImportId] = useState<number | null>(null);
-  // `?reviewImport=<id>` deep link, written by the "PDF is ready" banner.
+  // `?reviewImport=<id>` deep link, written by the "ready to review" banner.
   const reviewParam = searchParams.get('reviewImport');
   const linkedImportId = reviewParam && /^\d+$/.test(reviewParam) ? Number(reviewParam) : null;
   const reviewingImportId = selectedImportId ?? linkedImportId;
@@ -84,7 +84,7 @@ export default function PendingImportsPanel() {
     ) : null;
 
   // Nothing waiting, but a banner link may still have asked for one import
-  // (a failed parse offering "Try again", or one already reviewed).
+  // (a failed read offering "Try again", or one already reviewed).
   if (groups.length === 0) return reviewModal;
 
   return (
@@ -96,7 +96,7 @@ export default function PendingImportsPanel() {
         Imported bookings to review
       </h2>
       <p className="text-sm text-slate dark:text-dusk-400 mb-4">
-        Read from PDFs you uploaded. Nothing is added to a trip until you accept it.
+        Read from what you imported: PDFs, screenshots or pasted text. Nothing is added to a trip until you accept it.
       </p>
       <ul className="divide-y divide-primary-500/10 dark:divide-navy-700">
         {groups.map(([importId, entities]) => {
