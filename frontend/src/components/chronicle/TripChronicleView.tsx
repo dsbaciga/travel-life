@@ -86,6 +86,7 @@ import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
+import ChronicleRainNotice from './ChronicleRainNotice';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
@@ -93,6 +94,7 @@ import ChronicleTripStream from './ChronicleTripStream';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
+import { useOpeningChecks } from '../../hooks/useOpeningChecks';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
 import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
@@ -428,6 +430,7 @@ export default function TripChronicleView({
   };
 
   const weatherByDisplayKey = useTripWeather(trip.id);
+  const openingCheckFor = useOpeningChecks(trip.id);
 
   const resolveEntityTz = useMemo(
     () => (entityTz: string | null | undefined) => resolveTz(entityTz, trip.timezone),
@@ -1369,6 +1372,7 @@ export default function TripChronicleView({
       dayKey={selectedDay}
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
+      openingCheck={block ? openingCheckFor(block) : undefined}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}
@@ -2043,6 +2047,19 @@ export default function TripChronicleView({
               </div>
             )}
 
+            {isDaysView && phase === 'plan' && (
+              <ChronicleRainNotice
+                tripId={trip.id}
+                days={days}
+                weatherByDay={weatherByDay}
+                todayKey={todayKey}
+                activities={activities}
+                resolveEntityTz={resolveEntityTz}
+                getDayLabel={getDayLabel}
+                onGoToDay={requestDay}
+              />
+            )}
+
             {/* Lens filter */}
             <ChronicleLensFilter
               blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
@@ -2117,6 +2134,7 @@ export default function TripChronicleView({
                     tripTimezone={tripTimezone}
                     homeTimezone={homeTimeZone}
                     overlapsWith={dayOverlaps.get(block.key)}
+                    openingCheck={openingCheckFor(block)}
                     selectMode={selectMode}
                     onToggleSelect={toggleBulkKey}
                     onClick={() => handleStreamBlockClick(block.key)}

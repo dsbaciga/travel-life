@@ -276,6 +276,8 @@ class FoodLogService {
       take: MAX_SEARCH_RESULTS,
       include: {
         ...photosInclude,
+        // Where each meal was, so a client can match meals to a city.
+        location: { select: { id: true, name: true, city: true, countryCode: true, latitude: true, longitude: true, address: true } },
         trip: { select: { id: true, title: true, timezone: true } },
       },
     });
