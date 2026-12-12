@@ -17,6 +17,11 @@ export interface QuickTime {
   phrase: string;
   /** The title with that phrase taken out and the spacing tidied. Never empty. */
   title: string;
+  /**
+   * For a colon time with no am/pm and nothing in the title to settle it ("Tour 8:30"), the reading
+   * twelve hours later, so the caller can offer the switch. Null when the time is clear.
+   */
+  alternate: { start: string; end: string | null } | null;
 }
 
 interface Candidate {
@@ -24,6 +29,8 @@ interface Candidate {
   length: number;
   start: string;
   end: string | null;
+  /** The same reading moved twelve hours on, when "8:30" could as well be evening. */
+  pm?: { start: string; end: string | null };
 }
 
 const MERIDIEM = String.raw`(?:[ap]\.?m\.?)`;
@@ -144,6 +151,16 @@ function resolveRange(
   return { start: startMin, end: endMin };
 }
 
+/** An hour written 1 to 11 with no leading zero ("8:30"); "08:30" is plainly 24-hour. */
+function isShiftableHour(raw: string): boolean {
+  const hour = Number(raw);
+  return !raw.startsWith('0') && hour >= 1 && hour <= 11;
+}
+
+const EVENING_WORDS = /\b(?:dinner|supper|drinks|cocktails|nightcap|evening|tonight|sunset)\b/i;
+const MORNING_WORDS = /\b(?:breakfast|brunch|morning)\b/i;
+const LUNCH_WORD = /\blunch\b/i;
+
 function candidatesFor(text: string): Candidate[] {
   const found: Candidate[] = [];
   const taken: Array<[number, number]> = [];
@@ -172,7 +189,16 @@ function candidatesFor(text: string): Candidate[] {
       if (a.marked || b.marked) reject();
       continue;
     }
-    found.push({ index, length: match[0].length, start: hhmm(resolved.start), end: hhmm(resolved.end) });
+    // "7:30-9:30" with no am/pm and no leading zero could be evening: remember that reading too.
+    const shiftable =
+      !a.mer && !b.mer && g.m1 !== undefined && isShiftableHour(g.h1) && resolved.end + 720 < 24 * 60;
+    found.push({
+      index,
+      length: match[0].length,
+      start: hhmm(resolved.start),
+      end: hhmm(resolved.end),
+      ...(shiftable ? { pm: { start: hhmm(resolved.start + 720), end: hhmm(resolved.end + 720) } } : {}),
+    });
     taken.push([index, index + match[0].length]);
   }
 
@@ -184,7 +210,14 @@ function candidatesFor(text: string): Candidate[] {
     const reading = readClock(g.h1, g.m1, g.p1);
     // A bare number ("Gate 12") is never a time, even after "at": it has no am/pm to settle it.
     if (!reading || !reading.marked) continue;
-    found.push({ index, length: match[0].length, start: hhmm(minutesOf(reading)), end: null });
+    const shiftable = !g.p1 && g.m1 !== undefined && isShiftableHour(g.h1);
+    found.push({
+      index,
+      length: match[0].length,
+      start: hhmm(minutesOf(reading)),
+      end: null,
+      ...(shiftable ? { pm: { start: hhmm(minutesOf(reading) + 720), end: null } } : {}),
+    });
     taken.push([index, index + match[0].length]);
   }
 
@@ -222,7 +255,19 @@ export function parseQuickTime(input: string): QuickTime | null {
   const phrase = text.slice(hit.index, hit.index + hit.length).trim();
   const title = tidy(`${text.slice(0, hit.index)} ${text.slice(hit.index + hit.length)}`);
   if (!title) return null;
-  return { start: hit.start, end: hit.end, phrase, title };
+  let { start, end } = hit;
+  let alternate: { start: string; end: string | null } | null = null;
+  if (hit.pm && !MORNING_WORDS.test(text)) {
+    const hour = Number(start.slice(0, 2));
+    if (EVENING_WORDS.test(text) || (LUNCH_WORD.test(text) && hour >= 1 && hour <= 4)) {
+      // The wording says afternoon or evening, so "Dinner at 8:30" is 8:30 PM.
+      ({ start, end } = hit.pm);
+    } else {
+      // Nothing settles it: keep the reading as written and offer the evening one.
+      alternate = hit.pm;
+    }
+  }
+  return { start, end, phrase, title, alternate };
 }
 
 /** "20:00" as a clock reading in the reader's own style ("8:00 PM", or "20:00" where 24-hour is used). */

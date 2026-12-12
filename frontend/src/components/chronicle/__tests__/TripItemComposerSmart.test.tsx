@@ -143,6 +143,76 @@ describe('Composer: a time typed in the title', () => {
   });
 });
 
+describe('Composer: a colon time with no am/pm', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createActivity.mockResolvedValue({});
+  });
+
+  it('reads an evening word as PM', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Dinner at 8:30');
+    expect(timeInput().value).toBe('20:30');
+    expect(screen.queryByRole('button', { name: /Make it/ })).toBeNull();
+  });
+
+  it('offers a switch otherwise, which holds, strips the phrase and saves PM', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Tour 8:30');
+    expect(timeInput().value).toBe('08:30');
+    await user.click(screen.getByRole('button', { name: /Make it/ }));
+    expect(timeInput().value).toBe('20:30');
+    // The switch survives other edits that keep the phrase.
+    await user.type(screen.getByLabelText(/Title/), ' downtown');
+    expect(timeInput().value).toBe('20:30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({
+      name: 'Tour downtown',
+      startTime: '2099-06-15T18:30:00.000Z',
+    });
+  });
+
+  it('switches back, and resets when the phrase changes', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    const title = screen.getByLabelText(/Title/);
+    await user.type(title, 'Tour 8:30');
+    await user.click(screen.getByRole('button', { name: /Make it/ }));
+    await user.click(screen.getByRole('button', { name: /Make it/ }));
+    expect(timeInput().value).toBe('08:30');
+    await user.click(screen.getByRole('button', { name: /Make it/ }));
+    expect(timeInput().value).toBe('20:30');
+    await user.clear(title);
+    await user.type(title, 'Tour 9:15');
+    expect(timeInput().value).toBe('09:15');
+  });
+
+  it('moves a range together', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Show 7:30-9:30');
+    await user.click(screen.getByRole('button', { name: /Make it/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({
+      name: 'Show',
+      startTime: '2099-06-15T17:30:00.000Z',
+      endTime: '2099-06-15T19:30:00.000Z',
+    });
+  });
+
+  it('offers no switch for 24-hour readings', async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText(/Title/), 'Dinner 20:30');
+    expect(timeInput().value).toBe('20:30');
+    expect(screen.queryByRole('button', { name: /Make it/ })).toBeNull();
+  });
+});
+
 describe('Composer: suggested end time', () => {
   beforeEach(() => {
     vi.clearAllMocks();

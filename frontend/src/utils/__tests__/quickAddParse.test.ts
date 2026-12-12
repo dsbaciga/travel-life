@@ -164,3 +164,78 @@ describe('suggestEnd', () => {
     expect(formatMinutes(120)).toBe('2 h');
   });
 });
+
+describe('parseQuickTime: a colon time with no am/pm', () => {
+  const full = (text: string) => {
+    const r = parseQuickTime(text);
+    return r && { start: r.start, end: r.end, alternate: r.alternate, title: r.title };
+  };
+
+  it.each([
+    ['Dinner at 8:30', '20:30'],
+    ['Supper 7:15', '19:15'],
+    ['Drinks 9:00', '21:00'],
+    ['Cocktails at 6:45', '18:45'],
+    ['Nightcap 10:30', '22:30'],
+    ['Evening stroll 7:00', '19:00'],
+    ['Tonight 8:30 show', '20:30'],
+    ['Sunset 5:30', '17:30'],
+    ['DINNER 8:30', '20:30'],
+  ])('an evening word makes %s PM', (text, start) => {
+    expect(full(text)).toMatchObject({ start, alternate: null });
+  });
+
+  it('moves both ends of a range together', () => {
+    expect(full('Dinner 7:30-9:30')).toMatchObject({ start: '19:30', end: '21:30', alternate: null });
+  });
+
+  it('reads lunch from 1:00 to 4:59 as PM', () => {
+    expect(full('Lunch 1:30')).toMatchObject({ start: '13:30', alternate: null });
+    expect(full('Lunch 4:59')).toMatchObject({ start: '16:59', alternate: null });
+  });
+
+  it('leaves lunch outside that window as written, with the switch offered', () => {
+    expect(full('Lunch 11:30')).toMatchObject({ start: '11:30', alternate: { start: '23:30', end: null } });
+    expect(full('Lunch 5:00')).toMatchObject({ start: '05:00', alternate: { start: '17:00', end: null } });
+  });
+
+  it.each(['Breakfast 8:30', 'Brunch 9:30', 'Morning walk 7:15'])('keeps %s as AM with no switch', (text) => {
+    expect(full(text)?.alternate).toBeNull();
+    expect(Number(full(text)?.start.slice(0, 2))).toBeLessThan(12);
+  });
+
+  it('keeps an explicit am/pm', () => {
+    expect(full('Dinner 8:30am')).toMatchObject({ start: '08:30', alternate: null });
+    expect(full('Dinner 8:30 pm')).toMatchObject({ start: '20:30', alternate: null });
+  });
+
+  it('keeps a leading zero and any 12-23 hour as 24-hour', () => {
+    expect(full('Dinner at 08:30')).toMatchObject({ start: '08:30', alternate: null });
+    expect(full('Dinner 20:30')).toMatchObject({ start: '20:30', alternate: null });
+    expect(full('Dinner 12:30')).toMatchObject({ start: '12:30', alternate: null });
+    expect(full('Dinner 07:30-09:30')).toMatchObject({ start: '07:30', end: '09:30', alternate: null });
+  });
+
+  it('offers the evening reading when nothing settles it', () => {
+    expect(full('Tour 8:30')).toMatchObject({ start: '08:30', alternate: { start: '20:30', end: null } });
+    expect(full('Tour 7:30-9:30')).toMatchObject({
+      start: '07:30',
+      end: '09:30',
+      alternate: { start: '19:30', end: '21:30' },
+    });
+  });
+
+  it('does not change Museum 10:30-12 and offers no impossible switch', () => {
+    expect(full('Museum 10:30-12')).toMatchObject({ start: '10:30', end: '12:00', alternate: null });
+  });
+
+  it('matches whole words only', () => {
+    expect(full('Sunsetter Tower 8:30')).toMatchObject({ start: '08:30', alternate: { start: '20:30', end: null } });
+    expect(full('Drinksmith 8:30')?.start).toBe('08:30');
+    expect(full('Lunchbox Cafe 1:30')).toMatchObject({ start: '01:30' });
+  });
+
+  it('lets a morning word win over an evening word', () => {
+    expect(full('Breakfast then dinner prep 8:30')).toMatchObject({ start: '08:30', alternate: null });
+  });
+});

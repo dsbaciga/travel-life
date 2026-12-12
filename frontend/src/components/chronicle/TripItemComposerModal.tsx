@@ -160,6 +160,11 @@ const ERROR_FIELD_IDS: Record<keyof ComposerErrors, string> = {
   arrival: 'composer-arrival-time',
 };
 
+/** "8:30 PM", or "7:30 PM to 9:30 PM" for a range. */
+function rangeLabel(start: string, end: string | null): string {
+  return end ? `${formatClockLabel(start)} to ${formatClockLabel(end)}` : formatClockLabel(start);
+}
+
 /** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
 function addDays(dayKey: string, days: number): string {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -261,6 +266,8 @@ export default function TripItemComposerModal({
   // title phrase the user turned the suggestion off for.
   const [timeTouched, setTimeTouched] = useState(false);
   const [dismissedPhrase, setDismissedPhrase] = useState<string | null>(null);
+  // The phrase the user switched to its evening reading ("8:30" to 8:30 PM). Only holds while that phrase stays.
+  const [eveningPhrase, setEveningPhrase] = useState<string | null>(null);
   const [endSuggestionOff, setEndSuggestionOff] = useState(false);
   // What the Time and End fields held before the title filled them, so removing the phrase puts them back.
   const titleApplied = useRef<{ prevTime: string; prevEnd: string; setEnd: boolean } | null>(null);
@@ -423,6 +430,7 @@ export default function TripItemComposerModal({
     setErrors({});
     setTimeTouched(false);
     setDismissedPhrase(null);
+    setEveningPhrase(null);
     setEndSuggestionOff(false);
     titleApplied.current = null;
     chainOpenId.current += 1;
@@ -532,7 +540,7 @@ export default function TripItemComposerModal({
     itemType === 'activity' || itemType === 'transportation' || itemType === 'lodging' || itemType === 'custom';
   const endable = itemType === 'activity' || itemType === 'custom';
   const parsedTitle = useMemo(() => parseQuickTime(title), [title]);
-  const quick =
+  const quickRead =
     parsedTitle &&
     timedType &&
     !skipDay &&
@@ -541,6 +549,15 @@ export default function TripItemComposerModal({
     dismissedPhrase !== parsedTitle.phrase
       ? parsedTitle
       : null;
+  // The evening switch applies to the phrase it was made for, and clears when the phrase changes.
+  const eveningOn = Boolean(quickRead?.alternate) && eveningPhrase === quickRead?.phrase;
+  const quick =
+    quickRead && quickRead.alternate && eveningOn
+      ? { ...quickRead, start: quickRead.alternate.start, end: quickRead.alternate.end }
+      : quickRead;
+  useEffect(() => {
+    if (eveningPhrase !== null && parsedTitle?.phrase !== eveningPhrase) setEveningPhrase(null);
+  }, [eveningPhrase, parsedTitle?.phrase]);
   const quickStart = quick?.start;
   const quickEnd = endable ? (quick?.end ?? null) : null;
   const cleanTitle = (quick ? quick.title : title).trim();
@@ -678,6 +695,7 @@ export default function TripItemComposerModal({
     titleApplied.current = null;
     setTimeTouched(false);
     setDismissedPhrase(null);
+    setEveningPhrase(null);
     setEndSuggestionOff(false);
     // The next leg or stay follows the one just saved.
     chainOpenId.current += 1;
@@ -1322,12 +1340,22 @@ export default function TripItemComposerModal({
             >
               <Icon name="schedule" size={16} className="flex-shrink-0 text-teal-700 dark:text-teal-300" />
               <span className="min-w-0">
-                <span className="font-semibold tabular-nums">
-                  {formatClockLabel(quick.start)}
-                  {quickEnd ? ` to ${formatClockLabel(quickEnd)}` : ''}
-                </span>{' '}
+                <span className="font-semibold tabular-nums">{rangeLabel(quick.start, quickEnd)}</span>{' '}
                 from your title, set as the time.
               </span>
+              {quickRead?.alternate && (
+                <button
+                  type="button"
+                  className="btn-link-sm min-h-[44px] sm:min-h-0"
+                  onClick={() => setEveningPhrase(eveningOn ? null : quickRead.phrase)}
+                >
+                  Make it{' '}
+                  {rangeLabel(
+                    eveningOn ? quickRead.start : quickRead.alternate.start,
+                    endable ? (eveningOn ? quickRead.end : quickRead.alternate.end) : null
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-link-sm min-h-[44px] sm:min-h-0"
