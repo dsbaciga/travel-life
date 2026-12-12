@@ -10,6 +10,7 @@ import FormModalFooter from '../shared/FormModalFooter';
 import FormSection from '../FormSection';
 import LocationSearchMap from '../LocationSearchMap';
 import MarkdownEditor from '../MarkdownEditor';
+import StarRating from '../ui/StarRating';
 
 interface PlaceFormModalProps {
   tripId: number;
@@ -33,6 +34,8 @@ interface PlaceFields {
   openingHours: string;
   notes: string;
   isFavorite: boolean;
+  /** 1-5, or null when not rated. */
+  rating: number | null;
   excludeFromMap: boolean;
 }
 
@@ -47,6 +50,7 @@ const EMPTY_FIELDS: PlaceFields = {
   openingHours: '',
   notes: '',
   isFavorite: false,
+  rating: null,
   excludeFromMap: false,
 };
 
@@ -63,6 +67,7 @@ function fieldsFromPlace(place: Location | null): PlaceFields {
     openingHours: place.openingHours ?? '',
     notes: place.notes ?? '',
     isFavorite: place.isFavorite,
+    rating: place.rating ?? null,
     excludeFromMap: place.excludeFromMap,
   };
 }
@@ -145,6 +150,8 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
           openingHours: fields.openingHours.trim() || null,
           notes: fields.notes || undefined,
           isFavorite: fields.isFavorite,
+          // null clears the rating.
+          rating: fields.rating,
           excludeFromMap: fields.excludeFromMap,
         });
         toast.success('Place updated');
@@ -160,6 +167,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
           categoryId: fields.categoryId,
           openingHours: fields.openingHours.trim() || undefined,
           notes: fields.notes || undefined,
+          rating: fields.rating,
           excludeFromMap: fields.excludeFromMap,
         });
         if (fields.isFavorite) {
@@ -333,6 +341,29 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
             <label htmlFor="place-favorite" className="text-sm font-medium text-charcoal dark:text-warm-gray">
               Favorite
             </label>
+          </div>
+
+          <div>
+            <span id="place-rating-label" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
+              Rating
+            </span>
+            <div className="flex items-center gap-2">
+              <StarRating
+                value={fields.rating ?? 0}
+                onChange={(value) => set('rating', value)}
+                labelledBy="place-rating-label"
+              />
+              {fields.rating !== null && (
+                <button
+                  type="button"
+                  onClick={() => set('rating', null)}
+                  className="text-sm text-primary-700 dark:text-gold hover:underline"
+                >
+                  Clear rating
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-0.5">Everyone on this trip can see it. It never shows on the public page.</p>
           </div>
 
           <div className="flex items-start gap-2 p-3 bg-gray-50 dark:bg-dusk-700/50 rounded-lg">

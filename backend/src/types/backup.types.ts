@@ -266,6 +266,8 @@ const BackupLocationBaseSchema = z.object({
   visitDatetime: z.string().nullable().optional(), // ISO datetime
   visitDurationMinutes: z.number().nullable().optional(),
   notes: z.string().nullable().optional(),
+  // 1-5 stars; absent in backups made before ratings existed. Out-of-range values are dropped on restore.
+  rating: z.number().nullable().optional(),
   openingHours: z.string().nullable().optional(),
   openingHoursSource: z.string().nullable().optional(),
   timezone: z.string().nullable().optional(),

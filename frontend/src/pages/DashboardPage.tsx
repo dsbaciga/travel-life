@@ -16,6 +16,7 @@ import HomeStatsStrip from '../components/home/HomeStatsStrip';
 import TripPipelineSection from '../components/home/TripPipelineSection';
 import RecentCompletedTripsSection from '../components/home/RecentCompletedTripsSection';
 import DocumentAlertsCard from '../components/home/DocumentAlertsCard';
+import TripWrapUpDashboardCard from '../components/trip-wrap-up/TripWrapUpDashboardCard';
 import { usePullToRefresh, PullToRefreshIndicator } from '../hooks/usePullToRefresh';
 import { useActiveTrip, getDayOfTrip, getTripLength } from '../hooks/useActiveTrip';
 import { useTripAgendaData } from '../hooks/useTripAgendaData';
@@ -295,6 +296,9 @@ export default function DashboardPage() {
           <div className="lg:col-start-1 flex flex-col gap-4 min-w-0">
             {/* Needs a decision, so it stays first. Renders nothing when empty. */}
             <PendingInvitations />
+
+            {/* A trip that ended in the last 30 days and is not wrapped up. Renders nothing otherwise. */}
+            <TripWrapUpDashboardCard />
 
             {/* Phase A: Currently traveling -> Today agenda */}
             {featuredTrip && inProgress && (

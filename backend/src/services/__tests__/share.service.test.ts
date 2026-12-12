@@ -560,6 +560,17 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
     expect(place.countryCode).toBeNull();
   });
 
+  it('never exposes a place rating: not selected, and not copied even if a row carries one', async () => {
+    const row = buildSensitiveTripRow();
+    (row.locations[0] as Record<string, unknown>).rating = 5;
+    mockPrismaClient.trip.findFirst.mockResolvedValue(row);
+    const payload = await shareService.getPublicTrip(VALID_TOKEN);
+    expect(Object.keys(payload.locations[0])).not.toContain('rating');
+    expect(JSON.stringify(payload)).not.toMatch(/"rating"/);
+    const args = mockPrismaClient.trip.findFirst.mock.calls[0][0] as { select?: unknown };
+    expect(JSON.stringify(args.select)).not.toMatch(/rating/);
+  });
+
   it('asks the database only for whitelisted columns (explicit select, no expenses)', async () => {
     await shareService.getPublicTrip(VALID_TOKEN);
     const args = mockPrismaClient.trip.findFirst.mock.calls[0][0] as {
