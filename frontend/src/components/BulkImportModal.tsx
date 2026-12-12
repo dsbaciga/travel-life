@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import Modal from './Modal';
@@ -26,6 +26,8 @@ interface BulkImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   tripId: number;
+  /** A CSV already chosen elsewhere (the Add anything sheet); loaded as soon as the dialog opens. */
+  initialFile?: File;
   /** Called after rows were created, so the page can refresh. */
   onComplete?: () => void;
 }
@@ -90,7 +92,7 @@ const primaryButton = 'btn btn-primary min-h-[44px] disabled:opacity-50';
  * Launch it from a component that stays mounted: a menu that unmounts when an item is chosen
  * would take this dialog down with it (see `TripHeaderActions`).
  */
-export default function BulkImportModal({ isOpen, onClose, tripId, onComplete }: BulkImportModalProps) {
+export default function BulkImportModal({ isOpen, onClose, tripId, initialFile, onComplete }: BulkImportModalProps) {
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
 
@@ -141,6 +143,15 @@ export default function BulkImportModal({ isOpen, onClose, tripId, onComplete }:
     setFileName(file.name);
     setCsv(outcome.csv);
   }, []);
+
+  // A file handed in by the Add anything sheet is read once, as if it had been chosen here.
+  const loadedInitial = useRef<File | null>(null);
+  useEffect(() => {
+    if (initialFile && loadedInitial.current !== initialFile) {
+      loadedInitial.current = initialFile;
+      void handleFile(initialFile);
+    }
+  }, [initialFile, handleFile]);
 
   const goToMapping = () => {
     if (!csv) return;

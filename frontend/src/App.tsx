@@ -3,6 +3,8 @@ import AppToaster from './components/AppToaster';
 import React, { useEffect, useState, Suspense } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
 import PdfImportWatcher from './components/PdfImportWatcher';
+import AddAnythingSheet from './components/AddAnythingSheet';
+import GlobalDropTarget from './components/GlobalDropTarget';
 import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -97,6 +99,7 @@ const TravelStatsPage = lazyWithRetry(() => import('./pages/TravelStatsPage'));
 const TripCalendarPage = lazyWithRetry(() => import('./pages/TripCalendarPage'));
 const ChecklistsPage = lazyWithRetry(() => import('./pages/ChecklistsPage'));
 const SavedLinksInboxPage = lazyWithRetry(() => import('./pages/SavedLinksInboxPage'));
+const ShareTargetPage = lazyWithRetry(() => import('./pages/ShareTargetPage'));
 const FoodLogPage = lazyWithRetry(() => import('./pages/FoodLogPage'));
 const YearInReviewPage = lazyWithRetry(() => import('./pages/YearInReviewPage'));
 const ChecklistDetailPage = lazyWithRetry(() => import('./pages/ChecklistDetailPage'));
@@ -119,6 +122,7 @@ const STATIC_ROUTE_TITLES: Record<string, string> = {
   '/trip-calendar': 'Trip calendar — Travel Life',
   '/trip-series': 'Trip series — Travel Life',
   '/saved-links': 'Inbox — Travel Life',
+  '/share-target': 'Add — Travel Life',
   '/settings': 'Settings — Travel Life',
   '/login': 'Sign in — Travel Life',
   '/register': 'Register — Travel Life',
@@ -300,6 +304,8 @@ function App() {
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
           <PdfImportWatcher />
+          <AddAnythingSheet />
+          <GlobalDropTarget />
           <KeyboardShortcutsHelp />
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">
@@ -485,6 +491,15 @@ function App() {
                       <FoodLogPage />
                     </ErrorBoundary>
                   </ProtectedRoute>
+                }
+              />
+              {/* Phone share-sheet landing; handles its own sign-in redirect so the payload survives it. */}
+              <Route
+                path="/share-target"
+                element={
+                  <ErrorBoundary>
+                    <ShareTargetPage />
+                  </ErrorBoundary>
                 }
               />
               <Route

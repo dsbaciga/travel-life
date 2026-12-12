@@ -96,3 +96,17 @@ describe('tripActionSpecs', () => {
     expect(specs[1].command).toEqual({ kind: 'goto-day', tripId: 7, day: 3 });
   });
 });
+
+describe('addAnythingActionSpecs', () => {
+  it('offers to save a pasted address', async () => {
+    const { addAnythingActionSpecs } = await import('../globalSearchModel');
+    const [spec] = addAnythingActionSpecs('https://example.com/a');
+    expect(spec.prefill).toEqual({ url: 'https://example.com/a' });
+  });
+  it('shows the generic action for an empty or matching query only', async () => {
+    const { addAnythingActionSpecs } = await import('../globalSearchModel');
+    expect(addAnythingActionSpecs('')).toHaveLength(1);
+    expect(addAnythingActionSpecs('upload')).toHaveLength(1);
+    expect(addAnythingActionSpecs('lisbon')).toHaveLength(0);
+  });
+});

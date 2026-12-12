@@ -14,6 +14,24 @@ class PdfImportService {
     return response.data;
   }
 
+  /**
+   * Uploads a PDF, JPEG, PNG, WebP or HEIC booking for reading. Same endpoint as
+   * `uploadPdf`; the server decides by content which types it accepts and answers
+   * 415 for the rest.
+   */
+  async uploadFile(file: File, tripId?: number): Promise<PdfImport> {
+    return this.uploadPdf(file, tripId);
+  }
+
+  /** Sends pasted text (a booking email, say) for reading. At most 50,000 characters. */
+  async importText(text: string, tripId?: number): Promise<PdfImport> {
+    const response = await axios.post('/pdf-imports/text', {
+      text,
+      ...(tripId !== undefined ? { tripId } : {}),
+    });
+    return response.data;
+  }
+
   async getPdfImports(params?: { status?: string }): Promise<PdfImport[]> {
     const response = await axios.get('/pdf-imports', { params });
     return response.data;
