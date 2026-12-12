@@ -100,7 +100,7 @@ export function describeBookingWhen(entityType: PendingEntityType, data: Record<
   const reference = text('confirmationNumber') ?? text('bookingReference');
   return [formatBookingWhen(data[startKey], data[endKey]), reference ? `Confirmation ${reference}` : null]
     .filter(Boolean)
-    .join(' · ');
+    .join(' Â· ');
 }
 
 /** The trip most items were matched to by date, if any (ties go to the first seen). */

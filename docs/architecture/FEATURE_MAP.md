@@ -154,6 +154,8 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | An icon (any entity type, transport mode, weather, status) | `Icon` (`name` is a semantic `IconName`; Material Symbols outlined; registry in `iconRegistry.ts`) | `components/ui/Icon.tsx` |
 | Manager component CRUD state | `useManagerCRUD`, `useFormReset` | `hooks/` |
 | Stop double-submit | `useSubmitLock` | `hooks/` |
+| Load something only when it is near the screen | `useNearViewport` (true at once without IntersectionObserver) | `hooks/` |
+| How a new person can get an account (password sign-up, SSO that creates accounts, or closed) | `useSignupAccess` | `hooks/` |
 | "Save & Add Another" | `useSaveAndAddAnother` | `hooks/` |
 | Create a Place with a matching activity/lodging (or reverse) | `useLinkedCreate` | `hooks/` |
 | Choose the one place an item is at (search the trip's places by name or city, or add one from the geocoder with its city). Use it in every form that sets an item's place, never a plain `<select>` | `PlacePicker` | `components/` |

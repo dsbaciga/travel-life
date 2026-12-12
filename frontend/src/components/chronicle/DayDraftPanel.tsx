@@ -5,6 +5,7 @@ import journalEntryService from '../../services/journalEntry.service';
 import { useDayDraftStore, dayDraftKey } from '../../store/dayDraftStore';
 import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { getApiErrorMessage } from '../../lib/errors';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { UNTITLED_JOURNAL_ENTRY } from '../../utils/dayChronicle';
@@ -34,9 +35,20 @@ export default function DayDraftPanel({ tripId, dayKey, children }: DayDraftPane
   const { setDraft, patchDraft, clearDraft } = useDayDraftStore.getState();
   const [isDrafting, setIsDrafting] = useState(false);
   const { isSubmitting: isSaving, run } = useSubmitLock();
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
   const handleDraft = async () => {
     if (isDrafting) return;
+    if (draft?.edited) {
+      const replace = await confirm({
+        title: 'Replace your edits?',
+        message: 'A new AI draft replaces the title and text you have edited here.',
+        confirmLabel: 'Replace with draft',
+        cancelLabel: 'Keep editing',
+        variant: 'warning',
+      });
+      if (!replace) return;
+    }
     setIsDrafting(true);
     try {
       const result = await journalEntryService.generateDayDraft(tripId, dayKey);
@@ -133,6 +145,7 @@ export default function DayDraftPanel({ tripId, dayKey, children }: DayDraftPane
             : 'Everything from this day is below.'}
         </p>
       )}
+      <ConfirmDialogComponent />
     </div>
   );
 }

@@ -7,6 +7,8 @@ export interface DayDraftEntry {
   body: string;
   /** True when the day had more material than fit in the prompt. */
   truncated: boolean;
+  /** True once the user has changed the title or text, so losing it loses their work. */
+  edited?: boolean;
 }
 
 interface DayDraftState {
@@ -15,6 +17,8 @@ interface DayDraftState {
   setDraft: (tripId: number, dayKey: string, draft: DayDraftEntry) => void;
   patchDraft: (tripId: number, dayKey: string, patch: Partial<Pick<DayDraftEntry, 'title' | 'body'>>) => void;
   clearDraft: (tripId: number, dayKey: string) => void;
+  /** Drops every unsaved draft of a trip (the user chose to leave without them). */
+  clearTripDrafts: (tripId: number) => void;
 }
 
 export const dayDraftKey = (tripId: number, dayKey: string): string => `${tripId}:${dayKey}`;
@@ -22,7 +26,7 @@ export const dayDraftKey = (tripId: number, dayKey: string): string => `${tripId
 /**
  * Unsaved day drafts live here, not in the panel, so moving to another day (or another view)
  * does not throw an edited draft away. Leaving the page is guarded separately with
- * `useHasUnsavedDayDraft`.
+ * `useHasUnsavedDayDraft` (only for a draft the user has edited).
  */
 export const useDayDraftStore = create<DayDraftState>((set) => ({
   drafts: {},
@@ -33,7 +37,7 @@ export const useDayDraftStore = create<DayDraftState>((set) => ({
       const key = dayDraftKey(tripId, dayKey);
       const current = state.drafts[key];
       if (!current) return state;
-      return { drafts: { ...state.drafts, [key]: { ...current, ...patch } } };
+      return { drafts: { ...state.drafts, [key]: { ...current, ...patch, edited: true } } };
     }),
   clearDraft: (tripId, dayKey) =>
     set((state) => {
@@ -43,11 +47,22 @@ export const useDayDraftStore = create<DayDraftState>((set) => ({
       delete next[key];
       return { drafts: next };
     }),
+  clearTripDrafts: (tripId) =>
+    set((state) => {
+      const keys = Object.keys(state.drafts).filter((key) => key.startsWith(`${tripId}:`));
+      if (keys.length === 0) return state;
+      const next = { ...state.drafts };
+      keys.forEach((key) => delete next[key]);
+      return { drafts: next };
+    }),
 }));
 
-/** True while any day of this trip holds a draft that is not saved or discarded. */
+/**
+ * True while any day of this trip holds a draft the user has changed and not saved or discarded.
+ * A draft nobody has touched is not worth stopping for: it can be written again.
+ */
 export function useHasUnsavedDayDraft(tripId: number): boolean {
   return useDayDraftStore((state) =>
-    Object.keys(state.drafts).some((key) => key.startsWith(`${tripId}:`))
+    Object.entries(state.drafts).some(([key, draft]) => key.startsWith(`${tripId}:`) && draft.edited === true)
   );
 }

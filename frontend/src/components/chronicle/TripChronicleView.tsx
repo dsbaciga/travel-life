@@ -61,6 +61,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
@@ -101,7 +102,7 @@ import ChronicleInspector from './ChronicleInspector';
 import { useChronicleLeaveGuard } from './useChronicleLeaveGuard';
 import DayDraftPanel from './DayDraftPanel';
 import { useAddAnythingStore } from '../../store/addAnythingStore';
-import { useHasUnsavedDayDraft } from '../../store/dayDraftStore';
+import { useDayDraftStore, useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
@@ -276,6 +277,9 @@ function GoHeroCard({
     </div>
   );
 }
+
+/** Stands in for the gap renderer while items are being selected. */
+const hideGapLines = (): React.ReactNode => null;
 
 /**
  * The day's blocks with their gap lines. During Go on today it also keeps the 30 s clock tick
@@ -476,7 +480,11 @@ export default function TripChronicleView({
   const inspectorDirty = sideDirty || inlineDirty;
   const [composerDirty, setComposerDirty] = useState(false);
   const hasUnsavedDayDraft = useHasUnsavedDayDraft(trip.id);
-  useChronicleLeaveGuard(inspectorDirty, composerDirty || hasUnsavedDayDraft, confirm);
+  useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm, {
+    dirty: hasUnsavedDayDraft,
+    // Leaving on purpose drops the drafts, so they don't ask again or linger.
+    onDiscard: () => useDayDraftStore.getState().clearTripDrafts(trip.id),
+  });
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -749,9 +757,11 @@ export default function TripChronicleView({
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
   const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
-  const { canEdit: canEditTrip } = useTripEditAccess(trip.id);
+  const { canEdit: canEditTrip, isOwner: isTripOwner } = useTripEditAccess(trip.id);
   const dayGapExtras = useGapExtras(trip.id, selectedDay, canEditTrip, phase);
-  const renderDayGap = useGapRenderer(trip.id, dayBlocks, dayGapExtras);
+  // Selecting items is not the time for gap lines, Directions or ideas: no connectors, no requests.
+  const renderGapLines = useGapRenderer(selectMode ? undefined : trip.id, dayBlocks, dayGapExtras);
+  const renderDayGap = selectMode ? hideGapLines : renderGapLines;
 
   // Every day's blocks: the whole-trip view, the attention links and printing all read them. Built
   // once per data change (one pass per day), and only when one of those needs them.
@@ -1478,15 +1488,7 @@ export default function TripChronicleView({
         )
       );
     } finally {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
-      ]);
+      await invalidateTripItems(queryClient, trip.id);
       setIsBulkBusy(false);
     }
   };
@@ -1522,18 +1524,32 @@ export default function TripChronicleView({
         else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
         else await expenseService.updateExpense(trip.id, patch.id, patch.data);
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
-      ]);
+      await invalidateTripItems(queryClient, trip.id);
     },
     [queryClient, trip.id]
   );
+
+  // What a screen reader hears while dragging: the item's title and the day's name, not dnd-kit's ids.
+  const dragAnnouncements = useMemo<Announcements>(() => {
+    const titleOf = (active: { data: { current?: unknown } }) =>
+      (active.data.current as ChronicleDragData | undefined)?.block.title || 'Item';
+    const dayOf = (over: { data: { current?: unknown } } | null) => {
+      const day = (over?.data.current as { targetDay?: string } | undefined)?.targetDay;
+      return day ? getDayLabel(day) : null;
+    };
+    return {
+      onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
+      onDragOver: ({ active, over }) => {
+        const day = dayOf(over);
+        return day ? `${titleOf(active)} is over ${day}.` : `${titleOf(active)} is not over a day.`;
+      },
+      onDragEnd: ({ active, over }) => {
+        const day = dayOf(over);
+        return day ? `Dropped ${titleOf(active)} on ${day}.` : `Dropped ${titleOf(active)}. It was not moved.`;
+      },
+      onDragCancel: ({ active }) => `Cancelled. ${titleOf(active)} was not moved.`,
+    };
+  }, [getDayLabel]);
 
   const handleChronicleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as ChronicleDragData | undefined;
@@ -1652,14 +1668,9 @@ export default function TripChronicleView({
         else if (b.entityType === 'custom') await customItemService.deleteCustomItem(b.entityId);
       }
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['activities', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['transportation', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['lodging', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['customItems', trip.id] }),
+        invalidateTripItems(queryClient, trip.id),
+        // Meals are listed per trip by invalidateTripItems; this also refreshes the all-trips food log.
         queryClient.invalidateQueries({ queryKey: ['food-log'] }),
-        queryClient.invalidateQueries({ queryKey: ['journal', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['expenses', trip.id] }),
-        queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] }),
       ]);
       toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
       setSelectedBulkKeys(new Set());
@@ -1982,6 +1993,7 @@ export default function TripChronicleView({
         })
       }
       onImportBooking={() => useAddAnythingStore.getState().open({ tripId: trip.id })}
+      canImportBooking={isTripOwner}
       onOpenView={(section) => handleChangeBrowse('essentials', section)}
       onShare={onShare}
       dayKey={selectedDay}
@@ -2231,6 +2243,7 @@ export default function TripChronicleView({
       {/* Main 3-pane workspace */}
       <DndContext
         sensors={dndSensors}
+        accessibility={{ announcements: dragAnnouncements }}
         onDragStart={handleChronicleDragStart}
         onDragEnd={handleChronicleDragEnd}
       >

@@ -77,10 +77,10 @@ async function emailTripInvitation(
 /**
  * Get expiry date for invitations
  */
-function getExpiryDate(days: number = INVITATION_EXPIRY_DAYS): Date {
+function getExpiryDate(days: number = INVITATION_EXPIRY_DAYS, fromMs: number = Date.now()): Date {
   // Plain milliseconds, not calendar days: the email cooldown reads "when was this sent" back
   // out of expiresAt (expiresAt minus the lifetime), which a daylight-saving shift would skew.
-  return new Date(Date.now() + days * INVITATION_LIFETIME_MS);
+  return new Date(fromMs + days * INVITATION_LIFETIME_MS);
 }
 
 /**
@@ -90,22 +90,40 @@ function getExpiryDate(days: number = INVITATION_EXPIRY_DAYS): Date {
 const EMAIL_COOLDOWN_MS = Number(process.env.TRIP_INVITATION_EMAIL_COOLDOWN_MS) || 10 * 60 * 1000;
 
 /**
- * Whether this inviter already emailed this address within the cooldown. There is no "sent at"
+ * The expiry of the newest invitation this inviter emailed to this address within the cooldown,
+ * or null when none. There is no "sent at"
  * column, but every send sets expiresAt to sent time plus the lifetime, so an invitation whose
  * expiresAt is later than (now - cooldown + lifetime) was emailed within the cooldown. Looks at
  * every trip and every status, and cancelled invitations are kept (see cancelInvitation), so
  * cancel and re-invite, or inviting the address to another trip, does not reset it.
  */
-async function emailedRecently(inviterUserId: number, email: string): Promise<boolean> {
+async function recentEmailExpiry(inviterUserId: number, email: string): Promise<Date | null> {
   const recent = await prisma.tripInvitation.findFirst({
     where: {
       invitedByUserId: inviterUserId,
       email: email.toLowerCase(),
       expiresAt: { gt: new Date(Date.now() - EMAIL_COOLDOWN_MS + INVITATION_EXPIRY_DAYS * INVITATION_LIFETIME_MS) },
     },
-    select: { id: true },
+    orderBy: { expiresAt: 'desc' },
+    select: { expiresAt: true },
   });
-  return recent !== null;
+  return recent?.expiresAt ?? null;
+}
+
+/**
+ * An invitation that was NOT emailed (no SMTP, or the send failed) must not start a cooldown, or
+ * the next try would be told "we emailed a few minutes ago" about an email that never went out.
+ * Moves its expiry back so it reads as sent longer ago than the cooldown (costing the link ten
+ * minutes of its week). Returns the expiry to report.
+ */
+async function settleEmailMarker(
+  invitation: { id: number; expiresAt: Date },
+  result: InvitationEmailResult
+): Promise<Date> {
+  if (result.emailSent || result.emailSkippedReason === 'cooldown') return invitation.expiresAt;
+  const expiresAt = getExpiryDate(INVITATION_EXPIRY_DAYS, Date.now() - EMAIL_COOLDOWN_MS - 1000);
+  await prisma.tripInvitation.update({ where: { id: invitation.id }, data: { expiresAt } });
+  return expiresAt;
 }
 
 export type InvitationEmailSkipReason = 'cooldown' | 'not_configured' | 'failed';
@@ -236,7 +254,8 @@ export const collaborationService = {
     });
 
     // Decided before this call changes any expiresAt, which is what records "last emailed".
-    const inCooldown = await emailedRecently(userId, data.email);
+    const recentExpiry = await recentEmailExpiry(userId, data.email);
+    const inCooldown = recentExpiry !== null;
 
     if (existingInvitation) {
       // Update existing invitation with new token and expiry
@@ -266,7 +285,8 @@ export const collaborationService = {
       });
 
       const emailResult = await emailTripInvitation(userId, invitation, inCooldown);
-      return { ...invitation, ...emailResult };
+      const expiresAt = await settleEmailMarker(invitation, emailResult);
+      return { ...invitation, expiresAt, ...emailResult };
     }
 
     // Create new invitation
@@ -278,7 +298,8 @@ export const collaborationService = {
         permissionLevel: data.permissionLevel,
         token: generateInvitationToken(),
         message: data.message || null,
-        expiresAt: getExpiryDate(),
+        // In the cooldown this attempt sends nothing, so it must not push the last-emailed time on.
+        expiresAt: recentExpiry ?? getExpiryDate(),
       },
       include: {
         trip: {
@@ -297,7 +318,8 @@ export const collaborationService = {
     });
 
     const emailResult = await emailTripInvitation(userId, invitation, inCooldown);
-    return { ...invitation, ...emailResult };
+    const expiresAt = await settleEmailMarker(invitation, emailResult);
+    return { ...invitation, expiresAt, ...emailResult };
   },
 
   /**
@@ -813,7 +835,8 @@ export const collaborationService = {
       throw new AppError("We couldn't find that invitation.", 404);
     }
 
-    const inCooldown = await emailedRecently(userId, invitation.email);
+    const recentExpiry = await recentEmailExpiry(userId, invitation.email);
+    const inCooldown = recentExpiry !== null;
 
     const updated = await prisma.tripInvitation.update({
       where: { id: invitation.id },
@@ -841,7 +864,8 @@ export const collaborationService = {
     });
 
     const emailResult = await emailTripInvitation(userId, updated, inCooldown);
-    return { ...updated, ...emailResult };
+    const expiresAt = await settleEmailMarker(updated, emailResult);
+    return { ...updated, expiresAt, ...emailResult };
   },
 
   /**

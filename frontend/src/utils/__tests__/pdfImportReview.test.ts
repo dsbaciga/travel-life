@@ -69,10 +69,10 @@ describe('formatBookingWhen', () => {
 describe('describeBookingWhen', () => {
   it('adds the confirmation number or booking reference', () => {
     expect(describeBookingWhen('ACTIVITY', { startTime: '2027-04-12T10:00:00', bookingReference: 'ZZ1' })).toBe(
-      'Apr 12, 2027, 10:00 AM · Confirmation ZZ1'
+      'Apr 12, 2027, 10:00 AM Â· Confirmation ZZ1'
     );
     expect(describeBookingWhen('TRANSPORTATION', { departureTime: '2027-04-10T21:30:00', arrivalTime: '2027-04-11T09:25:00', confirmationNumber: 'TPX9QK' })).toBe(
-      'Apr 10, 2027, 9:30 PM to Apr 11, 9:25 AM · Confirmation TPX9QK'
+      'Apr 10, 2027, 9:30 PM to Apr 11, 9:25 AM Â· Confirmation TPX9QK'
     );
   });
 

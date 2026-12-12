@@ -9,8 +9,32 @@ import type { TravelTimeResult, TravelTimesBody } from '../types/dayTravelTime.t
 export const WALK_MAX_KM = 1.5;
 /** Two points closer than this are the same place. */
 const SAME_PLACE_KM = 0.05;
-/** At most this many uncached OpenRouteService requests in flight at once (the free tier is rate limited). */
+/** At most this many pairs of one request are worked on at once. */
 const CONCURRENCY = 3;
+/**
+ * At most this many routing calls in flight across ALL requests (the OpenRouteService free tier is
+ * rate limited, and several people or days ask at once). Extra calls wait their turn.
+ */
+const ROUTING_CONCURRENCY = 4;
+
+let routingInFlight = 0;
+const routingWaiters: Array<() => void> = [];
+
+async function withRoutingSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (routingInFlight >= ROUTING_CONCURRENCY) {
+    await new Promise<void>((resolve) => routingWaiters.push(resolve));
+  } else {
+    routingInFlight += 1;
+  }
+  try {
+    return await fn();
+  } finally {
+    // Hand the slot straight to the next waiter, or free it.
+    const next = routingWaiters.shift();
+    if (next) next();
+    else routingInFlight -= 1;
+  }
+}
 
 type LatLng = TravelTimesBody['pairs'][number]['from'];
 
@@ -45,7 +69,9 @@ async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean): Promise
   if (km >= FLIGHT_LEG_THRESHOLD_KM) return { mode, distanceKm: km, durationMinutes: null, source: 'estimate' };
   if (!canRoute) return estimate(from, to, mode, km);
   try {
-    const route = await routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car');
+    const route = await withRoutingSlot(() =>
+      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car')
+    );
     if (route.source !== 'route') return estimate(from, to, mode, km);
     return { mode, distanceKm: route.distance, durationMinutes: route.duration, source: 'route' };
   } catch {

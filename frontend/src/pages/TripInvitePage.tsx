@@ -7,8 +7,11 @@ import { useIsAuthInitialized, useLogout, useUser } from '../store/authStore';
 import { getApiErrorMessage } from '../lib/errors';
 import { isInviteToken, redirectQuery, tripInvitePath } from '../lib/inviteRedirect';
 import { tripLinks } from '../utils/tripLinks';
+import { useSignupAccess } from '../hooks/useSignupAccess';
 import Icon from '../components/ui/Icon';
 import Notice from '../components/ui/Notice';
+
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const ACCESS_LABEL: Record<PermissionLevel, string> = {
   view: 'view',
@@ -38,6 +41,7 @@ export default function TripInvitePage() {
   const user = useUser();
   const logout = useLogout();
   const authReady = useIsAuthInitialized();
+  const signup = useSignupAccess();
 
   const token = searchParams.get('token');
   const validToken = isInviteToken(token);
@@ -90,6 +94,7 @@ export default function TripInvitePage() {
 
   const here = tripInvitePath(token);
   const next = redirectQuery(here);
+  const ssoUrl = `${API_URL}/auth/oidc/login${next}`;
   const emailMatches = user?.email.toLowerCase() === preview.email.toLowerCase();
   const closed = preview.status === 'declined' || preview.status === 'expired';
 
@@ -160,12 +165,30 @@ export default function TripInvitePage() {
           <p className="text-sm text-slate dark:text-dusk-300">
             {preview.hasAccount
               ? `Sign in as ${preview.email} to join.`
-              : `Create an account with ${preview.email} to join.`}
+              : signup.closed
+                ? `${preview.email} doesn't have an account yet, and signing up is closed on this server. Ask ${preview.invitedBy.username} for an account invitation, then come back to this link.`
+                : !signup.canRegister
+                  ? `Sign in with single sign-on as ${preview.email} to join. Your account is created the first time.`
+                  : `Create an account with ${preview.email} to join.`}
           </p>
           {preview.hasAccount ? (
             <Link to={`/login${next}`} className="btn btn-primary w-full inline-flex justify-center">
               Sign in
             </Link>
+          ) : !signup.canRegister ? (
+            <>
+              {signup.canSignUpWithSso && (
+                <a href={ssoUrl} className="btn btn-primary w-full inline-flex justify-center">
+                  Sign in with single sign-on
+                </a>
+              )}
+              <p className="text-sm text-slate dark:text-dusk-400">
+                Already have an account?{' '}
+                <Link to={`/login${next}`} className="underline font-medium">
+                  Sign in
+                </Link>
+              </p>
+            </>
           ) : (
             <>
               <Link to={`/register${next}`} className="btn btn-primary w-full inline-flex justify-center">

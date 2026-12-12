@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -118,22 +118,38 @@ export function RatingsStep({ trip, onDone }: WrapUpStepProps) {
     .sort((a, b) => (a.visitDatetime ?? '￿').localeCompare(b.visitDatetime ?? '￿') || a.name.localeCompare(b.name));
   const visible = showAll ? rows : rows.slice(0, INITIAL_PLACES);
 
-  const rate = async (placeId: number, value: number) => {
-    const previous = ratings[placeId];
+  // Per place: saves go out one after another, so the last click is what the server ends up with,
+  // and only the latest click may undo the screen when a save fails.
+  const queue = useRef(new Map<number, Promise<void>>());
+  const latestClick = useRef(new Map<number, number>());
+  const saved = useRef(new Map<number, number>());
+
+  const rate = (placeId: number, value: number) => {
+    const click = (latestClick.current.get(placeId) ?? 0) + 1;
+    latestClick.current.set(placeId, click);
     setRatings((r) => ({ ...r, [placeId]: value }));
-    try {
-      await locationService.updateLocation(placeId, { rating: value });
-      invalidatePlaces();
-      onDone();
-    } catch (err) {
-      setRatings((r) => {
-        const next = { ...r };
-        if (previous === undefined) delete next[placeId];
-        else next[placeId] = previous;
-        return next;
-      });
-      toast.error(getApiErrorMessage(err, "Couldn't save the rating. Try again."));
-    }
+    const run = async () => {
+      try {
+        await locationService.updateLocation(placeId, { rating: value });
+        saved.current.set(placeId, value);
+        invalidatePlaces();
+        onDone();
+      } catch (err) {
+        if (latestClick.current.get(placeId) === click) {
+          const confirmed = saved.current.get(placeId);
+          setRatings((r) => {
+            const next = { ...r };
+            if (confirmed === undefined) delete next[placeId];
+            else next[placeId] = confirmed;
+            return next;
+          });
+        }
+        toast.error(getApiErrorMessage(err, "Couldn't save the rating. Try again."));
+      }
+    };
+    const next = (queue.current.get(placeId) ?? Promise.resolve()).then(run);
+    queue.current.set(placeId, next);
+    return next;
   };
 
   return (

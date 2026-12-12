@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import toast from 'react-hot-toast';
@@ -11,6 +11,7 @@ import { useSubmitLock } from '../hooks/useSubmitLock';
 import pdfImportService from '../services/pdfImport.service';
 import tripService from '../services/trip.service';
 import invalidateTripItems from '../lib/invalidateTripItems';
+import { getApiErrorMessage } from '../lib/errors';
 import type { AcceptAllRequest, PendingEntity } from '../types/pdfImport';
 import { buildTripDayUrl } from '../utils/tripLinks';
 import {
@@ -45,27 +46,49 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
   const [addedTrip, setAddedTrip] = useState<{ id: number; message: string } | null>(null);
   const [reparsing, setReparsing] = useState(false);
   const [entitiesLoaded, setEntitiesLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // A trip this review made: it is not in the loaded list until the list is fetched again.
+  const [createdTripId, setCreatedTripId] = useState<number | null>(null);
   // Guard: prevents reloading entity list mid-review (e.g. on window focus refetch)
   const entitiesLoadedRef = useRef(false);
 
+  // Every trip, archived or not, so a trip the booking was matched to is always in the list.
   const { data: tripsData } = useQuery({
-    queryKey: ['trips'],
-    queryFn: () => tripService.getTrips(),
+    queryKey: ['trips', 'pdfReview'],
+    queryFn: () => tripService.getTrips({ archived: 'all', limit: 200 }),
   });
 
   const trips = tripsData?.trips ?? [];
+  // A chosen trip that is not in the list (not loaded yet, or not one the user can add to) is no choice.
+  const choice: TripChoice =
+    typeof tripChoice === 'number' &&
+    tripChoice !== createdTripId &&
+    !trips.some((trip: { id: number }) => trip.id === tripChoice)
+      ? undefined
+      : tripChoice;
+
+  const loadEntities = useCallback(() => {
+    setLoadFailed(false);
+    pdfImportService
+      .getPendingEntities({ pdfImportId: importId, status: 'PENDING' })
+      .then((data) => {
+        setEntities(data);
+        setEntitiesLoaded(true);
+        setTripChoice(pickDefaultTripId(data));
+      })
+      .catch(() => {
+        entitiesLoadedRef.current = false;
+        setLoadFailed(true);
+      });
+  }, [importId]);
 
   // Load entities once parsed — guarded so mid-review refetches don't reset progress
   useEffect(() => {
     if (importData?.status === 'PARSED' && !entitiesLoadedRef.current) {
       entitiesLoadedRef.current = true;
-      pdfImportService.getPendingEntities({ pdfImportId: importId, status: 'PENDING' }).then((data) => {
-        setEntities(data);
-        setEntitiesLoaded(true);
-        setTripChoice(pickDefaultTripId(data));
-      });
+      loadEntities();
     }
-  }, [importData?.status, importId]);
+  }, [importData?.status, loadEntities]);
 
   const dataOf = (entity: PendingEntity) => edits[entity.id] ?? (entity.parsedData as Record<string, unknown>);
   const stateOf = (id: number): ReviewItemState => states[id] ?? { kind: 'pending' };
@@ -74,18 +97,19 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
     return kind === 'pending' || kind === 'failed';
   });
   const anyMatched = entities.some((e) => e.matchedTripId != null);
-  const canChooseTrip = tripChoice !== undefined;
+  const canChooseTrip = choice !== undefined;
 
   const chooseNewTrip = async () => {
     setTripChoice('new');
     setDraftError(null);
     try {
       const suggestion = await pdfImportService.getTripSuggestion(importId);
-      setDraft({
-        title: suggestion.title,
-        startDate: suggestion.startDate ?? '',
-        endDate: suggestion.endDate ?? '',
-      });
+      // Only fields the user left empty: a suggestion never overwrites what they typed.
+      setDraft((prev) => ({
+        title: prev.title || suggestion.title,
+        startDate: prev.startDate || (suggestion.startDate ?? ''),
+        endDate: prev.endDate || (suggestion.endDate ?? ''),
+      }));
     } catch {
       // The form still works, just empty.
     }
@@ -94,14 +118,14 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
   /** Adds these items to the chosen trip (or a new one) and records what happened to each. */
   const addItems = (ids: number[]) =>
     run(async () => {
-      if (tripChoice === undefined) {
+      if (choice === undefined) {
         toast.error('Choose a trip first.');
         return;
       }
       const body: AcceptAllRequest = {
         items: ids.map((id) => ({ id, overrides: edits[id] })),
       };
-      if (tripChoice === 'new') {
+      if (choice === 'new') {
         const problem = validateNewTrip(draft);
         if (problem) {
           setDraftError(problem);
@@ -109,7 +133,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
         }
         body.newTrip = { title: draft.title.trim(), startDate: draft.startDate, endDate: draft.endDate };
       } else {
-        body.tripId = tripChoice;
+        body.tripId = choice;
       }
       setDraftError(null);
 
@@ -130,6 +154,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
         if (result.tripId !== null) {
           // A trip made from this import is now a normal one: later adds go into it.
           if (result.tripCreated) {
+            setCreatedTripId(result.tripId);
             setTripChoice(result.tripId);
             queryClient.invalidateQueries({ queryKey: ['trips'] });
           }
@@ -145,7 +170,19 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
           toast.error('Nothing was added, and no trip was created. Fix the items marked below and try again.');
         }
       } catch (err: unknown) {
-        toast.error(err instanceof Error && err.message ? err.message : "Couldn't add these. Try again.");
+        toast.error(getApiErrorMessage(err, "Couldn't add these. Try again."));
+        if (choice === 'new') {
+          // The server may have made the trip before the reply was lost: look again before a retry
+          // could make a second one.
+          try {
+            const pending = await pdfImportService.getPendingEntities({ pdfImportId: importId, status: 'PENDING' });
+            queryClient.invalidateQueries({ queryKey: ['trips'] });
+            setEntities(pending);
+            if (pending.length !== entities.length) setTripChoice(pickDefaultTripId(pending));
+          } catch {
+            // Nothing more to do; the next attempt reports its own error.
+          }
+        }
       }
     });
 
@@ -172,10 +209,11 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
       setStates({});
       setAddedTrip(null);
       setTripChoice(undefined);
+      setCreatedTripId(null);
+      setLoadFailed(false);
       queryClient.invalidateQueries({ queryKey: ['pdfImport', importId] });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Couldn't reparse. Try again.";
-      toast.error(message);
+      toast.error(getApiErrorMessage(err, "Couldn't reparse. Try again."));
     } finally {
       setReparsing(false);
     }
@@ -296,6 +334,38 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
     );
   }
 
+  // Status: PARSED, and the list of bookings could not be loaded
+  if (loadFailed) {
+    return (
+      <Modal isOpen={isOpen} onClose={onClose} title="Couldn't load the bookings" maxWidth="md">
+        <div className="py-4">
+          <p className="text-sm text-red-600 dark:text-red-400">
+            We couldn't load what was found in this. Check your connection and try again.
+          </p>
+        </div>
+        <div className="mt-4 flex gap-3 justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-sm border border-stone-300 dark:border-dusk-600 rounded-lg text-stone-700 dark:text-dusk-300 hover:bg-stone-50 dark:hover:bg-dusk-700"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              entitiesLoadedRef.current = true;
+              loadEntities();
+            }}
+            className="px-4 py-2 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg"
+          >
+            Try again
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+
   // Status: PARSED but no entities loaded yet
   if (entities.length === 0) {
     return (
@@ -323,7 +393,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
         </label>
         <select
           id="import-review-trip"
-          value={tripChoice ?? ''}
+          value={choice ?? ''}
           disabled={isSubmitting}
           onChange={(e) => {
             const value = e.target.value;
@@ -339,7 +409,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
           <option value="new">New trip from this…</option>
         </select>
 
-        {!anyMatched && tripChoice !== 'new' && (
+        {!anyMatched && choice !== 'new' && (
           <Notice tone="info" className="mt-2">
             <p>None of your trips cover these dates.</p>
             <button
@@ -352,7 +422,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
           </Notice>
         )}
 
-        {tripChoice === 'new' && (
+        {choice === 'new' && (
           <fieldset className="mt-3 space-y-3 rounded-lg border border-stone-200 dark:border-dusk-700 p-3">
             <legend className="px-1 text-sm font-medium text-stone-700 dark:text-dusk-300">New trip</legend>
             <div>
@@ -395,7 +465,7 @@ export default function PdfReviewModal({ isOpen, importId, onClose, onComplete }
           </fieldset>
         )}
 
-        {trips.length === 0 && tripChoice !== 'new' && (
+        {trips.length === 0 && choice !== 'new' && (
           <p className="mt-2 text-sm text-stone-500 dark:text-dusk-400">
             No trips yet. You can also{' '}
             <Link to="/trips/new" className="text-amber-600 hover:underline" onClick={onClose}>

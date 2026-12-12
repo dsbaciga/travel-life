@@ -189,7 +189,8 @@ export const config = {
   },
 
   // Frontend URL (for email links)
-  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  // No trailing slash: links are built as `${frontendUrl}/path`.
+  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, ''),
 
   // OAuth / OIDC single sign-on (enabled when issuer + client ID are set; client
   // secret is optional — public clients rely on PKCE, which is always used)

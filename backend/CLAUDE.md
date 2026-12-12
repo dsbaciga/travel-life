@@ -28,6 +28,7 @@ working. Changing either secret invalidates all sessions and refresh tokens.
 - `CITY_BACKFILL_ENABLED` - Set to `false` to turn off the background job that fills in the city of places that have none (defaults to on). It parses the saved address first, then reverse geocodes the coordinates one place at a time, at most one request a second, with a generic `TravelLife` User-Agent. Each place is asked once (`locations.city_looked_up_at`); a run does at most 600 lookups and runs 1 minute after start and every 30 minutes, so a big backlog drains over several runs without blocking startup
 - `CITY_BACKFILL_URL` - Nominatim-compatible server the city job asks (defaults to `PLACE_SEARCH_URL`, then the public `https://nominatim.openstreetmap.org`, which covers the world; the bundled `NOMINATIM_URL` only holds the regions it was imported with). Point it at your own server to keep coordinates off the public one
 - `NEARBY_FOOD_RATE_LIMIT_MAX` - Nearby food searches per user per minute (defaults to `30`)
+- `TRAVEL_TIMES_RATE_LIMIT_MAX` - Day travel-time requests per user per minute (defaults to `240`; the trip view asks once per day near the screen)
 - `AVIATIONSTACK_API_KEY` - For flight tracking
 - `AI_ENABLED` - Enables AI features such as PDF import and AI suggestions (set to `false` to disable; defaults to enabled)
 - `LLM_API_KEY` - API key for the LLM provider (powers PDF import and AI suggestions)

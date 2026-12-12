@@ -74,6 +74,8 @@ export default function FromYourRouteCard({ tripId, dayKey, tripTimezone }: From
     enabled: canEdit,
     staleTime: 2 * 60 * 1000,
     retry: false,
+    // Another day's stops must not show under this day while it loads (the app default keeps them).
+    placeholderData: undefined,
   });
 
   // Only used to word the delete confirmation. If it cannot be read, assume the trip is shared.

@@ -154,8 +154,9 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
           openingHours: fields.openingHours.trim() || null,
           notes: fields.notes || undefined,
           isFavorite: fields.isFavorite,
-          // null clears the rating.
-          rating: fields.rating,
+          // Only a rating the user changed here (null clears it): the form may hold an older one
+          // than the place has now, and saving must not put it back.
+          ...(fields.rating !== (place.rating ?? null) ? { rating: fields.rating } : {}),
           excludeFromMap: fields.excludeFromMap,
         });
         toast.success('Place updated');

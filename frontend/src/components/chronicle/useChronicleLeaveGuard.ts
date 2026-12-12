@@ -21,30 +21,40 @@ interface ConfirmOptions {
 export function useChronicleLeaveGuard(
   inspectorDirty: boolean,
   composerDirty: boolean,
-  confirm: (options: ConfirmOptions) => Promise<boolean>
+  confirm: (options: ConfirmOptions) => Promise<boolean>,
+  /** An edited day story draft, and what to do when the user chooses to leave without it. */
+  draft?: { dirty: boolean; onDiscard: () => void }
 ) {
-  const blocker = useNavigationBlock(inspectorDirty || composerDirty, {
+  const draftDirty = draft?.dirty === true;
+  const blocker = useNavigationBlock(inspectorDirty || composerDirty || draftDirty, {
     ownedSearchParams: CHRONICLE_URL_PARAMS,
   });
   const { proceed, reset } = blocker;
   const blocked = blocker.state === 'blocked';
   const asking = useRef(false);
   const what = useRef('item');
-  what.current = inspectorDirty ? 'item' : 'form';
+  what.current = inspectorDirty ? 'item' : composerDirty ? 'form' : 'draft';
+  const onDiscard = useRef(draft?.onDiscard);
+  onDiscard.current = draft?.onDiscard;
 
   useEffect(() => {
     if (!blocked || asking.current) return;
     asking.current = true;
+    const isDraft = what.current === 'draft';
     void confirm({
-      title: 'Discard unsaved changes?',
-      message: `Your edits to this ${what.current} will be lost.`,
+      title: isDraft ? 'Discard your day story draft?' : 'Discard unsaved changes?',
+      message: isDraft
+        ? "You've edited an AI draft you haven't saved. It will be lost."
+        : `Your edits to this ${what.current} will be lost.`,
       confirmLabel: 'Discard changes',
       cancelLabel: 'Keep editing',
       variant: 'warning',
     }).then((discard) => {
       asking.current = false;
-      if (discard) proceed();
-      else reset();
+      if (discard) {
+        onDiscard.current?.();
+        proceed();
+      } else reset();
     });
   }, [blocked, confirm, proceed, reset]);
 }

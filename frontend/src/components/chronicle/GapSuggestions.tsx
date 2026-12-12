@@ -9,6 +9,8 @@ import { savedLinkService } from '../../services/savedLink.service';
 import tripCitiesService from '../../services/tripCities.service';
 import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import { useUnits } from '../../hooks/useUnits';
+import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { getApiErrorMessage } from '../../lib/errors';
 import type { CreateActivityInput } from '../../types/activity';
@@ -86,6 +88,8 @@ function Ideas({
   const queryClient = useQueryClient();
   const { formatDistance } = useUnits();
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const { run } = useSubmitLock();
+  const resolveTz = useTimezoneResolver();
   // Places made for a nearby-food suggestion, so a retry after a failed add reuses the place.
   const createdPlaces = useRef(new Map<string, number>());
 
@@ -127,30 +131,38 @@ function Ideas({
 
   /** Add one idea as an activity at the gap start, then refresh what shows the trip's items. */
   const add = async (key: string, name: string, build: () => Promise<Partial<CreateActivityInput>>, after?: () => Promise<void>) => {
-    if (busyKey) return;
-    setBusyKey(key);
-    try {
-      const extra = await build();
-      await activityService.createActivity({ tripId, name, ...visitWindow(gap), ...extra });
-      if (after) await after().catch(() => undefined);
-      toast.success(`Added ${name} to ${formatDateOnly(dayKey) || 'this day'}`);
-      await Promise.all([
-        invalidateTripItems(queryClient, tripId),
-        queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) }),
-        queryClient.invalidateQueries({ queryKey: ['savedLinks'] }),
-      ]);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, `Couldn't add ${name}. Try again.`));
-      // A place made for this idea is now saved without an item: show it in the trip's places.
-      if (createdPlaces.current.has(key)) {
+    await run(async () => {
+      setBusyKey(key);
+      try {
+        const extra = await build();
+        // The zone the gap is in (the item before it), then the user's own: never UTC by default.
+        await activityService.createActivity({
+          tripId,
+          name,
+          ...visitWindow(gap),
+          timezone: resolveTz(gap.timezone),
+          ...extra,
+        });
+        if (after) await after().catch(() => undefined);
+        toast.success(`Added ${name} to ${formatDateOnly(dayKey) || 'this day'}`);
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['locations', tripId] }),
+          invalidateTripItems(queryClient, tripId),
           queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) }),
+          queryClient.invalidateQueries({ queryKey: ['savedLinks'] }),
         ]);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, `Couldn't add ${name}. Try again.`));
+        // A place made for this idea is now saved without an item: show it in the trip's places.
+        if (createdPlaces.current.has(key)) {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['locations', tripId] }),
+            queryClient.invalidateQueries({ queryKey: tripCitiesQueryKey(tripId) }),
+          ]);
+        }
+      } finally {
+        setBusyKey(null);
       }
-    } finally {
-      setBusyKey(null);
-    }
+    });
   };
 
   const addNearbyFood = (place: NearbyFoodPlace) =>

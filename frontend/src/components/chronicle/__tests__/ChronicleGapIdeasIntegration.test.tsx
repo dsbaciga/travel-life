@@ -76,9 +76,9 @@ describe('gap ideas in the whole-trip stream', () => {
     expect(screen.queryByText(/Ideas nearby/)).toBeNull();
   });
 
-  it('shows "Ideas nearby" alone when the gap is too short to mention', () => {
+  it('shows the free time and "Ideas nearby" for an hour-long gap', () => {
     setup({ canEdit: true, first: activity('activity-1', at(10), at(12)), second: activity('activity-2', at(13), null) });
     expect(screen.getByRole('button', { name: /Ideas nearby/ })).toBeInTheDocument();
-    expect(screen.queryByText(/free$/)).toBeNull();
+    expect(screen.getByText('1 h free')).toBeInTheDocument();
   });
 });

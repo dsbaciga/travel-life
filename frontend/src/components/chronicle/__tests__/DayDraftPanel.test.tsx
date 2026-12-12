@@ -57,6 +57,23 @@ describe('DayDraftPanel', () => {
     await waitFor(() => expect(screen.queryByText(/AI draft, not saved yet/)).not.toBeInTheDocument());
   });
 
+  it('asks before a new draft replaces an edited one, but not an untouched one', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: /AI draft day story/ }));
+    await screen.findByText(/AI draft, not saved yet/);
+    // Untouched: no question.
+    await user.click(screen.getByRole('button', { name: 'Draft again' }));
+    await waitFor(() => expect(mocks.generateDayDraft).toHaveBeenCalledTimes(2));
+
+    await user.type(screen.getByLabelText('Title'), ' edited');
+    await user.click(screen.getByRole('button', { name: 'Draft again' }));
+    expect(await screen.findByText('Replace your edits?')).toBeInTheDocument();
+    expect(mocks.generateDayDraft).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mocks.generateDayDraft).toHaveBeenCalledTimes(2);
+  });
+
   it('says when the draft was cut short', async () => {
     mocks.generateDayDraft.mockResolvedValue({ title: 'T', body: 'B', date: '2027-05-02', truncated: true });
     const user = userEvent.setup();

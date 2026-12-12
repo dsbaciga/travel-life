@@ -3,6 +3,7 @@ import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatDateOnly } from '../../utils/timezone';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
 import { useGapRenderer } from './useGapRenderer';
+import { useNearViewport } from '../../hooks/useNearViewport';
 import { useGapExtras } from './useGapExtras';
 import type { TripPhase } from '../../hooks/useTripPhase';
 import type { ActivityOpeningCheck } from '../../types/openingCheck';
@@ -115,10 +116,14 @@ function DaySection({
   const overlapCount = overlaps?.size ?? 0;
   // A collapsed day asks for no travel times.
   const gapExtras = useGapExtras(tripId ?? 0, day, canEdit, tripId ? phase : 'relive');
-  const renderGap = useGapRenderer(collapsed ? undefined : tripId, gapBlocks, gapExtras);
+  // A day asks for its travel times only once it is near the screen: a 30-day trip opened whole
+  // would otherwise fire a request per day at once.
+  const [sectionRef, nearScreen] = useNearViewport<HTMLElement>();
+  const renderGap = useGapRenderer(collapsed || !nearScreen ? undefined : tripId, gapBlocks, gapExtras);
 
   return (
     <section
+      ref={sectionRef}
       aria-label={label}
       data-testid={`trip-day-${day}`}
       data-day={day}

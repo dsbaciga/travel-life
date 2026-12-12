@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   getInvitationByToken: vi.fn(),
   acceptInvitationByToken: vi.fn(),
   logout: vi.fn(),
+  getOidcConfig: vi.fn(),
 }));
 
 vi.mock('../../store/authStore', () => ({
@@ -24,6 +25,7 @@ vi.mock('../../services/collaboration.service', () => ({
     acceptInvitationByToken: h.acceptInvitationByToken,
   },
 }));
+vi.mock('../../services/auth.service', () => ({ default: { getOidcConfig: h.getOidcConfig } }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 const preview = (over: Partial<TripInvitationPreview> = {}): TripInvitationPreview => ({
@@ -59,6 +61,7 @@ beforeEach(() => {
   Object.values(h).forEach((v) => typeof v === 'function' && 'mockReset' in v && v.mockReset());
   h.getInvitationByToken.mockResolvedValue(preview());
   h.logout.mockResolvedValue(undefined);
+  h.getOidcConfig.mockResolvedValue({ enabled: false, buttonText: '', passwordLoginDisabled: false, registrationDisabled: false });
 });
 
 describe('TripInvitePage', () => {
@@ -78,6 +81,23 @@ describe('TripInvitePage', () => {
     expect(link.getAttribute('href')).toBe(
       `/register?redirect=${encodeURIComponent(`/trip-invite?token=${TOKEN}`)}`
     );
+  });
+
+  it('says to ask for an account invitation when sign-up is closed and SSO does not create accounts', async () => {
+    h.getInvitationByToken.mockResolvedValue(preview({ hasAccount: false }));
+    h.getOidcConfig.mockResolvedValue({ enabled: true, buttonText: 'SSO', passwordLoginDisabled: true, registrationDisabled: true, autoProvision: false });
+    renderPage();
+    expect(await screen.findByText(/Ask sam for an account invitation/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
+  });
+
+  it('offers single sign-on, coming back here, when it creates the account', async () => {
+    h.getInvitationByToken.mockResolvedValue(preview({ hasAccount: false }));
+    h.getOidcConfig.mockResolvedValue({ enabled: true, buttonText: 'SSO', passwordLoginDisabled: true, registrationDisabled: true, autoProvision: true });
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'Sign in with single sign-on' });
+    expect(link.getAttribute('href')).toContain(encodeURIComponent(`/trip-invite?token=${TOKEN}`));
+    expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
   });
 
   it('joins the trip and opens it for the invited account', async () => {

@@ -191,6 +191,26 @@ export const nearbyFoodLimiter = rateLimit({
 });
 
 /**
+ * Rate limiter for the day travel-time route. The trip view asks once per visible day, so a long
+ * trip opened a couple of times in a minute is hundreds of cheap, mostly cached requests; the
+ * limit only stops a runaway client from draining the routing quota. Per user (IP fallback); MUST be
+ * applied AFTER `authenticate`. Override with TRAVEL_TIMES_RATE_LIMIT_MAX (default 240 a minute).
+ */
+const travelTimesMax = Number(process.env.TRAVEL_TIMES_RATE_LIMIT_MAX) || 240;
+
+export const travelTimesLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: travelTimesMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+  message: {
+    status: 'error',
+    message: 'Too many travel time requests. Wait a minute and try again.',
+  },
+});
+
+/**
  * Rate limiter for routes that send a trip invitation email (invite and resend). Without it any
  * account could use the server's mail as a relay. Per-user (IP fallback); MUST be applied AFTER
  * `authenticate`.

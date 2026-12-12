@@ -48,6 +48,8 @@ export default function TripHighlights({
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: highlightsKey(tripId) });
     queryClient.invalidateQueries({ queryKey: favoritePhotosKey(tripId) });
+    // The story page shows starred photos first.
+    queryClient.invalidateQueries({ queryKey: ["story-photos", tripId] });
   };
 
   if (isLoading) {

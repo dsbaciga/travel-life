@@ -201,6 +201,8 @@ describe('emailed trip invitation', () => {
 });
 
 describe('trip invitation email abuse limits', () => {
+  const lastSentExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
   const asOwner = () => {
     mockPrisma.trip.findFirst.mockResolvedValue({ id: 100, userId: 1 });
     mockPrisma.trip.findUnique.mockResolvedValue({
@@ -211,10 +213,27 @@ describe('trip invitation email abuse limits', () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
   };
 
+  it('moves the expiry back when nothing was emailed, so no cooldown starts', async () => {
+    asOwner();
+    mockPrisma.tripInvitation.findFirst.mockResolvedValue(null);
+    mockPrisma.tripInvitation.create.mockResolvedValue(invitationRow);
+    mockPrisma.tripInvitation.update.mockResolvedValue({});
+    mockIsConfigured.mockReturnValue(false);
+
+    const result = await collaborationService.sendInvitation(1, 100, { email: 'a@example.com', permissionLevel: 'view' });
+
+    expect(result.emailSkippedReason).toBe('not_configured');
+    const moved = mockPrisma.tripInvitation.update.mock.calls[0][0].data.expiresAt as Date;
+    const cooldownEdge = Date.now() - 10 * 60 * 1000 + 7 * 24 * 60 * 60 * 1000;
+    expect(moved.getTime()).toBeLessThan(cooldownEdge);
+    expect(result.expiresAt).toBe(moved);
+    mockIsConfigured.mockReturnValue(true);
+  });
+
   it('sends no second email to the same address inside the cooldown, but still creates the invitation', async () => {
     asOwner();
     // 1st findFirst: an existing pending invitation for this trip (none). 2nd: emailed recently.
-    mockPrisma.tripInvitation.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 77 });
+    mockPrisma.tripInvitation.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ expiresAt: lastSentExpiry });
     mockPrisma.tripInvitation.create.mockResolvedValue(invitationRow);
 
     const result = await collaborationService.sendInvitation(1, 100, {
@@ -223,6 +242,8 @@ describe('trip invitation email abuse limits', () => {
     });
 
     expect(mockPrisma.tripInvitation.create).toHaveBeenCalled();
+    // The attempt sends nothing, so it keeps the last-emailed time instead of pushing it on.
+    expect(mockPrisma.tripInvitation.create.mock.calls[0][0].data.expiresAt).toBe(lastSentExpiry);
     expect(result.emailSent).toBe(false);
     expect(result.emailSkippedReason).toBe('cooldown');
     expect(mockSendTripInvitation).not.toHaveBeenCalled();
@@ -257,7 +278,7 @@ describe('trip invitation email abuse limits', () => {
     mockPrisma.trip.findFirst.mockResolvedValue({ id: 100, userId: 1 });
     mockPrisma.tripInvitation.findFirst
       .mockResolvedValueOnce({ id: 9, tripId: 100, email: 'invitee@example.com' }) // the invitation
-      .mockResolvedValueOnce({ id: 9 }); // emailed recently
+      .mockResolvedValueOnce({ expiresAt: lastSentExpiry }); // emailed recently
     mockPrisma.tripInvitation.update.mockResolvedValue(invitationRow);
 
     const result = await collaborationService.resendInvitation(1, 100, 9);

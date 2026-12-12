@@ -69,6 +69,8 @@ export function useRecordedRoute(
     enabled: hasTrack,
     staleTime: 5 * 60 * 1000,
     retry: false,
+    // The app keeps the previous key's data by default; another day's route must not show under this one.
+    placeholderData: undefined,
   });
 
   return { available: hasTrack && !!route && route.segments.length > 0, route: route ?? null, summary };

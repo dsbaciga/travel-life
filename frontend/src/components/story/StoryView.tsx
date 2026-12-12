@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { ReactNode } from 'react';
 import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
 import StoryDayMap from './StoryDayMap';
+import { useNearViewport } from '../../hooks/useNearViewport';
 import { useStoryPhotoSrc, type StoryPhotoSize } from './useStoryPhotoSrc';
 import { mappablePlaces, type StoryDay, type StoryMeal, type StoryPhoto, type TripStoryModel } from '../../utils/tripStory';
 
@@ -114,28 +115,6 @@ function PhotoGrid({
       })}
     </div>
   );
-}
-
-/** True once the element is within a screen or so of the viewport (and always without observers). */
-function useNearViewport<T extends Element>(): [RefObject<T | null>, boolean] {
-  const ref = useRef<T | null>(null);
-  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    const el = ref.current;
-    if (near || !el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '800px 0px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [near]);
-  return [ref, near];
 }
 
 function DaySection({

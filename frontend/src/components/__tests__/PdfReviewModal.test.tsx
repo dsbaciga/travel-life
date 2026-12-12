@@ -27,6 +27,7 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: vi.
 
 import PdfReviewModal from '../PdfReviewModal';
 import pdfImportService from '../../services/pdfImport.service';
+import tripService from '../../services/trip.service';
 
 const service = vi.mocked(pdfImportService);
 
@@ -59,6 +60,13 @@ function renderModal(onComplete = vi.fn(), onClose = vi.fn()) {
   return { onComplete, onClose };
 }
 
+/** A button that is on screen and enabled (the trip list loads on its own). */
+async function enabledButton(name: string) {
+  const button = await screen.findByRole('button', { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   service.getPendingEntities.mockResolvedValue([entity(1), entity(2), entity(3, { entityType: 'TRANSPORTATION', parsedData: { carrier: 'TAP', fromLocationName: 'JFK', toLocationName: 'LIS' } })]);
@@ -88,7 +96,7 @@ describe('PdfReviewModal', () => {
       ],
     });
     renderModal();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add all (2)' }));
+    fireEvent.click(await enabledButton('Add all (2)'));
     await waitFor(() => expect(service.acceptAll).toHaveBeenCalledTimes(1));
     expect(service.acceptAll).toHaveBeenCalledWith(9, {
       tripId: 5,
@@ -98,12 +106,55 @@ describe('PdfReviewModal', () => {
     expect(screen.getByRole('link', { name: 'Open the trip' })).toHaveAttribute('href', '/trips/5');
   });
 
+  it('clears a matched trip that is not in the list, so Add is disabled', async () => {
+    service.getPendingEntities.mockResolvedValue([entity(1, { matchedTripId: 99 })]);
+    renderModal();
+    await screen.findByText('Hotel 1');
+    await waitFor(() => expect(tripService.getTrips).toHaveBeenCalled());
+    expect(screen.getByLabelText('Add to trip')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Add all (1)' })).toBeDisabled();
+  });
+
+  it('asks for every trip, archived ones included', async () => {
+    renderModal();
+    await screen.findByText('Hotel 1');
+    expect(tripService.getTrips).toHaveBeenCalledWith({ archived: 'all', limit: 200 });
+  });
+
+  it('offers a retry when the bookings cannot be loaded', async () => {
+    service.getPendingEntities.mockRejectedValueOnce(new Error('offline'));
+    renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Hotel 1')).toBeInTheDocument();
+  });
+
+  it('looks again at what is pending after a failed new-trip add, before a retry', async () => {
+    service.acceptAll.mockRejectedValueOnce(new Error('timeout'));
+    renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create a trip from this' }));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Lisbon'));
+    service.getPendingEntities.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Add all (3)' }));
+    await waitFor(() => expect(service.getPendingEntities).toHaveBeenCalledTimes(1));
+  });
+
+  it('a trip suggestion keeps what the user already typed', async () => {
+    let resolve: (v: { title: string; startDate: string; endDate: string }) => void = () => undefined;
+    service.getTripSuggestion.mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create a trip from this' }));
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My trip' } });
+    resolve({ title: 'Lisbon', startDate: '2027-03-12', endDate: '2027-03-14' });
+    await waitFor(() => expect(screen.getByLabelText('Starts')).toHaveValue('2027-03-12'));
+    expect(screen.getByLabelText('Title')).toHaveValue('My trip');
+  });
+
   it('a double click on Add all sends one request', async () => {
     service.getPendingEntities.mockResolvedValue([entity(1, { matchedTripId: 5 })]);
     let release: (v: never) => void = () => undefined;
     service.acceptAll.mockReturnValue(new Promise((resolve) => { release = resolve as never; }));
     renderModal();
-    const button = await screen.findByRole('button', { name: 'Add all (1)' });
+    const button = await enabledButton('Add all (1)');
     fireEvent.click(button);
     fireEvent.click(button);
     expect(service.acceptAll).toHaveBeenCalledTimes(1);
@@ -157,7 +208,7 @@ describe('PdfReviewModal', () => {
       ],
     });
     renderModal();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add all (2)' }));
+    fireEvent.click(await enabledButton('Add all (2)'));
     expect(await screen.findByText('Add check-in and check-out dates for this stay.')).toBeInTheDocument();
     expect(screen.getByText('Added')).toBeInTheDocument();
     // the failed one can be retried
@@ -188,6 +239,7 @@ describe('PdfReviewModal', () => {
     await screen.findByText('Hotel 1');
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit details' })[0]);
     fireEvent.change(screen.getAllByLabelText('name')[0], { target: { value: 'Hotel Renamed' } });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Add' })[0]).toBeEnabled());
     fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
     await waitFor(() => expect(service.acceptAll).toHaveBeenCalled());
     const body = service.acceptAll.mock.calls[0][1];
@@ -211,7 +263,7 @@ describe('PdfReviewModal', () => {
     renderModal();
     await screen.findByText('Hotel 1');
     const lines = screen.getAllByTestId('review-item-when');
-    expect(lines[0]).toHaveTextContent('Apr 11 to Apr 15, 2027 · Confirmation TPX9QK');
+    expect(lines[0]).toHaveTextContent('Apr 11 to Apr 15, 2027 Â· Confirmation TPX9QK');
     expect(lines[1]).toHaveTextContent('No date found');
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit details' })[0]);

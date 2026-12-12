@@ -48,7 +48,7 @@ export default function TripHeaderActions({
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
   // Editing the trip's details is for people who can edit it; the server enforces the same.
-  const { canEdit } = useTripEditAccess(tripId);
+  const { canEdit, isOwner } = useTripEditAccess(tripId);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Which edge of the trigger the menu hangs from. The header wraps on
   // phones, so the trigger can sit at the left edge of the screen (below the
@@ -173,9 +173,11 @@ export default function TripHeaderActions({
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
                   Manage tags ({tagsCount})
                 </button>
-                <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
-                  Import booking
-                </button>
+                {isOwner && (
+                  <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+                    Import booking
+                  </button>
+                )}
                 <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
                   Import CSV
                 </button>
@@ -230,9 +232,11 @@ export default function TripHeaderActions({
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
               Manage tags ({tagsCount})
             </button>
-            <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
-              Import booking
-            </button>
+            {isOwner && (
+              <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); importBooking(); }}>
+                Import booking
+              </button>
+            )}
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); setIsCsvImportOpen(true); }}>
               Import CSV
             </button>
@@ -272,10 +276,12 @@ export default function TripHeaderActions({
           Manage tags ({tagsCount})
         </button>
 
-        <button type="button" onClick={importBooking} className={inlineButton}>
-          <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
-          Import booking
-        </button>
+        {isOwner && (
+          <button type="button" onClick={importBooking} className={inlineButton}>
+            <Icon name="upload" className="w-4 h-4 flex-shrink-0" />
+            Import booking
+          </button>
+        )}
 
         <button type="button" onClick={() => setIsCsvImportOpen(true)} className={inlineButton}>
           <Icon name="upload" className="w-4 h-4 flex-shrink-0" />

@@ -16,9 +16,9 @@ import TripHeaderActions from '../TripHeaderActions';
 import tripService from '../../services/trip.service';
 import { useAddAnythingStore } from '../../store/addAnythingStore';
 
-const access = vi.hoisted(() => ({ canEdit: true }));
+const access = vi.hoisted(() => ({ canEdit: true, isOwner: true }));
 vi.mock('../../hooks/useTripEditAccess', () => ({
-  useTripEditAccess: () => ({ canEdit: access.canEdit, isLoading: false }),
+  useTripEditAccess: () => ({ canEdit: access.canEdit, isOwner: access.isOwner, isLoading: false }),
 }));
 
 vi.mock('../../services/trip.service', () => ({
@@ -73,6 +73,7 @@ describe('TripHeaderActions phone menu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     access.canEdit = true;
+    access.isOwner = true;
   });
 
   it('THA-004: a view-only member does not get Edit trip in the menu', async () => {
@@ -88,6 +89,15 @@ describe('TripHeaderActions phone menu', () => {
     await user.click(screen.getByRole('button', { name: 'Trip actions' }));
     expect(screen.queryByRole('menuitem', { name: 'Edit trip' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Offline copy' })).toBeInTheDocument();
+  });
+
+  it('THA-005: a collaborator does not get Import booking (the server takes imports for owned trips only)', async () => {
+    const user = userEvent.setup();
+    access.isOwner = false;
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Import booking' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import CSV' })).toBeInTheDocument();
   });
 
   it('THA-001: Import booking opens the Add anything sheet with this trip picked', async () => {

@@ -16,6 +16,8 @@ export interface GapInput {
   endIso: string;
   freeMinutes: number;
   near: GapPoint | null;
+  /** The zone of the item the gap follows: where the gap is, for the item added into it. */
+  timezone?: string | null;
 }
 
 /** Shortest gap worth suggesting something for. */

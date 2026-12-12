@@ -196,6 +196,8 @@ export default function TripPhotosTab({
       : undefined;
 
   const refreshCurrentPhotoView = () => {
+    // The trip's story page keeps its own copy of every photo.
+    queryClient.invalidateQueries({ queryKey: ["story-photos", tripId] });
     if (selectedAlbumId === null) {
       photosPagination.loadInitial();
     } else if (selectedAlbumId === -1) {
@@ -509,6 +511,7 @@ export default function TripPhotosTab({
               onFavoriteChanged={() => {
                 queryClient.invalidateQueries({ queryKey: highlightsKey(tripId) });
                 queryClient.invalidateQueries({ queryKey: favoritePhotosKey(tripId) });
+                queryClient.invalidateQueries({ queryKey: ["story-photos", tripId] });
               }}
               initialSortBy={initialSortBy}
               initialSortOrder={initialSortOrder}

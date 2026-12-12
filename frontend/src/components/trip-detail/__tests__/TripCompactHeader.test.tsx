@@ -14,7 +14,7 @@ import { installMemoryLocalStorage } from '../../../test/memoryStorage';
 
 const coverMock = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock('../../../hooks/useTripEditAccess', () => ({
-  useTripEditAccess: () => ({ canEdit: true, isLoading: false }),
+  useTripEditAccess: () => ({ canEdit: true, isOwner: true, isLoading: false }),
 }));
 vi.mock('../../../lib/tripCover', () => ({
   resolveTripCoverUrl: (...args: unknown[]) => coverMock.resolve(...args),

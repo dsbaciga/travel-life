@@ -15,6 +15,8 @@ import collaborationService from "../services/collaboration.service";
  */
 export function useTripEditAccess(tripId: number | undefined): {
   canEdit: boolean;
+  /** The trip's owner. Some things (importing a booking) are the owner's alone. */
+  isOwner: boolean;
   isLoading: boolean;
 } {
   const enabled = typeof tripId === "number" && tripId > 0;
@@ -31,5 +33,5 @@ export function useTripEditAccess(tripId: number | undefined): {
       data.permissionLevel === "edit" ||
       data.permissionLevel === "admin");
 
-  return { canEdit, isLoading: enabled && isLoading };
+  return { canEdit, isOwner: !!data?.isOwner, isLoading: enabled && isLoading };
 }

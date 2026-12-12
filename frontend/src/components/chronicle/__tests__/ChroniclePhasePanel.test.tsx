@@ -76,6 +76,7 @@ function setup(overrides: Partial<ChroniclePhasePanelProps> = {}) {
     onNoDayOpenChange: vi.fn(),
     onUseSavedLink: vi.fn(),
     onImportBooking: vi.fn(),
+    canImportBooking: true,
     onOpenView: vi.fn(),
     onShare: vi.fn(),
     ...overrides,

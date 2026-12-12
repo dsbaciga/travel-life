@@ -126,6 +126,28 @@ describe('TripWrapUpModal', () => {
     expect(readWrapUpState(5, 3).steps.ratings).toBeUndefined();
   });
 
+  it('sends quick successive ratings in order, so the last click wins', async () => {
+    mocks.locations.mockResolvedValue([{ ...mockLocation, id: 11, name: 'Belem Tower', rating: null }]);
+    const order: number[] = [];
+    let releaseFirst: () => void = () => undefined;
+    mocks.updateLocation
+      .mockImplementationOnce(async (_id: number, data: { rating: number }) => {
+        await new Promise<void>((resolve) => { releaseFirst = resolve; });
+        order.push(data.rating);
+      })
+      .mockImplementationOnce(async (_id: number, data: { rating: number }) => {
+        order.push(data.rating);
+      });
+    renderWithProviders(<TripWrapUpModal isOpen onClose={vi.fn()} trip={ended} />);
+    fireEvent.click(await screen.findByRole('radio', { name: '2 stars' }));
+    fireEvent.click(screen.getByRole('radio', { name: '5 stars' }));
+    // The second save waits for the first, however slow it is.
+    await waitFor(() => expect(mocks.updateLocation).toHaveBeenCalledTimes(1));
+    releaseFirst();
+    await waitFor(() => expect(order).toEqual([2, 5]));
+    expect(screen.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('offers checklists only to the owner', async () => {
     mocks.checklists.mockResolvedValue([{ type: 'countries' }]);
     mocks.permission.mockResolvedValue({ isOwner: false, permissionLevel: 'edit' });

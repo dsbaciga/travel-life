@@ -211,6 +211,8 @@ export default function TripItemComposerModal({
 
   const { isSubmitting, run } = useSubmitLock();
   const addAnother = useSaveAndAddAnother();
+  // The time handed in by quick capture belongs to the first item of the run only.
+  const [capturedTimeSpent, setCapturedTimeSpent] = useState(false);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { data: places = [] } = usePlaces(tripId);
@@ -412,6 +414,7 @@ export default function TripItemComposerModal({
     setSecondary('');
     setCost(initialCost !== undefined ? String(initialCost) : '');
     setTime(initialTime || DEFAULT_START_TIME);
+    setCapturedTimeSpent(false);
     setCheckOutTime('11:00');
     setTransportType(initialTransportType || 'flight');
     setLodgingType('hotel');
@@ -560,7 +563,8 @@ export default function TripItemComposerModal({
     !(endable && allDay) &&
     !timeTouched &&
     // A time handed in (quick capture) was read already: the title reader must not change it again.
-    !initialTime &&
+    // That holds for the first item only; after "Save and add another" the next title is read afresh.
+    !(initialTime && !capturedTimeSpent) &&
     dismissedPhrase !== parsedTitle.phrase
       ? parsedTitle
       : null;
@@ -601,9 +605,14 @@ export default function TripItemComposerModal({
   }, [quickStart, quickEnd]);
 
   // A meal with a time in its title (or on a day still to come) is really a booking: offer the switch.
+  // Without a time in the title, only a meal on a later day reads as one to book: a meal logged
+  // today is usually one already eaten.
   const mealTime = itemType === 'food' && !skipDay ? parsedTitle : null;
   const offerReservation =
-    itemType === 'food' && !skipDay && Boolean(title.trim() || placeId != null) && (Boolean(mealTime) || (Boolean(date) && date >= todayKey()));
+    itemType === 'food' &&
+    !skipDay &&
+    Boolean(title.trim() || placeId != null) &&
+    (Boolean(mealTime) || (Boolean(date) && date > todayKey()));
 
   // A suggested end time. It is only a suggestion until accepted, since other features read a saved end as fact.
   const placeMinutes = placeId != null ? (places.find((p) => p.id === placeId)?.visitDurationMinutes ?? null) : null;
@@ -964,9 +973,10 @@ export default function TripItemComposerModal({
         }
 
         if (itemType !== 'expense') invalidatePlaces();
-        // Meals and expenses refresh everything that reads them: the Budget view, totals and settle-up.
+        // Every new item refreshes everything that reads it: the Chronicle, opening-hours checks,
+        // validation, the Budget view and totals. Meals and expenses also feed settle-up.
+        await invalidateTripItems(queryClient, tripId);
         if (itemType === 'food' || itemType === 'expense') {
-          await invalidateTripItems(queryClient, tripId);
           await queryClient.invalidateQueries({ queryKey: ['settle-up', tripId] });
         }
 
@@ -984,6 +994,7 @@ export default function TripItemComposerModal({
               : `Added to ${formatDateOnly(date) || date}`
         );
         if (addAnother.keepOpen()) {
+          setCapturedTimeSpent(true);
           resetFields();
           titleRef.current?.focus();
         } else {

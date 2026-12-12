@@ -114,6 +114,31 @@ describe('computeDayGaps', () => {
     expect(computeDayGaps([a, b, c])).toEqual([]);
   });
 
+  it('starts the gap at the latest end: a short item nested in a longer one is not free time', () => {
+    const park = block('park', { time: at(9), point: A }, { endTime: at(17) });
+    const lunch = block('lunch', { time: at(10), point: B }, { endTime: at(11) });
+    const dinner = block('dinner', { time: at(18), point: B });
+    const gaps = computeDayGaps([park, lunch, dinner]);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatchObject({
+      afterKey: 'park',
+      beforeKey: 'dinner',
+      startIso: at(17),
+      freeMinutes: 60,
+      endKnown: true,
+      from: A,
+      near: A,
+    });
+  });
+
+  it('keeps an unknown-end item after the latest end as the gap start', () => {
+    const park = block('park', { time: at(9), point: A }, { endTime: at(12) });
+    const walk = block('walk', { time: at(13), point: B });
+    const dinner = block('dinner', { time: at(18), point: B });
+    const gaps = computeDayGaps([park, walk, dinner]);
+    expect(gaps[1]).toMatchObject({ afterKey: 'walk', startIso: at(13), endKnown: false });
+  });
+
   it('skips items that share a start with no end', () => {
     expect(computeDayGaps([block('a', { time: at(13) }), block('b', { time: at(13) })])).toEqual([]);
   });
@@ -189,9 +214,14 @@ describe('summarizeGap', () => {
     expect(summarizeGap(gap({ freeMinutes: 120 }), null)).toEqual({ tone: 'quiet', text: '2 h free', mode: null });
   });
 
+  it('shows free time from 45 minutes when there is no travel to mention', () => {
+    expect(summarizeGap(gap({ freeMinutes: 45 }), null)).toEqual({ tone: 'quiet', text: '45 min free', mode: null });
+    expect(summarizeGap(gap({ freeMinutes: 45, endKnown: false }), null)).toBeNull();
+  });
+
   it('says nothing for a short gap with no travel time (offline, same place, no coordinates)', () => {
-    expect(summarizeGap(gap({ freeMinutes: 45 }), null)).toBeNull();
-    expect(summarizeGap(gap({ freeMinutes: 45 }), undefined)).toBeNull();
+    expect(summarizeGap(gap({ freeMinutes: 44 }), null)).toBeNull();
+    expect(summarizeGap(gap({ freeMinutes: 10 }), undefined)).toBeNull();
   });
 
   it('with no known end, never claims "not enough time" from a guess', () => {

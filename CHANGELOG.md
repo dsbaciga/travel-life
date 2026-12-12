@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Travel time and free time between items.** Between two timed items of a day, one quiet line shows the walk or drive ("12 min walk · 40 min spare"), warns when the connection is tight or does not fit, and shows long open stretches ("3 h free"). When both stops have a location, a Directions button on the same line opens your maps app from the first stop to the next. Hops of 1.5 km or less are walked; the rest are driven, with a straight-line estimate when no route is available.
+- **Travel time and free time between items.** Between two timed items of a day, one quiet line shows the walk or drive ("12 min walk · 40 min spare"), warns when the connection is tight or does not fit, and shows open stretches from 45 minutes ("1 h free"). Travel times are fetched for days near the screen, with a per-user limit (`TRAVEL_TIMES_RATE_LIMIT_MAX`). When both stops have a location, a Directions button on the same line opens your maps app from the first stop to the next. Hops of 1.5 km or less are walked; the rest are driven, with a straight-line estimate when no route is available.
 - **Closing-time notes and a rain hint.** An activity planned when the place is closed gets a note on its row and in Details, worked from the place's opening hours. In Plan, a dismissible hint points at outdoor items on a day with rain in the forecast. If a rainy-day backup (Plan B) can be swapped in for that day, only the swap offer shows.
 - **Ideas for free time.** A gap of an hour or more between two located items offers "Ideas nearby" while you plan or travel: places saved on the trip that nothing uses, links waiting in the Inbox, meals worth ordering again in the same city, and food nearby. One tap adds the idea to the day. Only people who can edit the trip see it, and it leaves out the travel time.
 - **The trip composer reads more from what you type.** Times in a title ("Dinner 7:30", "Museum 10:30-12") fill in the time, an end time is suggested from the kind of activity, and a meal can become a reservation with its confirmation number up front.
@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Place ratings.** Rate a place 1 to 5 stars. The rating is visible to everyone on the trip and never on the public share page. It is carried over when a trip is duplicated or restored from a backup (migration `20261211000000_add_location_rating`).
 - **A "Get started" checklist on Home** for new users: create a trip, add a booking, import one, save a link. It ticks itself from your real data and can be dismissed.
 - **Previews for shared links.** A link to a public trip shows its title, dates and cover photo in chat apps. Only link-preview crawlers get this page (needs the updated nginx config, which ships in the frontend image).
-- **Trip invitations are now emailed** when a mail server is set up, with a link that takes the person through sign-in or sign-up to the trip. The link only works for the invited address. Sending is limited per person and per address (`TRIP_INVITATION_RATE_LIMIT_MAX`, `TRIP_INVITATION_RATE_LIMIT_WINDOW_MS`, `TRIP_INVITATION_EMAIL_COOLDOWN_MS`), and the inviter is told whether an email went out.
+- **Trip invitations are now emailed** when a mail server is set up, with a link that takes the person through sign-in or sign-up to the trip. The link only works for the invited address. Sending is limited per person and per address (`TRIP_INVITATION_RATE_LIMIT_MAX`, `TRIP_INVITATION_RATE_LIMIT_WINDOW_MS`, `TRIP_INVITATION_EMAIL_COOLDOWN_MS`), and the inviter is told whether an email went out. When sign-up is closed on the server, the invitation page tells someone without an account to ask for an account invitation (or to sign in with single sign-on, when that creates accounts).
 
 ### Changed
 
@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The public trip page** no longer shows highlights twice, explains a link that has stopped working, and links to the story.
 - **"Share trip story" is now "Share trip"** in the Relive panel; it opens the sharing dialog, and the story has its own "Read the trip story" button.
 - **The Inbox lives at `/inbox`.** The old `/saved-links` address still works and sends you there.
-- **"Import PDF" on the trip page is now "Import booking"** and opens the Add anything sheet with the trip picked, so it takes screenshots and pasted text too.
+- **"Import PDF" on the trip page is now "Import booking"** and opens the Add anything sheet with the trip picked, so it takes screenshots and pasted text too. Only the trip owner sees it.
 - **Signing in takes you back to the page you opened**, not to Home.
 - **Booking wording in the top bar and search.** The Inbox spinner reads "Reading a booking", and search says "saved links and bookings", since an import can be a PDF, a photo or pasted text.
 

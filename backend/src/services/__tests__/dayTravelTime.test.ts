@@ -9,6 +9,7 @@
  * - DTT-005: Needs only view access; a denied permission propagates and nothing is routed
  * - DTT-006: The body schema caps the batch and validates coordinates
  * - DTT-007: Estimates use the health check's speeds and the tight threshold is shared
+ * - DTT-008: Routing calls are capped across concurrent requests
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -138,6 +139,27 @@ describe('DayTravelTimeService.getTravelTimes', () => {
     expect(mockAxios.post).not.toHaveBeenCalled();
     expect(results[0]).toMatchObject({ durationMinutes: 0 });
     expect(results[1].durationMinutes).toBeNull();
+  });
+
+  it('DTT-008: routing calls are capped across concurrent requests', async () => {
+    let active = 0;
+    let peak = 0;
+    mockAxios.post.mockImplementation(async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return orsResponse(6000, 900);
+    });
+    const svc = loadService('key');
+    const pairs = Array.from({ length: 6 }, (_, i) => ({
+      from: ORIGIN,
+      to: { latitude: 48.8738 + i * 0.001, longitude: 2.295 },
+    }));
+    const results = await Promise.all([1, 2, 3, 4].map(() => svc.getTravelTimes(5, 10, { pairs })));
+    expect(results.every((r) => r.results.every((x) => x.source === 'route'))).toBe(true);
+    expect(mockAxios.post.mock.calls.length).toBeGreaterThan(4);
+    expect(peak).toBeLessThanOrEqual(4);
   });
 
   it('DTT-005: a denied permission propagates and nothing is routed', async () => {

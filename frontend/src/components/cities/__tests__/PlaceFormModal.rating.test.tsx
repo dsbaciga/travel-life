@@ -50,6 +50,13 @@ describe('PlaceFormModal rating', () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][1]).toMatchObject({ rating: null });
   });
+  it('leaves the rating out when the user did not change it', async () => {
+    renderModal(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Save place' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    expect(mocks.update.mock.calls[0][1]).not.toHaveProperty('rating');
+  });
+
   it('adds a place from a prefilled stop and keeps the chosen rating', async () => {
     mocks.create.mockResolvedValue({ ...mockLocation });
     const client = new QueryClient();

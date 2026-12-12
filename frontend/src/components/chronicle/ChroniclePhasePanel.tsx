@@ -87,6 +87,8 @@ export interface ChroniclePhasePanelProps {
   onNoDayOpenChange: (open: boolean) => void;
   onUseSavedLink: (link: SavedLink) => void;
   onImportBooking: () => void;
+  /** Importing a booking is the trip owner's. */
+  canImportBooking?: boolean;
   /** Opens a section of the Chronicle's Essentials view (deadlines, emergency card, local norms). */
   onOpenView: (section: EssentialsSection) => void;
   onShare: () => void;
@@ -331,10 +333,12 @@ function TriageTray(props: ChroniclePhasePanelProps) {
     <div className={`${cardClass} space-y-2.5`}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="eyebrow text-primary-700 dark:text-gold">Triage tray</h3>
-        <button type="button" onClick={onImportBooking} className="btn-link-sm">
-          <Icon name="add" size={16} />
-          Import booking
-        </button>
+        {props.canImportBooking && (
+          <button type="button" onClick={onImportBooking} className="btn-link-sm">
+            <Icon name="add" size={16} />
+            Import booking
+          </button>
+        )}
       </div>
       <NoDayItems {...props} withSavedLinks />
       <div>

@@ -29,6 +29,8 @@ export interface DayGap {
   from: AgendaPoint | null;
   /** Where the later item starts, or null. */
   to: AgendaPoint | null;
+  /** The zone the earlier item is in, or null. */
+  timezone?: string | null;
 }
 
 /** Spare minutes below which a connection is tight. Mirrors TIGHT_BUFFER_MINUTES in the backend travelTime.service. */
@@ -37,7 +39,9 @@ export const TIGHT_BUFFER_MINUTES = 30;
 export const WALK_MAX_KM = 1.5;
 /** Two points closer than this are the same place. */
 export const SAME_PLACE_KM = 0.05;
-/** Open time at or beyond this is worth mentioning on its own. */
+/** Open time at or beyond this is worth mentioning on its own, when there is no travel to show. */
+export const FREE_TIME_MIN_MINUTES = 45;
+/** With travel in the line, free time is named instead of spare time from this length. */
 export const LONG_GAP_MINUTES = 120;
 /** Gaps longer than this are not worth a routing request. */
 export const MAX_ROUTED_GAP_MINUTES = 360;
@@ -88,29 +92,39 @@ export function computeDayGaps(blocks: ChronicleBlock[]): DayGap[] {
   spans.sort((a, b) => a.start - b.start);
 
   const gaps: DayGap[] = [];
-  let latestEnd = -Infinity;
+  // The item with the latest known end among those already passed: a short item nested in a
+  // longer one must not start the gap, the longer one is still going.
+  let owner: TimedSpan | null = null;
   for (let i = 0; i < spans.length - 1; i += 1) {
     const current = spans[i];
     const next = spans[i + 1];
-    if (current.end != null) latestEnd = Math.max(latestEnd, current.end);
-    const gapStart = current.end ?? current.start;
+    if (current.end != null && (owner === null || current.end >= (owner.end ?? -Infinity))) owner = current;
+    // Whoever owns the latest known end, or this item when nothing earlier has one.
+    const source = owner ?? current;
+    // An unknown-end item that starts after the owner's end is the latest thing known; its gap
+    // runs from its own start, as before.
+    const useCurrent = current.end == null && (source.end == null || current.start >= source.end);
+    const from0 = useCurrent ? current : source;
+    const gapStart = from0.end ?? from0.start;
+    const latestEnd = owner?.end ?? -Infinity;
     // Something earlier (or this item) is still going when the next one starts.
     // Back-to-back (known end equal to the next start) is kept: 0 minutes free across town is the
     // case this exists to catch. With no known end the item must start before the next one.
-    if (latestEnd > next.start || (current.end == null && gapStart >= next.start)) continue;
+    if (latestEnd > next.start || (from0.end == null && gapStart >= next.start)) continue;
 
-    const from = endPlace(current.block);
+    const from = endPlace(from0.block);
     const to = next.block.point;
     gaps.push({
-      afterKey: current.block.key,
+      afterKey: from0.block.key,
       beforeKey: next.block.key,
       startIso: new Date(gapStart).toISOString(),
       endIso: new Date(next.start).toISOString(),
       freeMinutes: Math.round((next.start - gapStart) / 60_000),
       near: from ?? to,
-      endKnown: current.end != null,
+      endKnown: from0.end != null,
       from,
       to,
+      timezone: from0.block.timezone ?? null,
     });
   }
   return gaps;
@@ -175,8 +189,8 @@ export function summarizeGap(gap: DayGap, travel: TravelEstimate | null | undefi
   const hasTravel = travel != null && duration != null && duration > 0;
 
   if (!hasTravel) {
-    // Same place, no coordinates, no answer yet or offline: only a long open stretch is worth a line.
-    if (gap.endKnown && gap.freeMinutes >= LONG_GAP_MINUTES) {
+    // Same place, no coordinates, no answer yet or offline: only an open stretch of 45 minutes or more is worth a line.
+    if (gap.endKnown && gap.freeMinutes >= FREE_TIME_MIN_MINUTES) {
       return { tone: 'quiet', text: `${formatMinutes(gap.freeMinutes)} free`, mode: null };
     }
     return null;

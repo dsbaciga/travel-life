@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
+import { travelTimesLimiter } from '../middleware/rateLimit';
 import { dayTravelTimeController } from '../controllers/dayTravelTime.controller';
 
 /**
@@ -37,6 +38,6 @@ import { dayTravelTimeController } from '../controllers/dayTravelTime.controller
 // mergeParams to access :tripId from the parent mount path
 const router = Router({ mergeParams: true });
 router.use(authenticate);
-router.post('/', dayTravelTimeController.getTravelTimes);
+router.post('/', travelTimesLimiter, dayTravelTimeController.getTravelTimes);
 
 export default router;
