@@ -17,6 +17,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Travel time and free time between items.** Between two timed items of a day, a quiet line shows the walk or drive ("12 min walk · 40 min spare"), warns when the connection is tight or does not fit, and shows long open stretches ("3 h free"). Hops of 1.5 km or less are walked; the rest are driven, with a straight-line estimate when no route is available.
+- **Closing-time notes and a rain hint.** An activity planned when the place is closed gets a note on its row and in Details, worked from the place's opening hours. In Plan, a dismissible hint points at outdoor items on a day with rain in the forecast.
+- **Ideas for free time.** A gap of an hour or more between two located items offers "Ideas nearby" while you plan or travel: places saved on the trip that nothing uses, links waiting in the Inbox, meals worth ordering again in the same city, and food nearby. One tap adds the idea to the day. Only people who can edit the trip see it, and it leaves out the travel time.
+- **The trip composer reads more from what you type.** Times in a title ("Dinner 7:30", "Museum 10-12") fill in the time, an end time is suggested from the kind of activity, and a meal can become a reservation with its confirmation number up front.
+- **Add anything.** One sheet takes a file, a photo, a link or pasted text, shows what it recognised and sends nothing until you confirm. Drop or paste anywhere in the app to open it, share to Travel Life from your phone (the installed web app is offered as a share target), or use the new Add button in the top bar on a wide screen. The phone's Log sheet and the command palette open it too.
+- **Bulk assign in the Inbox.** Select several saved links and put them on a trip in one step. An empty Inbox now says how to fill it.
+- **Import bookings from screenshots and pasted text**, not only PDFs. Everything read from one import is reviewed together on one screen, with "Accept all", and a booking can start a new trip when you have none that fits; its destination is suggested from the legs and stays.
+- **Your recorded route on the map.** The Chronicle map draws the route you recorded, and a "From your route" card in Relive lists the stops it found and offers to save them as places. Only your own route is used and it is never shown to other people.
+- **The trip story.** Each day gets an editable draft written from what you logged, the trip gets an introduction, and "Read the trip story" opens a story page. A trip you share publicly also has a public story page at its share link.
+- **Wrap up this trip.** A guided, skippable flow, offered on Home for trips that ended in the last 30 days and in the Relive panel, takes you through photos, albums, place ratings, settling up, checklists and finishing.
+- **Place ratings.** Rate a place 1 to 5 stars. The rating is visible to everyone on the trip and never on the public share page. It is carried over when a trip is duplicated or restored from a backup (migration `20261211000000_add_location_rating`).
+
+### Changed
+
+- **"Share trip story" is now "Share trip"** in the Relive panel; it opens the sharing dialog, and the story has its own "Read the trip story" button.
+- **Booking wording in the top bar and search.** The Inbox spinner reads "Reading a booking", and search says "saved links and bookings", since an import can be a PDF, a photo or pasted text.
+- **Opening-hours notes also show in the whole-trip view**, as they do in the day view.
+
+### Fixed
+
+- **The AI trip summary needed only view access.** It writes the trip introduction, so it now needs edit access like the rest of the story.
+- **A trip id sent with an import is now checked.** An import can only be pointed at a trip you own.
+
 ## [9.0.6] - 2026-12-07
 
 ### Fixed

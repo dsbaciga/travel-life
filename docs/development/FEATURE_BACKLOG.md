@@ -281,7 +281,7 @@ Good enhancements that improve the experience.
 - Suggest activities based on location, preferences, time available
 - One-click add to itinerary
 
-**Status**: Not started on web — `travelTime.service.ts` classifies transitions as tight or impossible but does not find free gaps. The mobile app has a nearby food search (`GET /api/places/food`) that is not tied to schedule gaps. (verified 2026-11-15)
+**Status**: 🟡 Partial — the web Chronicle finds the free time between a day's timed items (`utils/dayGaps.ts`) and, for a gap of an hour or more with a known position, offers "Ideas nearby" in Plan and Go (`chronicle/GapSuggestions`): unused saved places, Inbox links, meals worth ordering again and nearby food, each added with one tap. Not started: ranking by preferences, and anything on mobile. (verified 2026-12-11)
 
 ### 17. Expense Predictions
 
@@ -669,7 +669,7 @@ archive into something queryable ("best meals of 2025", "hotels I'd rebook") and
 Year in Review (#55) real material. Doing all four at once is barely more work than
 Location alone.
 
-**Status**: Not started for Location, Lodging and Activity. The only rating in the schema is `FoodLogEntry.rating` with `orderAgain` (#121), so the scope note's "no rating field anywhere" is no longer true. (verified 2026-11-15)
+**Status**: 🟡 Partial — `Location.rating` (1-5, nullable) is set in the place form and in the Wrap up this trip flow; everyone on the trip sees it and it is never on the public share page. Not started: Lodging and Activity ratings, a "would I return?" verdict, and mobile. `FoodLogEntry.rating` with `orderAgain` (#121) is separate. (verified 2026-12-11)
 
 ### 42. Offline Maps
 
@@ -708,7 +708,7 @@ line instead of scattered pins, and the timestamps make two other features cheap
 auto-detecting which places were actually visited, and inferring locations for photos
 that have no EXIF GPS (see #101).
 
-**Status**: 🟡 Partial — GPS track ingestion from the mobile app (`TripTrackPoint`, `track.service.ts`, `POST /api/mobile/tracks/batch`) and photo geotagging from the track (#101) exist. Not started: Google Takeout parsing, GPX import, creating locations from a track, showing tracks on the web. Track points are plain lat/lng decimals, not PostGIS geography. (verified 2026-11-15)
+**Status**: 🟡 Partial — GPS track ingestion from the mobile app (`TripTrackPoint`, `track.service.ts`, `POST /api/mobile/tracks/batch`) and photo geotagging from the track (#101) exist. The web Chronicle map now draws the signed-in user's own recorded route and the "From your route" card lists the stops it found, with a way to save one as a place (`trackInsights`, `GET /api/trips/:tripId/tracks/*`; never another user's track). Not started: Google Takeout parsing, GPX import. Track points are plain lat/lng decimals, not PostGIS geography. (verified 2026-12-11)
 
 ### 44. Route Optimization
 
@@ -1524,7 +1524,7 @@ already provides one).
 - Smart album creation
 - Itinerary optimization
 
-**Status**: 🟡 Partial — smart album suggestions are done (clustering, not LLM; see #33). Trip summary generation exists in the backend (`POST /api/trips/:tripId/ai/journal-summary`) but no frontend calls it. Not started: content auto-tagging, journal topic suggestions, itinerary optimisation. (verified 2026-11-15)
+**Status**: 🟡 Partial — smart album suggestions are done (clustering, not LLM; see #33). Trip summary generation (`POST /api/trips/:tripId/ai/journal-summary`, edit access) now drafts the trip introduction in the story editor. Not started: content auto-tagging, journal topic suggestions, itinerary optimisation. (verified 2026-12-11)
 
 ### 92. Auto-Detect Duplicates
 
