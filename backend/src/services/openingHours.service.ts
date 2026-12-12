@@ -68,6 +68,25 @@ export interface OpeningHoursEvaluation {
 }
 
 /**
+ * What the hours say about one planned visit: the open/closed verdict plus the details a
+ * traveller needs to act on it. Detail fields are present only when every reading of the
+ * specification agrees on them, so a displayed time is never a guess.
+ */
+export interface VisitVerdict {
+  status: OpeningStatus;
+  /** Local weekday of the visit start, 0 = Sunday … 6 = Saturday. */
+  weekday?: number;
+  /** CLOSED: the place has no opening hours at all on that weekday. */
+  closedAllDay?: boolean;
+  /** CLOSED: local `HH:MM` the place next opens later the same day, when it does. */
+  opensAt?: string | null;
+  /** OPEN: local `HH:MM` the current opening interval ends; null when it never closes. */
+  closesAt?: string | null;
+  /** OPEN, with an end time given: the visit ends after the place closes. */
+  runsPastClosing?: boolean;
+}
+
+/**
  * A half-open minute interval `[startMinutes, endMinutes)` measured from midnight of the
  * day the rule selects. `endMinutes` may exceed 1440 for ranges that cross midnight.
  */
@@ -218,6 +237,107 @@ export class OpeningHoursService {
       status: 'UNKNOWN',
       reason: 'Result depends on public/school holiday rules, which cannot be resolved',
     };
+  }
+
+  /**
+   * Judge one planned visit: open or closed at its start, when the place closes or opens, and
+   * whether the visit runs past closing.
+   *
+   * @param startAt - Start of the visit.
+   * @param endAt - End of the visit, when known. Only used for `runsPastClosing`.
+   * @param timezone - IANA timezone of the *place*.
+   */
+  evaluateVisit(spec: string, startAt: Date, endAt: Date | null, timezone: string): VisitVerdict {
+    const parsed = this.parse(spec);
+    if (parsed.supported === false) return { status: 'UNKNOWN' };
+
+    const local = this.getLocalFields(startAt, timezone);
+    if (local === null) return { status: 'UNKNOWN' };
+
+    const hasHolidayRule = parsed.rules.some((rule) => rule.holiday);
+    const readings = (hasHolidayRule ? [false, true] : [false]).map((holiday) =>
+      this.describeVisit(parsed.rules, local, holiday, startAt, endAt)
+    );
+
+    // Holidays cannot be resolved: commit only when every reading agrees on the whole verdict.
+    if (readings.length > 1 && JSON.stringify(readings[0]) !== JSON.stringify(readings[1])) {
+      const statusesAgree = readings[0].status === readings[1].status;
+      return statusesAgree ? { status: readings[0].status, weekday: local.weekday } : { status: 'UNKNOWN' };
+    }
+    return readings[0];
+  }
+
+  private describeVisit(
+    rules: readonly OpeningHoursRule[],
+    local: LocalFields,
+    holidayApplies: boolean,
+    startAt: Date,
+    endAt: Date | null
+  ): VisitVerdict {
+    const base: VisitVerdict = { status: 'CLOSED', weekday: local.weekday };
+    const closeAbs = this.findClosing(rules, local, holidayApplies);
+
+    if (closeAbs !== undefined) {
+      const verdict: VisitVerdict = { ...base, status: 'OPEN', closesAt: closeAbs === null ? null : this.formatMinutes(closeAbs) };
+      if (closeAbs !== null && endAt && endAt.getTime() > startAt.getTime()) {
+        const durationMinutes = (endAt.getTime() - startAt.getTime()) / 60000;
+        verdict.runsPastClosing = local.minutes + durationMinutes > closeAbs;
+      }
+      return verdict;
+    }
+
+    const todayRule = this.findGoverningRule(rules, local.weekday, holidayApplies);
+    const later = todayRule && !todayRule.closed
+      ? todayRule.ranges.map((r) => r.startMinutes).filter((m) => m > local.minutes).sort((a, b) => a - b)[0]
+      : undefined;
+    const closedAllDay = !todayRule || todayRule.closed || todayRule.ranges.length === 0;
+    return { ...base, closedAllDay, opensAt: later === undefined ? null : this.formatMinutes(later) };
+  }
+
+  /**
+   * Minutes after today's local midnight when the interval the moment sits in ends, following
+   * intervals that run back to back across midnight. Null when it does not end within a week;
+   * undefined when the place is closed at that moment.
+   */
+  private findClosing(
+    rules: readonly OpeningHoursRule[],
+    local: LocalFields,
+    holidayApplies: boolean
+  ): number | null | undefined {
+    let end: number | undefined;
+    const today = this.findGoverningRule(rules, local.weekday, holidayApplies);
+    const todayRange = today && !today.closed
+      ? today.ranges.find((r) => local.minutes >= r.startMinutes && local.minutes < r.endMinutes)
+      : undefined;
+    if (todayRange) {
+      end = todayRange.endMinutes;
+    } else {
+      const yesterday = this.findGoverningRule(rules, (local.weekday + 6) % 7, holidayApplies);
+      const spill = yesterday && !yesterday.closed
+        ? yesterday.ranges.find(
+            (r) => local.minutes + MINUTES_PER_DAY >= r.startMinutes && local.minutes + MINUTES_PER_DAY < r.endMinutes
+          )
+        : undefined;
+      if (!spill) return undefined;
+      end = spill.endMinutes - MINUTES_PER_DAY;
+    }
+
+    // An interval that ends exactly at midnight continues into the next day's, when that one
+    // starts at midnight too.
+    while (end % MINUTES_PER_DAY === 0) {
+      const dayOffset: number = end / MINUTES_PER_DAY;
+      if (dayOffset > 7) return null;
+      const next = this.findGoverningRule(rules, (local.weekday + dayOffset) % 7, holidayApplies);
+      const range = next && !next.closed ? next.ranges.find((r) => r.startMinutes === 0) : undefined;
+      if (!range) break;
+      end = dayOffset * MINUTES_PER_DAY + range.endMinutes;
+    }
+    return end;
+  }
+
+  private formatMinutes(minutes: number): string {
+    const wrapped = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
   }
 
   // ===========================================================================

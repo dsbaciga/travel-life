@@ -7,6 +7,8 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
+import { ChronicleHoursChip } from './ChronicleHoursChip';
+import type { ActivityOpeningCheck } from '../../types/openingCheck';
 import FlightStatusBadge from '../FlightStatusBadge';
 import { StarRatingDisplay } from '../ui/StarRating';
 import { useIsDesktop } from './useIsDesktop';
@@ -32,6 +34,8 @@ export interface ChronicleBlockRowProps {
   homeTimezone?: string | null;
   /** Other items this one overlaps with, for the overlap chip. */
   overlapsWith?: string[];
+  /** What the place's opening hours say about this visit, for the "Closed Mondays" chip. */
+  openingCheck?: ActivityOpeningCheck | null;
   /** Select mode: a checkbox in front of the row. */
   selectMode?: boolean;
   onToggleSelect?: (key: string) => void;
@@ -110,6 +114,7 @@ export default function ChronicleBlockRow({
   tripTimezone,
   homeTimezone,
   overlapsWith,
+  openingCheck,
   selectMode = false,
   onToggleSelect,
   onClick,
@@ -240,6 +245,7 @@ export default function ChronicleBlockRow({
                 <span className="tabular-nums">Confirmation number {block.confirmationNumber}</span>
               )}
               <ChronicleOverlapChip with={overlapsWith} />
+              <ChronicleHoursChip check={openingCheck} />
               <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
               <FlightStatusBadge flightTracking={block.flightTracking} compact />
             </div>

@@ -56,6 +56,7 @@ import bookingDeadlineRoutes, { upcomingDeadlinesRouter } from './routes/booking
 import tripStopRoutes from './routes/tripStop.routes';
 import dayTravelTimeRoutes from './routes/dayTravelTime.routes';
 import tripCitiesRoutes from './routes/tripCities.routes';
+import openingChecksRoutes from './routes/openingChecks.routes';
 import foodLogRoutes, { foodLogSearchRouter } from './routes/foodLog.routes';
 import savedLinkRoutes, { tripSavedLinksRouter } from './routes/savedLink.routes';
 import pushRoutes from './routes/push.routes';
@@ -502,6 +503,7 @@ app.use('/api/trips/:tripId/deadlines', bookingDeadlineRoutes);
 app.use('/api/trips/:tripId/stops', tripStopRoutes);
 app.use('/api/trips/:tripId/travel-times', dayTravelTimeRoutes);
 app.use('/api/trips/:tripId/cities', tripCitiesRoutes);
+app.use('/api/trips/:tripId/opening-checks', openingChecksRoutes);
 app.use('/api/deadlines', upcomingDeadlinesRouter);
 app.use('/api/trips/:tripId/food-log', foodLogRoutes);
 app.use('/api/food-log', foodLogSearchRouter);

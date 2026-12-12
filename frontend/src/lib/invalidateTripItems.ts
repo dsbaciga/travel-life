@@ -13,6 +13,7 @@ const TRIP_ITEM_QUERY_KEYS = [
   'journal',
   'customItems',
   'locations',
+  'openingChecks',
   'locationLinks',
   'tripLinkSummary',
   'budget-summary',
