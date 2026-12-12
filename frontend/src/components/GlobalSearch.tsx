@@ -28,11 +28,13 @@ import searchService, { type SearchResult } from '../services/search.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
 import { useTripCommandStore } from '../store/tripCommandStore';
+import { useAddAnythingStore } from '../store/addAnythingStore';
 import {
   groupResults,
   iconForType,
   resultSubtitle,
   tripActionSpecs,
+  addAnythingActionSpecs,
 } from './globalSearchModel';
 
 interface QuickAction {
@@ -99,6 +101,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const requestGenerationRef = useRef(0);
   const navigate = useNavigate();
   const postTripCommand = useTripCommandStore((state) => state.post);
+  const openAddAnything = useAddAnythingStore((state) => state.open);
 
   const { isOnline } = useNetworkStatus();
   const {
@@ -243,11 +246,18 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         run: () => navigate('/travel-stats'),
       },
     ];
+    const addActions: QuickAction[] = addAnythingActionSpecs(query).map((spec) => ({
+      id: spec.id,
+      label: spec.label,
+      hint: spec.hint,
+      icon: spec.icon,
+      run: () => openAddAnything(spec.prefill),
+    }));
     const q = query.trim().toLowerCase();
     const filtered = q
       ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
       : actions;
-    if (!onChronicleTrip || openTripId === null) return filtered;
+    if (!onChronicleTrip || openTripId === null) return [...addActions, ...filtered];
     const tripActions: QuickAction[] = tripActionSpecs(openTripId, query).map((spec) => ({
       id: spec.id,
       label: spec.label,
@@ -256,8 +266,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       run: () => postTripCommand(spec.command),
     }));
     // Actions for the open trip come first: they are what you want from the page you are on.
-    return [...tripActions, ...filtered];
-  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand]);
+    return [...tripActions, ...addActions, ...filtered];
+  }, [navigate, query, onChronicleTrip, openTripId, postTripCommand, openAddAnything]);
 
   const showOfflineView = isUsingOfflineSearch && query.trim().length >= 2;
 

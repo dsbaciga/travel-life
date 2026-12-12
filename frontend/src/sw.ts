@@ -18,6 +18,17 @@ import { CacheFirst, NetworkFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
+import {
+  SHARE_CACHE,
+  SHARE_MAX_STASHES,
+  SHARE_MAX_TOTAL_BYTES,
+  SHARE_PATH,
+  isStashExpired,
+  sanitizeShare,
+  stashRequestUrl,
+  type ShareErrorCode,
+  type StashMeta,
+} from './utils/shareStash';
 
 declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<PrecacheEntry | string>;
@@ -30,6 +41,90 @@ cleanupOutdatedCaches();
 // registerType: 'autoUpdate' semantics - activate new SW versions immediately
 self.skipWaiting();
 clientsClaim();
+
+// --- PWA share target ---
+// The manifest's share_target POSTs the phone's share sheet payload to SHARE_PATH.
+// Any website can send that same POST, so this only parks the payload in Cache
+// Storage (capped, typed, short-lived) and redirects into the app, which asks
+// the user to confirm in the Add anything sheet. Nothing is uploaded here.
+// Registered before the navigation fallback; the NavigationRoute only handles GET.
+
+async function dropShareStash(cache: Cache, id: string): Promise<void> {
+  const metaResponse = await cache.match(stashRequestUrl(id, 'meta'));
+  const meta = metaResponse ? ((await metaResponse.json()) as StashMeta) : null;
+  await cache.delete(stashRequestUrl(id, 'meta'));
+  for (let i = 0; i < (meta?.files.length ?? 5); i++) await cache.delete(stashRequestUrl(id, i));
+}
+
+/** Deletes expired stashes and, past the cap, the oldest ones. */
+async function pruneShareStashes(cache: Cache): Promise<void> {
+  const entries: Array<{ id: string; createdAt: number }> = [];
+  for (const request of await cache.keys()) {
+    if (!request.url.endsWith('/meta')) continue;
+    const id = new URL(request.url).pathname.split('/').slice(-2)[0];
+    try {
+      const meta = (await (await cache.match(request))!.json()) as StashMeta;
+      if (isStashExpired(meta)) await dropShareStash(cache, id);
+      else entries.push({ id, createdAt: meta.createdAt });
+    } catch {
+      await dropShareStash(cache, id);
+    }
+  }
+  entries.sort((a, b) => a.createdAt - b.createdAt);
+  while (entries.length >= SHARE_MAX_STASHES) {
+    await dropShareStash(cache, entries.shift()!.id);
+  }
+}
+
+function shareRedirect(query: string): Response {
+  return Response.redirect(new URL(`${SHARE_PATH}?${query}`, self.location.origin).toString(), 303);
+}
+
+async function handleShareTarget(request: Request): Promise<Response> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > SHARE_MAX_TOTAL_BYTES + 1024 * 1024) return shareRedirect('error=too-large');
+  try {
+    const form = await request.formData();
+    const files = form
+      .getAll('files')
+      .filter((value): value is File => typeof value !== 'string');
+    const clean = sanitizeShare({
+      title: form.get('title'),
+      text: form.get('text'),
+      url: form.get('url'),
+      files: files.map((file) => ({ name: file.name, type: file.type, size: file.size })),
+    });
+    if (clean.error) return shareRedirect(`error=${clean.error satisfies ShareErrorCode}`);
+
+    const cache = await caches.open(SHARE_CACHE);
+    await pruneShareStashes(cache);
+    const id = crypto.randomUUID();
+    const kept = clean.keep.map((index) => files[index]);
+    const meta: StashMeta = {
+      createdAt: Date.now(),
+      title: clean.title,
+      text: clean.text,
+      url: clean.url,
+      files: kept.map((file) => ({ name: file.name.slice(0, 200), type: file.type, size: file.size })),
+    };
+    for (let i = 0; i < kept.length; i++) {
+      await cache.put(
+        stashRequestUrl(id, i),
+        new Response(kept[i], { headers: { 'Content-Type': kept[i].type || 'application/octet-stream' } })
+      );
+    }
+    await cache.put(stashRequestUrl(id, 'meta'), new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+    return shareRedirect(`id=${id}`);
+  } catch {
+    return shareRedirect('error=lost');
+  }
+}
+
+registerRoute(
+  ({ url, request }) => request.method === 'POST' && url.pathname === SHARE_PATH,
+  ({ request }) => handleShareTarget(request),
+  'POST'
+);
 
 // --- SPA navigation fallback ---
 // Serve index.html for all navigation requests so React Router handles

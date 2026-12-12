@@ -332,6 +332,17 @@ const Navbar = memo(function Navbar() {
               <Icon name="search" size={24} />
             </button>
 
+            {/* Add: the phone bottom bar has Log, which does not exist from lg up */}
+            <button
+              type="button"
+              onClick={() => setShowCapture(true)}
+              aria-haspopup="dialog"
+              className="hidden lg:inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-lg text-sm font-body font-semibold text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
+            >
+              <Icon name="add" size={18} />
+              Add
+            </button>
+
             {/* User Menu (Desktop) */}
             {/* Must stay below the mobile overlay (z-[60]) and drawer (z-[70]); they
                 share this nav's stacking context, so a higher value here would

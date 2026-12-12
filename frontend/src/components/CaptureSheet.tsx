@@ -5,6 +5,7 @@ import { useActiveTrip, getDayOfTrip } from '../hooks/useActiveTrip';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { dayKeyInTimezone } from '../utils/timezone';
 import { tripLinks } from '../utils/tripLinks';
+import { useAddAnythingStore } from '../store/addAnythingStore';
 import TripItemComposerModal, { type ComposerItemType } from './chronicle/TripItemComposerModal';
 
 interface CaptureSheetProps {
@@ -91,6 +92,7 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
  */
 export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const navigate = useNavigate();
+  const openAddAnything = useAddAnythingStore((state) => state.open);
   const resolveTz = useTimezoneResolver();
   const [inlineComposerType, setInlineComposerType] = useState<ComposerItemType | null>(null);
   // Keep active trip query enabled while either the sheet or inline composer is open.
@@ -176,7 +178,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   return (
     <>
     {isOpen && (
-    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Add to trip">
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Add to trip">
       <button
         type="button"
         className="absolute inset-0 h-full w-full cursor-default bg-black/50 backdrop-blur-sm animate-fade-in"
@@ -187,7 +189,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
 
       <div
         ref={sheetRef}
-        className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom"
+        className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom lg:bottom-auto lg:top-20 lg:right-6 lg:left-auto lg:w-96 lg:rounded-2xl"
       >
         {/* Drag handle — visual affordance only; the sheet closes via the
             backdrop, the close button or Escape. */}
@@ -224,6 +226,25 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         </div>
 
         <div className="px-3 pb-4">
+          {/* Not tied to a trip: files, links and pasted bookings from anywhere. */}
+          <button
+            type="button"
+            onClick={() => {
+              openAddAnything();
+              onClose();
+            }}
+            className="mb-1 flex w-full items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-parchment active:bg-parchment dark:hover:bg-navy-700 dark:active:bg-navy-700"
+          >
+            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-primary-600 text-white dark:bg-gold dark:text-navy-900">
+              <Icon name="upload" size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-body font-semibold text-charcoal dark:text-warm-gray">Add anything</span>
+              <span className="block truncate text-sm text-slate dark:text-warm-gray/60">
+                A booking, photo, link or pasted text
+              </span>
+            </span>
+          </button>
           {trip ? (
             <ul className="flex flex-col">
               {CAPTURE_OPTIONS.map((option) => (
