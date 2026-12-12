@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatDateOnly } from '../../utils/timezone';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
+import { useGapRenderer } from './useGapRenderer';
 import EmptyState from '../EmptyState';
 import Icon from '../ui/Icon';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
@@ -12,6 +13,10 @@ export interface ChronicleTripStreamProps {
   days: string[];
   /** Each day's blocks, already narrowed by the lens. A day with no entry shows as empty. */
   blocksByDay: Map<string, ChronicleBlock[]>;
+  /** The trip, for the travel time between a day's items. Without it only free time shows. */
+  tripId?: number;
+  /** Each day's blocks before the lens, so a hidden item never makes a gap look bigger. Defaults to `blocksByDay`. */
+  gapBlocksByDay?: Map<string, ChronicleBlock[]>;
   /** Overlap warnings per day: block key to the titles it clashes with. */
   overlapsByDay: Map<string, Map<string, string[]>>;
   todayKey: string | null;
@@ -43,10 +48,14 @@ export interface ChronicleTripStreamProps {
   dataPending?: boolean;
 }
 
+const EMPTY_BLOCKS: ChronicleBlock[] = [];
+
 interface DaySectionProps {
   day: string;
   label: string;
   blocks: ChronicleBlock[];
+  tripId?: number;
+  gapBlocks: ChronicleBlock[];
   overlaps: Map<string, string[]> | undefined;
   collapsed: boolean;
   isToday: boolean;
@@ -69,6 +78,8 @@ function DaySection({
   day,
   label,
   blocks,
+  tripId,
+  gapBlocks,
   overlaps,
   collapsed,
   isToday,
@@ -87,6 +98,8 @@ function DaySection({
   onCloseInline,
 }: DaySectionProps) {
   const overlapCount = overlaps?.size ?? 0;
+  // A collapsed day asks for no travel times.
+  const renderGap = useGapRenderer(collapsed ? undefined : tripId, gapBlocks);
 
   return (
     <section
@@ -143,6 +156,7 @@ function DaySection({
           ) : (
             <ChronicleBlockList
               blocks={blocks}
+              renderGap={renderGap}
               renderRow={(block) => (
               <ChronicleBlockRow
                 key={block.key}
@@ -175,6 +189,8 @@ function DaySection({
 export default function ChronicleTripStream({
   days,
   blocksByDay,
+  tripId,
+  gapBlocksByDay,
   overlapsByDay,
   todayKey,
   weatherByDay,
@@ -245,6 +261,8 @@ export default function ChronicleTripStream({
           day={day}
           label={getDayLabel ? getDayLabel(day, index) : `Day ${index + 1}`}
           blocks={blocksByDay.get(day) ?? []}
+          tripId={tripId}
+          gapBlocks={(gapBlocksByDay ?? blocksByDay).get(day) ?? EMPTY_BLOCKS}
           overlaps={overlapsByDay.get(day)}
           collapsed={collapsed.has(day)}
           isToday={day === todayKey}

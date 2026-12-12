@@ -29,6 +29,13 @@ interface ActivityWithLocation {
   } | null;
 }
 
+/**
+ * Spare minutes below which a connection is 'tight'. The day view's travel connector
+ * (see dayTravelTime.service.ts and the frontend dayGaps util) uses the same figure so the
+ * trip health check and the day view never disagree.
+ */
+export const TIGHT_BUFFER_MINUTES = 30;
+
 class TravelTimeService {
   // Calculate distance between two points using Haversine formula
   private calculateDistance(point1: Coordinates, point2: Coordinates): number {
@@ -146,7 +153,7 @@ class TravelTimeService {
           availableMinutes: Math.round(availableMinutes),
           bufferMinutes: Math.round(bufferMinutes),
         });
-      } else if (bufferMinutes < 30) {
+      } else if (bufferMinutes < TIGHT_BUFFER_MINUTES) {
         alerts.push({
           type: 'tight',
           severity: 'warning',

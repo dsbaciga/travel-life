@@ -63,25 +63,30 @@ function rowTime(
 export function ChronicleBlockList({
   blocks,
   renderRow,
+  renderGap,
   className = 'space-y-2',
 }: {
   blocks: ChronicleBlock[];
   renderRow: (block: ChronicleBlock) => ReactNode;
+  /** Drawn under a timed row: what happens before the next one. Gets the keys of the timed rows on screen. */
+  renderGap?: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => ReactNode;
   className?: string;
 }) {
   const { timed, alsoToday } = splitAlsoToday(blocks);
-  const rows = (list: ChronicleBlock[]) => (
+  const timedKeys = new Set(timed.map((block) => block.key));
+  const rows = (list: ChronicleBlock[], withGaps = false) => (
     <ul role="list" className="space-y-2">
       {list.map((block) => (
         <li key={block.key} className="space-y-2">
           {renderRow(block)}
+          {withGaps && renderGap?.(block, timedKeys)}
         </li>
       ))}
     </ul>
   );
   return (
     <div className={className}>
-      {timed.length > 0 && rows(timed)}
+      {timed.length > 0 && rows(timed, true)}
       {alsoToday.length > 0 && (
         <div role="group" aria-label="Also today" data-testid="also-today" className="space-y-2">
           {timed.length > 0 && <div className="eyebrow pt-2 text-slate dark:text-dusk-400">Also today</div>}
