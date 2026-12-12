@@ -19,6 +19,8 @@ interface PlaceFormModalProps {
   onClose: () => void;
   /** Called with the saved place, after the lists were refreshed. */
   onSaved?: (place: Location) => void;
+  /** Fields to start a new place with (a spot found on the user's recorded route). Ignored when editing. */
+  initial?: Partial<Pick<PlaceFields, 'name' | 'address' | 'city' | 'countryCode' | 'latitude' | 'longitude'>>;
 }
 
 interface PlaceFields {
@@ -50,8 +52,8 @@ const EMPTY_FIELDS: PlaceFields = {
   excludeFromMap: false,
 };
 
-function fieldsFromPlace(place: Location | null): PlaceFields {
-  if (!place) return EMPTY_FIELDS;
+function fieldsFromPlace(place: Location | null, initial?: PlaceFormModalProps['initial']): PlaceFields {
+  if (!place) return initial ? { ...EMPTY_FIELDS, ...initial } : EMPTY_FIELDS;
   return {
     name: place.name,
     address: place.address ?? '',
@@ -72,8 +74,8 @@ function fieldsFromPlace(place: Location | null): PlaceFields {
  * "exclude from map". Used from the Places view to edit a place or to save one that no item points
  * at yet. (It is the form the standalone Places list used.)
  */
-export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved }: PlaceFormModalProps) {
-  const [fields, setFields] = useState<PlaceFields>(() => fieldsFromPlace(place));
+export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved, initial }: PlaceFormModalProps) {
+  const [fields, setFields] = useState<PlaceFields>(() => fieldsFromPlace(place, initial));
   const invalidatePlaces = useInvalidatePlaces(tripId);
   const { isSubmitting, run } = useSubmitLock();
   // The last name filled in from the map or a search result: a later pick may replace it, but never
@@ -92,9 +94,11 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
   // Start from the place being edited (or an empty form) each time the modal opens.
   useEffect(() => {
     if (isOpen) {
-      setFields(fieldsFromPlace(place));
+      setFields(fieldsFromPlace(place, initial));
       autoFilledNameRef.current = null;
     }
+    // `initial` is read when the modal opens; a new object each render must not reset the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, place]);
 
   const set = <K extends keyof PlaceFields>(key: K, value: PlaceFields[K]) =>

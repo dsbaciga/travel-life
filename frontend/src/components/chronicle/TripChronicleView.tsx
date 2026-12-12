@@ -100,6 +100,7 @@ import TripItemComposerModal, { type ComposerItemType } from './TripItemComposer
 import { friendlyZoneLabel } from './chronicleOptions';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { useShowHomeTime } from './useShowHomeTime';
+import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
 
@@ -1333,11 +1334,22 @@ export default function TripChronicleView({
     setScrollTarget({ day: selectedDay, key: block.key });
   };
 
+  const recordedRoute = useChronicleRecordedRoute({
+    tripId: trip.id,
+    userId,
+    mapScope,
+    selectedDay,
+    tripTimezone,
+    hasPins: agendaItems.some((item) => item.point !== null && item.number > 0),
+  });
+
   const renderActiveMap = (heightClass: string) => {
     if (mapScope === 'trip') {
       return (
         <Suspense fallback={<LoadingSpinner label="Loading the trip map…" className={heightClass} />}>
-          <TripMap transportations={transportation} height="100%" />
+          <TripMap transportations={transportation} height="100%">
+            {recordedRoute.layer}
+          </TripMap>
         </Suspense>
       );
     }
@@ -1354,7 +1366,9 @@ export default function TripChronicleView({
         activeKey={selectedBlock?.key ?? null}
         onSelect={handleSelectBlock}
         className="h-full"
-      />
+      >
+        {recordedRoute.layer}
+      </AgendaMap>
     );
   };
 
@@ -1425,6 +1439,8 @@ export default function TripChronicleView({
           <div className="h-[340px] overflow-hidden rounded-2xl border border-gray-200 dark:border-dusk-700 lg:h-[400px]">
             {renderActiveMap('h-full')}
           </div>
+
+          {recordedRoute.controls}
 
           {mapScope === 'day' && selectedBlock && (
             <div className="panel-tight flex items-center justify-between gap-2 text-sm">
@@ -1618,6 +1634,7 @@ export default function TripChronicleView({
       onImportPdf={() => setPdfUploadOpen(true)}
       onOpenView={(section) => handleChangeBrowse('essentials', section)}
       onShare={onShare}
+      dayKey={selectedDay}
       attention={
         <ChronicleAttentionCard
           tripId={trip.id}

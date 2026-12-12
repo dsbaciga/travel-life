@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -14,6 +14,8 @@ interface AgendaMapProps {
   onSelect?: (key: string) => void;
   /** Sizing for the map box. It must resolve to a real height. */
   className?: string;
+  /** Extra Leaflet layers drawn inside the map (the recorded route). */
+  children?: ReactNode;
 }
 
 // Dark text on gold: white on this gold fails contrast (see the style guide).
@@ -74,7 +76,7 @@ function InvalidateOnResize() {
  * the same number as its row in the list. Transport legs are drawn from
  * their start to their end; a faint dashed line joins the pins in order.
  */
-export default function AgendaMap({ items, activeKey, onSelect, className = 'h-full' }: AgendaMapProps) {
+export default function AgendaMap({ items, activeKey, onSelect, className = 'h-full', children }: AgendaMapProps) {
   const tiles = useMapTiles();
 
   // Untimed items have number 0: they are listed under "Also today" and have no pin.
@@ -97,7 +99,7 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
     [pinned]
   );
 
-  if (pinned.length === 0) {
+  if (pinned.length === 0 && !children) {
     return (
       <div
         className={`${className} flex items-center justify-center rounded-xl border border-dashed border-primary-500/20 dark:border-navy-700 bg-white/60 dark:bg-navy-800/60 p-6 text-center`}
@@ -114,7 +116,7 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
   return (
     <div className={`${className} rounded-xl overflow-hidden border border-primary-500/10 dark:border-navy-700`}>
       <MapContainer
-        center={points[0]}
+        center={points[0] ?? [0, 0]}
         zoom={12}
         scrollWheelZoom
         style={{ height: '100%', width: '100%' }}
@@ -162,6 +164,7 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
             </Marker>
           ) : null
         )}
+        {children}
       </MapContainer>
     </div>
   );

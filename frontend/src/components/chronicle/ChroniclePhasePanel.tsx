@@ -26,6 +26,7 @@ import type { TripStatusType } from '../../types/trip';
 import type { BookingRow } from '../../utils/nextBookings';
 import WeatherRefreshButton from './WeatherRefreshButton';
 import { LocalClock, TripCountdown, UpcomingBookingsList } from './ChronicleTripSummary';
+import FromYourRouteCard from './FromYourRouteCard';
 
 export interface ChroniclePhasePanelProps {
   phase: TripPhase;
@@ -85,6 +86,8 @@ export interface ChroniclePhasePanelProps {
   onShare: () => void;
   /** Plan only: shown above the Triage tray (the "things need attention" card). */
   attention?: ReactNode;
+  /** Relive: the day on screen (YYYY-MM-DD), for the "From your route" card. */
+  dayKey?: string;
 }
 
 const cardClass = 'panel';
@@ -568,6 +571,9 @@ export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
   }
   return (
     <div className="space-y-3">
+      {props.tripId !== undefined && props.dayKey && (
+        <FromYourRouteCard tripId={props.tripId} dayKey={props.dayKey} tripTimezone={props.tripTimezone} />
+      )}
       <MemoriesCard {...props} />
       <NoDayDisclosure {...props} />
     </div>
