@@ -242,11 +242,11 @@ describe('Pocket reference', () => {
 });
 
 describe('Trip memories', () => {
-  it('counts photos and journal entries and shares the story', async () => {
+  it('counts photos and journal entries and opens sharing', async () => {
     const user = userEvent.setup();
     const props = setup({ phase: 'relive' });
     expect(screen.getByText('Trip memories')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Share trip story' }));
+    await user.click(screen.getByRole('button', { name: 'Share trip' }));
     expect(props.onShare).toHaveBeenCalled();
   });
 

@@ -19,7 +19,7 @@ interface NavLinkEntry {
   onClick?: () => void;
   /** Optional count pill, e.g. unassigned saved links. Hidden when 0. */
   badge?: number;
-  /** Shows a small spinner: something here is in progress (a PDF being read). */
+  /** Shows a small spinner: something here is in progress (a booking being read). */
   busy?: boolean;
   /** Extra path prefixes that also mark this item active. */
   alsoActiveFor?: string[];
@@ -77,7 +77,7 @@ function NavLink({
             data-testid="nav-busy"
             className="ml-1.5 inline-block align-[-2px] w-3 h-3 rounded-full border-2 border-primary-600 dark:border-gold border-t-transparent animate-spin motion-reduce:animate-none"
             role="img"
-            aria-label="Reading a PDF"
+            aria-label="Reading a booking"
           />
         )}
       </span>
@@ -122,7 +122,7 @@ const Navbar = memo(function Navbar() {
     enabled: !!user,
   });
   const savedLinksInboxCount = savedLinksInboxData?.count ?? 0;
-  // PDFs still being read: the Inbox shows a spinner instead of a banner.
+  // Imports (PDFs, photos, pasted text) still being read: the Inbox shows a spinner instead of a banner.
   const readingPdfs = usePdfImportTrackerStore((state) => state.tracked.length);
 
   const handleLogout = () => {

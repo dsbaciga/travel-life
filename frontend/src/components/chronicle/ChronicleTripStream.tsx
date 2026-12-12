@@ -3,6 +3,9 @@ import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { formatDateOnly } from '../../utils/timezone';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
 import { useGapRenderer } from './useGapRenderer';
+import { useGapExtras } from './useGapExtras';
+import type { TripPhase } from '../../hooks/useTripPhase';
+import type { ActivityOpeningCheck } from '../../types/openingCheck';
 import EmptyState from '../EmptyState';
 import Icon from '../ui/Icon';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
@@ -17,6 +20,12 @@ export interface ChronicleTripStreamProps {
   tripId?: number;
   /** Each day's blocks before the lens, so a hidden item never makes a gap look bigger. Defaults to `blocksByDay`. */
   gapBlocksByDay?: Map<string, ChronicleBlock[]>;
+  /** Whether the viewer may change the trip (ideas for free time are offered only to them). */
+  canEdit?: boolean;
+  /** The trip's phase: ideas for free time are offered in Plan and Go. */
+  phase?: TripPhase;
+  /** The opening-hours note for an activity's row, as the day view shows it. */
+  openingCheckFor?: (block: ChronicleBlock) => ActivityOpeningCheck | undefined;
   /** Overlap warnings per day: block key to the titles it clashes with. */
   overlapsByDay: Map<string, Map<string, string[]>>;
   todayKey: string | null;
@@ -55,6 +64,9 @@ interface DaySectionProps {
   label: string;
   blocks: ChronicleBlock[];
   tripId?: number;
+  canEdit: boolean;
+  phase: TripPhase;
+  openingCheckFor?: (block: ChronicleBlock) => ActivityOpeningCheck | undefined;
   gapBlocks: ChronicleBlock[];
   overlaps: Map<string, string[]> | undefined;
   collapsed: boolean;
@@ -79,6 +91,9 @@ function DaySection({
   label,
   blocks,
   tripId,
+  canEdit,
+  phase,
+  openingCheckFor,
   gapBlocks,
   overlaps,
   collapsed,
@@ -99,7 +114,8 @@ function DaySection({
 }: DaySectionProps) {
   const overlapCount = overlaps?.size ?? 0;
   // A collapsed day asks for no travel times.
-  const renderGap = useGapRenderer(collapsed ? undefined : tripId, gapBlocks);
+  const gapExtras = useGapExtras(tripId ?? 0, day, canEdit, tripId ? phase : 'relive');
+  const renderGap = useGapRenderer(collapsed ? undefined : tripId, gapBlocks, gapExtras);
 
   return (
     <section
@@ -169,6 +185,7 @@ function DaySection({
                 tripTimezone={tripTimezone}
                 homeTimezone={homeTimezone}
                 overlapsWith={overlaps?.get(block.key)}
+                openingCheck={openingCheckFor?.(block)}
                 onClick={() => onSelectBlock(day, block.key)}
                 inlineInspector={isSelectedDay && inlineInspectKey === block.key ? renderInspector(block) : undefined}
                 onCloseInline={onCloseInline}
@@ -190,6 +207,9 @@ export default function ChronicleTripStream({
   days,
   blocksByDay,
   tripId,
+  canEdit = false,
+  phase = 'relive',
+  openingCheckFor,
   gapBlocksByDay,
   overlapsByDay,
   todayKey,
@@ -262,6 +282,9 @@ export default function ChronicleTripStream({
           label={getDayLabel ? getDayLabel(day, index) : `Day ${index + 1}`}
           blocks={blocksByDay.get(day) ?? []}
           tripId={tripId}
+          canEdit={canEdit}
+          phase={phase}
+          openingCheckFor={openingCheckFor}
           gapBlocks={(gapBlocksByDay ?? blocksByDay).get(day) ?? EMPTY_BLOCKS}
           overlaps={overlapsByDay.get(day)}
           collapsed={collapsed.has(day)}

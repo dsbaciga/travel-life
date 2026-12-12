@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 import ChronicleGapConnector from './ChronicleGapConnector';
 import { useDayTravelTimes } from '../../hooks/useDayTravelTimes';
-import { computeDayGaps, type DayGap } from '../../utils/dayGaps';
+import { computeDayGaps, type DayGap, type TravelEstimate } from '../../utils/dayGaps';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 
 /**
@@ -12,7 +12,7 @@ import type { ChronicleBlock } from '../../utils/dayChronicle';
 export function useGapRenderer(
   tripId: number | undefined,
   dayBlocks: ChronicleBlock[],
-  renderGapExtras?: (gap: DayGap) => ReactNode
+  renderGapExtras?: (gap: DayGap, travel: TravelEstimate | null | undefined) => ReactNode
 ) {
   const gaps = useMemo(() => computeDayGaps(dayBlocks), [dayBlocks]);
   const gapByAfter = useMemo(() => new Map(gaps.map((g) => [g.afterKey, g])), [gaps]);

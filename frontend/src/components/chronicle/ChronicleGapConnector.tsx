@@ -17,7 +17,7 @@ export interface ChronicleGapConnectorProps {
   gap: DayGap;
   travel?: TravelEstimate | null;
   /** Extra content under the connector (the gap suggestions). */
-  renderGapExtras?: (gap: DayGap) => ReactNode;
+  renderGapExtras?: (gap: DayGap, travel: TravelEstimate | null | undefined) => ReactNode;
 }
 
 /**
@@ -28,7 +28,7 @@ export interface ChronicleGapConnectorProps {
  */
 export default function ChronicleGapConnector({ gap, travel, renderGapExtras }: ChronicleGapConnectorProps) {
   const summary = summarizeGap(gap, travel);
-  const extras = renderGapExtras?.(gap);
+  const extras = renderGapExtras?.(gap, travel);
   if (!summary && !extras) return null;
 
   const icon = summary?.tone === 'quiet' ? (summary.mode === 'walk' ? 'walk' : summary.mode === 'drive' ? 'car' : 'schedule') : 'alert';

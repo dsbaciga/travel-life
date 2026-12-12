@@ -91,6 +91,8 @@ import ChronicleAttentionCard from './ChronicleAttentionCard';
 import ChronicleRainNotice from './ChronicleRainNotice';
 import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
 import { useGapRenderer } from './useGapRenderer';
+import { useGapExtras } from './useGapExtras';
+import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
@@ -638,7 +640,9 @@ export default function TripChronicleView({
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
   const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
-  const renderDayGap = useGapRenderer(trip.id, dayBlocks);
+  const { canEdit: canEditTrip } = useTripEditAccess(trip.id);
+  const dayGapExtras = useGapExtras(trip.id, selectedDay, canEditTrip, phase);
+  const renderDayGap = useGapRenderer(trip.id, dayBlocks, dayGapExtras);
 
   // Every day's blocks: the whole-trip view, the attention links and printing all read them. Built
   // once per data change (one pass per day), and only when one of those needs them.
@@ -2044,6 +2048,9 @@ export default function TripChronicleView({
                 blocksByDay={tripVisibleByDay}
                 gapBlocksByDay={allDayBlocks}
                 tripId={trip.id}
+                canEdit={canEditTrip}
+                phase={phase}
+                openingCheckFor={openingCheckFor}
                 overlapsByDay={tripOverlapsByDay}
                 todayKey={todayKey}
                 weatherByDay={weatherByDay}

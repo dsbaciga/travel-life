@@ -50,4 +50,30 @@ describe('PlaceFormModal rating', () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][1]).toMatchObject({ rating: null });
   });
+  it('adds a place from a prefilled stop and keeps the chosen rating', async () => {
+    mocks.create.mockResolvedValue({ ...mockLocation });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <PlaceFormModal
+          tripId={1}
+          isOpen
+          place={null}
+          initial={{ name: 'Corner cafe', latitude: 48.85, longitude: 2.35 }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    expect(screen.getByDisplayValue('Corner cafe')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '5 stars' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save place|Add place/ }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled());
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({
+      tripId: 1,
+      name: 'Corner cafe',
+      latitude: 48.85,
+      longitude: 2.35,
+      rating: 5,
+    });
+  });
 });

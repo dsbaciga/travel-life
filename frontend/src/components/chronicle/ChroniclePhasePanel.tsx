@@ -531,7 +531,7 @@ function MemoriesCard({ tripId, totalPhotosCount, journalCount, onShare }: Chron
         </Link>
       )}
       <button type="button" onClick={onShare} className="btn btn-secondary btn-sm w-full">
-        Share trip story
+        Share trip
       </button>
     </div>
   );
