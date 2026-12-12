@@ -63,6 +63,8 @@ export interface TripInvitationPreview {
   expiresAt: string;
   trip: { title: string };
   invitedBy: { username: string };
+  /** Written by the inviter; show as plain text only. Capped by the server. */
+  message: string | null;
   /** Whether an account already exists for the invited email. */
   hasAccount: boolean;
 }

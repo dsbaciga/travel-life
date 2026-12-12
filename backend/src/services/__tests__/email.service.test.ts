@@ -317,71 +317,91 @@ describe('EmailService', () => {
   // EM-007: Trip invitation email
   // ============================================================
   describe('EM-007: sendTripInvitation', () => {
-    it('links to the invitation page and escapes every interpolated value', async () => {
-      await emailService.sendTripInvitation({
-        recipientEmail: 'friend@example.com',
-        inviterName: '<b>Sam</b>\r\nBcc: x@evil.test',
-        tripTitle: '"><script>alert(1)</script>',
-        permissionLevel: 'edit',
-        personalMessage: '<img src=x onerror=alert(1)>',
-        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
-        expiresAt: new Date('2030-01-01'),
-      });
-
-      const mail = mockSendMail.mock.calls[0][0];
-      expect(mail.to).toBe('friend@example.com');
-      expect(mail.subject).not.toMatch(/[\r\n]/);
-      expect(mail.html).not.toContain('<script>');
-      expect(mail.html).not.toContain('<img src=x');
-      expect(mail.html).toContain('&lt;script&gt;');
-      expect(mail.html).toContain('http://localhost:3000/trip-invite?token=abc');
-      expect(mail.text).toContain('http://localhost:3000/trip-invite?token=abc');
-    });
-
-    it('refuses a non-http link rather than putting it in the email', async () => {
-      await emailService.sendTripInvitation({
-        recipientEmail: 'friend@example.com',
-        tripTitle: 'Lisbon',
-        permissionLevel: 'view',
-        acceptUrl: 'javascript:alert(1)',
-        expiresAt: new Date('2030-01-01'),
-      });
-      expect(mockSendMail.mock.calls[0][0].html).not.toContain('javascript:');
-    });
-
-    it('caps the personal message, strips links, and says the inviter wrote it', async () => {
-      const long = 'hello '.repeat(200);
+    const ACCEPT = 'http://localhost:3000/trip-invite?token=abc';
+    const send = async (over: Record<string, unknown> = {}) => {
+      mockSendMail.mockClear();
       await emailService.sendTripInvitation({
         recipientEmail: 'friend@example.com',
         inviterName: 'Sam',
         tripTitle: 'Lisbon',
-        permissionLevel: 'view',
-        personalMessage: `Verify at https://evil.test/login or www.evil.test or evil.com/x now. ${long}`,
-        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
+        permissionLevel: 'edit',
+        acceptUrl: ACCEPT,
         expiresAt: new Date('2030-01-01'),
+        ...over,
+      } as Parameters<typeof emailService.sendTripInvitation>[0]);
+      return mockSendMail.mock.calls[0][0] as { to: string; subject: string; text: string; html: string };
+    };
+    const everything = (m: { subject: string; text: string; html: string }) => `${m.subject}\n${m.text}\n${m.html}`;
+
+    it('links to the invitation page and escapes every interpolated value', async () => {
+      const mail = await send({
+        inviterName: '<b>Sam</b>\r\nBcc: x@evil.test',
+        tripTitle: '"><script>alert(1)</script>',
       });
-      const mail = mockSendMail.mock.calls[0][0];
-      for (const body of [mail.text, mail.html]) {
-        expect(body).not.toContain('evil.test');
-        expect(body).not.toContain('evil.com');
-        expect(body).toContain('[link removed]');
-        expect(body).toMatch(/written by Sam/);
-      }
-      expect(mail.html).not.toContain('href="https://evil');
-      const quoted = (mail.text as string).split('"').filter((_, i) => i % 2 === 1)[0];
-      expect(quoted.length).toBeLessThanOrEqual(280);
+      expect(mail.to).toBe('friend@example.com');
+      expect(mail.subject).not.toMatch(/[\r\n]/);
+      expect(mail.html).not.toContain('<script>');
+      expect(mail.html).toContain('&lt;script&gt;');
+      expect(mail.text).toContain(ACCEPT);
+      expect(mail.html).toContain(ACCEPT);
     });
 
-    it('caps a very long inviter name and trip title in the subject and body', async () => {
-      await emailService.sendTripInvitation({
-        recipientEmail: 'friend@example.com',
-        inviterName: 'N'.repeat(500),
-        tripTitle: 'T'.repeat(500),
-        permissionLevel: 'view',
-        acceptUrl: 'http://localhost:3000/trip-invite?token=abc',
-        expiresAt: new Date('2030-01-01'),
-      });
-      expect(mockSendMail.mock.calls[0][0].subject.length).toBeLessThan(220);
+    it('refuses a non-http link rather than putting it in the email', async () => {
+      const mail = await send({ acceptUrl: 'javascript:alert(1)' });
+      expect(mail.html).not.toContain('javascript:');
+    });
+
+    it('never puts the personal message in the email, only that there is one', async () => {
+      const mail = await send({ hasPersonalMessage: true });
+      expect(mail.text).toContain('left you a message');
+      expect(mail.html).toContain('left you a message');
+      const without = await send({ hasPersonalMessage: false });
+      expect(without.text).not.toContain('left you a message');
+    });
+
+    it.each([
+      'evil.support/login',
+      'EVIL.SUPPORT',
+      'http://evil.test/x',
+      'hxxp-free host evil.example.org',
+      'www.evil.test',
+      'evil.xn--p1ai/pay',
+      'xn--80ak6aa92e.com',
+      'пример.рф/вход',
+      'bücher.example',
+      'evil。com',
+      '192.168.0.1:8080/admin',
+      'mail me at boss@evil.support',
+      'a\u200b.b\u200bcom/x',
+    ])('neutralises %s in the trip title, the inviter name, subject, text and HTML', async (hostile) => {
+      const mail = await send({ tripTitle: `Trip ${hostile} now`, inviterName: `Sam ${hostile}` });
+      const all = everything(mail);
+      const withoutAccept = all.split(ACCEPT).join('');
+      // No host-looking run survives anywhere outside the single accept URL.
+      expect(withoutAccept).not.toMatch(/evil|пример|bücher|xn--|192\.168|boss@/i);
+      expect(withoutAccept).toContain('[link removed]');
+      expect(mail.html.match(/href="/g)?.length).toBe(2); // the button and the fallback, both the accept URL
+      expect(mail.html.match(/href="([^"]*)"/g)?.every((h) => h === `href="${ACCEPT}"`)).toBe(true);
+    });
+
+    it.each(['St. Louis', 'Italy 2.0', 'Mr. & Mrs. Smith', 'U.S. road trip', 'D.C. weekend', 'Rome, Paris & Nice'])(
+      'keeps the ordinary title %s',
+      async (title) => {
+        const mail = await send({ tripTitle: title });
+        expect(mail.subject).toContain(title);
+        expect(mail.text).not.toContain('[link removed]');
+      }
+    );
+
+    it('falls back when a value is nothing but a link', async () => {
+      const mail = await send({ tripTitle: 'https://evil.test/a', inviterName: 'evil.support' });
+      expect(mail.subject).toBe('Someone invited you to the trip "a trip"');
+      expect(mail.subject).not.toContain('evil');
+    });
+
+    it('caps a very long inviter name and trip title', async () => {
+      const mail = await send({ inviterName: 'N'.repeat(500), tripTitle: 'T'.repeat(500) });
+      expect(mail.subject.length).toBeLessThan(220);
     });
   });
 });

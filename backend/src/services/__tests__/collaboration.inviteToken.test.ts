@@ -82,11 +82,19 @@ describe('getInvitationByToken (public preview)', () => {
       expiresAt: future,
       trip: { title: 'Lisbon' },
       invitedBy: { username: 'owner' },
+      message: null,
       hasAccount: false,
     });
     expect(JSON.stringify(preview)).not.toContain('owner@example.com');
     const select = mockPrisma.tripInvitation.findUnique.mock.calls[0][0].select;
     expect(select.token).toBeUndefined();
+  });
+
+  it('includes the personal message, capped, for the invitation page', async () => {
+    mockPrisma.tripInvitation.findUnique.mockResolvedValue({ ...invitationRow, message: 'x'.repeat(900) });
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    const preview = await collaborationService.getInvitationByToken('tok');
+    expect(preview.message).toHaveLength(500);
   });
 
   it('reports an existing account', async () => {

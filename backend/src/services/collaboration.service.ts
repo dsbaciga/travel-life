@@ -15,6 +15,7 @@ import userService from './user.service';
 
 // Default invitation expiry: 7 days
 const INVITATION_EXPIRY_DAYS = 7;
+const PREVIEW_MESSAGE_MAX = 500;
 const INVITATION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -57,7 +58,7 @@ async function emailTripInvitation(
         inviterEmail: invitation.invitedBy.email,
         tripTitle: invitation.trip.title,
         permissionLevel: invitation.permissionLevel,
-        personalMessage: invitation.message ?? undefined,
+        hasPersonalMessage: Boolean(invitation.message?.trim()),
         acceptUrl: `${config.frontendUrl}${TRIP_INVITE_PATH}?token=${encodeURIComponent(invitation.token)}`,
         expiresAt: invitation.expiresAt,
       },
@@ -371,6 +372,7 @@ export const collaborationService = {
         email: true,
         status: true,
         permissionLevel: true,
+        message: true,
         expiresAt: true,
         trip: { select: { title: true } },
         invitedBy: { select: { username: true } },
@@ -404,6 +406,8 @@ export const collaborationService = {
       expiresAt: invitation.expiresAt,
       trip: { title: invitation.trip.title },
       invitedBy: { username: invitation.invitedBy.username },
+      // Shown as plain text on the invitation page (capped), never put in the email.
+      message: invitation.message ? invitation.message.slice(0, PREVIEW_MESSAGE_MAX) : null,
       hasAccount: existingUser !== null,
     };
   },

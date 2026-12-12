@@ -33,6 +33,7 @@ const preview = (over: Partial<TripInvitationPreview> = {}): TripInvitationPrevi
   expiresAt: '2030-01-01T00:00:00Z',
   trip: { title: 'Lisbon' },
   invitedBy: { username: 'sam' },
+  message: null,
   hasAccount: true,
   ...over,
 });
@@ -100,6 +101,18 @@ describe('TripInvitePage', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent(
       `/login?redirect=${encodeURIComponent(`/trip-invite?token=${TOKEN}`)}`
     );
+  });
+
+  it('shows the inviter message as plain text, labelled, with no markup or links', async () => {
+    h.getInvitationByToken.mockResolvedValue(
+      preview({ message: 'See <b>this</b> [click](https://evil.test) www.evil.test' })
+    );
+    renderPage();
+    const quote = await screen.findByText(/See <b>this<\/b>/);
+    expect(quote.tagName).toBe('BLOCKQUOTE');
+    expect(quote.querySelector('a, b')).toBeNull();
+    expect(screen.getByText(/Message written by sam/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /click|evil/ })).toBeNull();
   });
 
   it('refuses a malformed token without calling the server', async () => {

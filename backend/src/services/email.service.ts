@@ -80,7 +80,8 @@ interface TripInvitationEmailData {
   inviterEmail?: string;
   tripTitle: string;
   permissionLevel: string;
-  personalMessage?: string;
+  /** Only whether there is one: the text is shown on the invitation page, never in the email. */
+  hasPersonalMessage?: boolean;
   acceptUrl: string;
   expiresAt: Date;
 }
@@ -353,24 +354,46 @@ Travel Life - Document Your Journey
   return { subject, text, html };
 }
 
-/** Longest personal message quoted in a trip invitation email. */
-const TRIP_INVITATION_MESSAGE_MAX = 280;
 const TRIP_INVITATION_NAME_MAX = 80;
+const LINK_REMOVED = '[link removed]';
+
+// Anything a mail client may turn into a clickable link. A generic shape, not a TLD list.
+const DOT = '[.\\u3002\\uFF0E\\uFF61]';
+const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?';
+const FINAL_LABEL = '(?:xn--[a-z0-9-]*[a-z0-9]|\\p{L}{2,})';
+const LINK_PATTERNS: RegExp[] = [
+  // scheme://anything and the opaque schemes
+  /\b[a-z][a-z0-9+.-]*:\/\/\S*/giu,
+  /\b(?:https?|ftp|mailto|tel|javascript|data|file|sms):\S*/giu,
+  // user@host.tld
+  new RegExp(`[^\\s@<>()]+@${LABEL}(?:${DOT}${LABEL})*${DOT}${FINAL_LABEL}`, 'giu'),
+  // www.anything
+  /\bwww[.\u3002\uFF0E\uFF61]\S*/giu,
+  // 1.2.3.4 with an optional :port/path
+  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.]*\d)(?::\d+)?(?:[/?#]\S*)?/gu,
+  // label.label with a final label of 2+ letters (or punycode), then an optional path
+  new RegExp(
+    `(?<![\\p{L}\\p{N}@-])${LABEL}(?:${DOT}${LABEL})*${DOT}${FINAL_LABEL}(?![\\p{L}\\p{N}-])(?:[/?#:]\\S*)?`,
+    'giu'
+  ),
+];
 
 /**
- * Reduce a free-text message to something safe to quote in an email the recipient did not ask
- * for: one line, capped, and with every URL or bare domain removed so the email cannot carry a
- * clickable link chosen by the sender.
+ * Make a short user-controlled string safe to put in an email the recipient did not ask for: one
+ * line, no invisible characters, capped, and every link-shaped run replaced so no mail client
+ * auto-links it. Returns `fallback` when nothing but links (or nothing) is left.
  */
-export function cleanInvitationMessage(raw: string): string {
-  const withoutLinks = raw
-    .replace(/\b(?:https?|ftp|mailto|javascript|data):\S*/gi, '[link removed]')
-    .replace(/\bwww\.\S*/gi, '[link removed]')
-    .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|app|dev|xyz|info|biz|me|ly|gl|to|link|click|top|ru|cn|tk)\b\S*/gi, '[link removed]');
-  const oneLine = withoutLinks.replace(/\s+/g, ' ').trim();
-  return oneLine.length > TRIP_INVITATION_MESSAGE_MAX
-    ? `${oneLine.slice(0, TRIP_INVITATION_MESSAGE_MAX - 1).trimEnd()}…`
-    : oneLine;
+export function neutraliseEmailText(raw: string, fallback: string): string {
+  let text = raw
+    // Invisible characters are dropped (not spaced) so "evil\u200b.com" is still seen as a host.
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]+/g, '')
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const pattern of LINK_PATTERNS) text = text.replace(pattern, LINK_REMOVED);
+  const rest = text.split(LINK_REMOVED).join('');
+  if (!/[\p{L}\p{N}]/u.test(rest)) return fallback;
+  return text.length > TRIP_INVITATION_NAME_MAX ? `${text.slice(0, TRIP_INVITATION_NAME_MAX - 1).trimEnd()}…` : text;
 }
 
 /**
@@ -378,18 +401,15 @@ export function cleanInvitationMessage(raw: string): string {
  * stripped of line breaks for the subject; the link is scheme-checked.
  */
 function generateTripInvitationEmail(data: TripInvitationEmailData): { subject: string; text: string; html: string } {
-  const cap = (value: string) =>
-    value.length > TRIP_INVITATION_NAME_MAX ? `${value.slice(0, TRIP_INVITATION_NAME_MAX - 1)}…` : value;
-  const inviter = cap(sanitizeHeaderText(data.inviterName || 'Someone'));
-  const tripTitle = cap(sanitizeHeaderText(data.tripTitle));
-  const message = data.personalMessage ? cleanInvitationMessage(data.personalMessage) || undefined : undefined;
+  const inviter = neutraliseEmailText(data.inviterName || '', 'Someone');
+  const tripTitle = neutraliseEmailText(data.tripTitle, 'a trip');
   const url = validateUrlScheme(data.acceptUrl);
   const access = data.permissionLevel === 'view' ? 'view' : data.permissionLevel === 'admin' ? 'manage' : 'edit';
 
   const subject = `${inviter} invited you to the trip "${tripTitle}"`;
   const text = `
 ${inviter} invited you to ${access} the trip "${tripTitle}" on Travel Life.
-${message ? `\nA message written by ${inviter} (Travel Life did not check it):\n"${message}"\n` : ''}
+${data.hasPersonalMessage ? `\n${inviter} also left you a message. Open the invitation to read it.\n` : ''}
 Open the invitation (sign in, or create an account with this email address):
 ${url}
 
@@ -398,8 +418,8 @@ This invitation expires on ${formatDate(data.expiresAt)}.
 If you didn't expect this invitation, you can safely ignore this email.
   `.trim();
 
-  const messageHtml = message
-    ? `<div style="background-color: ${EMAIL_COLORS.cardBg}; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${EMAIL_COLORS.accent};"><p style="margin: 0 0 6px 0; font-size: 12px; color: ${EMAIL_COLORS.mutedText};">A message written by ${escapeHtml(inviter)}. Travel Life did not check it.</p><p style="margin: 0; font-style: italic; color: ${EMAIL_COLORS.bodyText};">"${escapeHtml(message)}"</p></div>`
+  const messageHtml = data.hasPersonalMessage
+    ? `<p style="margin: 0 0 16px 0; color: ${EMAIL_COLORS.bodyText}; font-size: 15px;">${escapeHtml(inviter)} also left you a message. Open the invitation to read it.</p>`
     : '';
 
   const html = `
