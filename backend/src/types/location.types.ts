@@ -129,7 +129,7 @@ export interface LocationResponse {
   visitDurationMinutes: number | null;
   notes: string | null;
   isFavorite: boolean;
-  /** The traveller's own 1-5 star rating, or null when not rated. */
+  /** 1-5 stars, or null when not rated. Shared with everyone on the trip; never on the public page. */
   rating: number | null;
   /** When true, the location is hidden from trip maps and excluded from auto-fit bounds/zoom. */
   excludeFromMap: boolean;

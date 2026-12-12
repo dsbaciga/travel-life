@@ -15,7 +15,7 @@ export type Location = {
   visitDurationMinutes: number | null;
   notes: string | null;
   isFavorite: boolean;
-  /** Your own 1-5 star rating, or null when you have not rated the place. */
+  /** 1-5 stars, or null when not rated. Everyone on the trip sees it; it is not on the public page. */
   rating?: number | null;
   /** When true, the location is hidden from trip maps and excluded from auto-fit bounds/zoom. */
   excludeFromMap: boolean;

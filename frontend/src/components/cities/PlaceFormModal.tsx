@@ -345,7 +345,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
 
           <div>
             <span id="place-rating-label" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
-              Your rating
+              Rating
             </span>
             <div className="flex items-center gap-2">
               <StarRating
@@ -363,7 +363,7 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
                 </button>
               )}
             </div>
-            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-0.5">Only you see this. It is not shared.</p>
+            <p className="text-xs text-gray-500 dark:text-dusk-400 mt-0.5">Everyone on this trip can see it. It never shows on the public page.</p>
           </div>
 
           <div className="flex items-start gap-2 p-3 bg-gray-50 dark:bg-dusk-700/50 rounded-lg">

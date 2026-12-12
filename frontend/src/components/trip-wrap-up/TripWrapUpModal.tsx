@@ -1,4 +1,10 @@
 import { useEffect, useState, type ComponentType } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import tripService from '../../services/trip.service';
+import { useSubmitLock } from '../../hooks/useSubmitLock';
+import { getApiErrorMessage } from '../../lib/errors';
+import { TripStatus } from '../../types/trip';
 import Modal from '../Modal';
 import SkeletonLoader from '../SkeletonLoader';
 import Notice from '../ui/Notice';
@@ -52,8 +58,25 @@ interface TripWrapUpModalProps {
  * keeps it; steps already applied or skipped are remembered (per user and trip, on this device) and
  * the flow reopens after them. Mount it only while open so the plan is worked out fresh each time.
  */
-export default function TripWrapUpModal({ isOpen, onClose, trip }: TripWrapUpModalProps) {
+export default function TripWrapUpModal({ isOpen, onClose, trip: tripProp }: TripWrapUpModalProps) {
   const user = useUser();
+  const queryClient = useQueryClient();
+  const { isSubmitting: isCompleting, run } = useSubmitLock();
+  // The status the steps see; changes only when the user presses "Mark as Completed".
+  const [status, setStatus] = useState(tripProp.status);
+  const trip = status === tripProp.status ? tripProp : { ...tripProp, status };
+  const markCompleted = () =>
+    run(async () => {
+      try {
+        await tripService.updateTrip(trip.id, { status: TripStatus.COMPLETED });
+        setStatus(TripStatus.COMPLETED);
+        void queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
+        void queryClient.invalidateQueries({ queryKey: ['trips'] });
+        toast.success('Trip marked as Completed');
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't update the trip. Try again."));
+      }
+    });
   const userId = user?.id ?? 0;
   const { steps, isLoading } = useWrapUpPlan(trip.id, isOpen);
   const [progress, setProgress] = useState<WrapUpState>(() => readWrapUpState(userId, trip.id));
@@ -140,7 +163,13 @@ export default function TripWrapUpModal({ isOpen, onClose, trip }: TripWrapUpMod
           {steps.length === 1 && (
             <Notice tone="success">Nothing left to tidy up: no photos, places, payments or checklists need attention.</Notice>
           )}
-          <Step trip={trip} isDone={isDone} onDone={() => mark(stepId, 'done')} />
+          <Step
+            trip={trip}
+            isDone={isDone}
+            onDone={() => mark(stepId, 'done')}
+            onMarkCompleted={() => void markCompleted()}
+            isCompleting={isCompleting}
+          />
           <p className="text-xs text-slate dark:text-dusk-400">
             Whatever you apply is saved straight away. Close this any time and it stays; you can come back
             to finish the rest.

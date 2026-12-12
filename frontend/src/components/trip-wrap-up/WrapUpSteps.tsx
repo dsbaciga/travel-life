@@ -6,7 +6,6 @@ import entityLinkService from '../../services/entityLink.service';
 import expenseService from '../../services/expense.service';
 import checklistService from '../../services/checklist.service';
 import locationService from '../../services/location.service';
-import tripService from '../../services/trip.service';
 import { usePlaces, useInvalidatePlaces } from '../../hooks/usePlaces';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useTripEditAccess } from '../../hooks/useTripEditAccess';
@@ -29,6 +28,18 @@ export interface WrapUpStepProps {
   /** The step's work was applied: the flow marks it done and offers "Next". */
   onDone: () => void;
   isDone: boolean;
+  /** Sets the trip to Completed. Only ever called from an explicit button press. */
+  onMarkCompleted: () => void;
+  isCompleting: boolean;
+}
+
+/** The "Mark as Completed" button the checklist and finish steps share. */
+function MarkCompletedButton({ onMarkCompleted, isCompleting }: Pick<WrapUpStepProps, 'onMarkCompleted' | 'isCompleting'>) {
+  return (
+    <button type="button" className="btn btn-secondary btn-sm" onClick={onMarkCompleted} disabled={isCompleting}>
+      {isCompleting ? 'Saving…' : 'Mark as Completed'}
+    </button>
+  );
 }
 
 const headingClass = 'font-display text-lg font-semibold text-charcoal dark:text-white';
@@ -129,7 +140,7 @@ export function RatingsStep({ trip, onDone }: WrapUpStepProps) {
     <div className="space-y-3">
       <h3 className={headingClass}>Rate the places you visited</h3>
       <p className={bodyClass}>
-        Only you see your ratings. Skip any place you do not want to rate; you can change a rating
+        Everyone on this trip can see the ratings. They never show on the public page. Skip any place you do not want to rate; you can change a rating
         later when you edit the place.
       </p>
       <ul className="divide-y divide-gray-100 dark:divide-dusk-700">
@@ -231,7 +242,7 @@ export function SettleStep({ trip, onDone }: WrapUpStepProps) {
 }
 
 /** Step 5: the Checklists page's "Sync default lists from trips", worded for what it does. */
-export function ChecklistsStep({ trip, onDone, isDone }: WrapUpStepProps) {
+export function ChecklistsStep({ trip, onDone, isDone, onMarkCompleted, isCompleting }: WrapUpStepProps) {
   const { isSubmitting, run } = useSubmitLock();
   const counted = tripCountsForChecklists(trip.status);
   const handleRun = () =>
@@ -254,8 +265,11 @@ export function ChecklistsStep({ trip, onDone, isDone }: WrapUpStepProps) {
       </p>
       {!counted && (
         <Notice tone="warning">
-          This trip is {trip.status}, so it is not counted yet. Mark it Completed in the last step,
-          then run this from the Checklists page, or run it now for your other trips.
+          This trip is {trip.status}, so it is not counted yet. Mark it Completed first, then update
+          your checklists. Nothing changes unless you choose it.
+          <div className="mt-2">
+            <MarkCompletedButton onMarkCompleted={onMarkCompleted} isCompleting={isCompleting} />
+          </div>
         </Notice>
       )}
       {isDone && <Notice tone="success">Checklists updated.</Notice>}
@@ -267,35 +281,18 @@ export function ChecklistsStep({ trip, onDone, isDone }: WrapUpStepProps) {
 }
 
 /** Step 6: offer Completed (never set silently) and a way into the journal. */
-export function FinishStep({ trip }: WrapUpStepProps) {
-  const queryClient = useQueryClient();
-  const { isSubmitting, run } = useSubmitLock();
-  const [status, setStatus] = useState(trip.status);
-  const handleComplete = () =>
-    run(async () => {
-      try {
-        await tripService.updateTrip(trip.id, { status: TripStatus.COMPLETED });
-        setStatus(TripStatus.COMPLETED);
-        void queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
-        void queryClient.invalidateQueries({ queryKey: ['trips'] });
-        toast.success('Trip marked as Completed');
-      } catch (err) {
-        toast.error(getApiErrorMessage(err, "Couldn't update the trip. Try again."));
-      }
-    });
+export function FinishStep({ trip, onMarkCompleted, isCompleting }: WrapUpStepProps) {
   return (
     <div className="space-y-3">
       <h3 className={headingClass}>Finish up</h3>
-      {status === TripStatus.COMPLETED ? (
+      {trip.status === TripStatus.COMPLETED ? (
         <p className={bodyClass}>This trip is marked as Completed.</p>
       ) : (
-        <Notice tone="info" title={`This trip is still marked ${status}.`}>
+        <Notice tone="info" title={`This trip is still marked ${trip.status}.`}>
           Mark it Completed so it counts in your stats and checklists. Nothing changes unless you
           choose it.
           <div className="mt-2">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleComplete} disabled={isSubmitting}>
-              {isSubmitting ? 'Saving…' : 'Mark as Completed'}
-            </button>
+            <MarkCompletedButton onMarkCompleted={onMarkCompleted} isCompleting={isCompleting} />
           </div>
         </Notice>
       )}

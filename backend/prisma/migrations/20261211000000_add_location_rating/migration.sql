@@ -1,4 +1,4 @@
--- A traveller's own 1-5 star rating of a place, set from the "Wrap up this trip" flow or the place
+-- A 1-5 star rating of a place, shared with everyone on the trip (never the public page), set from the "Wrap up this trip" flow or the place
 -- form. Nullable: null means "not rated". Additive, so existing rows and older backups are fine.
 
 -- AlterTable

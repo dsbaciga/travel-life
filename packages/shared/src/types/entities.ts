@@ -90,7 +90,7 @@ export interface LocationDto extends Timestamps {
   visitDurationMinutes: number | null;
   notes: string | null;
   isFavorite: boolean;
-  /** The traveller's own 1-5 star rating; null when not rated. Absent on rows mirrored before ratings existed. */
+  /** 1-5 stars shared with everyone on the trip; null when not rated. Absent on rows mirrored before ratings existed. */
   rating?: number | null;
   openingHours: string | null;
   timezone: string | null;

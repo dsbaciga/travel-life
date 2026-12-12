@@ -144,6 +144,18 @@ describe('TripWrapUpModal', () => {
     await waitFor(() => expect(mocks.autoCheck).toHaveBeenCalled());
   });
 
+  it('offers Mark as Completed in the checklist step, shows the new status in Finish, and only on press', async () => {
+    mocks.checklists.mockResolvedValue([{ type: 'countries' }]);
+    renderWithProviders(<TripWrapUpModal isOpen onClose={vi.fn()} trip={ended} />);
+    expect(await screen.findByText(/not counted yet/)).toBeInTheDocument();
+    expect(mocks.updateTrip).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as Completed' }));
+    await waitFor(() => expect(mocks.updateTrip).toHaveBeenCalledWith(3, { status: 'Completed' }));
+    await waitFor(() => expect(screen.queryByText(/not counted yet/)).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this step' }));
+    expect(await screen.findByText('This trip is marked as Completed.')).toBeInTheDocument();
+  });
+
   it('marks the flow completed on Done', async () => {
     const onClose = vi.fn();
     renderWithProviders(<TripWrapUpModal isOpen onClose={onClose} trip={{ ...ended, status: TripStatus.COMPLETED }} />);
