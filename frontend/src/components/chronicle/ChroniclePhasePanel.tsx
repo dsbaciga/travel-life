@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router';
+import { buildTripStoryUrl } from '../../utils/tripLinks';
 import type { Transportation } from '../../types/transportation';
 import type { WeatherDisplay } from '../../types/weather';
 import flightTrackingService from '../../services/flightTracking.service';
@@ -510,7 +512,7 @@ function PocketReference(props: ChroniclePhasePanelProps) {
   );
 }
 
-function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhasePanelProps) {
+function MemoriesCard({ tripId, totalPhotosCount, journalCount, onShare }: ChroniclePhasePanelProps) {
   return (
     <div className={`${cardClass} space-y-2.5 text-sm`}>
       <h3 className="eyebrow text-primary-700 dark:text-gold">Trip memories</h3>
@@ -520,6 +522,11 @@ function MemoriesCard({ totalPhotosCount, journalCount, onShare }: ChroniclePhas
         <strong className="text-charcoal dark:text-white">{journalCount}</strong>{' '}
         {journalCount === 1 ? 'journal entry' : 'journal entries'}
       </div>
+      {tripId !== undefined && (
+        <Link to={buildTripStoryUrl(tripId)} className="btn btn-secondary btn-sm w-full">
+          Read the trip story
+        </Link>
+      )}
       <button type="button" onClick={onShare} className="btn btn-secondary btn-sm w-full">
         Share trip story
       </button>

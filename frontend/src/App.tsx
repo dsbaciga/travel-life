@@ -88,6 +88,8 @@ const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
 const TripsPage = lazyWithRetry(() => import('./pages/TripsPage'));
 const TripFormPage = lazyWithRetry(() => import('./pages/TripFormPage'));
 const TripDetailPage = lazyWithRetry(() => import('./pages/TripDetailPage'));
+const TripStoryPage = lazyWithRetry(() => import('./pages/TripStoryPage'));
+const PublicTripStoryPage = lazyWithRetry(() => import('./pages/PublicTripStoryPage'));
 const AlbumDetailPage = lazyWithRetry(() => import('./pages/AlbumDetailPage'));
 const GlobalAlbumsPage = lazyWithRetry(() => import('./pages/GlobalAlbumsPage'));
 const CompanionsPage = lazyWithRetry(() => import('./pages/CompanionsPage'));
@@ -146,6 +148,12 @@ function resolveRouteTitle(pathname: string): string | null {
   }
   if (/^\/trip-series\/[^/]+$/.test(normalized)) {
     return 'Trip series — Travel Life';
+  }
+  if (/^\/trips\/[^/]+\/story$/.test(normalized)) {
+    return 'Trip story — Travel Life';
+  }
+  if (/^\/share\/[^/]+\/story$/.test(normalized)) {
+    return null; // PublicTripStoryPage names the trip
   }
   // TripDetailPage (/trips/:id) and PublicTripPage (/share/:token) set trip-specific titles
   if (/^\/trips\/[^/]+$/.test(normalized) || /^\/share\/[^/]+$/.test(normalized)) {
@@ -333,6 +341,7 @@ function App() {
               <Route path="/register" element={<ErrorBoundary><RegisterPage /></ErrorBoundary>} />
               <Route path="/accept-invite" element={<ErrorBoundary><AcceptInvitePage /></ErrorBoundary>} />
               <Route path="/share/:token" element={<ErrorBoundary><PublicTripPage /></ErrorBoundary>} />
+              <Route path="/share/:token/story" element={<ErrorBoundary><PublicTripStoryPage /></ErrorBoundary>} />
               <Route
                 path="/dashboard"
                 element={
@@ -369,6 +378,16 @@ function App() {
                   <ProtectedRoute>
                     <ErrorBoundary>
                       <TripDetailPage />
+                    </ErrorBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/trips/:id/story"
+                element={
+                  <ProtectedRoute>
+                    <ErrorBoundary>
+                      <TripStoryPage />
                     </ErrorBoundary>
                   </ProtectedRoute>
                 }

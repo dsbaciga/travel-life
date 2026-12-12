@@ -155,6 +155,11 @@ export function buildTripPlaceUrl(
   return buildTripViewUrl(tripId, 'places', { place: placeId });
 }
 
+/** Link to the trip story, the read-through page of the whole trip (`/trips/:id/story`). */
+export function buildTripStoryUrl(tripId: number | string): string {
+  return `${tripPath(tripId)}/story`;
+}
+
 export interface TripLinkBuilders {
   itemUrl: (tripId: number | string, item: TripItemRef) => string;
   dayUrl: (tripId: number | string, day: string | null | undefined) => string;
