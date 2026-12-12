@@ -4,6 +4,7 @@ import {
   mobileSyncController,
   receiptController,
   trackController,
+  trackInsightsController,
 } from '../controllers/mobile.controller';
 
 // Mounted at /api/trips/:tripId — mergeParams exposes :tripId to the handlers.
@@ -134,6 +135,104 @@ router.post('/tracks/batch', authenticate, trackController.ingestBatch);
  *         description: Trip not found or access denied
  */
 router.get('/tracks', authenticate, trackController.getTrackForDay);
+
+/**
+ * @openapi
+ * /api/trips/{tripId}/tracks/summary:
+ *   get:
+ *     summary: Which days of the trip have a recorded route (the caller's own trail only)
+ *     tags: [Mobile]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: tripId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: timezone
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: "{ timezone, days: [{ date, pointCount, distanceMeters }], totalDistanceMeters }"
+ *       404:
+ *         description: Trip not found or access denied
+ */
+router.get('/tracks/summary', authenticate, trackInsightsController.getTrackSummary);
+
+/**
+ * @openapi
+ * /api/trips/{tripId}/tracks/route:
+ *   get:
+ *     summary: The caller's simplified route for one day, or for the whole trip when date is omitted
+ *     description: >
+ *       Poor-accuracy fixes are dropped, the line is split at long time gaps and impossible
+ *       jumps, and each piece is simplified (Douglas-Peucker). Segments are [latitude, longitude] pairs.
+ *     tags: [Mobile]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: tripId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: date
+ *         schema:
+ *           type: string
+ *           example: "2026-06-01"
+ *       - in: query
+ *         name: timezone
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Route segments with distance
+ *       400:
+ *         description: Malformed date or timezone
+ *       404:
+ *         description: Trip not found or access denied
+ */
+router.get('/tracks/route', authenticate, trackInsightsController.getRoute);
+
+/**
+ * @openapi
+ * /api/trips/{tripId}/tracks/visits:
+ *   get:
+ *     summary: Planned items the caller's route never came near, and long stops that match nothing
+ *     description: >
+ *       Returns nothing when the day's trail is too sparse to judge. Based only on the
+ *       caller's own points.
+ *     tags: [Mobile]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: tripId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: date
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: timezone
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: "{ coverage, skipped: [{ id, name }], stops: [...] }"
+ *       400:
+ *         description: Malformed date or timezone
+ *       404:
+ *         description: Trip not found or access denied
+ */
+router.get('/tracks/visits', authenticate, trackInsightsController.getVisits);
 
 /**
  * @openapi
