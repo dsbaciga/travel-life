@@ -892,7 +892,7 @@ Invite people who do not yet have an account. The public endpoints rely on the c
 | POST | `/` | Send a new user invitation (rate limited) | Yes |
 | DELETE | `/:invitationId` | Cancel a pending invitation | Yes |
 | POST | `/:invitationId/resend` | Resend a pending invitation (rate limited) | Yes |
-| GET | `/token/:token` | Get invitation details by token (rate limited) | No |
+| GET | `/token/:token` | Get invitation details by token, including the inviter's message while the invitation is still valid (rate limited) | No |
 | POST | `/accept` | Accept an invitation and create an account (rate limited) | No |
 | POST | `/decline/:token` | Decline an invitation (rate limited) | No |
 

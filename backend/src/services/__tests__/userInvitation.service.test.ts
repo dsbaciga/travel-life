@@ -177,6 +177,33 @@ describe('UserInvitationService', () => {
         })
       );
     });
+
+    it('tells the email only that there is a message, never its text or the inviter email', async () => {
+      const invitingUser = { id: 1, username: 'testuser', email: 'test@example.com' };
+      mockPrisma.user.findUnique.mockResolvedValueOnce(invitingUser).mockResolvedValueOnce(null);
+      mockPrisma.userInvitation.findFirst.mockResolvedValue(null);
+      mockPrisma.userInvitation.create.mockResolvedValue(createMockInvitation({ message: 'Visit evil.test' }));
+
+      await userInvitationService.sendInvitation(1, { email: 'newuser@example.com', message: 'Visit evil.test' });
+
+      const arg = mockSendUserInvitation.mock.calls[0][0];
+      expect(arg.hasPersonalMessage).toBe(true);
+      expect(arg.inviterName).toBe('testuser');
+      expect(arg).not.toHaveProperty('personalMessage');
+      expect(arg).not.toHaveProperty('inviterEmail');
+      expect(JSON.stringify(arg)).not.toContain('evil.test');
+    });
+
+    it.each([[undefined], [''], ['   \n\t ']])('treats the message %j as none', async (message) => {
+      const invitingUser = { id: 1, username: 'testuser', email: 'test@example.com' };
+      mockPrisma.user.findUnique.mockResolvedValueOnce(invitingUser).mockResolvedValueOnce(null);
+      mockPrisma.userInvitation.findFirst.mockResolvedValue(null);
+      mockPrisma.userInvitation.create.mockResolvedValue(createMockInvitation());
+
+      await userInvitationService.sendInvitation(1, { email: 'newuser@example.com', message });
+
+      expect(mockSendUserInvitation.mock.calls[0][0].hasPersonalMessage).toBe(false);
+    });
   });
 
   // ============================================================
@@ -221,6 +248,51 @@ describe('UserInvitationService', () => {
       expect(result.email).toBe('newuser@example.com');
       expect(result.isValid).toBe(true);
       expect(result.isExpired).toBe(false);
+    });
+
+    it('returns the message for a valid invitation and nothing that identifies the inviter beyond the username', async () => {
+      mockPrisma.userInvitation.findUnique.mockResolvedValue(
+        createMockInvitation({ message: 'See you there!', invitedBy: { username: 'testuser' } })
+      );
+
+      const result = await userInvitationService.getInvitationByToken('a'.repeat(64));
+
+      expect(result.message).toBe('See you there!');
+      expect(Object.keys(result).sort()).toEqual(
+        ['email', 'expiresAt', 'invitedBy', 'isExpired', 'isValid', 'message', 'status']
+      );
+      expect(result.invitedBy).toEqual({ username: 'testuser' });
+    });
+
+    it('returns a null message when the invitation has none or only whitespace', async () => {
+      mockPrisma.userInvitation.findUnique.mockResolvedValueOnce(createMockInvitation({ message: null }));
+      expect((await userInvitationService.getInvitationByToken('a'.repeat(64))).message).toBeNull();
+
+      mockPrisma.userInvitation.findUnique.mockResolvedValueOnce(createMockInvitation({ message: '  \n ' }));
+      expect((await userInvitationService.getInvitationByToken('a'.repeat(64))).message).toBeNull();
+    });
+
+    it.each(['ACCEPTED', 'DECLINED', 'EXPIRED'])('hides the message when the invitation is %s', async (status) => {
+      mockPrisma.userInvitation.findUnique.mockResolvedValue(createMockInvitation({ message: 'Hello', status }));
+
+      const result = await userInvitationService.getInvitationByToken('a'.repeat(64));
+
+      expect(result.isValid).toBe(false);
+      expect(result.message).toBeNull();
+    });
+
+    it('hides the message of a pending invitation that has just expired', async () => {
+      const expired = createMockInvitation({
+        message: 'Hello',
+        expiresAt: new Date(Date.now() - 1000),
+        status: 'PENDING',
+      });
+      mockPrisma.userInvitation.findUnique.mockResolvedValue(expired);
+      mockPrisma.userInvitation.update.mockResolvedValue({ ...expired, status: 'EXPIRED' });
+
+      const result = await userInvitationService.getInvitationByToken('a'.repeat(64));
+
+      expect(result.message).toBeNull();
     });
 
     it('should throw 404 for non-existent token', async () => {
@@ -488,6 +560,26 @@ describe('UserInvitationService', () => {
 
       expect(result.emailSent).toBe(true);
       expect(mockSendUserInvitation).toHaveBeenCalled();
+      const arg = mockSendUserInvitation.mock.calls[0][0];
+      expect(arg.hasPersonalMessage).toBe(false);
+      expect(arg).not.toHaveProperty('personalMessage');
+      expect(arg).not.toHaveProperty('inviterEmail');
+    });
+
+    it.each([
+      ['Join us!', true],
+      ['   ', false],
+      [null, false],
+    ])('resends with hasPersonalMessage for the stored message %j', async (message, expected) => {
+      const mockInvitation = createMockInvitation({ message });
+      const invitingUser = { id: 1, username: 'testuser', email: 'test@example.com' };
+      mockPrisma.userInvitation.findFirst.mockResolvedValue(mockInvitation);
+      mockPrisma.user.findUnique.mockResolvedValue(invitingUser);
+      mockPrisma.userInvitation.update.mockResolvedValue({ ...mockInvitation, invitedBy: invitingUser });
+
+      await userInvitationService.resendInvitation(1, 1);
+
+      expect(mockSendUserInvitation.mock.calls[0][0].hasPersonalMessage).toBe(expected);
     });
 
     it('should resend expired invitations (reactivate)', async () => {

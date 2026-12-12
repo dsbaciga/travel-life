@@ -10,6 +10,7 @@ import { tripLinks } from '../utils/tripLinks';
 import { useSignupAccess } from '../hooks/useSignupAccess';
 import Icon from '../components/ui/Icon';
 import Notice from '../components/ui/Notice';
+import InviterMessage from '../components/ui/InviterMessage';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -130,15 +131,7 @@ export default function TripInvitePage() {
       </p>
 
       {preview.message && (
-        <figure className="text-left rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 p-3">
-          <figcaption className="text-xs text-slate dark:text-dusk-400 mb-1">
-            Message written by {preview.invitedBy.username}. Travel Life did not check it.
-          </figcaption>
-          {/* Plain text: rendered as a React text node, so no Markdown and no links. */}
-          <blockquote className="text-sm text-charcoal dark:text-white whitespace-pre-wrap break-words">
-            {preview.message}
-          </blockquote>
-        </figure>
+        <InviterMessage message={preview.message} inviterName={preview.invitedBy.username} />
       )}
 
       {closed ? (

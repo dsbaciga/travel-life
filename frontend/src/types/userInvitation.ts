@@ -45,6 +45,8 @@ export interface UserInvitationPublicInfo {
   invitedBy: {
     username: string;
   } | null;
+  /** The inviter's message; null unless the invitation is still valid. */
+  message: string | null;
   isExpired: boolean;
   isValid: boolean;
 }

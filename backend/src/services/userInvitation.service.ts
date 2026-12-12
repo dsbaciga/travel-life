@@ -29,6 +29,11 @@ function getExpiryDate(days: number = INVITATION_EXPIRY_DAYS): Date {
   return date;
 }
 
+/** A message of only whitespace counts as no message. */
+function hasMessage(message: string | null | undefined): boolean {
+  return !!message && message.trim().length > 0;
+}
+
 export const userInvitationService = {
   /**
    * Send an invitation to join the application
@@ -109,8 +114,7 @@ export const userInvitationService = {
     const emailSent = await emailService.sendUserInvitation({
       recipientEmail: data.email,
       inviterName: invitingUser.username,
-      inviterEmail: invitingUser.email,
-      personalMessage: data.message,
+      hasPersonalMessage: hasMessage(data.message),
       acceptUrl,
       expiresAt,
     }, smtpOverride);
@@ -162,13 +166,17 @@ export const userInvitationService = {
       logger.warn('Invitation auto-expired on access', { invitationId: invitation.id });
     }
 
+    const isValid = !isExpired && effectiveStatus === UserInvitationStatusValues.PENDING;
+
     return {
       email: invitation.email,
       expiresAt: invitation.expiresAt,
       status: effectiveStatus,
       invitedBy: invitation.invitedBy,
+      // The message is only for someone who can still act on the invitation.
+      message: isValid && hasMessage(invitation.message) ? invitation.message : null,
       isExpired,
-      isValid: !isExpired && effectiveStatus === UserInvitationStatusValues.PENDING,
+      isValid,
     };
   },
 
@@ -429,8 +437,7 @@ export const userInvitationService = {
     const emailSent = await emailService.sendUserInvitation({
       recipientEmail: invitation.email,
       inviterName: invitingUser.username,
-      inviterEmail: invitingUser.email,
-      personalMessage: invitation.message || undefined,
+      hasPersonalMessage: hasMessage(invitation.message),
       acceptUrl,
       expiresAt,
     }, smtpOverrideResend);

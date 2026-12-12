@@ -8,6 +8,7 @@
  * - EM-004: Send test email
  * - EM-005: Handle email send failure
  * - EM-006: Email content sanitization (XSS prevention)
+ * - EM-008: Account invitation email carries no sender-typed link
  */
 
 // Mock nodemailer BEFORE any imports
@@ -98,8 +99,7 @@ describe('EmailService', () => {
       const result = await emailService.sendUserInvitation({
         recipientEmail: 'newuser@example.com',
         inviterName: 'TestUser',
-        inviterEmail: 'test@example.com',
-        personalMessage: 'Welcome!',
+        hasPersonalMessage: true,
         acceptUrl: 'http://localhost:3000/accept-invite?token=abc123',
         expiresAt: new Date('2025-06-01'),
       });
@@ -152,18 +152,31 @@ describe('EmailService', () => {
       expect(sentOptions.html).toContain(acceptUrl);
     });
 
-    it('should include personal message when provided', async () => {
+    it('should say there is a personal message, without including it', async () => {
       await emailService.sendUserInvitation({
         recipientEmail: 'user@example.com',
         inviterName: 'John',
-        personalMessage: 'Join our adventure!',
+        hasPersonalMessage: true,
         acceptUrl: 'http://localhost:3000/accept-invite?token=abc',
         expiresAt: new Date(),
       });
 
       const sentOptions = mockSendMail.mock.calls[0][0];
-      expect(sentOptions.text).toContain('Join our adventure!');
-      expect(sentOptions.html).toContain('Join our adventure!');
+      expect(sentOptions.text).toContain('John also left you a message. Open the invitation to read it.');
+      expect(sentOptions.html).toContain('John also left you a message. Open the invitation to read it.');
+    });
+
+    it('should not mention a message when there is none', async () => {
+      await emailService.sendUserInvitation({
+        recipientEmail: 'user@example.com',
+        inviterName: 'John',
+        acceptUrl: 'http://localhost:3000/accept-invite?token=abc',
+        expiresAt: new Date(),
+      });
+
+      const sentOptions = mockSendMail.mock.calls[0][0];
+      expect(sentOptions.text).not.toContain('left you a message');
+      expect(sentOptions.html).not.toContain('left you a message');
     });
 
     it('should include expiry date in email body', async () => {
@@ -271,20 +284,6 @@ describe('EmailService', () => {
       expect(sentOptions.html).toContain('&lt;script&gt;');
     });
 
-    it('should sanitize personal message in HTML content', async () => {
-      await emailService.sendUserInvitation({
-        recipientEmail: 'user@example.com',
-        inviterName: 'SafeUser',
-        personalMessage: '<img src=x onerror=alert(1)>',
-        acceptUrl: 'http://localhost:3000/accept-invite?token=abc',
-        expiresAt: new Date(),
-      });
-
-      const sentOptions = mockSendMail.mock.calls[0][0];
-      expect(sentOptions.html).not.toContain('<img src=x');
-      expect(sentOptions.html).toContain('&lt;img');
-    });
-
     it('should validate URL scheme in accept URL', async () => {
       await emailService.sendUserInvitation({
         recipientEmail: 'user@example.com',
@@ -310,6 +309,104 @@ describe('EmailService', () => {
       // Subject should not contain CRLF
       expect(sentOptions.subject).not.toContain('\r');
       expect(sentOptions.subject).not.toContain('\n');
+    });
+  });
+
+  // ============================================================
+  // EM-008: Account invitation email carries no sender-typed link
+  // ============================================================
+  describe('EM-008: sendUserInvitation neutralises sender-typed text', () => {
+    const ACCEPT = 'http://localhost:3000/accept-invite?token=abc';
+    const send = async (over: Record<string, unknown> = {}) => {
+      mockSendMail.mockClear();
+      await emailService.sendUserInvitation({
+        recipientEmail: 'friend@example.com',
+        inviterName: 'Sam',
+        acceptUrl: ACCEPT,
+        expiresAt: new Date('2030-01-01'),
+        ...over,
+      } as Parameters<typeof emailService.sendUserInvitation>[0]);
+      return mockSendMail.mock.calls[0][0] as { to: string; subject: string; text: string; html: string };
+    };
+    const everything = (m: { subject: string; text: string; html: string }) => `${m.subject}\n${m.text}\n${m.html}`;
+
+    it.each([
+      'evil.support/login',
+      'EVIL.SUPPORT',
+      'http://evil.test/x',
+      'hxxp-free host evil.example.org',
+      'www.evil.test',
+      'evil.xn--p1ai/pay',
+      'xn--80ak6aa92e.com',
+      'пример.рф/вход',
+      'bücher.example',
+      'evil。com',
+      '192.168.0.1:8080/admin',
+      'mail me at boss@evil.support',
+      'a\u200b.b\u200bcom/x',
+    ])('neutralises %s in the inviter name: subject, text and HTML', async (hostile) => {
+      const mail = await send({ inviterName: `Sam ${hostile}`, hasPersonalMessage: true });
+      const withoutAccept = everything(mail).split(ACCEPT).join('');
+      expect(withoutAccept).not.toMatch(/evil|пример|bücher|xn--|192\.168|boss@/i);
+      expect(withoutAccept).toContain('[link removed]');
+      const hrefs = mail.html.match(/href="([^"]*)"/g) ?? [];
+      expect(hrefs).toHaveLength(2); // the button and the fallback link
+      expect(hrefs.every((h) => h === `href="${ACCEPT}"`)).toBe(true);
+    });
+
+    it('never includes the inviter email address, even if a caller still passes one', async () => {
+      const mail = await send({ inviterEmail: 'sam@evil.support', hasPersonalMessage: true });
+      expect(everything(mail)).not.toMatch(/sam@|evil\.support/);
+    });
+
+    it('never includes the message text, even if a caller still passes one', async () => {
+      const mail = await send({ personalMessage: 'Log in at evil.support/pay or ask MESSAGE-TEXT', hasPersonalMessage: true });
+      expect(everything(mail)).not.toMatch(/MESSAGE-TEXT|evil|Log in at/);
+      expect(mail.text).toContain('Sam also left you a message. Open the invitation to read it.');
+    });
+
+    it('escapes the accept URL in HTML', async () => {
+      const mail = await send({ acceptUrl: 'http://localhost:3000/accept-invite?token=abc&x="y"' });
+      expect(mail.html).toContain('href="http://localhost:3000/accept-invite?token=abc&amp;x=&quot;y&quot;"');
+      expect(mail.html).not.toContain('x="y"');
+      expect(mail.text).toContain('token=abc&x="y"');
+    });
+
+    it('falls back to Someone when the name is nothing but a link, and keeps the invite subject', async () => {
+      const mail = await send({ inviterName: 'https://evil.test/a' });
+      expect(mail.subject).toBe('Someone invited you to join Travel Life');
+      expect(everything(mail)).not.toContain('evil');
+    });
+
+    it('keeps the generic subject when there is no inviter name', async () => {
+      const mail = await send({ inviterName: undefined });
+      expect(mail.subject).toBe("You've been invited to join Travel Life");
+      expect(mail.text).toContain('Someone has invited you');
+    });
+
+    it('caps a very long inviter name and keeps the subject on one line', async () => {
+      const mail = await send({ inviterName: 'N'.repeat(500) + '\r\nBcc: x@evil.test' });
+      expect(mail.subject.length).toBeLessThan(150);
+      expect(mail.subject).not.toMatch(/[\r\n]/);
+    });
+
+    it.each(['J. Smith', 'Mary-Ann O\'Neil', 'sam_b', 'sam-b', 'Dr. Who'])('keeps the ordinary name %s', async (name) => {
+      const mail = await send({ inviterName: name });
+      expect(mail.subject).toContain(name);
+      expect(mail.text).not.toContain('[link removed]');
+    });
+
+    // A one-letter final label is not link-shaped, so "sam.b" is kept. A name like "john.smith" looks
+    // like a host and becomes "Someone" (accepted for now: the patterns stay generic).
+    it('keeps the username sam.b, which is not link-shaped', async () => {
+      const mail = await send({ inviterName: 'sam.b' });
+      expect(mail.subject).toBe('sam.b invited you to join Travel Life');
+    });
+
+    it('replaces the host-shaped username john.smith with Someone', async () => {
+      const mail = await send({ inviterName: 'john.smith' });
+      expect(mail.subject).toBe('Someone invited you to join Travel Life');
+      expect(everything(mail)).not.toContain('john.smith');
     });
   });
 
