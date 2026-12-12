@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   validateTrip: vi.fn(),
 }));
 
+vi.mock('../../../hooks/useTripEditAccess', () => ({
+  useTripEditAccess: () => ({ canEdit: true, isLoading: false }),
+}));
 vi.mock('../../../services/trip.service', () => ({
   default: { validateTrip: (...args: unknown[]) => mocks.validateTrip(...args), dismissValidationIssue: vi.fn() },
 }));

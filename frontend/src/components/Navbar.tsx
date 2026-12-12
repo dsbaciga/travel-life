@@ -320,8 +320,19 @@ const Navbar = memo(function Navbar() {
             <GlobalSearch compact />
           </div>
 
-          {/* Right Side: User Menu + Mobile Toggle */}
+          {/* Right Side: Quick Log + User Menu + Mobile Toggle */}
           <div className="flex items-center space-x-2">
+            {/* Log: opens the capture sheet. On phones the bottom bar has the same Log button. */}
+            <button
+              type="button"
+              onClick={() => setShowCapture(true)}
+              aria-haspopup="dialog"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
+            >
+              <Icon name="add" size={18} />
+              <span>Log</span>
+            </button>
+
             {/* Search entry point below md, where the inline search is hidden */}
             <button
               type="button"
@@ -330,17 +341,6 @@ const Navbar = memo(function Navbar() {
               aria-label="Search"
             >
               <Icon name="search" size={24} />
-            </button>
-
-            {/* Add: the phone bottom bar has Log, which does not exist from lg up */}
-            <button
-              type="button"
-              onClick={() => setShowCapture(true)}
-              aria-haspopup="dialog"
-              className="hidden lg:inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-lg text-sm font-body font-semibold text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
-            >
-              <Icon name="add" size={18} />
-              Add
             </button>
 
             {/* User Menu (Desktop) */}

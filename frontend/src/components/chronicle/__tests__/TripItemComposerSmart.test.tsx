@@ -88,6 +88,21 @@ describe('Composer: a time typed in the title', () => {
     });
   });
 
+  it('leaves a time handed in by quick capture alone, even if the title still has a time', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialTitle: 'Tour 8:30', initialTime: '20:30' });
+    // The capture already read 20:30; the title reader must not replace it with 08:30.
+    expect(timeInput().value).toBe('20:30');
+    expect(screen.queryByText(/from your title/)).toBeNull();
+    expect(screen.getByLabelText(/Title/)).toHaveValue('Tour 8:30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(1));
+    const input = mocks.createActivity.mock.calls[0][0];
+    // Saved title is untouched and the start is 20:30 in Rome (UTC+2 in June).
+    expect(input.name).toBe('Tour 8:30');
+    expect(input.startTime).toBe('2099-06-15T18:30:00.000Z');
+  });
+
   it('puts the time back when the phrase is removed from the title', async () => {
     const user = userEvent.setup();
     renderComposer();

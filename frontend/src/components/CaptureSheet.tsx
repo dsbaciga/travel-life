@@ -1,11 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import Icon, { type IconName } from './ui/Icon';
 import { useActiveTrip, getDayOfTrip } from '../hooks/useActiveTrip';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
+import { useAuthStore } from '../store/authStore';
 import { dayKeyInTimezone } from '../utils/timezone';
 import { tripLinks } from '../utils/tripLinks';
 import { useAddAnythingStore } from '../store/addAnythingStore';
+import {
+  describeParsedCapture,
+  parseQuickCapture,
+  type QuickCapturePrefill,
+} from '../utils/quickCaptureParser';
+import quickCaptureService from '../services/quickCapture.service';
+import savedLinkService from '../services/savedLink.service';
+import { getApiErrorMessage } from '../lib/errors';
 import TripItemComposerModal, { type ComposerItemType } from './chronicle/TripItemComposerModal';
 
 interface CaptureSheetProps {
@@ -84,20 +95,27 @@ const CAPTURE_OPTIONS: CaptureOption[] = [
 ];
 
 /**
- * Bottom sheet listing what a traveller can capture, filed against the trip
- * they are in (or their active trip when opened from elsewhere).
+ * Quick-capture sheet (bottom sheet on phones/tablets, centered dialog on desktop)
+ * filed against the trip the traveller is in or their active trip.
  *
- * Structured items open the unified TripItemComposerModal in-place so capture
- * never navigates the user away from what they are doing.
+ * Includes a natural-language quick-entry bar with instant offline parsing and an
+ * optional configured-LLM fallback, opening TripItemComposerModal in-place.
  */
 export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const navigate = useNavigate();
   const openAddAnything = useAddAnythingStore((state) => state.open);
+  const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
+  const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
   const [inlineComposerType, setInlineComposerType] = useState<ComposerItemType | null>(null);
+  const [inlinePrefill, setInlinePrefill] = useState<QuickCapturePrefill | null>(null);
+  const [quickInput, setQuickInput] = useState('');
+  const [isParsingQuick, setIsParsingQuick] = useState(false);
+
   // Keep active trip query enabled while either the sheet or inline composer is open.
   const { trip, isLoading } = useActiveTrip({ enabled: isOpen || inlineComposerType !== null });
   const sheetRef = useRef<HTMLDivElement>(null);
+  const quickInputRef = useRef<HTMLInputElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
   // Set when the sheet closes to hand off to the composer, which takes focus itself.
   const openingComposer = useRef(false);
@@ -105,17 +123,34 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const dayOfTrip = useMemo(() => getDayOfTrip(trip), [trip]);
   const tripTimezone = resolveTz(trip?.timezone);
   const todayKey = useMemo(
-    () => dayKeyInTimezone(new Date().toISOString(), tripTimezone),
+    () => dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? new Date().toISOString().slice(0, 10),
     [tripTimezone]
   );
+
+  const parsedQuick = useMemo(
+    () => parseQuickCapture(quickInput, { todayKey, defaultCurrency: baseCurrency }),
+    [quickInput, todayKey, baseCurrency]
+  );
+
+  // Reset quick input on close
+  useEffect(() => {
+    if (!isOpen) {
+      setQuickInput('');
+      setIsParsingQuick(false);
+    }
+  }, [isOpen]);
 
   // Close on Escape and hold focus inside the sheet while it is open.
   useEffect(() => {
     if (!isOpen) return;
 
     previouslyFocused.current = document.activeElement as HTMLElement | null;
-    const firstButton = sheetRef.current?.querySelector<HTMLElement>('button, a');
-    firstButton?.focus();
+    if (quickInputRef.current) {
+      quickInputRef.current.focus();
+    } else {
+      const firstButton = sheetRef.current?.querySelector<HTMLElement>('button, a, input');
+      firstButton?.focus();
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -125,7 +160,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
       if (event.key !== 'Tab' || !sheetRef.current) return;
 
       const focusable = sheetRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href]'
+        'button:not([disabled]), a[href], input:not([disabled])'
       );
       if (focusable.length === 0) return;
 
@@ -151,12 +186,17 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     };
   }, [isOpen, onClose]);
 
+  const openInlineComposer = (type: ComposerItemType, prefill: QuickCapturePrefill | null = null) => {
+    openingComposer.current = true;
+    setInlinePrefill(prefill);
+    setInlineComposerType(type);
+    onClose();
+  };
+
   const handleCapture = (option: CaptureOption) => {
     if (!trip) return;
     if (option.composerType) {
-      openingComposer.current = true;
-      setInlineComposerType(option.composerType);
-      onClose();
+      openInlineComposer(option.composerType, null);
       return;
     }
     if (option.view) {
@@ -166,6 +206,61 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
       );
       onClose();
     }
+  };
+
+  const handleQuickSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickInput.trim();
+    if (!trimmed || !trip || isParsingQuick) return;
+
+    // 1. Instant local parse hit
+    if (parsedQuick) {
+      if (parsedQuick.kind === 'saved-link') {
+        setIsParsingQuick(true);
+        try {
+          await savedLinkService.createSavedLink({
+            url: parsedQuick.url,
+            notes: parsedQuick.notes,
+            tripId: trip.id,
+          });
+          queryClient.invalidateQueries({ queryKey: ['savedLinks'] });
+          queryClient.invalidateQueries({ queryKey: ['savedLinksInboxCount'] });
+          toast.success(`Link saved to ${trip.title}`);
+          onClose();
+        } catch (err) {
+          toast.error(getApiErrorMessage(err, "Couldn't save link."));
+        } finally {
+          setIsParsingQuick(false);
+        }
+        return;
+      }
+
+      openInlineComposer(parsedQuick.prefill.type, parsedQuick.prefill);
+      return;
+    }
+
+    // 2. Fallback to configured LLM when online
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      setIsParsingQuick(true);
+      try {
+        const res = await quickCaptureService.parseWithLlm({
+          text: trimmed,
+          todayKey,
+          defaultCurrency: baseCurrency,
+        });
+        if (res.parsed) {
+          openInlineComposer(res.parsed.type, res.parsed);
+          return;
+        }
+      } catch {
+        // Fall through to opening the composer with the raw title
+      } finally {
+        setIsParsingQuick(false);
+      }
+    }
+
+    // 3. Always succeed gracefully: open Activity composer with the typed text as title
+    openInlineComposer('activity', { type: 'activity', title: trimmed });
   };
 
   const subtitle = [
@@ -189,11 +284,10 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
 
       <div
         ref={sheetRef}
-        className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom lg:bottom-auto lg:top-20 lg:right-6 lg:left-auto lg:w-96 lg:rounded-2xl"
+        className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom lg:inset-auto lg:left-1/2 lg:top-1/2 lg:w-full lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-2xl"
       >
-        {/* Drag handle — visual affordance only; the sheet closes via the
-            backdrop, the close button or Escape. */}
-        <div className="flex justify-center pt-3" aria-hidden="true">
+        {/* Drag handle — mobile only */}
+        <div className="flex justify-center pt-3 lg:hidden" aria-hidden="true">
           <div className="h-1 w-10 rounded-full bg-gray-300 dark:bg-navy-600" />
         </div>
 
@@ -225,6 +319,39 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
           </button>
         </div>
 
+        {trip && (
+          <form onSubmit={handleQuickSubmit} className="px-4 pb-3">
+            <label htmlFor="capture-quick-entry" className="sr-only">
+              Quick entry
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                ref={quickInputRef}
+                id="capture-quick-entry"
+                type="text"
+                value={quickInput}
+                onChange={(e) => setQuickInput(e.target.value)}
+                disabled={isParsingQuick}
+                placeholder='Type e.g. "ramen ¥1400 today" or paste a link…'
+                className="input flex-1 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={!quickInput.trim() || isParsingQuick}
+                className="btn btn-primary btn-sm shrink-0"
+              >
+                {isParsingQuick ? 'Parsing…' : 'Go'}
+              </button>
+            </div>
+            {parsedQuick && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-primary-700 dark:text-gold">
+                <Icon name="sparkle" size={14} />
+                <span className="truncate">{describeParsedCapture(parsedQuick)}</span>
+              </p>
+            )}
+          </form>
+        )}
+
         <div className="px-3 pb-4">
           {/* Not tied to a trip: files, links and pasted bookings from anywhere. */}
           <button
@@ -252,10 +379,10 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
                   <button
                     type="button"
                     onClick={() => handleCapture(option)}
-                    className="flex w-full items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-parchment active:bg-parchment dark:hover:bg-navy-700 dark:active:bg-navy-700"
+                    className="flex w-full items-center gap-4 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-parchment active:bg-parchment dark:hover:bg-navy-700 dark:active:bg-navy-700"
                   >
-                    <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-parchment text-primary-600 dark:bg-navy-900 dark:text-gold">
-                      <Icon name={option.icon} size={24} />
+                    <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-parchment text-primary-600 dark:bg-navy-900 dark:text-gold">
+                      <Icon name={option.icon} size={22} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-body font-semibold text-charcoal dark:text-warm-gray">
@@ -291,11 +418,20 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     {trip && inlineComposerType !== null && (
       <TripItemComposerModal
         isOpen
-        onClose={() => setInlineComposerType(null)}
+        onClose={() => {
+          setInlineComposerType(null);
+          setInlinePrefill(null);
+        }}
         tripId={trip.id}
         tripTimezone={tripTimezone}
-        dayKey={todayKey}
+        dayKey={inlinePrefill?.dayKey ?? todayKey}
         initialType={inlineComposerType}
+        initialTitle={inlinePrefill?.title ?? ''}
+        initialNotes={inlinePrefill?.notes ?? ''}
+        initialCost={inlinePrefill?.cost}
+        initialCurrency={inlinePrefill?.currency}
+        initialTime={inlinePrefill?.time}
+        initialTransportType={inlinePrefill?.transportType}
       />
     )}
     </>

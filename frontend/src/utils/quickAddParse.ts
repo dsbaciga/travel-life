@@ -15,7 +15,7 @@ export interface QuickTime {
   end: string | null;
   /** The exact text that was read, including a leading "at" or "from" ("at 8pm"). */
   phrase: string;
-  /** The title with that phrase taken out and the spacing tidied. Never empty. */
+  /** The title with that phrase taken out and the spacing tidied. Empty only when `allowEmptyTitle` was set. */
   title: string;
   /**
    * For a colon time with no am/pm and nothing in the title to settle it ("Tour 8:30"), the reading
@@ -244,9 +244,13 @@ function tidy(text: string): string {
 
 /**
  * The time in a title, or null when there is none, when it is unclear (several different times), or
- * when taking it out would leave nothing to name the item.
+ * when taking it out would leave nothing to name the item (unless `allowEmptyTitle`, for a caller
+ * that has its own title to fall back on, such as quick capture).
  */
-export function parseQuickTime(input: string): QuickTime | null {
+export function parseQuickTime(
+  input: string,
+  options: { allowEmptyTitle?: boolean } = {}
+): QuickTime | null {
   const text = input ?? '';
   if (!text.trim()) return null;
   const candidates = candidatesFor(text);
@@ -254,7 +258,7 @@ export function parseQuickTime(input: string): QuickTime | null {
   const [hit] = candidates;
   const phrase = text.slice(hit.index, hit.index + hit.length).trim();
   const title = tidy(`${text.slice(0, hit.index)} ${text.slice(hit.index + hit.length)}`);
-  if (!title) return null;
+  if (!title && !options.allowEmptyTitle) return null;
   let { start, end } = hit;
   let alternate: { start: string; end: string | null } | null = null;
   if (hit.pm && !MORNING_WORDS.test(text)) {

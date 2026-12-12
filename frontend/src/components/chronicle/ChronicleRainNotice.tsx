@@ -15,6 +15,11 @@ interface ChronicleRainNoticeProps {
   getDayLabel: (day: string) => string;
   /** Opens a day. The parent guards unsaved edits. */
   onGoToDay: (day: string) => void;
+  /**
+   * Days another surface already speaks for (a Plan B swap banner). The hint never names these, so
+   * the two never show for the same day, whether or not that banner was dismissed.
+   */
+  skipDays?: ReadonlySet<string>;
 }
 
 const storageKey = (tripId: number) => `travel-life:rain-hint-dismissed:${tripId}`;
@@ -43,6 +48,7 @@ export default function ChronicleRainNotice({
   resolveEntityTz,
   getDayLabel,
   onGoToDay,
+  skipDays,
 }: ChronicleRainNoticeProps) {
   const [dismissed, setDismissed] = useState(() => loadDismissed(tripId));
   const outdoorCounts = useMemo(
@@ -50,8 +56,15 @@ export default function ChronicleRainNotice({
     [activities, resolveEntityTz]
   );
   const hint = useMemo(
-    () => findRainHint({ days, weatherByDay, todayKey, outdoorCounts, dismissed }),
-    [days, weatherByDay, todayKey, outdoorCounts, dismissed]
+    () =>
+      findRainHint({
+        days,
+        weatherByDay,
+        todayKey,
+        outdoorCounts,
+        dismissed: skipDays && skipDays.size > 0 ? new Set([...dismissed, ...skipDays]) : dismissed,
+      }),
+    [days, weatherByDay, todayKey, outdoorCounts, dismissed, skipDays]
   );
   if (!hint) return null;
 

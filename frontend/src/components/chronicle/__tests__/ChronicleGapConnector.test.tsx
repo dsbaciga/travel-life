@@ -53,9 +53,14 @@ const gap = (extra: Partial<DayGap> = {}): DayGap => ({
   ...extra,
 });
 
+const wrap = (ui: React.ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+};
+
 describe('ChronicleGapConnector', () => {
   it('shows the error wording with an icon, not colour alone', () => {
-    render(
+    wrap(
       <ChronicleGapConnector
         gap={gap()}
         travel={{ mode: 'drive', distanceKm: 8, durationMinutes: 35, source: 'route' }}
@@ -67,24 +72,55 @@ describe('ChronicleGapConnector', () => {
   });
 
   it('is hidden in print', () => {
-    render(<ChronicleGapConnector gap={gap({ freeMinutes: 200 })} travel={null} />);
+    wrap(<ChronicleGapConnector gap={gap({ freeMinutes: 200 })} travel={null} />);
     expect(screen.getByTestId('chronicle-gap')).toHaveClass('print:hidden');
     expect(screen.getByText('3 h 20 min free')).toBeInTheDocument();
   });
 
   it('renders nothing when there is nothing to say', () => {
-    const { container } = render(<ChronicleGapConnector gap={gap({ freeMinutes: 20 })} travel={null} />);
+    const { container } = wrap(<ChronicleGapConnector gap={gap({ freeMinutes: 20, from: null, to: null })} travel={null} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('draws renderGapExtras even when there is no travel text', () => {
-    render(
+    wrap(
       <ChronicleGapConnector
-        gap={gap({ freeMinutes: 20 })}
+        gap={gap({ freeMinutes: 20, from: null, to: null })}
         renderGapExtras={(g) => <div>extras for {g.afterKey}</div>}
       />
     );
     expect(screen.getByText('extras for a')).toBeInTheDocument();
+  });
+
+  describe('directions', () => {
+    it('offers one-tap directions from where the earlier item ends to the later item, named', () => {
+      wrap(
+        <ChronicleGapConnector
+          gap={gap({ freeMinutes: 60 })}
+          travel={{ mode: 'walk', distanceKm: 1, durationMinutes: 14, source: 'route' }}
+          fromName="Louvre"
+          toName="Eiffel Tower"
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Directions from Louvre to Eiffel Tower' })).toBeInTheDocument();
+      // One line per gap: the travel text and the button share the connector.
+      expect(screen.getAllByTestId('chronicle-gap')).toHaveLength(1);
+      expect(screen.getByTestId('chronicle-gap')).toHaveClass('print:hidden');
+    });
+
+    it('still offers directions when there is no travel text to show', () => {
+      wrap(<ChronicleGapConnector gap={gap({ freeMinutes: 20 })} travel={null} fromName="A" toName="B" />);
+      expect(screen.getByRole('button', { name: 'Directions from A to B' })).toBeInTheDocument();
+    });
+
+    it('has no directions for the same place or missing coordinates', () => {
+      const { unmount } = wrap(<ChronicleGapConnector gap={gap({ freeMinutes: 200, to: A })} travel={null} />);
+      expect(screen.queryByRole('button', { name: /Directions/ })).toBeNull();
+      expect(screen.getByText('3 h 20 min free')).toBeInTheDocument();
+      unmount();
+      wrap(<ChronicleGapConnector gap={gap({ freeMinutes: 200, to: null })} travel={null} />);
+      expect(screen.queryByRole('button', { name: /Directions/ })).toBeNull();
+    });
   });
 });
 
@@ -104,10 +140,6 @@ describe('useGapRenderer in a block list', () => {
       />
     );
   }
-  const wrap = (ui: React.ReactElement) => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-  };
   const blocks = [block('a', at(13), A, at(15)), block('b', at(15, 10), B)];
 
   it('shows the travel time between consecutive items once it arrives', async () => {
@@ -122,7 +154,9 @@ describe('useGapRenderer in a block list', () => {
     getTravelTimes.mockRejectedValue(new Error('offline'));
     wrap(<Harness blocks={blocks} />);
     await waitFor(() => expect(getTravelTimes).toHaveBeenCalled());
-    expect(screen.queryByTestId('chronicle-gap')).toBeNull();
+    // No travel text, but the one-tap directions line stays (the stops have coordinates).
+    expect(screen.queryByText(/Not enough time|walk|drive/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Directions from a to b' })).toBeInTheDocument();
   });
 
   it('keeps the free time when travel is unavailable', async () => {
@@ -155,5 +189,56 @@ describe('useGapRenderer in a block list', () => {
     wrap(<Harness blocks={[block('a', at(13), null, at(15)), block('b', at(15, 10), null)]} />);
     expect(getTravelTimes).not.toHaveBeenCalled();
     expect(screen.queryByTestId('chronicle-gap')).toBeNull();
+  });
+});
+
+describe('gap line and Now-Line together', () => {
+  beforeEach(() => {
+    getTravelTimes.mockReset();
+    getTravelTimes.mockResolvedValue([{ mode: 'drive', distanceKm: 20, durationMinutes: 24, source: 'route' }]);
+  });
+
+  function Stream({ now }: { now: number | null }) {
+    const blocks = [block('a', at(9), A, at(10)), block('b', at(15), B)];
+    const renderGap = useGapRenderer(7, blocks);
+    return (
+      <ChronicleBlockList
+        blocks={blocks}
+        renderGap={renderGap}
+        nowLineIndex={now}
+        renderNowLine={() => <div data-testid="now">now</div>}
+        renderRow={(b) => <div>{b.title}</div>}
+      />
+    );
+  }
+  const wrapStream = (ui: React.ReactElement) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  };
+
+  it('shows both between two items, valid markup, and the gap still touches the item it leads to', async () => {
+    wrapStream(<Stream now={1} />);
+    const gapEl = await screen.findByTestId('chronicle-gap');
+    const nowEl = screen.getByTestId('now');
+    const list = document.querySelector('ul');
+    const entries = Array.from(list?.children ?? []);
+    // a, the Now-Line, then b with its gap line at the top of the same list entry.
+    expect(entries.map((li) => li.tagName)).toEqual(['LI', 'LI', 'LI']);
+    expect(entries[0].textContent).toBe('a');
+    expect(entries[1]).toContainElement(nowEl);
+    expect(entries[2].firstElementChild).toBe(gapEl);
+    expect(entries[2].lastElementChild?.textContent).toBe('b');
+    // Nothing is nested inside anything else it should not be in.
+    expect(gapEl.closest('li')?.parentElement).toBe(list);
+    expect(nowEl.closest('li')?.parentElement).toBe(list);
+    expect(gapEl.querySelector('[data-testid="now"]')).toBeNull();
+  });
+
+  it('shows the Now-Line after the last item without a gap line', async () => {
+    wrapStream(<Stream now={2} />);
+    await screen.findByTestId('chronicle-gap');
+    const entries = Array.from(document.querySelector('ul')?.children ?? []);
+    expect(entries).toHaveLength(3);
+    expect(entries[2]).toContainElement(screen.getByTestId('now'));
   });
 });

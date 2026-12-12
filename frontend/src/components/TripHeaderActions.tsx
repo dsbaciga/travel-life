@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import tripService from '../services/trip.service';
 import { EllipsisVerticalIcon } from './icons';
 import { useAddAnythingStore } from '../store/addAnythingStore';
+import { useTripEditAccess } from '../hooks/useTripEditAccess';
 import BulkImportModal from './BulkImportModal';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
@@ -46,6 +47,8 @@ export default function TripHeaderActions({
   variant = 'plain',
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
+  // Editing the trip's details is for people who can edit it; the server enforces the same.
+  const { canEdit } = useTripEditAccess(tripId);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Which edge of the trigger the menu hangs from. The header wraps on
   // phones, so the trigger can sit at the left edge of the screen (below the
@@ -145,10 +148,12 @@ export default function TripHeaderActions({
               <span className="hidden sm:inline">Share</span>
             </button>
           )}
-          <Link to={`/trips/${tripId}/edit`} className={compactButton} aria-label="Edit trip">
-            <Icon name="edit" size={16} className="flex-shrink-0 sm:hidden" />
-            <span className="hidden sm:inline">Edit trip</span>
-          </Link>
+          {canEdit && (
+            <Link to={`/trips/${tripId}/edit`} className={compactButton} aria-label="Edit trip">
+              <Icon name="edit" size={16} className="flex-shrink-0 sm:hidden" />
+              <span className="hidden sm:inline">Edit trip</span>
+            </Link>
+          )}
           <div className="relative flex-none" ref={menuRef}>
             <button
               type="button"
@@ -217,9 +222,11 @@ export default function TripHeaderActions({
             role="menu"
             className={`absolute ${menuAlign === 'left' ? 'left-0' : 'right-0'} top-12 z-40 w-56 overflow-hidden rounded-xl border border-primary-100 bg-white shadow-xl dark:border-gold/20 dark:bg-navy-800`}
           >
-            <Link role="menuitem" to={`/trips/${tripId}/edit`} className={menuItemClasses} onClick={() => setIsMenuOpen(false)}>
-              Edit trip
-            </Link>
+            {canEdit && (
+              <Link role="menuitem" to={`/trips/${tripId}/edit`} className={menuItemClasses} onClick={() => setIsMenuOpen(false)}>
+                Edit trip
+              </Link>
+            )}
             <button type="button" role="menuitem" className={menuItemClasses} onClick={() => { setIsMenuOpen(false); onManageTags(); }}>
               Manage tags ({tagsCount})
             </button>
@@ -253,10 +260,12 @@ export default function TripHeaderActions({
       {/* Order: change the trip (edit, tags), bring things in (imports), send
           it out (share, offline copy; the page's export button follows this group). */}
       <div className="hidden sm:flex flex-row gap-2 flex-shrink-0">
-        <Link to={`/trips/${tripId}/edit`} className={inlineButton}>
-          <Icon name="edit" className="w-4 h-4 flex-shrink-0" />
-          Edit trip
-        </Link>
+        {canEdit && (
+          <Link to={`/trips/${tripId}/edit`} className={inlineButton}>
+            <Icon name="edit" className="w-4 h-4 flex-shrink-0" />
+            Edit trip
+          </Link>
+        )}
 
         <button type="button" onClick={onManageTags} className={inlineButton}>
           <Icon name="tag" className="w-4 h-4 flex-shrink-0" />

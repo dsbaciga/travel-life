@@ -755,6 +755,14 @@ AI features are trip-scoped and mounted under `/api/trips/:tripId/ai`. All AI en
 
 > Related: `POST /api/journal/:id/ai-enhance` (see Journal Entries) also uses AI to enhance a single journal entry.
 
+### Quick Capture (`/api/quick-capture`)
+
+The web app parses a typed note ("ramen 1400 yen today") on the device first. This endpoint is only the fallback for notes the offline parser does not understand. Rate limited (20 per minute per client).
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/api/quick-capture/parse` | Body `{ text (1-500 chars), todayKey?, defaultCurrency? }`. Asks the user's configured LLM to turn the note into an item pre-fill. Returns `{ llmConfigured, parsed }`; `parsed` is `null` when no LLM is configured or the reply is unusable. The text is sanitized before it reaches the prompt and nothing is saved | Yes |
+
 ### PDF Imports (`/api/pdf-imports`)
 
 Import bookings from a PDF, a screenshot (JPEG, PNG, WebP, HEIC) or pasted text and let AI extract trip data into pending entities for review. Upload, text and reparse are rate limited (per-user AI limiter). A user has one import waiting or being read at a time (409 otherwise). The file type is checked from its bytes, not its name or MIME type.

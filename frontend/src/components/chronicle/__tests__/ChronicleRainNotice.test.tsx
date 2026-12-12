@@ -77,4 +77,21 @@ describe('ChronicleRainNotice', () => {
     expect(screen.getByTestId('rain-notice')).toHaveTextContent('Rain likely on Day 2.');
     expect(screen.queryByRole('button', { name: /Go to/ })).not.toBeInTheDocument();
   });
+
+  it('stays quiet for a day a swap banner speaks for, and points at the next rainy day instead', () => {
+    renderNotice({ skipDays: new Set(['2027-03-02']) });
+    expect(screen.queryByTestId('rain-notice')).not.toBeInTheDocument();
+    cleanup();
+    renderNotice({
+      skipDays: new Set(['2027-03-02']),
+      weatherByDay: { '2027-03-02': wx({ conditions: 'Rain' }), '2027-03-03': wx({ conditions: 'Rain' }) },
+      activities: [...activities, { id: 2, category: 'Adventure', startTime: '2027-03-03T10:00:00.000Z', timezone: null } as Activity],
+    });
+    expect(screen.getByTestId('rain-notice')).toHaveTextContent('Rain likely on Day 3.');
+  });
+
+  it('shows as before when no day is skipped', () => {
+    renderNotice({ skipDays: new Set() });
+    expect(screen.getByTestId('rain-notice')).toHaveTextContent('Rain likely on Day 2.');
+  });
 });

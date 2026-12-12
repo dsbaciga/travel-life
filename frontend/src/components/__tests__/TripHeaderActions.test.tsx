@@ -4,16 +4,22 @@
  * - THA-001: Import booking opens the Add anything sheet with this trip picked
  * - THA-002: CSV import dialog stays open after the overflow menu closes
  * - THA-003: Offline copy dialog stays open after the overflow menu closes
+ * - THA-004: a view-only member does not get Edit trip
  * - Running callbacks, archiving, and edge-aware alignment
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TripHeaderActions from '../TripHeaderActions';
 import tripService from '../../services/trip.service';
 import { useAddAnythingStore } from '../../store/addAnythingStore';
+
+const access = vi.hoisted(() => ({ canEdit: true }));
+vi.mock('../../hooks/useTripEditAccess', () => ({
+  useTripEditAccess: () => ({ canEdit: access.canEdit, isLoading: false }),
+}));
 
 vi.mock('../../services/trip.service', () => ({
   default: { updateTrip: vi.fn().mockResolvedValue({}) },
@@ -66,6 +72,22 @@ const renderActions = (overrides: Partial<React.ComponentProps<typeof TripHeader
 describe('TripHeaderActions phone menu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    access.canEdit = true;
+  });
+
+  it('THA-004: a view-only member does not get Edit trip in the menu', async () => {
+    const user = userEvent.setup();
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit trip' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    cleanup();
+
+    access.canEdit = false;
+    renderActions();
+    await user.click(screen.getByRole('button', { name: 'Trip actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Edit trip' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Offline copy' })).toBeInTheDocument();
   });
 
   it('THA-001: Import booking opens the Add anything sheet with this trip picked', async () => {
