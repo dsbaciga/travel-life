@@ -76,6 +76,87 @@ function localDay(raw: unknown, entityZone: string | undefined, userZone: string
   }
 }
 
+/** A booked date/time as an instant, read on the entity's (else the user's) clock; null when unusable. */
+function instantOf(raw: unknown, entityZone: string | undefined, userZone: string | null): Date | null {
+  try {
+    return parseBookingDateTime(raw, resolveTimezone(entityZone, userZone), '00:00', 'time')?.date ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface TransportLeg {
+  from: string | null;
+  to: string | null;
+  departs: Date | null;
+  arrives: Date | null;
+}
+
+/** A stay of at least this long between two legs is a stay; shorter is a connection. */
+const MIN_STAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Reduces a place name to something two spellings of one place share:
+ * "New York (JFK)", "New York JFK" and "New York John F. Kennedy International
+ * Airport" all become "new york" (or start with it). Airport codes, "airport",
+ * "international" and "terminal" are dropped.
+ */
+export function placeKey(name: string | null | undefined): string {
+  if (!name) return '';
+  const withoutParens = name.replace(/\(.*?\)/g, ' ');
+  const codeOnly = /^\s*([A-Za-z]{3})\s*$/.exec(name)?.[1] ?? /\(([A-Z]{3})\)/.exec(name)?.[1] ?? '';
+  const words = withoutParens
+    .split(/[\s,/-]+/)
+    .filter((word) => word && !/^[A-Z]{3}$/.test(word) && !/^(airport|international|intl\.?|terminal)$/i.test(word));
+  const key = words.join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
+  return key || codeOnly.toLowerCase();
+}
+
+/** Same place, spoken tolerantly: equal keys, or one is a leading part of the other. Unknown is not "same". */
+export function samePlace(a: string | null | undefined, b: string | null | undefined): boolean {
+  const ka = placeKey(a);
+  const kb = placeKey(b);
+  if (!ka || !kb) return false;
+  return ka === kb || ka.startsWith(`${kb} `) || kb.startsWith(`${ka} `);
+}
+
+/**
+ * Where the trip is to, from its transport legs.
+ *
+ * Legs are ordered by departure (not by row order). The place the traveller
+ * stays longest between arriving and the next departure wins, so a round trip
+ * names the far end and "New York to London (2 hours) to Lisbon" names Lisbon.
+ * With no stay of a day or more (a one-way journey) it is the final
+ * destination. Without usable times it is the first destination that is not
+ * the origin. A place that cannot be told apart from the origin is skipped.
+ */
+export function pickDestination(legs: TransportLeg[]): string | undefined {
+  if (!legs.some((leg) => leg.to)) return undefined;
+  const timed = legs.every((leg) => leg.departs !== null);
+  const ordered = timed
+    ? [...legs].sort((a, b) => a.departs!.getTime() - b.departs!.getTime())
+    : legs;
+  const origin = ordered[0].from;
+
+  if (timed) {
+    let best: { place: string; gap: number } | undefined;
+    for (let i = 0; i < ordered.length - 1; i++) {
+      const place = ordered[i].to;
+      const arrives = ordered[i].arrives;
+      if (!place || !arrives) continue;
+      const gap = ordered[i + 1].departs!.getTime() - arrives.getTime();
+      if (gap >= MIN_STAY_MS && (!best || gap > best.gap)) best = { place, gap };
+    }
+    if (best) return cleanPlaceName(best.place) || undefined;
+    // One-way: where it ends. A journey that ends where it began falls through.
+    const last = ordered[ordered.length - 1].to;
+    if (last && !samePlace(last, origin)) return cleanPlaceName(last) || undefined;
+  }
+
+  const away = ordered.find((leg) => leg.to && !samePlace(leg.to, origin)) ?? ordered.find((leg) => leg.to);
+  return away?.to ? cleanPlaceName(away.to) || undefined : undefined;
+}
+
 /** Title and dates for a trip made from these parsed items. Pure, so it can be tested directly. */
 export function suggestTripFromEntities(
   entities: Array<{ entityType: string; parsedData: unknown }>,
@@ -87,17 +168,22 @@ export function suggestTripFromEntities(
   };
   let location: string | undefined;
   let lodgingCity: string | undefined;
-  let destination: string | undefined;
+  const legs: TransportLeg[] = [];
 
   for (const entity of entities) {
     const data = (entity.parsedData ?? {}) as Record<string, unknown>;
     switch (entity.entityType) {
       case PendingEntityType.TRANSPORTATION: {
         const startZone = zoneOf(data.startTimezone);
+        const endZone = zoneOf(data.endTimezone) ?? startZone;
         add(localDay(data.departureTime, startZone, userZone, '00:00'));
-        add(localDay(data.arrivalTime, zoneOf(data.endTimezone) ?? startZone, userZone, '00:00'));
-        const to = str(data.toLocationName);
-        if (to) destination = cleanPlaceName(to) || destination;
+        add(localDay(data.arrivalTime, endZone, userZone, '00:00'));
+        legs.push({
+          from: str(data.fromLocationName) ?? null,
+          to: str(data.toLocationName) ?? null,
+          departs: instantOf(data.departureTime, startZone, userZone),
+          arrives: instantOf(data.arrivalTime, endZone, userZone),
+        });
         break;
       }
       case PendingEntityType.LODGING: {
@@ -123,7 +209,7 @@ export function suggestTripFromEntities(
 
   days.sort();
   return {
-    title: lodgingCity ?? location ?? destination ?? 'New trip',
+    title: lodgingCity ?? location ?? pickDestination(legs) ?? 'New trip',
     startDate: days[0] ?? null,
     endDate: days[days.length - 1] ?? null,
   };

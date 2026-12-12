@@ -69,17 +69,17 @@ describe('deep links', () => {
 describe('describeImportInProgress', () => {
   const noop = () => {};
 
-  it('says it is reading when the PDF has its turn', () => {
+  it('says it is reading when the import has its turn', () => {
     expect(describeImportInProgress('a.pdf', noop).title).toBe('Reading a.pdf…');
     expect(describeImportInProgress('a.pdf', noop, 0).title).toBe('Reading a.pdf…');
   });
 
-  it('says how many PDFs are ahead while it waits, and still offers Cancel', () => {
+  it('says how many imports are ahead while it waits, and still offers Cancel', () => {
     const one = describeImportInProgress('a.pdf', noop, 1);
     expect(one.title).toBe('Waiting to read a.pdf');
-    expect(one.body).toMatch(/^1 PDF ahead of it\./);
+    expect(one.body).toMatch(/^1 import ahead of it\./);
     expect(one.action).toMatchObject({ label: 'Cancel' });
-    expect(describeImportInProgress('a.pdf', noop, 3).body).toMatch(/^3 PDFs ahead of it\./);
+    expect(describeImportInProgress('a.pdf', noop, 3).body).toMatch(/^3 imports ahead of it\./);
   });
 });
 

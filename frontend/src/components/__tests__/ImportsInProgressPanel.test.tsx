@@ -81,6 +81,6 @@ describe('ImportsInProgressPanel', () => {
 
     act(() => usePdfImportTrackerStore.getState().track(7, 'flight.pdf'));
     expect(screen.getByTestId('nav-busy')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Inbox, reading a PDF/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Inbox, reading a booking/ })).toBeInTheDocument();
   });
 });

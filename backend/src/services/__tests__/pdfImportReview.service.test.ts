@@ -64,7 +64,7 @@ jest.mock('../_shared/timezoneResolution', () => ({
   resolveTimezone: (...zones: Array<string | null | undefined>) => zones.find((z) => z) ?? 'UTC',
 }));
 
-import { pdfImportReviewService, suggestTripFromEntities, resetAcceptLocks } from '../pdfImportReview.service';
+import { pdfImportReviewService, suggestTripFromEntities, resetAcceptLocks, samePlace, placeKey } from '../pdfImportReview.service';
 
 const row = (id: number, over: Partial<Row> = {}): Row => ({
   id,
@@ -304,5 +304,88 @@ describe('suggestTripFromEntities', () => {
 describe('suggestTrip', () => {
   it("is not available for another user's import", async () => {
     await expect(pdfImportReviewService.suggestTrip(2, 10)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('suggested trip destination from transport legs', () => {
+  const leg = (from: string, to: string, dep: string, arr: string, tz = 'UTC') => ({
+    entityType: 'TRANSPORTATION',
+    parsedData: { fromLocationName: from, toLocationName: to, departureTime: dep, arrivalTime: arr, startTimezone: tz, endTimezone: tz },
+  });
+  const title = (legs: ReturnType<typeof leg>[]) => suggestTripFromEntities(legs, 'UTC').title;
+
+  it('names the far end of a flight-only round trip, not the home airport', () => {
+    expect(
+      title([
+        leg('New York (JFK)', 'Lisbon (LIS)', '2027-03-12T21:00:00', '2027-03-13T09:00:00'),
+        leg('Lisbon (LIS)', 'New York (JFK)', '2027-03-20T10:00:00', '2027-03-20T13:00:00'),
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('handles rows created out of order', () => {
+    expect(
+      title([
+        leg('Lisbon (LIS)', 'New York (JFK)', '2027-03-20T10:00:00', '2027-03-20T13:00:00'),
+        leg('New York (JFK)', 'Lisbon (LIS)', '2027-03-12T21:00:00', '2027-03-13T09:00:00'),
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('picks the longest stay in a round trip with connections both ways', () => {
+    expect(
+      title([
+        leg('New York (JFK)', 'London (LHR)', '2027-03-12T20:00:00', '2027-03-13T08:00:00'),
+        leg('London (LHR)', 'Lisbon (LIS)', '2027-03-13T10:00:00', '2027-03-13T12:30:00'),
+        leg('Lisbon (LIS)', 'Madrid (MAD)', '2027-03-20T08:00:00', '2027-03-20T09:00:00'),
+        leg('Madrid (MAD)', 'New York (JFK)', '2027-03-20T11:00:00', '2027-03-20T14:00:00'),
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('uses the final destination of a one-way journey with a short layover', () => {
+    expect(
+      title([
+        leg('New York (JFK)', 'London (LHR)', '2027-03-12T20:00:00', '2027-03-13T08:00:00'),
+        leg('London (LHR)', 'Lisbon (LIS)', '2027-03-13T10:00:00', '2027-03-13T12:30:00'),
+      ])
+    ).toBe('Lisbon');
+    expect(title([leg('New York (JFK)', 'Lisbon (LIS)', '2027-03-12T20:00:00', '2027-03-13T08:00:00')])).toBe('Lisbon');
+  });
+
+  it('handles an open jaw (home to Lisbon, Rome back home)', () => {
+    expect(
+      title([
+        leg('New York (JFK)', 'Lisbon (LIS)', '2027-03-12T20:00:00', '2027-03-13T08:00:00'),
+        leg('Rome (FCO)', 'New York (EWR)', '2027-03-20T10:00:00', '2027-03-20T14:00:00'),
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('treats JFK out and EWR back as the same origin when the city text matches', () => {
+    // no stay is visible (times missing on the return), so the origin must not win
+    expect(
+      title([
+        leg('New York (JFK)', 'Lisbon (LIS)', '2027-03-12T20:00:00', ''),
+        leg('Lisbon (LIS)', 'New York Newark (EWR)', '', ''),
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('falls back to the first destination that is not the origin when times are missing', () => {
+    expect(
+      title([
+        { entityType: 'TRANSPORTATION', parsedData: { fromLocationName: 'Boston', toLocationName: 'Lisbon International Airport' } },
+        { entityType: 'TRANSPORTATION', parsedData: { fromLocationName: 'Lisbon', toLocationName: 'Boston' } },
+      ])
+    ).toBe('Lisbon');
+  });
+
+  it('matches place spellings tolerantly, and does not guess when unsure', () => {
+    expect(samePlace('New York (JFK)', 'New York John F. Kennedy International Airport')).toBe(true);
+    expect(samePlace('JFK', 'JFK')).toBe(true);
+    expect(samePlace('New York (JFK)', 'Newark (EWR)')).toBe(false);
+    expect(samePlace(null, 'Lisbon')).toBe(false);
+    expect(placeKey('Lisbon Humberto Delgado Airport (LIS)')).toBe('lisbon humberto delgado');
   });
 });
