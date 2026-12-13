@@ -115,6 +115,10 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
   // Existing Immich asset ids, to exclude from the Immich browser
   const [existingImmichAssetIds, setExistingImmichAssetIds] = useState<Set<string>>(new Set());
 
+  // Google Photos ids already imported into the trip, for the "Already in trip" badge
+  const [existingGooglePhotosIds, setExistingGooglePhotosIds] = useState<Set<string>>(new Set());
+
+  // Refreshes both the Immich and the Google Photos id sets after an import
   const refreshImmichAssetIds = useCallback(async () => {
     if (!tripId) return;
     try {
@@ -122,6 +126,12 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
       setExistingImmichAssetIds(new Set(assetIds));
     } catch (error) {
       console.error('Failed to load Immich asset IDs:', error);
+    }
+    try {
+      const ids = await photoService.getGooglePhotosIdsByTrip(tripId);
+      setExistingGooglePhotosIds(new Set(ids));
+    } catch (error) {
+      console.error('Failed to load Google Photos IDs:', error);
     }
   }, [tripId]);
 
@@ -153,6 +163,14 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
         })
         .catch((error) => {
           if (!cancelled) console.error('Failed to load Immich asset IDs:', error);
+        });
+      photoService
+        .getGooglePhotosIdsByTrip(tripId)
+        .then((ids) => {
+          if (!cancelled) setExistingGooglePhotosIds(new Set(ids));
+        })
+        .catch((error) => {
+          if (!cancelled) console.error('Failed to load Google Photos IDs:', error);
         });
     }
     return () => {
@@ -208,6 +226,7 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
     sortBy: sortByRef.current,
     sortOrder: sortOrderRef.current,
     existingImmichAssetIds,
+    existingGooglePhotosIds,
     refreshImmichAssetIds,
     openPhotoId,
     handleOpenPhotoHandled,

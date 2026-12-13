@@ -112,6 +112,11 @@ class PhotoService {
     return response.data.assetIds;
   }
 
+  async getGooglePhotosIdsByTrip(tripId: number): Promise<string[]> {
+    const response = await api.get(`/photos/trip/${tripId}/google-photos-ids`);
+    return response.data.googlePhotosIds;
+  }
+
   async getPhotoById(photoId: number): Promise<Photo> {
     const response = await api.get(`/photos/${photoId}`);
     return response.data;

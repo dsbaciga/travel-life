@@ -1110,6 +1110,25 @@ describe('RestoreService', () => {
       );
     });
 
+    it('RST-012b: restores googlePhotosId, and reads an older google_photos source as local', async () => {
+      const backup = JSON.parse(JSON.stringify(fullBackup));
+      backup.trips[0].photos = [
+        { id: 1, source: 'local', localPath: '/uploads/photos/a.jpg', googlePhotosId: 'gp-1' },
+        { id: 2, source: 'google_photos', localPath: '/uploads/photos/b.jpg', googlePhotosId: 'gp-2' },
+        { id: 3, source: 'local', localPath: '/uploads/photos/c.jpg' },
+      ];
+      await restoreFromBackup(1, backup);
+
+      const created = mockTx.photo.create.mock.calls.map(
+        (c) => (c[0] as { data: { source: string; googlePhotosId: string | null } }).data
+      );
+      expect(created.map((d) => [d.source, d.googlePhotosId])).toEqual([
+        ['local', 'gp-1'],
+        ['local', 'gp-2'],
+        ['local', null],
+      ]);
+    });
+
     it('RST-012: skips photos when importPhotos is false', async () => {
       const result = await restoreFromBackup(1, fullBackup, {
         clearExistingData: true,

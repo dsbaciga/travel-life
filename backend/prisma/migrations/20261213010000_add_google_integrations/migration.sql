@@ -43,10 +43,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS "route_cache_coords_profile_provider_unique"
   ON "route_cache" ("from_lat", "from_lon", "to_lat", "to_lon", "profile", "provider");
 
 -- 6. Vocabulary CHECK constraints
--- Update photos_source_check to allow 'google_photos' alongside 'local' and 'immich'.
+-- Google Photos imports are stored as 'local' files; google_photos_id records where they
+-- came from. Convert rows written by an earlier version of this migration, then re-create
+-- the constraint with its original vocabulary.
+UPDATE "photos" SET "source" = 'local' WHERE "source" = 'google_photos';
 ALTER TABLE "photos" DROP CONSTRAINT IF EXISTS "photos_source_check";
 ALTER TABLE "photos" ADD CONSTRAINT "photos_source_check"
-  CHECK ("source" IN ('local', 'immich', 'google_photos')) NOT VALID;
+  CHECK ("source" IN ('local', 'immich')) NOT VALID;
 ALTER TABLE "photos" VALIDATE CONSTRAINT "photos_source_check";
 
 DO $$

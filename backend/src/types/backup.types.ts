@@ -296,7 +296,7 @@ const BackupLocationSchema: z.ZodType<BackupLocation> = BackupLocationBaseSchema
 // Photo schema within a trip
 const BackupPhotoSchema = z.object({
   id: z.number().optional(), // For EntityLink and album mapping
-  source: z.string().optional(), // 'local', 'immich', or 'google_photos'
+  source: z.string().optional(), // 'local' or 'immich' ('google_photos' only in backups from an unreleased build)
   immichAssetId: z.string().nullable().optional(),
   googlePhotosId: z.string().nullable().optional(),
   localPath: StoredUploadPathSchema,

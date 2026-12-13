@@ -482,7 +482,7 @@ export class TripService {
     // video of a deleted trip stays on disk for good, with no row left to find
     // or remove it by.
     const photos = await prisma.photo.findMany({
-      where: { tripId, source: { in: ['local', 'google_photos'] } },
+      where: { tripId, source: 'local' },
       select: { localPath: true, thumbnailPath: true },
     });
     // Only the directories photo uploads are written to. A photo row is data,
@@ -793,6 +793,7 @@ export class TripService {
             tripId: newTrip.id,
             source: photo.source,
             immichAssetId: photo.immichAssetId,
+            googlePhotosId: photo.googlePhotosId,
             localPath: photo.localPath,
             thumbnailPath: photo.thumbnailPath,
             caption: photo.caption,

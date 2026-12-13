@@ -87,6 +87,27 @@ describe('PhotoGallery', () => {
     }, { timeout: 3000 });
   });
 
+  it('shows a photo imported from Google Photos like any other local photo', async () => {
+    // Imports are stored as local files that remember their Google Photos id
+    const imported = createMockPhoto({
+      id: 7,
+      source: 'local',
+      googlePhotosId: 'gp-7',
+      localPath: '/uploads/photos/imported.jpg',
+      thumbnailPath: '/uploads/thumbnails/thumb-imported.jpg',
+      caption: 'From Google Photos',
+    });
+
+    render(
+      <BrowserRouter>
+        <PhotoGallery photos={[imported]} />
+      </BrowserRouter>
+    );
+
+    const img = await screen.findByAltText('From Google Photos');
+    expect(img.getAttribute('src')).toContain('thumb-imported.jpg');
+  });
+
   it('should handle album pagination correctly', async () => {
     // Photos without thumbnails, so nothing can be eagerly fetched
     const mockPhotos: Photo[] = Array.from({ length: 100 }, (_, i) =>

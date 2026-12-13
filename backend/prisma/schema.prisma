@@ -515,7 +515,7 @@ model Photo {
   tripId        Int       @map("trip_id")
   // The place the photo was taken at (a Location of the same trip). Null when it has none.
   locationId    Int?      @map("location_id")
-  source         String  @default("local") @db.VarChar(50) // 'local', 'immich', or 'google_photos'. CHECK photos_source_check (updated in 20261213010000_add_google_integrations)
+  source         String  @default("local") @db.VarChar(50) // 'local' or 'immich'. CHECK photos_source_check. Google Photos imports are stored as 'local'; googlePhotosId records where they came from
   mediaType      String  @default("image") @map("media_type") @db.VarChar(20) // 'image' or 'video'. CHECK photos_media_type_check (migration 20261126000000_add_vocabulary_checks)
   immichAssetId  String? @map("immich_asset_id") @db.VarChar(255)
   googlePhotosId String? @map("google_photos_id") @db.VarChar(255)

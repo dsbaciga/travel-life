@@ -696,7 +696,7 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       select: { photos: { where: Record<string, unknown> } };
     };
     expect(args.select.photos.where).toEqual({
-      source: { in: ['local', 'google_photos'] },
+      source: 'local',
       mediaType: 'image',
     });
   });
@@ -772,7 +772,7 @@ describe('ShareService.getPublicPhotoFilePath', () => {
     };
     expect(args.where).toEqual({
       id: 61,
-      source: { in: ['local', 'google_photos'] },
+      source: 'local',
       mediaType: 'image',
       trip: { shareToken: VALID_TOKEN, shareEnabled: true },
     });

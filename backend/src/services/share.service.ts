@@ -377,7 +377,7 @@ class ShareService {
           orderBy: [{ date: 'asc' }, { id: 'asc' }],
         },
         photos: {
-          where: { source: { in: ['local', 'google_photos'] }, mediaType: 'image' },
+          where: { source: 'local', mediaType: 'image' },
           select: {
             id: true,
             caption: true,
@@ -548,7 +548,7 @@ class ShareService {
         coverPhoto: { select: { id: true, source: true, mediaType: true, localPath: true } },
         photos: {
           where: {
-            source: { in: ['local', 'google_photos'] },
+            source: 'local',
             mediaType: 'image',
             isFavorite: true,
             localPath: { not: null },
@@ -562,7 +562,7 @@ class ShareService {
     if (!trip) return null;
 
     const cover = trip.coverPhoto;
-    const isLocalStored = (source: string) => source === 'local' || source === 'google_photos';
+    const isLocalStored = (source: string) => source === 'local';
     const coverId =
       cover && isLocalStored(cover.source) && cover.mediaType === 'image' && cover.localPath
         ? cover.id
@@ -592,7 +592,7 @@ class ShareService {
     const photo = await prisma.photo.findFirst({
       where: {
         id: photoId,
-        source: { in: ['local', 'google_photos'] },
+        source: 'local',
         mediaType: 'image',
         trip: { shareToken: token, shareEnabled: true },
       },

@@ -66,6 +66,7 @@ export const mockPhotoService = {
   getPhotosByTrip: vi.fn<(arg1: number, arg2?: { skip?: number; take?: number; sortBy?: string; sortOrder?: string }) => Promise<{ photos: Photo[]; total: number; hasMore: boolean }>>(),
   getUnsortedPhotosByTrip: vi.fn<(arg1: number, arg2?: { skip?: number; take?: number; sortBy?: string; sortOrder?: string }) => Promise<{ photos: Photo[]; total: number; hasMore: boolean }>>(),
   getImmichAssetIdsByTrip: vi.fn<(arg1: number) => Promise<string[]>>(),
+  getGooglePhotosIdsByTrip: vi.fn<(arg1: number) => Promise<string[]>>(),
   getPhotoById: vi.fn<(arg1: number) => Promise<Photo>>(),
   updatePhoto: vi.fn<(arg1: number, arg2: UpdatePhotoInput) => Promise<Photo>>(),
   deletePhoto: vi.fn<(arg1: number) => Promise<void>>(),
