@@ -180,6 +180,27 @@ describe('geocodingService', () => {
       expect(params.bounded).toBe(0);
     });
 
+    it('answers 503 in plain words when the Nominatim queue is too long, without calling it', async () => {
+      jest.useFakeTimers();
+      try {
+        mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'nominatim' } as never);
+        mockedGetIntegrations.mockResolvedValue({} as never);
+        mockedAxios.get.mockResolvedValue(nominatimHit as never);
+
+        // Fill the queue past the maximum wait, then one more.
+        const queued = Array.from({ length: 12 }, (_, i) =>
+          geocodingService.searchPlaces(100 + i, 'Rome').catch((e) => e)
+        );
+        const refused = await geocodingService.searchPlaces(1, 'Rome').catch((e) => e);
+        expect(refused).toMatchObject({ statusCode: 503, message: expect.stringContaining('busy') });
+
+        await jest.advanceTimersByTimeAsync(20_000);
+        await Promise.all(queued);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('spaces public Nominatim requests one second apart', async () => {
       jest.useFakeTimers();
       try {

@@ -69,4 +69,14 @@ describe('geocodingService routing', () => {
     expect(await geocodingService.searchPlaces('Rome')).toEqual(nominatimHit);
     expect(h.directGet).toHaveBeenCalledTimes(1);
   });
+
+  it('falls back to Nominatim when the backend answers 503 because its queue is busy', async () => {
+    h.user.current = { id: 1, geocodingProvider: 'google' };
+    h.backendGet.mockRejectedValue({ response: { status: 503, data: { message: 'Place search is busy right now.' } } });
+
+    expect(await geocodingService.searchPlaces('Rome')).toEqual(nominatimHit);
+    h.directGet.mockResolvedValueOnce({ data: nominatimHit[0] });
+    expect(await geocodingService.reverseGeocode(41.9, 12.5)).toEqual(nominatimHit[0]);
+    expect(h.directGet).toHaveBeenCalledTimes(2);
+  });
 });

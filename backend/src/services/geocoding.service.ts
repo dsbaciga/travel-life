@@ -6,7 +6,7 @@ import { decryptSecret } from '../security/encryption';
 import { publicRequestOptions } from '../security/integrationRequestGuard';
 import { validateUrlNotInternal } from '../security/urlValidation';
 import type { ParsedAcceptLanguage } from '../http/acceptLanguage';
-import { isPublicNominatim, waitForNominatimSlot } from './_shared/nominatimThrottle';
+import { NominatimBusyError, isPublicNominatim, waitForNominatimSlot } from './_shared/nominatimThrottle';
 import { getUserIntegrations, getUserPreferences } from './_shared/userSettings';
 import type { NormalizedGeocodeResult } from '../types/googleMaps.types';
 
@@ -19,6 +19,11 @@ const NOMINATIM_BIAS_DEGREES = 0.5;
 export interface GeocodingLookupOptions {
   /** The browser's validated Accept-Language: names come back in the user's language. */
   language?: ParsedAcceptLanguage | null;
+  /**
+   * Longest to wait for the public Nominatim's one-a-second slot before giving up with a 503.
+   * Bulk callers pass what is left of their time budget.
+   */
+  maxWaitMs?: number;
 }
 
 export interface SearchPlacesOptions extends GeocodingLookupOptions {
@@ -269,11 +274,20 @@ class GeocodingService {
   }
 
   /** Waits for the one-request-a-second slot, but only on the public OpenStreetMap server. */
-  private async paceNominatim(baseUrl: string): Promise<void> {
-    if (isPublicNominatim(baseUrl)) await waitForNominatimSlot();
+  private async paceNominatim(baseUrl: string, userId: number, maxWaitMs?: number): Promise<void> {
+    if (!isPublicNominatim(baseUrl)) return;
+    try {
+      await waitForNominatimSlot({ userId, maxWaitMs });
+    } catch (error) {
+      if (error instanceof NominatimBusyError) {
+        throw new AppError('Place search is busy right now. Try again in a few seconds.', 503);
+      }
+      throw error;
+    }
   }
 
   private async searchNominatim(
+    userId: number,
     query: string,
     limit: number,
     options: SearchPlacesOptions = {}
@@ -286,7 +300,7 @@ class GeocodingService {
       Number.isFinite(biasLat) &&
       Number.isFinite(biasLng);
 
-    await this.paceNominatim(baseUrl);
+    await this.paceNominatim(baseUrl, userId, options.maxWaitMs);
     const response = await axios.get<NominatimResult[]>(`${baseUrl}/search`, {
       params: {
         q: query,
@@ -317,12 +331,14 @@ class GeocodingService {
   }
 
   private async reverseNominatim(
+    userId: number,
     lat: number,
     lon: number,
-    language?: ParsedAcceptLanguage | null
+    options?: GeocodingLookupOptions
   ): Promise<NormalizedGeocodeResult | null> {
+    const language = options?.language;
     const baseUrl = this.getNominatimBaseUrl();
-    await this.paceNominatim(baseUrl);
+    await this.paceNominatim(baseUrl, userId, options?.maxWaitMs);
     const response = await axios.get<NominatimResult>(`${baseUrl}/reverse`, {
       params: {
         lat,
@@ -476,12 +492,12 @@ class GeocodingService {
             error instanceof Error ? error.message : String(error)
           }`
         );
-        const results = await this.searchNominatim(trimmed, limit, options);
+        const results = await this.searchNominatim(userId, trimmed, limit, options);
         return { results, provider: 'nominatim', fallbackUsed: true };
       }
     }
 
-    const results = await this.searchNominatim(trimmed, limit, options);
+    const results = await this.searchNominatim(userId, trimmed, limit, options);
     return { results, provider: 'nominatim', fallbackUsed: false };
   }
 
@@ -503,12 +519,12 @@ class GeocodingService {
             error instanceof Error ? error.message : String(error)
           }`
         );
-        const result = await this.reverseNominatim(lat, lon, options?.language);
+        const result = await this.reverseNominatim(userId, lat, lon, options);
         return { result, provider: 'nominatim', fallbackUsed: true };
       }
     }
 
-    const result = await this.reverseNominatim(lat, lon, options?.language);
+    const result = await this.reverseNominatim(userId, lat, lon, options);
     return { result, provider: 'nominatim', fallbackUsed: false };
   }
 
@@ -554,7 +570,11 @@ class GeocodingService {
 
     const searchQuery = parsed.query || parsed.name;
     if (searchQuery) {
-      const search = await this.searchPlaces(userId, searchQuery, { limit: 1, language: options?.language });
+      const search = await this.searchPlaces(userId, searchQuery, {
+        limit: 1,
+        language: options?.language,
+        maxWaitMs: options?.maxWaitMs,
+      });
       if (search.results.length > 0) {
         return search.results[0];
       }

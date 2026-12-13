@@ -48,6 +48,24 @@ describe('isSamePlace', () => {
   });
 });
 
+describe('isSamePlace definiteOnly', () => {
+  const a = { name: 'Starbucks', googleMapsUrl: 'https://maps.example/a' };
+
+  it('does not merge same-named places on the name alone', () => {
+    expect(isSamePlace(a, { name: 'Starbucks', googleMapsUrl: 'https://maps.example/b' }, { definiteOnly: true })).toBe(false);
+    expect(isSamePlace({ name: 'Starbucks' }, { name: 'Starbucks', address: '1 Main St' }, { definiteOnly: true })).toBe(false);
+    expect(isSamePlace({ name: 'Starbucks' }, { name: 'Starbucks', address: '1 Main St' })).toBe(true);
+  });
+
+  it('still matches on a place id, the same link, the same address or close coordinates', () => {
+    const opts = { definiteOnly: true };
+    expect(isSamePlace({ name: 'A', googlePlaceId: 'p' }, { name: 'B', googlePlaceId: 'p' }, opts)).toBe(true);
+    expect(isSamePlace(a, { name: 'Other title', googleMapsUrl: 'https://maps.example/a' }, opts)).toBe(true);
+    expect(isSamePlace({ name: 'X', address: '1 Main St' }, { name: 'x', address: '1 main st' }, opts)).toBe(true);
+    expect(isSamePlace(cafe, { ...cafe }, opts)).toBe(true);
+  });
+});
+
 describe('findSamePlace', () => {
   it('returns the matching known place', () => {
     const known = [{ id: 1, name: 'Other' }, { id: 2, ...cafe }];
