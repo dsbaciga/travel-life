@@ -49,6 +49,8 @@ export type Trip = {
   series: { id: number; name: string } | null;
   budget?: number | null;
   budgetCurrency?: string | null;
+  /** Currency new costs on this trip start in. Not what the budget is in (`budgetCurrency`). */
+  defaultCurrency?: string | null;
   /**
    * ISO 3166-1 alpha-2 for the destination, or null to infer it from the trip's
    * location addresses. The single country override shared by the emergency card
@@ -98,6 +100,7 @@ export type CreateTripInput = {
   tripType?: string | null;
   tripTypeEmoji?: string | null;
   seriesId?: number | null;
+  defaultCurrency?: string | null;
 };
 
 export type UpdateTripInput = Partial<CreateTripInput> & {

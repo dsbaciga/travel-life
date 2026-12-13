@@ -83,6 +83,7 @@ Contact your administrator."
    - **Dates**: Start and end dates (optional for dream trips)
    - **Status**: Dream, Planning, Planned, etc.
    - **Description**: Trip overview
+   - **Trip currency**: What new costs on the trip start in (totals stay in your home currency)
 3. Click **Create**
 
 ### Trip Statuses
@@ -592,7 +593,7 @@ documents), **Integrations**, **Invites** and **Backup**.
 
 ### Account
 
-Name, password, timezone, home currency, dietary preferences and appearance (light or
+Name, password, timezone, home currency (what trip totals are shown in), dietary preferences and appearance (light or
 dark).
 
 ### Tags & Categories

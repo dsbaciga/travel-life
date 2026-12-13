@@ -53,6 +53,8 @@ export interface AuthResponse {
     timezone: string | null;
     /** 'imperial' | 'metric', or null when the user never chose (the client applies its default). */
     measurementSystem: string | null;
+    /** Home currency (ISO 4217), or null when unset. New costs fall back to it. */
+    baseCurrency: string | null;
   };
   accessToken: string;
   refreshToken: string;

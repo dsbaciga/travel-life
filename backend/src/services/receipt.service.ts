@@ -91,10 +91,11 @@ class ReceiptService {
 
     const trip = await prisma.trip.findUnique({
       where: { id: tripId },
-      select: { budgetCurrency: true, userId: true },
+      select: { defaultCurrency: true, budgetCurrency: true, userId: true },
     });
     const defaultCurrency =
       data.defaultCurrency ??
+      trip?.defaultCurrency ??
       trip?.budgetCurrency ??
       (trip ? (await getUserPreferences(trip.userId)).baseCurrency : null) ??
       null;

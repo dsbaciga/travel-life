@@ -131,6 +131,11 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const tripMatch = useMatch('/trips/:id');
   const openTripId = /^\d+$/.test(tripMatch?.params.id ?? '') ? Number(tripMatch?.params.id) : null;
   const onChronicleTrip = openTripId !== null;
+  // A cost typed here starts in the open trip's currency, else the home currency.
+  const entryCurrency =
+    (openTripId !== null
+      ? getQueryClient().getQueryData<{ defaultCurrency?: string | null }>(['trip', openTripId])?.defaultCurrency
+      : null) || baseCurrency;
 
   useEffect(() => {
     if (embedded) {
@@ -272,7 +277,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
 
     // Natural-language quick capture (instant offline parser + optional LLM fallback)
     const todayKey = new Date().toISOString().slice(0, 10);
-    const parsedCapture = parseQuickCapture(query, { todayKey, defaultCurrency: baseCurrency });
+    const parsedCapture = parseQuickCapture(query, { todayKey, defaultCurrency: entryCurrency });
     const captureActions: QuickAction[] = [];
 
     if (parsedCapture) {
@@ -343,7 +348,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         run: () => {
           const toastId = toast.loading('Parsing with AI…');
           void quickCaptureService
-            .parseWithLlm({ text: rawText, todayKey, defaultCurrency: baseCurrency })
+            .parseWithLlm({ text: rawText, todayKey, defaultCurrency: entryCurrency })
             .then((res) => {
               toast.dismiss(toastId);
               const prefill = res.parsed ?? { type: 'activity' as const, title: rawText };
@@ -388,7 +393,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     openTripId,
     postTripCommand,
     openAddAnything,
-    baseCurrency,
+    entryCurrency,
     isOnline,
   ]);
 

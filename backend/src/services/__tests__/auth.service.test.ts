@@ -328,6 +328,14 @@ describe('AuthService', () => {
       expect(legacy.user.measurementSystem).toBeNull();
     });
 
+    it('carries the home currency in the session user, so it survives a reload', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
+      mockCompanionService.createMyselfCompanion.mockResolvedValue({ id: 1 });
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ userId: 1, baseCurrency: 'GBP' });
+      const result = await authService.login(validLoginData);
+      expect(result.user.baseCurrency).toBe('GBP');
+    });
+
     // AUTH-006: Reject login with invalid email
     it('AUTH-006: should reject login with invalid/non-existent email', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);

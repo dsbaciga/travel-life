@@ -112,6 +112,7 @@ export class TripService {
           seriesId: data.seriesId ?? null,
           tripType: data.tripType || null,
           tripTypeEmoji: data.tripTypeEmoji || null,
+          defaultCurrency: data.defaultCurrency ?? null,
         },
       });
 
@@ -707,6 +708,7 @@ export class TripService {
         addToPlacesVisited: false,
         tripType: sourceTrip.tripType,
         tripTypeEmoji: sourceTrip.tripTypeEmoji,
+        defaultCurrency: sourceTrip.defaultCurrency,
         // Don't copy seriesId/seriesOrder - duplicated trip should be independent
       },
     });

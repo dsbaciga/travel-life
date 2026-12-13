@@ -624,6 +624,20 @@ describe('ExpenseService', () => {
       expect(summary.currency).toBe('EUR');
     });
 
+    it("should fall back to the trip's own currency when it has no budget currency", async () => {
+      stubEmptyBudgetData();
+      mockPrisma.trip.findUnique.mockResolvedValue({
+        userId: 1,
+        budget: null,
+        budgetCurrency: null,
+        defaultCurrency: 'JPY',
+      });
+
+      const summary = await expenseService.getBudgetSummary(1, 10);
+
+      expect(summary.currency).toBe('JPY');
+    });
+
     it('should fall back to the most common currency among the records', async () => {
       stubEmptyBudgetData();
       mockPrisma.tripExpense.findMany.mockResolvedValue([

@@ -22,6 +22,7 @@ export default function ChronicleBudgetView({ trip }: ChronicleBudgetViewProps) 
             tripId={trip.id}
             budget={trip.budget ?? null}
             budgetCurrency={trip.budgetCurrency ?? null}
+            defaultCurrency={trip.defaultCurrency ?? null}
             onUpdate={() => {
               queryClient.invalidateQueries({ queryKey: ['trip', trip.id] });
               queryClient.invalidateQueries({ queryKey: ['budget-summary', trip.id] });
