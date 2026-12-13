@@ -254,6 +254,7 @@ Returns `{ cities: TripCityGroup[] }` in the order the trip visits them: by the 
 | POST | `/immich/batch` | Link multiple photos from Immich in one request | Yes |
 | GET | `/trip/:tripId` | List photos for a trip. Query: `skip`, `take`, `sortBy`, `sortOrder`, and `favoritesOnly=true` to return only starred photos (the trip highlight set); `favoritesOnly=true` is also accepted by `/trip/:tripId/unsorted` | Yes |
 | GET | `/trip/:tripId/immich-asset-ids` | List Immich asset IDs already linked to a trip | Yes |
+| GET | `/trip/:tripId/google-photos-ids` | List Google Photos IDs already imported into a trip | Yes |
 | GET | `/trip/:tripId/unsorted` | List photos not assigned to any album in a trip | Yes |
 | GET | `/trip/:tripId/date-groupings` | Get date groupings (dates + photo counts) for lazy loading | Yes |
 | GET | `/trip/:tripId/by-date/:date` | Get photos for a specific date (`YYYY-MM-DD`) | Yes |
@@ -692,6 +693,36 @@ below are grouped under `/api/invitations` and `/api/trips/...`.
 | POST | `/api/trips/:tripId/invitations` | Send an invitation to collaborate on a trip | Yes |
 | DELETE | `/api/trips/:tripId/invitations/:invitationId` | Cancel a pending trip invitation | Yes |
 | POST | `/api/trips/:tripId/invitations/:invitationId/resend` | Resend a pending trip invitation | Yes |
+
+### Google Photos (`/api/google-photos`)
+
+Each user connects their own Google OAuth client. Register `<BASE_URL>/api/google-photos/auth/callback` as its redirect URI, so `BASE_URL` must be set on the server.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET, PUT | `/settings` | Read or save the OAuth client. Secrets are never returned | Yes |
+| POST | `/auth/url` | Start the Google sign-in | Yes |
+| GET | `/auth/callback` | Where Google returns the browser | State cookie |
+| POST | `/auth/disconnect` | Revoke and forget the sign-in | Yes |
+| POST | `/picker/session` | Start a picker session | Yes |
+| GET, DELETE | `/picker/session/:sessionId` | Poll or end a session. The client ends it once every batch is imported | Yes |
+| GET | `/picker/session/:sessionId/items` | List the picked items | Yes |
+| GET | `/picker/preview` | Proxied preview image | Yes (cookie allowed) |
+| POST | `/import` | Copy picked items into a trip: up to 200 `mediaItemIds` (the web app sends 10 at a time). Returns `imported`, `skippedDuplicates` and `failed` | Yes |
+
+### Google Maps (`/api/google-maps`) and geocoding (`/api/geocoding`)
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET, PUT | `/api/google-maps/settings` | Read or save the key and providers. The key is never returned | Yes |
+| DELETE | `/api/google-maps/settings/key` | Remove the key and go back to the default providers | Yes |
+| POST | `/api/google-maps/settings/test` | Check which Google APIs the key can use | Yes |
+| GET | `/api/google-maps/tiles/:mapType/:theme/:z/:x/:y` | Proxied map tile | Yes (cookie allowed) |
+| POST | `/api/google-maps/import/takeout/preview` | Read a Takeout file. `duplicateOf` on a place is `trip`, `file` or null | Yes |
+| POST | `/api/google-maps/import/takeout/commit` | Save up to 50 places. Returns `importedCount`, `skippedDuplicates`, `unresolvedCount` (saved without a location), `failedCount` and `createdIds` | Yes |
+| GET | `/api/geocoding/search` | Place search with the user's provider. The web app calls it only when that is Google | Yes |
+| GET | `/api/geocoding/reverse` | Address for a point | Yes |
+| POST | `/api/geocoding/resolve-google-url` | Turn a Google Maps link into a place. With `tripId`, `duplicateOf` names the matching place already in the trip | Yes |
 
 ### Immich Integration (`/api/immich`)
 

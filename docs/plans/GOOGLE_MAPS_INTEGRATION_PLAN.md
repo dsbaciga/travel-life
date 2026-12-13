@@ -1,5 +1,7 @@
 # Google Maps Integration Plan
 
+> **As built:** routing uses the trip owner's provider and keys (`getRoutingContextForTrip`), not a `userId` passed to `calculateRoute`. Place search goes through the backend only for people who chose Google; everyone else still calls Nominatim from the browser.
+
 This document outlines the implementation plan for optionally connecting Google Maps in Travel Life — covering **place search & geocoding**, **routing & travel times**, **interactive map display**, and **importing saved places / Google Maps links & Takeout** — while keeping open-source providers (OSM/CARTO, Nominatim, OpenRouteService) as the zero-config default.
 
 ## Executive Summary

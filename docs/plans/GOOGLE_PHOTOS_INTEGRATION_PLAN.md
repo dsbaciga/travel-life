@@ -1,5 +1,7 @@
 # Google Photos Integration Plan
 
+> **As built:** imports are stored with `source: 'local'`, and `googlePhotosId` records where they came from. There is no `'google_photos'` source, and `photos_source_check` still allows only `'local'` and `'immich'`. Google's `createTime` sets the date; EXIF is used only when it is missing.
+
 This document outlines the implementation plan for optionally connecting Google Photos as a photo import source in Travel Life, aligned with the current codebase architecture (`user_integrations`, `security/encryption.ts`, `SettingsPanel`, `PhotoUpload`) and Google's Photos Picker API.
 
 ## Executive Summary

@@ -98,6 +98,9 @@ ciphertext (`security/encryption.ts`, `enc:v1:...`).
 | weatherApiKey | String? | OpenWeatherMap API key (encrypted) |
 | aviationstackApiKey | String? | Flight tracking API key (encrypted) |
 | openrouteserviceApiKey | String? | Road routing API key (encrypted) |
+| googleMapsApiKey | String? | Google Maps API key (encrypted) |
+| googlePhotosClientId, googlePhotosClientSecret | String? | The user's own Google OAuth client; the secret is encrypted |
+| googlePhotosAccessToken, googlePhotosRefreshToken, googlePhotosTokenExpiry, googlePhotosConnected | mixed | Google Photos sign-in; both tokens are encrypted |
 | llmApiKey, llmBaseUrl, llmModel | String? | Per-user LLM overrides; the key is encrypted |
 | smtpProvider, smtpHost, smtpPort, smtpSecure, smtpUser, smtpPassword, smtpFrom | mixed | Per-user mail server; the password is encrypted |
 
@@ -112,6 +115,10 @@ Display and behaviour preferences, one row per user (same key and lifecycle as `
 | dietaryPreferences | Json | The user's own dietary preferences (`[]`) |
 | linkIngestSenders | Json | Extra From addresses trusted to forward links to the ingest mailbox |
 | useCustomMapStyle | Boolean | Default `true` |
+| mapProvider | String | `openstreetmap` (default) or `google` |
+| googleMapType | String | `roadmap` (default), `satellite`, `terrain` or `hybrid` |
+| geocodingProvider | String | `nominatim` (default) or `google` |
+| routingProvider | String | `openrouteservice` (default) or `google`. Applies to trips this user owns, for everyone who views them |
 | baseCurrency | String? | Home currency (ISO 4217) that mixed-currency budget totals are reported in |
 | preferredMapsApp | String? | Which maps/rideshare app the "Directions" links open |
 | measurementSystem | String? | `imperial` or `metric` (CHECK `user_preferences_measurement_system_check`); null means the app default (imperial) |
@@ -159,6 +166,7 @@ Points of interest within a trip.
 | parentId | Int? | Parent location (for nested locations) |
 | name | String | Location name |
 | address | String? | Full address |
+| googlePlaceId | VarChar(255)? | Google's id for the place, when known. Indexed with `tripId` |
 | countryCode | VarChar(2)? | ISO 3166-1 alpha-2, upper case (CHECK `locations_country_code_format_check`). From the geocoder when the client sends it, else derived from the address text on create/update; null when unknown. Indexed with `tripId` |
 | city | VarChar(200)? | The city the place sits in, used to browse a trip by city. From the client geocoder when sent, else parsed from the address text (`services/_shared/cityFromAddress.ts`), else filled by the background reverse-geocode job (`cityBackfill.service.ts`); editable by hand; null when unknown. Indexed with `(tripId, countryCode)` |
 | cityLookedUpAt | DateTime? | When the background job last asked a geocoder for this place's city, whether or not it found one, so a place is asked once. Cleared when the address, coordinates or city change |
@@ -178,9 +186,10 @@ Photos associated with trips. Supports local uploads and Immich integration.
 |-------|------|-------------|
 | id | Int | Primary key |
 | tripId | Int | Trip foreign key |
-| source | String | 'local' or 'immich' |
+| source | String | 'local' or 'immich'. Google Photos imports are 'local' |
 | mediaType | String | 'image' or 'video' |
 | immichAssetId | String? | Immich asset ID (if from Immich) |
+| googlePhotosId | String? | Google Photos media item ID (if imported from Google Photos). Unique per trip |
 | localPath | String? | Local file path |
 | thumbnailPath | String? | Thumbnail file path |
 | duration | Int? | Video duration in seconds |
@@ -720,7 +729,7 @@ Unique on `(tripId, issueType, issueKey)`.
 
 ### RouteCache
 
-Caches calculated routes (distance/duration) from OpenRouteService to avoid repeat API calls.
+Caches calculated routes (distance/duration) from OpenRouteService and Google Routes to avoid repeat API calls.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -730,9 +739,10 @@ Caches calculated routes (distance/duration) from OpenRouteService to avoid repe
 | distance | Decimal | Route distance (km) |
 | duration | Decimal | Route duration (minutes) |
 | profile | String | driving-car, cycling-regular, foot-walking |
+| provider | String | `openrouteservice` (default) or `google` |
 | routeGeometry | Json? | Route polyline coordinates |
 
-Unique on `(fromLat, fromLon, toLat, toLon, profile)`.
+Unique on `(fromLat, fromLon, toLat, toLon, profile, provider)`.
 
 ## PDF + AI Import Models
 
