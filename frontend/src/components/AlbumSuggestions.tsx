@@ -29,27 +29,33 @@ function getDismissedSuggestions(tripId: number): Set<string> {
   }
 }
 
-// Save dismissed suggestion to localStorage
-function saveDismissedSuggestion(tripId: number, suggestionKey: string): void {
+// Save dismissed suggestion to localStorage. Returns false (after telling the user) when it could not be saved.
+function saveDismissedSuggestion(tripId: number, suggestionKey: string): boolean {
   try {
     const key = `dismissed-album-suggestions-${tripId}`;
     const dismissed = getDismissedSuggestions(tripId);
     dismissed.add(suggestionKey);
     localStorage.setItem(key, JSON.stringify([...dismissed]));
+    return true;
   } catch (error) {
     console.error('Failed to save dismissed suggestion:', error);
+    toast.error("Couldn't dismiss that suggestion. Try again.");
+    return false;
   }
 }
 
-// Dismiss all suggestions for a trip
-function dismissAllSuggestions(tripId: number, suggestions: AlbumSuggestion[]): void {
+// Dismiss all suggestions for a trip. Returns false (after telling the user) when it could not be saved.
+function dismissAllSuggestions(tripId: number, suggestions: AlbumSuggestion[]): boolean {
   try {
     const key = `dismissed-album-suggestions-${tripId}`;
     const dismissed = getDismissedSuggestions(tripId);
     suggestions.forEach(s => dismissed.add(getSuggestionKey(s)));
     localStorage.setItem(key, JSON.stringify([...dismissed]));
+    return true;
   } catch (error) {
     console.error('Failed to dismiss all suggestions:', error);
+    toast.error("Couldn't dismiss the suggestions. Try again.");
+    return false;
   }
 }
 
@@ -229,8 +235,9 @@ export default function AlbumSuggestions({
   };
 
   const handleDismiss = (suggestion: AlbumSuggestion) => {
-    // Persist dismissal to localStorage
-    saveDismissedSuggestion(tripId, getSuggestionKey(suggestion));
+    // Persist dismissal to localStorage; if that fails, keep the suggestion so
+    // "Try again" is true and it does not come back on the next visit.
+    if (!saveDismissedSuggestion(tripId, getSuggestionKey(suggestion))) return;
     // Remove from local state
     setSuggestions(prev => prev.filter(s =>
       !(s.type === suggestion.type && s.name === suggestion.name)
@@ -238,8 +245,8 @@ export default function AlbumSuggestions({
   };
 
   const handleDismissAll = () => {
-    // Persist all dismissals to localStorage
-    dismissAllSuggestions(tripId, suggestions);
+    // Persist all dismissals to localStorage; keep them on screen if that fails.
+    if (!dismissAllSuggestions(tripId, suggestions)) return;
     // Clear local state
     setSuggestions([]);
   };

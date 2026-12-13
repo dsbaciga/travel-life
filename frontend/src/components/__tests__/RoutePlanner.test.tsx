@@ -29,6 +29,7 @@
  * - RPL-025: A flight leg shows its distance and no time, and the totals leave it out ("plus N flights")
  * - RPL-026: A routed result never turns a flight leg into a road drive time (server mode, or the client's own classification)
  * - RPL-027: Drive legs keep their straight-line estimate and the totals count only them
+ * - RPL-028: A failed place search shows the toast, no "No places match", and no stuck spinner
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -315,6 +316,22 @@ describe('RoutePlanner', () => {
       expect(mocks.createStop).toHaveBeenCalledWith(TRIP_ID, { name: 'Rome', latitude: 41.9, longitude: 12.5 })
     );
     await waitFor(() => expect(listNames()).toEqual(['Lisbon', 'Warsaw', 'Madrid', 'Berlin', 'Paris', 'Rome']));
+  });
+
+  it('RPL-028: a failed place search shows the toast, no "No places match", and no stuck spinner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(geocodingService.searchPlaces).mockRejectedValue(new Error('offline'));
+    renderPlanner(zigzag());
+    await screen.findByText('Lisbon');
+
+    fireEvent.change(screen.getByLabelText('Add a stop'), { target: { value: 'Rome' } });
+
+    await waitFor(
+      () => expect(toast.error).toHaveBeenCalledWith("Couldn't search for places. Try again."),
+      { timeout: 3000 }
+    );
+    expect(screen.queryByText('No places match.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Searching…')).not.toBeInTheDocument();
   });
 
   it('RPL-010: Optimise is disabled with fewer than three stops', async () => {

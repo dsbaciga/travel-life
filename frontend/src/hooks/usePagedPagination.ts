@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 
 /**
@@ -16,6 +16,10 @@ import { toast } from 'react-hot-toast';
  * @param options.pageSize - Number of items per page (default: 40)
  * @param options.onError - Custom error handler
  * @param options.scrollToTop - Whether to scroll to top when changing pages (default: true)
+ *
+ * When a requested page is past the end (items were deleted, or a filter shrank the
+ * set) but the collection still has items, loadPage loads the last populated page
+ * instead and reports that page as the current one.
  *
  * @returns Object with state and pagination controls
  */
@@ -40,6 +44,14 @@ export function usePagedPagination<T>(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
+  // Mirrors currentPage so loadPage does not need it in its dependency list.
+  // loadPage therefore keeps its identity across page changes, so with a stable
+  // loadFunction and onError, loadInitial is stable too. Before, a page change
+  // gave loadPage a new identity, which re-ran `useEffect(() => loadInitial(),
+  // [loadInitial])` and jumped back to page 1. Callers that pass either an inline
+  // function still get a new identity on every render.
+  const currentPageRef = useRef(1);
+
   // Computed values
   const totalPages = useMemo(() => Math.ceil(total / pageSize), [total, pageSize]);
   const hasNextPage = currentPage < totalPages;
@@ -56,16 +68,31 @@ export function usePagedPagination<T>(
       setError(null);
 
       // Scroll to top when changing pages (not on initial load)
-      if (scrollToTop && shouldScroll && page !== currentPage) {
+      if (scrollToTop && shouldScroll && page !== currentPageRef.current) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       const skip = (page - 1) * pageSize;
 
       try {
-        const result = await loadFunction(skip, pageSize);
+        let result = await loadFunction(skip, pageSize);
+
+        // The page we asked for is past the end (items were deleted, or a filter
+        // shrank the set while we were on a later page). Rather than showing an
+        // empty list for a collection that still has items, land on the last
+        // page that actually has any.
+        if (result.items.length === 0 && result.total > 0) {
+          const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
+          if (lastPage !== page) {
+            const fallback = await loadFunction((lastPage - 1) * pageSize, pageSize);
+            result = fallback;
+            page = lastPage;
+          }
+        }
+
         setItems(result.items);
         setTotal(result.total);
+        currentPageRef.current = page;
         setCurrentPage(page);
       } catch (err) {
         console.error('Failed to load page:', err);
@@ -80,7 +107,7 @@ export function usePagedPagination<T>(
         setLoading(false);
       }
     },
-    [loadFunction, pageSize, onError, scrollToTop, currentPage]
+    [loadFunction, pageSize, onError, scrollToTop]
   );
 
   /**
@@ -127,6 +154,7 @@ export function usePagedPagination<T>(
     setItems([]);
     setTotal(0);
     setCurrentPage(1);
+    currentPageRef.current = 1;
     setError(null);
     loadPage(1, false);
   }, [loadPage]);
@@ -138,6 +166,7 @@ export function usePagedPagination<T>(
     setItems([]);
     setTotal(0);
     setCurrentPage(1);
+    currentPageRef.current = 1;
     setError(null);
   }, []);
 

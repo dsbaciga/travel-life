@@ -54,21 +54,16 @@ class GeocodingService {
       return [];
     }
 
-    try {
-      const response = await axios.get(`${this.baseUrl}/search`, {
-        params: {
-          q: query,
-          format: 'json',
-          addressdetails: 1,
-          limit: 5,
-        },
-      });
+    const response = await axios.get(`${this.baseUrl}/search`, {
+      params: {
+        q: query,
+        format: 'json',
+        addressdetails: 1,
+        limit: 5,
+      },
+    });
 
-      return response.data;
-    } catch (error) {
-      console.error('Geocoding search error:', error);
-      return [];
-    }
+    return response.data;
   }
 
   async reverseGeocode(lat: number, lon: number): Promise<GeocodingResult | null> {

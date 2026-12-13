@@ -55,19 +55,30 @@ function SearchSource({
   const [searched, setSearched] = useState(false);
 
   useEffect(() => {
+    // A change to the query abandons any search still in flight, and the last
+    // answer no longer speaks for what the box now says.
+    setSearching(false);
+    setSearched(false);
     if (query.trim().length < 3) {
       setResults([]);
-      setSearched(false);
       return;
     }
     let cancelled = false;
     const timer = setTimeout(async () => {
       setSearching(true);
-      const found = await geocodingService.searchPlaces(query);
-      if (cancelled) return;
-      setResults(found);
-      setSearched(true);
-      setSearching(false);
+      try {
+        const found = await geocodingService.searchPlaces(query);
+        if (cancelled) return;
+        setResults(found);
+        setSearched(true);
+      } catch (error) {
+        console.error('Place search error:', error);
+        if (cancelled) return;
+        setResults([]);
+        toast.error("Couldn't search for places. Try again.");
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
     }, 500);
     return () => {
       cancelled = true;

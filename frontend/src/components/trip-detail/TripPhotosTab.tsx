@@ -1,5 +1,5 @@
 import Icon from '../ui/Icon';
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { Trip } from "../../types/trip";
@@ -110,6 +110,8 @@ export default function TripPhotosTab({
   const [editingAlbum, setEditingAlbum] = useState<PhotoAlbum | null>(null);
   const [showAlbumsMobileDrawer, setShowAlbumsMobileDrawer] = useState(false);
   const [showAddPhotosModal, setShowAddPhotosModal] = useState(false);
+  // Stable between renders: the add-photos dialog reloads whenever this changes identity.
+  const albumPhotoIds = useMemo(() => new Set(filteredPhotos.map((p) => p.id)), [filteredPhotos]);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [view, setView] = useState<PhotosView>("gallery");
   // A ?photo= deep link needs the gallery, which is what opens the lightbox.
@@ -679,7 +681,7 @@ export default function TripPhotosTab({
           tripId={trip.id}
           albumId={selectedAlbumId}
           albumName={currentAlbum?.name ?? "Album"}
-          existingPhotoIds={new Set(filteredPhotos.map((p) => p.id))}
+          existingPhotoIds={albumPhotoIds}
           onClose={() => setShowAddPhotosModal(false)}
           onPhotosAdded={() => {
             queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
