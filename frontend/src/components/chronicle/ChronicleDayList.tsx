@@ -1,7 +1,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { formatDateOnly } from '../../utils/timezone';
 import type { DayRailSummary } from '../../utils/chronicleDaySummary';
-import type { DayPacingLevel } from '../../utils/chroniclePacing';
+import { PACING_DISPLAY } from '../../utils/chroniclePacing';
 import Icon from '../ui/Icon';
 
 export interface ChronicleDayListProps {
@@ -18,12 +18,6 @@ export interface ChronicleDayListProps {
   /** Enable `@dnd-kit/core` drop targets (`day:${day}`) on each day row. */
   dropTargetEnabled?: boolean;
 }
-
-const PACING_BARS: Record<Exclude<DayPacingLevel, 'empty'>, { count: number; color: string; label: string }> = {
-  light: { count: 1, color: 'bg-emerald-500 dark:bg-emerald-400', label: 'Relaxed' },
-  balanced: { count: 2, color: 'bg-primary-500 dark:bg-gold', label: 'Balanced' },
-  packed: { count: 3, color: 'bg-amber-500 dark:bg-amber-400', label: 'Packed' },
-};
 
 function DayListRow({
   day,
@@ -48,7 +42,7 @@ function DayListRow({
     disabled: !dropTargetEnabled,
   });
 
-  const pacing = summary && summary.pacingLevel !== 'empty' ? PACING_BARS[summary.pacingLevel] : null;
+  const pacing = summary && summary.pacingLevel !== 'empty' ? PACING_DISPLAY[summary.pacingLevel] : null;
   const hasSecondLine = Boolean(summary?.primaryCity || pacing);
 
   return (
@@ -80,9 +74,10 @@ function DayListRow({
             {summary?.hasWarning && (
               <span
                 title="Overlapping items on this day"
-                aria-label="Has scheduling overlap"
                 className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400"
-              />
+              >
+                <span className="sr-only">Has scheduling overlap</span>
+              </span>
             )}
             {isToday && (
               <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-gold/15 dark:text-gold">
@@ -105,7 +100,7 @@ function DayListRow({
                   <span
                     key={dot}
                     className={`h-1 w-2 rounded-full ${
-                      dot <= pacing.count ? pacing.color : 'bg-gray-200 dark:bg-dusk-700'
+                      dot <= pacing.count ? pacing.barColor : 'bg-gray-200 dark:bg-dusk-700'
                     }`}
                   />
                 ))}

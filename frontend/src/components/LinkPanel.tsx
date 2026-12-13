@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { useInvalidateEntityLinks } from '../hooks/useInvalidateEntityLinks';
 import GeneralEntityPickerModal from './GeneralEntityPickerModal';
 import LinkEditModal from './LinkEditModal';
 import PhotoLightbox from './PhotoLightbox';
+import { pushModal, popModal, isTopModal } from '../utils/modalStack';
 import photoService from '../services/photo.service';
 import { useImmichThumbnailCache, isImmichPhoto } from '../hooks/useImmichThumbnail';
 import type { Photo } from '../types/photo';
@@ -85,6 +86,7 @@ export default function LinkPanel({
   const lightboxThumbnails = useImmichThumbnailCache();
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const modalStackIdRef = useRef<number | null>(null);
   const blobUrlsRef = useRef<string[]>([]);
   const invalidateEntityLinks = useInvalidateEntityLinks();
 
@@ -278,16 +280,21 @@ export default function LinkPanel({
     };
   }, []);
 
-  // Handle keyboard events including focus trap
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    // Escape to close (only when sub-modals are closed)
-    if (e.key === 'Escape' && !showAddLinkModal && !editingLink && !lightboxPhoto) {
+  // Handle keyboard events including focus trap. The stack decides who is on top, so a panel
+  // opened over a Modal takes the Escape and Tab keys and the Modal below ignores them.
+  const handleKeyDown = (e: KeyboardEvent) => {
+    // The picker, the edit dialog and the lightbox are in the stack too, so while one is open it is on top.
+    if (!isTopModal(modalStackIdRef.current)) return;
+
+    if (e.key === 'Escape') {
+      // Another listener on document may still run for this event; it must not also close
+      e.stopImmediatePropagation();
       onClose();
       return;
     }
 
-    // Focus trap - keep Tab navigation within the panel (only when sub-modals are closed)
-    if (e.key === 'Tab' && panelRef.current && !showAddLinkModal && !editingLink && !lightboxPhoto) {
+    // Focus trap - keep Tab navigation within the panel
+    if (e.key === 'Tab' && panelRef.current) {
       const focusableElements = panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusableElements.length === 0) return;
 
@@ -302,10 +309,17 @@ export default function LinkPanel({
         firstElement.focus();
       }
     }
-  }, [onClose, showAddLinkModal, editingLink, lightboxPhoto]);
-
-  // Focus management and keyboard handling
+  };
+  const handleKeyDownRef = useRef(handleKeyDown);
   useEffect(() => {
+    handleKeyDownRef.current = handleKeyDown;
+  });
+
+  // Register once per mount: re-registering would re-focus and reorder the modal stack.
+  useEffect(() => {
+    const modalId = pushModal();
+    modalStackIdRef.current = modalId;
+
     // Store the currently focused element to restore later
     // activeElement is Element | null and can be an SVGElement, so narrow rather
     // than assert — restoring focus is only meaningful on an HTMLElement.
@@ -313,21 +327,23 @@ export default function LinkPanel({
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     // Focus the first focusable element (Add Link button)
-    setTimeout(() => {
+    const focusTimer = setTimeout(() => {
       const firstFocusable = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       firstFocusable?.focus();
     }, 0);
 
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
+    const listener = (e: KeyboardEvent) => handleKeyDownRef.current(e);
+    document.addEventListener('keydown', listener);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      clearTimeout(focusTimer);
+      document.removeEventListener('keydown', listener);
+      popModal(modalId);
+      modalStackIdRef.current = null;
       // Return focus to the trigger element
       triggerElementRef.current?.focus();
     };
-  }, [handleKeyDown]);
+  }, []);
 
   // Get all linked entity IDs grouped by type to filter from picker
   // Uses Map<EntityType, Set<number>> to properly track IDs per entity type

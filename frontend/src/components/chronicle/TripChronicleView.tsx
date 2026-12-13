@@ -61,6 +61,7 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  rectIntersection,
   useSensor,
   useSensors,
   type Announcements,
@@ -83,7 +84,7 @@ import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { planBulkMove, type BulkMovePatch } from '../../utils/chronicleBulkMove';
-import { planScheduleOnDay } from '../../utils/chronicleSchedule';
+import { canUnschedule, planScheduleOnDay, planUnschedule } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
 import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
@@ -117,6 +118,8 @@ import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
+import ChronicleBoardView, { BOARD_TRIAGE_TARGET } from './ChronicleBoardView';
+import { boardCollisionDetection } from './boardCollision';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
@@ -219,6 +222,18 @@ function scrollBehavior(): ScrollBehavior {
     ? 'auto'
     : 'smooth';
 }
+
+/** Bring a Board column into view; a column already on screen does not move. */
+function scrollBoardDayIntoView(day: string) {
+  requestAnimationFrame(() => {
+    document
+      .querySelector<HTMLElement>(`[data-board-day="${day}"]`)
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollBehavior() });
+  });
+}
+
+/** Opening an item from outside the Board shows it in the Day view, where it opens as it normally does. */
+const boardToDay = (mode: ChronicleViewMode): ChronicleViewMode => (mode === 'board' ? 'day' : mode);
 
 type ChronicleUrlPatch = { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] };
 
@@ -482,6 +497,7 @@ export default function TripChronicleView({
   // The row to bring into view once it is on screen.
   const [scrollTarget, setScrollTarget] = useState<{ day: string; key: string } | null>(null);
   const [viewMode, setViewMode] = useState<ChronicleViewMode>('day');
+  const [boardInspector, setBoardInspector] = useState<{ day: string | null; key: string } | null>(null);
   const [printRequest, setPrintRequest] = useState<{
     scope: ChroniclePrintScope;
     id: number;
@@ -494,6 +510,9 @@ export default function TripChronicleView({
   const [announcement, setAnnouncement] = useState('');
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
   const isDesktop = useIsDesktop();
+  // Below desktop there is no Board. While its details dialog is still open after the window narrowed,
+  // the page shows the Day view behind it.
+  const shownMode: ChronicleViewMode = viewMode === 'board' && !isDesktop ? 'day' : viewMode;
   // Where focus goes when the control that had it is removed (a delete, a schedule, a bulk action).
   const streamHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusStreamHeading = () => {
@@ -527,7 +546,8 @@ export default function TripChronicleView({
   // Details can be on screen twice (the side panel and, under a row, inline), so each reports for itself.
   const [sideDirty, setSideDirty] = useState(false);
   const [inlineDirty, setInlineDirty] = useState(false);
-  const inspectorDirty = sideDirty || inlineDirty;
+  const [boardDirty, setBoardDirty] = useState(false);
+  const inspectorDirty = sideDirty || inlineDirty || boardDirty;
   const [composerDirty, setComposerDirty] = useState(false);
   const hasUnsavedDayDraft = useHasUnsavedDayDraft(trip.id);
   useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm, {
@@ -535,6 +555,12 @@ export default function TripChronicleView({
     // Leaving on purpose drops the drafts, so they don't ask again or linger.
     onDiscard: () => useDayDraftStore.getState().clearTripDrafts(trip.id),
   });
+
+  // Below desktop there is no Board: go back to Day once its details dialog is closed. The dialog stays
+  // mounted until then so unsaved edits are not lost to a narrowing window.
+  useEffect(() => {
+    if (!isDesktop && viewMode === 'board' && boardInspector === null) setViewMode('day');
+  }, [isDesktop, viewMode, boardInspector]);
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -674,11 +700,20 @@ export default function TripChronicleView({
   const defaultDay = todayKey && days.includes(todayKey) ? todayKey : (days[0] ?? todayKey ?? '');
   const selectedDay = urlState.day && days.includes(urlState.day) ? urlState.day : defaultDay;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The `?item=` value a close just removed. The router applies the removal a render later than the
+  // selection state, and without this the `?item=` effect reads the old value as a link and reopens it
+  // (and, on the Board, throws the user back to the Day view).
+  const closedItemParam = useRef<string | null>(null);
+  // Drops the selection for an action that also removes `?item=` from the URL.
+  const clearSelectedKey = () => {
+    if (urlState.item) closedItemParam.current = formatItemParam(urlState.item);
+    setSelectedKey(null);
+  };
 
   // Move to a day by hand: whatever was open on the old day closes.
   const setSelectedDay = (day: string) => {
     if (day === selectedDay && urlState.day === day) return;
-    if (day !== selectedDay) setSelectedKey(null);
+    if (day !== selectedDay) clearSelectedKey();
     updateUrl(day !== selectedDay ? { day, item: null } : { day });
   };
 
@@ -716,7 +751,7 @@ export default function TripChronicleView({
   // ...and the other way: while a lens is on in the whole-trip stream it stays in the URL, and
   // choosing another lens or view mode updates or clears it. Only a change made here writes, so the
   // URL value that has not been applied yet is never cleared by the state it is about to replace.
-  const lensInUrl = isDaysView && viewMode === 'trip' && lens !== 'all' ? lens : null;
+  const lensInUrl = isDaysView && shownMode === 'trip' && lens !== 'all' ? lens : null;
   const lastLensInUrl = useRef<ChronicleUrlState['lens']>(lensInUrl);
   useEffect(() => {
     if (lensInUrl === lastLensInUrl.current) return;
@@ -818,12 +853,28 @@ export default function TripChronicleView({
   // once per data change (one pass per day), and only when one of those needs them.
   // An `?item=` link with no day needs every day's blocks to find the item's day.
   const itemNeedsDay = urlState.item !== null && (urlState.day === null || !days.includes(urlState.day));
+  const isBoardView = isDaysView && shownMode === 'board' && isDesktop;
+  // The whole-trip and Board views show every day, so adding there names none of them.
+  const addsToWholeTrip = shownMode === 'trip' || shownMode === 'board';
+  // The Board opens on, and follows, the selected day's column.
+  useEffect(() => {
+    if (isBoardView) scrollBoardDayIntoView(selectedDay);
+  }, [isBoardView, selectedDay]);
+  // The Board has no map panel: a replay or an expanded map left open would keep playing out of sight.
+  useEffect(() => {
+    if (!isBoardView) return;
+    setReplayOpen(false);
+    setMapFullscreen(false);
+  }, [isBoardView]);
   const needAllDays =
-    viewMode === 'trip' ||
+    shownMode === 'trip' ||
+    shownMode === 'board' ||
     mapScope === 'trip' ||
     replayOpen ||
     phase === 'plan' ||
     printRequest !== null ||
+    // The Board's details dialog resolves its item from every day's blocks, and outlives the Board.
+    boardInspector !== null ||
     itemNeedsDay ||
     (isDesktop && !isFullWidthView);
   const allDayBlocks = useMemo(() => {
@@ -864,16 +915,16 @@ export default function TripChronicleView({
   ]);
   const tripVisibleByDay = useMemo(() => {
     const byDay = new Map<string, ChronicleBlock[]>();
-    if (viewMode !== 'trip') return byDay;
+    if (shownMode !== 'trip' && shownMode !== 'board') return byDay;
     allDayBlocks.forEach((blocks, day) => byDay.set(day, filterChronicleBlocks(blocks, lens)));
     return byDay;
-  }, [viewMode, allDayBlocks, lens]);
+  }, [shownMode, allDayBlocks, lens]);
   const tripOverlapsByDay = useMemo(() => {
     const byDay = new Map<string, Map<string, string[]>>();
-    if (viewMode !== 'trip') return byDay;
+    if (shownMode !== 'trip' && shownMode !== 'board' && !(isDesktop && !isFullWidthView)) return byDay;
     allDayBlocks.forEach((blocks, day) => byDay.set(day, findOverlappingBlocks(blocks)));
     return byDay;
-  }, [viewMode, allDayBlocks]);
+  }, [shownMode, allDayBlocks, isDesktop, isFullWidthView]);
   const allBlocksFlat = useMemo(() => Array.from(allDayBlocks.values()).flat(), [allDayBlocks]);
   // Which day a block sits on (a stay's repeating blocks map to the first day they appear).
   const blockDayByKey = useMemo(() => {
@@ -910,6 +961,45 @@ export default function TripChronicleView({
     ]
   );
 
+  // The Board's lens counts and Triage column, rebuilt only when their inputs change.
+  const boardLensBlocks = useMemo(
+    () => (isBoardView ? [...allBlocksFlat, ...unscheduledBlocks] : shownMode === 'trip' ? allBlocksFlat : dayBlocks),
+    [isBoardView, shownMode, allBlocksFlat, unscheduledBlocks, dayBlocks]
+  );
+  const boardUnscheduled = useMemo(() => filterChronicleBlocks(unscheduledBlocks, lens), [unscheduledBlocks, lens]);
+
+  // The item the Board's details dialog shows. An edit can move it to another day or into or out of
+  // Triage, so it is followed by key; the day it now sits on is what the dialog and the card use.
+  const boardInspected = useMemo(() => {
+    if (!boardInspector) return null;
+    const { day, key } = boardInspector;
+    const find = (blocks: ChronicleBlock[]) => blocks.find((b) => b.key === key) ?? null;
+    const direct = day === null ? find(unscheduledBlocks) : find(allDayBlocks.get(day) ?? []);
+    if (direct) return { block: direct, day };
+    const movedDay = blockDayByKey.get(key) ?? null;
+    if (movedDay) {
+      const moved = find(allDayBlocks.get(movedDay) ?? []);
+      return moved ? { block: moved, day: movedDay } : null;
+    }
+    const unscheduled = find(unscheduledBlocks);
+    return unscheduled ? { block: unscheduled, day: null } : null;
+  }, [boardInspector, unscheduledBlocks, allDayBlocks, blockDayByKey]);
+  // The inspected item is gone (deleted elsewhere): let the dialog's state go, so the narrow-window reset
+  // and the Escape shortcut work again. A refetch keeps the previous data and scheduling waits for the
+  // refetch, so an item that still does not resolve a second after the data is ready is really gone.
+  useEffect(() => {
+    if (!boardInspector || boardInspected || !dataReady) return;
+    const timer = window.setTimeout(() => {
+      setBoardInspector(null);
+      setBoardDirty(false);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [boardInspector, boardInspected, dataReady]);
+  const boardSelected = useMemo(
+    () => (boardInspected ? { day: boardInspected.day, key: boardInspected.block.key } : null),
+    [boardInspected]
+  );
+
   const selectedBlock = useMemo(
     () =>
       dayBlocks.find((b) => b.key === selectedKey) ??
@@ -928,14 +1018,14 @@ export default function TripChronicleView({
   // rain notice. Swapping is an edit, so a view-only member gets no suggestions here and the rain
   // notice, which only points at a day, may speak.
   const daySwapSuggestions = useMemo<WeatherSwapSuggestion[]>(() => {
-    if (!canEditTrip || viewMode !== 'day' || (phase !== 'plan' && phase !== 'go')) return [];
+    if (!canEditTrip || shownMode !== 'day' || (phase !== 'plan' && phase !== 'go')) return [];
     return findWeatherSwapSuggestions({
       dayBlocks,
       unscheduledBlocks,
       entityLinks: activityLinks,
       weather: weatherByDay[selectedDay],
     });
-  }, [canEditTrip, viewMode, phase, dayBlocks, unscheduledBlocks, activityLinks, weatherByDay, selectedDay]);
+  }, [canEditTrip, shownMode, phase, dayBlocks, unscheduledBlocks, activityLinks, weatherByDay, selectedDay]);
   const swapSuggestionDays = useMemo<ReadonlySet<string>>(
     () => (daySwapSuggestions.length > 0 ? new Set([selectedDay]) : new Set<string>()),
     [daySwapSuggestions, selectedDay]
@@ -1085,11 +1175,47 @@ export default function TripChronicleView({
     [days, allDayBlocks, getDayLabel, photosByDay]
   );
 
+  // The Board's details dialog is covering the page and a link (the Links panel's, `?item=`, `?view=`)
+  // has taken the URL somewhere else: take the dialog away. Returns true once it is gone. With unsaved
+  // edits it asks first and keeps everything until the answer; "Keep editing" runs `onKeepEditing`,
+  // which puts the URL back.
+  const boardDirtyRef = useRef(boardDirty);
+  boardDirtyRef.current = boardDirty;
+  const askingAboutBoard = useRef(false);
+  const releaseBoardDialog = useCallback(
+    (onKeepEditing: () => void): boolean => {
+      if (!boardDirtyRef.current) {
+        setBoardInspector(null);
+        return true;
+      }
+      if (!askingAboutBoard.current) {
+        askingAboutBoard.current = true;
+        void confirm({
+          title: 'Discard unsaved changes?',
+          message: 'Your edits to this item will be lost.',
+          confirmLabel: 'Discard changes',
+          cancelLabel: 'Keep editing',
+          variant: 'warning',
+        }).then((discard) => {
+          askingAboutBoard.current = false;
+          if (discard) {
+            setBoardDirty(false);
+            setBoardInspector(null);
+          } else onKeepEditing();
+        });
+      }
+      return false;
+    },
+    [confirm]
+  );
+  // Another view (Places, from a link in the dialog) takes the page: the dialog does not stay on top of it.
+  useEffect(() => {
+    if (isDaysView || boardInspector === null) return;
+    releaseBoardDialog(() => updateUrl({ view: null, place: null, section: null }));
+  }, [isDaysView, boardInspector, releaseBoardDialog, updateUrl]);
+
   // `?item=` opens that item: on its day (the check-in day for a stay) with the Inspector showing it.
   const urlItem = urlState.item;
-  // The `?item=` value a close just removed. The router applies the removal a render later than the
-  // selection state, and without this the effect below reads the old value as a link and reopens it.
-  const closedItemParam = useRef<string | null>(null);
   useEffect(() => {
     if (!urlItem) {
       closedItemParam.current = null;
@@ -1099,18 +1225,32 @@ export default function TripChronicleView({
     if (!dataReady || pendingJump) return;
     const openItem = blockKeyToItem(selectedKey);
     if (openItem && formatItemParam(openItem) === formatItemParam(urlItem)) return;
+    // A link followed from the Board's dialog: the dialog gives way to the item.
+    const dialogGone = () =>
+      boardInspector === null ||
+      releaseBoardDialog(() => {
+        closedItemParam.current = formatItemParam(urlItem);
+        updateUrl({ item: null });
+      });
     if (urlState.day === selectedDay) {
       const key = resolveItemBlockKey(urlItem, dayBlocks);
-      if (key) setPendingJump({ day: selectedDay, key });
+      if (key && dialogGone()) {
+        setViewMode(boardToDay);
+        setPendingJump({ day: selectedDay, key });
+      }
       return;
     }
     const day = findItemDay(days, allDayBlocks, urlItem);
     if (day) {
-      updateUrl({ day });
+      if (dialogGone()) {
+        setViewMode(boardToDay);
+        updateUrl({ day });
+      }
       return;
     }
     const unscheduled = unscheduledBlocks.find((b) => b.entityType === urlItem.type && b.entityId === urlItem.id);
-    if (unscheduled) {
+    if (unscheduled && dialogGone()) {
+      setViewMode(boardToDay);
       setSelectedKey(unscheduled.key);
       setRightTab('inspector');
       setMobileInspectKey(unscheduled.key);
@@ -1128,6 +1268,8 @@ export default function TripChronicleView({
     allDayBlocks,
     unscheduledBlocks,
     updateUrl,
+    boardInspector,
+    releaseBoardDialog,
   ]);
   // The phase's side card, reached on a phone through its own surface.
   const phaseSurfaceLabel =
@@ -1160,7 +1302,7 @@ export default function TripChronicleView({
       dayChosen?: boolean;
     }
   ) => {
-    setComposerForTrip(viewMode === 'trip' && !prefill?.dayChosen);
+    setComposerForTrip(addsToWholeTrip && !prefill?.dayChosen);
     setComposerType(type);
     setComposerNoDay(prefill?.noDay ?? false);
     setComposerTitle(prefill?.title ?? '');
@@ -1237,6 +1379,7 @@ export default function TripChronicleView({
 
   // Go to a day and open one of its blocks (the Inspector, and inline under the row on a phone).
   const jumpTo = (day: string, key: string) => {
+    setViewMode(boardToDay);
     updateUrl({ day, item: blockKeyToItem(key), view: null, place: null, section: null });
     setPendingJump({ day, key });
     setMobileSurface('stream');
@@ -1251,6 +1394,7 @@ export default function TripChronicleView({
       // Back to Days, with the tray on screen (the phase surface on a phone) and the item in Details.
       void guardDetailsEdits(
         () => {
+          setViewMode(boardToDay);
           setSelectedKey(noDayBlock.key);
           setRightTab('inspector');
           setMobileSurface('phase');
@@ -1315,12 +1459,14 @@ export default function TripChronicleView({
         setSelectedDay(day);
       } else {
         // One URL write: two in a row would each start from the same params and the second would undo the first.
-        setSelectedKey(null);
+        clearSelectedKey();
         updateUrl({ day, item: null, view: null, place: null, section: null });
       }
-      if (viewMode === 'trip') {
+      if (shownMode === 'trip') {
         document.querySelector<HTMLElement>(`[data-day="${day}"]`)?.scrollIntoView?.({ block: 'start' });
       }
+      // A day change scrolls the Board by itself (below); the day already selected needs it here.
+      if (isBoardView && day === selectedDay) scrollBoardDayIntoView(day);
     };
     if (day === selectedDay) go();
     else void guardDetailsEdits(go);
@@ -1334,23 +1480,28 @@ export default function TripChronicleView({
   // so it is only covered here (`sidePanel`) for the actions that unmount it without moving the
   // selection (another side tab, the Places view). `closeInline` also closes the inline panel once
   // the edits are discarded, for actions that would otherwise leave it mounted but out of sight.
+  // The Board's details dialog is covered by every action: it stays open over whatever the action changes.
+  const confirmDiscardEdits = () =>
+    confirm({
+      title: 'Discard unsaved changes?',
+      message: 'Your edits to this item will be lost.',
+      confirmLabel: 'Discard changes',
+      cancelLabel: 'Keep editing',
+      variant: 'warning',
+    });
   const guardDetailsEdits = async (
     action: () => void | Promise<void>,
     options: { closeInline?: boolean; sidePanel?: boolean } = {}
   ) => {
     const inlineAtRisk = inlineDirty && !sideDirty;
     const sideAtRisk = Boolean(options.sidePanel) && sideDirty;
-    if (inlineAtRisk || sideAtRisk) {
-      const discard = await confirm({
-        title: 'Discard unsaved changes?',
-        message: 'Your edits to this item will be lost.',
-        confirmLabel: 'Discard changes',
-        cancelLabel: 'Keep editing',
-        variant: 'warning',
-      });
-      if (!discard) return;
+    if (inlineAtRisk || sideAtRisk || boardDirty) {
+      if (!(await confirmDiscardEdits())) return;
       if (options.closeInline) setMobileInspectKey(null);
+      if (boardDirty) setBoardDirty(false);
     }
+    // Whatever the action navigates to, the Board's dialog does not stay on top of it.
+    setBoardInspector(null);
     await action();
   };
 
@@ -1369,8 +1520,10 @@ export default function TripChronicleView({
 
   // Move to a day from a control (stepper, day list, command palette). The same day is not a change.
   const requestDay = (day: string) => {
-    if (day === selectedDay) setSelectedDay(day);
-    else void guardDetailsEdits(() => setSelectedDay(day));
+    if (day === selectedDay) {
+      setSelectedDay(day);
+      if (isBoardView) scrollBoardDayIntoView(day);
+    } else void guardDetailsEdits(() => setSelectedDay(day));
   };
 
   // Keys for moving around the trip. They stand down while typing or while a dialog is open (see
@@ -1397,7 +1550,7 @@ export default function TripChronicleView({
       key: 't',
       description: 'Go to today',
       category: 'Trip',
-      when: () => todayInTrip && todayKey !== selectedDay,
+      when: () => todayInTrip && (isBoardView || todayKey !== selectedDay),
       action: () => todayKey && handleJumpToDay(todayKey),
     },
     {
@@ -1411,24 +1564,32 @@ export default function TripChronicleView({
       key: 'Escape',
       description: 'Close Details',
       category: 'Trip',
-      when: () => detailsOpen,
+      when: () => detailsOpen && !isBoardView && !boardInspector,
       action: () => {
         void closeDetails();
       },
     },
   ]);
 
+  const closeBoardInspector = async () => {
+    if (boardDirty && !(await confirmDiscardEdits())) return;
+    setBoardDirty(false);
+    setBoardInspector(null);
+  };
+
   const handleChangeViewMode = (mode: ChronicleViewMode) => {
-    if (mode === viewMode) return;
+    if (mode === shownMode) return;
     void guardDetailsEdits(
       () => {
         setViewMode(mode);
-        if (mode === 'trip') {
+        setBoardInspector(null);
+        setBoardDirty(false);
+        if (mode !== 'day') {
           setSelectMode(false);
           setSelectedBulkKeys(new Set());
         }
       },
-      { closeInline: true }
+      { closeInline: true, sidePanel: mode === 'board' }
     );
   };
 
@@ -1444,7 +1605,7 @@ export default function TripChronicleView({
     const hidesOpenRow =
       open !== null &&
       next !== lens &&
-      !filterChronicleBlocks(viewMode === 'trip' ? allBlocksFlat : dayBlocks, next).some((b) => b.key === open);
+      !filterChronicleBlocks(shownMode === 'trip' ? allBlocksFlat : dayBlocks, next).some((b) => b.key === open);
     if (hidesOpenRow) void guardDetailsEdits(() => setLens(next), { closeInline: true });
     else setLens(next);
   };
@@ -1499,14 +1660,14 @@ export default function TripChronicleView({
 
   // What a browser print (Ctrl+P, "Save as PDF") gets: the view on screen, the day or the whole trip.
   const screenPrintDays = useMemo(() => {
-    if (viewMode === 'trip') {
+    if (shownMode === 'trip' || shownMode === 'board') {
       return days.map((day) => {
         const info = dayInfo(day);
         return { day, dayNumber: info.number, dayLabel: tripDayLabel(info), blocks: allDayBlocks.get(day) ?? [] };
       });
     }
     return [{ day: selectedDay, dayNumber: activeDayInfo.number, dayLabel: activeDayLabel, blocks: dayBlocks }];
-  }, [viewMode, days, dayInfo, allDayBlocks, selectedDay, activeDayInfo, activeDayLabel, dayBlocks]);
+  }, [shownMode, days, dayInfo, allDayBlocks, selectedDay, activeDayInfo, activeDayLabel, dayBlocks]);
 
   // Open an item with no day yet in Details (the side panel, or inline under its row on a phone).
   const handleInspectUnscheduled = (block: ChronicleBlock) =>
@@ -1533,16 +1694,20 @@ export default function TripChronicleView({
       await invalidateTripItems(queryClient, trip.id);
       if (plan.needsTime) {
         // The item now sits on the day: open it so its time can be set.
-        if (day === selectedDay) selectKey(block.key);
-        else jumpTo(day, block.key);
-        setRightTab('inspector');
+        if (isBoardView) {
+          setBoardInspector({ day, key: block.key });
+        } else {
+          if (day === selectedDay) selectKey(block.key);
+          else jumpTo(day, block.key);
+          setRightTab('inspector');
+        }
         toast.success(`Scheduled "${title}" on ${dayShortLabel}. Set its time in Details.`);
       } else {
         toast.success(`Scheduled "${title}" on ${dayShortLabel} as all-day.`);
       }
       setMobileInspectKey(null);
-      // The Schedule button left the tray with the item.
-      focusStreamHeading();
+      // The Schedule button left the tray with the item; avoid popping sr-only heading on Board.
+      if (!isBoardView) focusStreamHeading();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't schedule that item. Try again."));
     }
@@ -1610,8 +1775,12 @@ export default function TripChronicleView({
     }
   };
 
-  // Drag-to-day (desktop Plan phase) + per-day Day Rail telemetry
-  const dragToDayEnabled = canEditTrip && isDesktop && phase === 'plan' && !selectMode && !inspectorDirty;
+  // True while a drop is being saved (see `runExclusiveMove`).
+  const [moveBusy, setMoveBusy] = useState(false);
+  // Drag-to-day (desktop) + per-day Day Rail telemetry. Deliberate: the Day view allows dragging only in
+  // the Plan phase, while the Board allows it in every phase.
+  const dragToDayEnabled =
+    canEditTrip && isDesktop && (phase === 'plan' || isBoardView) && !selectMode && !inspectorDirty && !moveBusy;
   const [activeDrag, setActiveDrag] = useState<ChronicleDragData | null>(null);
   const dndSensors = useSensors(
     useSensor(PointerSensor, {
@@ -1646,22 +1815,123 @@ export default function TripChronicleView({
     [queryClient, trip.id]
   );
 
+  // A card dropped on "No day yet": clear its times, with an Undo that puts them back.
+  // One save at a time: a second drop planned from data the first save has not refreshed yet would
+  // overwrite it (an all-day item ends up at midnight). The ref refuses a drop at once; the state locks
+  // the cards, and only after the drag that is ending has finished, so it cannot cut that drag short.
+  const movePending = useRef(false);
+  const runExclusiveMove = useCallback(async (work: () => Promise<void>, endingDrag = false) => {
+    if (movePending.current) {
+      toast.error('Still saving the last move. Try again in a moment.');
+      return;
+    }
+    movePending.current = true;
+    try {
+      if (endingDrag) await Promise.resolve();
+      setMoveBusy(true);
+      await work();
+      // Let the page take in the refreshed trip before the next drop plans from it.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      movePending.current = false;
+      setMoveBusy(false);
+    }
+  }, []);
+
+  const undoToasts = useRef(new Map<string, { toastId: string; seen: boolean }>());
+  const handleUnscheduleDrop = useCallback(
+    async (block: ChronicleBlock) => {
+      if (!canUnschedule(block)) {
+        toast.error("That kind of item can't go to No day yet. Open it to change its day.");
+        return;
+      }
+      const plan = planUnschedule(block, { activities, transportation, customItems });
+      if (!plan) {
+        toast.error("Couldn't find that item. Reload the page and try again.");
+        return;
+      }
+      try {
+        await applyBulkMovePatches([plan.patch]);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Couldn't move that item to No day yet. Try again."));
+        return;
+      }
+      let undoing = false;
+      const earlier = undoToasts.current.get(block.key);
+      if (earlier) toast.dismiss(earlier.toastId);
+      const toastId = toast.success(
+        (t) => (
+          <span className="flex flex-wrap items-center gap-2">
+            <span>
+              Moved <strong>{block.title}</strong> to No day yet.
+            </span>
+            <button
+              type="button"
+              className="font-semibold underline text-primary-700 dark:text-gold"
+              onClick={() => {
+                if (undoing) return;
+                // Refused while another save runs, and then the toast stays so it can be clicked again.
+                void runExclusiveMove(async () => {
+                  undoing = true;
+                  try {
+                    await applyBulkMovePatches([plan.undo]);
+                    undoToasts.current.delete(block.key);
+                    toast.dismiss(t.id);
+                    toast.success('Put back on its day.');
+                  } catch (err) {
+                    undoing = false;
+                    toast.error(getApiErrorMessage(err, "Couldn't undo that move. Try again."));
+                  }
+                });
+              }}
+            >
+              Undo
+            </button>
+          </span>
+        ),
+        { duration: 8000 }
+      );
+      undoToasts.current.set(block.key, { toastId, seen: false });
+    },
+    [activities, transportation, customItems, applyBulkMovePatches, runExclusiveMove]
+  );
+  // An Undo only stays while the item is still where the move left it: once it is moved, scheduled,
+  // edited to a time or deleted, putting the old times back would overwrite that. It is only judged
+  // after the refetch has shown the move (`seen`), since the page can lag the save by a render.
+  useEffect(() => {
+    undoToasts.current.forEach((entry, key) => {
+      if (unscheduledBlocks.some((b) => b.key === key)) entry.seen = true;
+      else if (entry.seen) {
+        toast.dismiss(entry.toastId);
+        undoToasts.current.delete(key);
+      }
+    });
+  }, [unscheduledBlocks]);
+
   // What a screen reader hears while dragging: the item's title and the day's name, not dnd-kit's ids.
   const dragAnnouncements = useMemo<Announcements>(() => {
     const titleOf = (active: { data: { current?: unknown } }) =>
       (active.data.current as ChronicleDragData | undefined)?.block.title || 'Item';
-    const dayOf = (over: { data: { current?: unknown } } | null) => {
+    // The name of the day a drop would move the item to; null when dropping there does nothing.
+    const dayOf = (active: { data: { current?: unknown } }, over: { data: { current?: unknown } } | null) => {
+      const drag = active.data.current as ChronicleDragData | undefined;
       const day = (over?.data.current as { targetDay?: string } | undefined)?.targetDay;
-      return day ? getDayLabel(day) : null;
+      if (!drag || !day) return null;
+      if (day === BOARD_TRIAGE_TARGET) {
+        return drag.source !== 'triage' && canUnschedule(drag.block) ? 'No day yet' : null;
+      }
+      if (drag.source !== 'triage' && (!drag.fromDay || drag.fromDay === day)) return null;
+      return getDayLabel(day);
     };
     return {
       onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
       onDragOver: ({ active, over }) => {
-        const day = dayOf(over);
-        return day ? `${titleOf(active)} is over ${day}.` : `${titleOf(active)} is not over a day.`;
+        const day = dayOf(active, over);
+        if (day) return `${titleOf(active)} is over ${day}.`;
+        return over ? `${titleOf(active)} can't move there.` : `${titleOf(active)} is not over a day.`;
       },
       onDragEnd: ({ active, over }) => {
-        const day = dayOf(over);
+        const day = dayOf(active, over);
         return day ? `Dropped ${titleOf(active)} on ${day}.` : `Dropped ${titleOf(active)}. It was not moved.`;
       },
       onDragCancel: ({ active }) => `Cancelled. ${titleOf(active)} was not moved.`,
@@ -1680,70 +1950,80 @@ export default function TripChronicleView({
       const targetDay = event.over?.data.current?.targetDay as string | undefined;
       if (!dragData || !targetDay) return;
 
-      if (dragData.source === 'triage') {
-        await handleScheduleOnDay(dragData.block, targetDay);
-        return;
-      }
-
-      const { block, fromDay } = dragData;
-      if (!fromDay || fromDay === targetDay) return;
-
-      const entities = { activities, transportation, lodging, foodLogs, customItems };
-      const { patches } = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz);
-      if (patches.length === 0) {
-        toast.error("Couldn't move that item to another day.");
-        return;
-      }
-
-      const ripplePlan = buildRippleShiftPlan({
-        movedBlock: block,
-        fromDay,
-        toDay: targetDay,
-        days,
-        blocksByDay: allDayBlocks,
-        entities,
-        resolveEntityTz,
-      });
-
-      try {
-        await applyBulkMovePatches(patches);
-        if (ripplePlan) {
-          const sign = ripplePlan.deltaDays > 0 ? `+${ripplePlan.deltaDays}` : `${ripplePlan.deltaDays}`;
-          const dayWord = Math.abs(ripplePlan.deltaDays) === 1 ? 'day' : 'days';
-          toast.success(
-            (t) => (
-              <span className="flex flex-wrap items-center gap-2">
-                <span>
-                  Moved <strong>{block.title}</strong> ({sign} {dayWord}). Shift the next {ripplePlan.itemCount}{' '}
-                  {ripplePlan.itemCount === 1 ? 'item' : 'items'} too?
-                </span>
-                <button
-                  type="button"
-                  className="font-semibold underline text-primary-700 dark:text-gold"
-                  onClick={async () => {
-                    toast.dismiss(t.id);
-                    try {
-                      await applyBulkMovePatches(ripplePlan.patches);
-                      toast.success(
-                        `Shifted ${ripplePlan.itemCount} downstream ${ripplePlan.itemCount === 1 ? 'item' : 'items'} by ${sign} ${dayWord}.`
-                      );
-                    } catch (err) {
-                      toast.error(getApiErrorMessage(err, "Couldn't shift downstream items."));
-                    }
-                  }}
-                >
-                  Shift all
-                </button>
-              </span>
-            ),
-            { duration: 9000 }
-          );
-        } else {
-          toast.success(`Moved ${block.title} to ${getDayLabel(targetDay)}.`);
+      await runExclusiveMove(async () => {
+        if (dragData.source === 'triage') {
+          if (targetDay === BOARD_TRIAGE_TARGET) return;
+          await handleScheduleOnDay(dragData.block, targetDay);
+          return;
         }
-      } catch (err) {
-        toast.error(getApiErrorMessage(err, "Couldn't move that item. Try again."));
-      }
+
+        const { block, fromDay } = dragData;
+        if (targetDay === BOARD_TRIAGE_TARGET) {
+          await handleUnscheduleDrop(block);
+          return;
+        }
+        if (!fromDay || fromDay === targetDay) return;
+
+        const entities = { activities, transportation, lodging, foodLogs, customItems };
+        const { patches } = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz);
+        if (patches.length === 0) {
+          toast.error("Couldn't move that item to another day.");
+          return;
+        }
+
+        const ripplePlan = buildRippleShiftPlan({
+          movedBlock: block,
+          fromDay,
+          toDay: targetDay,
+          days,
+          blocksByDay: allDayBlocks,
+          entities,
+          resolveEntityTz,
+        });
+
+        try {
+          await applyBulkMovePatches(patches);
+          if (ripplePlan) {
+            const sign = ripplePlan.deltaDays > 0 ? `+${ripplePlan.deltaDays}` : `${ripplePlan.deltaDays}`;
+            const dayWord = Math.abs(ripplePlan.deltaDays) === 1 ? 'day' : 'days';
+            toast.success(
+              (t) => (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>
+                    Moved <strong>{block.title}</strong> ({sign} {dayWord}). Shift the next {ripplePlan.itemCount}{' '}
+                    {ripplePlan.itemCount === 1 ? 'item' : 'items'} too?
+                  </span>
+                  <button
+                    type="button"
+                    className="font-semibold underline text-primary-700 dark:text-gold"
+                    onClick={() =>
+                      // Refused while another save runs, and then the toast stays so it can be clicked again.
+                      void runExclusiveMove(async () => {
+                        toast.dismiss(t.id);
+                        try {
+                          await applyBulkMovePatches(ripplePlan.patches);
+                          toast.success(
+                            `Shifted ${ripplePlan.itemCount} downstream ${ripplePlan.itemCount === 1 ? 'item' : 'items'} by ${sign} ${dayWord}.`
+                          );
+                        } catch (err) {
+                          toast.error(getApiErrorMessage(err, "Couldn't shift downstream items."));
+                        }
+                      })
+                    }
+                  >
+                    Shift all
+                  </button>
+                </span>
+              ),
+              { duration: 9000 }
+            );
+          } else {
+            toast.success(`Moved ${block.title} to ${getDayLabel(targetDay)}.`);
+          }
+        } catch (err) {
+          toast.error(getApiErrorMessage(err, "Couldn't move that item. Try again."));
+        }
+      }, true);
     },
     [
       activities,
@@ -1756,6 +2036,8 @@ export default function TripChronicleView({
       resolveEntityTz,
       applyBulkMovePatches,
       handleScheduleOnDay,
+      handleUnscheduleDrop,
+      runExclusiveMove,
       getDayLabel,
     ]
   );
@@ -1871,6 +2153,17 @@ export default function TripChronicleView({
     );
   };
 
+  // The "After sunset" note for a block on the day it is filed under, with that day's weather and
+  // zone. The Board's dialog can show an item from any day, so the day is passed, not assumed.
+  const afterSunsetFor = (block: ChronicleBlock, day: string) =>
+    checkAfterSunset(
+      block,
+      weatherByDay[day],
+      tripTimezone,
+      day,
+      resolveDayZone(allDayBlocks.get(day) ?? (day === selectedDay ? dayBlocks : []), tripTimezone)
+    );
+
   const renderInspector = (
     block: ChronicleBlock | null,
     slot: 'side' | 'inline' = 'side',
@@ -1883,18 +2176,7 @@ export default function TripChronicleView({
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
       openingCheck={block ? openingCheckFor(block) : undefined}
-      afterSunsetWarning={
-        block
-          ? // The row's day: the one the block is filed under, not the day its instant falls on in the trip's zone.
-            checkAfterSunset(
-              block,
-              weatherByDay[selectedDay],
-              tripTimezone,
-              selectedDay,
-              resolveDayZone(allDayBlocks.get(selectedDay) ?? dayBlocks, tripTimezone)
-            )
-          : undefined
-      }
+      afterSunsetWarning={block ? afterSunsetFor(block, selectedDay) : undefined}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}
@@ -2175,8 +2457,7 @@ export default function TripChronicleView({
     />
   );
 
-  // The whole-trip view shows every day, so its button names none of them.
-  const addLabel = viewMode === 'trip' ? 'Add to trip' : selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
+  const addLabel = addsToWholeTrip ? 'Add to trip' : selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
   // The day the form starts on when it was opened for the whole trip: today during the trip, else its first day.
   const wholeTripAddDay =
     (todayInTrip ? todayKey : days.find((d) => dayInfo(d).position === 'in-trip')) ?? selectedDay;
@@ -2194,7 +2475,7 @@ export default function TripChronicleView({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: the page's view switch (desktop), phase, Day / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
+      {/* Toolbar: the page's view switch (desktop), phase, Day / Board / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
       <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3">
         {/* A phone has its own switch below, with the phase panel and the map in it */}
         <div className="hidden lg:block">
@@ -2214,12 +2495,12 @@ export default function TripChronicleView({
         />
         {isDaysView && (
           <div className="hidden lg:block">
-            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
+            <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} showBoard />
           </div>
         )}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {isDaysView && phase === 'plan' && viewMode === 'day' && visibleBlocks.length > 0 && (
+          {isDaysView && phase === 'plan' && shownMode === 'day' && visibleBlocks.length > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -2315,7 +2596,7 @@ export default function TripChronicleView({
 
       {/* Phone: Day / Whole trip and the surface switch */}
       <div className="space-y-2.5 lg:hidden">
-        {days.length > 0 && isDaysView && <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />}
+        {days.length > 0 && isDaysView && <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} />}
         {/* Seven options do not fit across 375px, so this control scrolls sideways (see SegmentedControl) */}
         <SegmentedControl
           ariaLabel="Show on this screen"
@@ -2367,7 +2648,7 @@ export default function TripChronicleView({
       <div
         className={`sticky z-20 -mx-1 flex items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP}`}
       >
-        {days.length > 0 && isDaysView && viewMode === 'day' && (
+        {days.length > 0 && isDaysView && shownMode === 'day' && (
           <div className="panel-tight flex min-w-0 flex-1 items-center justify-between gap-1 !p-1.5">
             <button
               type="button"
@@ -2411,13 +2692,14 @@ export default function TripChronicleView({
       {/* Main 3-pane workspace */}
       <DndContext
         sensors={dndSensors}
+        collisionDetection={isBoardView ? boardCollisionDetection : rectIntersection}
         accessibility={{ announcements: dragAnnouncements }}
         onDragStart={handleChronicleDragStart}
         onDragEnd={handleChronicleDragEnd}
       >
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* LEFT PANE: the day list + the phase's card (desktop). Days and Places only: the other views use the full width. */}
-        {!isFullWidthView && (
+        {/* LEFT PANE: the day list + the phase's card (desktop). Hidden in full-width and Board views. */}
+        {!isFullWidthView && !isBoardView && (
           <aside
             aria-label="Days and trip essentials"
             className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
@@ -2440,7 +2722,7 @@ export default function TripChronicleView({
                   onSelect={(d) => {
                     if (!isDaysView) {
                       updateUrl({ day: d, item: null, view: null, place: null, section: null });
-                      setSelectedKey(null);
+                      clearSelectedKey();
                     } else {
                       requestDay(d);
                     }
@@ -2515,11 +2797,13 @@ export default function TripChronicleView({
           </section>
         )}
 
-        {/* CENTER PANE: the stream */}
+        {/* CENTER PANE: the stream or full-width Board */}
         {isDaysView && (
           <section
             aria-labelledby="chronicle-stream-heading"
-            className={`min-w-0 space-y-3.5 lg:col-span-5 ${mobileSurface !== 'stream' ? 'hidden lg:block' : ''}`}
+            className={`min-w-0 space-y-3.5 ${isBoardView ? 'lg:col-span-12' : 'lg:col-span-5'} ${
+              mobileSurface !== 'stream' ? 'hidden lg:block' : ''
+            }`}
           >
             <h2
               id="chronicle-stream-heading"
@@ -2527,10 +2811,14 @@ export default function TripChronicleView({
               tabIndex={-1}
               className="sr-only focus:not-sr-only focus:text-sm focus:font-semibold focus:outline-none"
             >
-              {viewMode === 'trip' ? 'Whole trip' : `${activeDayLabel}, ${formatDateOnly(selectedDay)}`}
+              {isBoardView
+                ? 'Trip board'
+                : shownMode === 'trip'
+                  ? 'Whole trip'
+                  : `${activeDayLabel}, ${formatDateOnly(selectedDay)}`}
             </h2>
             {/* Phase hero */}
-            {viewMode === 'day' && phase === 'go' && (
+            {shownMode === 'day' && phase === 'go' && (
               <GoHeroCard
                 eyebrow={`${selectedDay === todayKey ? 'Today' : activeDayLabel} · ${formatDateOnly(selectedDay)}`}
                 isToday={selectedDay === todayKey}
@@ -2540,7 +2828,7 @@ export default function TripChronicleView({
               />
             )}
 
-            {viewMode === 'day' && phase === 'relive' && (
+            {shownMode === 'day' && phase === 'relive' && (
               <>
                 <DayDraftPanel tripId={trip.id} dayKey={selectedDay}>
                   <span className="eyebrow text-primary-700 dark:text-gold">
@@ -2559,7 +2847,7 @@ export default function TripChronicleView({
             )}
 
             {/* Plan has no hero card: the day's weather gets its own slim header */}
-            {viewMode === 'day' && phase === 'plan' && hasWeatherTemperature(weatherByDay[selectedDay]) && (
+            {shownMode === 'day' && phase === 'plan' && hasWeatherTemperature(weatherByDay[selectedDay]) && (
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <span className="eyebrow min-w-0 truncate text-primary-700 dark:text-gold">
                   {activeDayLabel} · {formatDateOnly(selectedDay)}
@@ -2569,7 +2857,7 @@ export default function TripChronicleView({
             )}
 
             {/* Day pacing meter in Plan phase */}
-            {viewMode === 'day' && phase === 'plan' && <ChroniclePacingBar pacing={dayPacing} />}
+            {shownMode === 'day' && phase === 'plan' && <ChroniclePacingBar pacing={dayPacing} />}
 
             {/* Weather-aware Plan B swap suggestion. See daySwapSuggestions for how it and the rain notice share a day. */}
             {weatherSwapSuggestion && (
@@ -2607,7 +2895,7 @@ export default function TripChronicleView({
 
             {/* Lens filter */}
             <ChronicleLensFilter
-              blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
+              blocks={boardLensBlocks}
               activeLens={lens}
               onChange={handleChangeLens}
             />
@@ -2626,8 +2914,40 @@ export default function TripChronicleView({
               </div>
             )}
 
-            {/* Stream */}
-            {viewMode === 'trip' ? (
+            {/* Stream / Board */}
+            {isBoardView ? (
+              <ChronicleBoardView
+                days={days}
+                blocksByDay={tripVisibleByDay}
+                allBlocksByDay={allDayBlocks}
+                overlapsByDay={tripOverlapsByDay}
+                unscheduled={boardUnscheduled}
+                totalUnscheduledCount={unscheduledBlocks.length}
+                summaries={dayRailSummaries}
+                weatherByDay={weatherByDay}
+                todayKey={todayKey}
+                selectedBlock={boardSelected}
+                displayCurrency={displayCurrency}
+                canEdit={canEditTrip}
+                dragEnabled={dragToDayEnabled}
+                activeDrag={activeDrag}
+                tripTimezone={tripTimezone}
+                homeTimezone={homeTimeZone}
+                dataPending={!dataReady}
+                getDayLabel={getDayLabel}
+                getDayAddLabel={(day) => tripDayAddLabel(dayInfo(day))}
+                onInspectBlock={(day, block) => setBoardInspector({ day, key: block.key })}
+                onOpenDay={(day) => {
+                  setViewMode('day');
+                  requestDay(day);
+                }}
+                onAddToDay={(day) => {
+                  setSelectedDay(day);
+                  openComposer('activity', { dayChosen: true });
+                }}
+                onAddNoDay={() => openComposer('activity', { noDay: true, dayChosen: true })}
+              />
+            ) : shownMode === 'trip' ? (
               <ChronicleTripStream
                 days={days}
                 blocksByDay={tripVisibleByDay}
@@ -2718,7 +3038,7 @@ export default function TripChronicleView({
         )}
 
         {/* RIGHT PANE: the side panel (desktop) and the phone's map surface */}
-        {isDaysView && (
+        {isDaysView && !isBoardView && (
           <aside
             aria-label="Details, map, spend and checklists"
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
@@ -2776,6 +3096,33 @@ export default function TripChronicleView({
         )}
       </DragOverlay>
       </DndContext>
+
+      {/* Board view item details. Stays mounted until closed, whatever the window width, so unsaved edits are never dropped. */}
+      {boardInspected && (
+        <Modal
+          isOpen
+          onClose={() => void closeBoardInspector()}
+          title={boardInspected.day === null ? unscheduledTitle(boardInspected.block) : boardInspected.block.title}
+          icon={CHRONICLE_TYPES[boardInspected.block.entityType].icon}
+          maxWidth="lg"
+        >
+          <ChronicleInspector
+            tripId={trip.id}
+            block={boardInspected.block}
+            dayKey={boardInspected.day ?? selectedDay}
+            defaultCurrency={displayCurrency}
+            tripTimezone={tripTimezone}
+            openingCheck={openingCheckFor(boardInspected.block)}
+            afterSunsetWarning={boardInspected.day === null ? undefined : afterSunsetFor(boardInspected.block, boardInspected.day)}
+            onDirtyChange={setBoardDirty}
+            headingLevel={3}
+            onDeleted={() => {
+              setBoardDirty(false);
+              setBoardInspector(null);
+            }}
+          />
+        </Modal>
+      )}
 
       {/* Tells screen readers which item Details now shows */}
       <div aria-live="polite" className="sr-only">
@@ -2874,7 +3221,7 @@ export default function TripChronicleView({
           tripTitle={trip.title}
           tripTimezone={tripTimezone}
           days={screenPrintDays}
-          unscheduled={viewMode === 'trip' ? unscheduledBlocks : undefined}
+          unscheduled={shownMode === 'trip' || shownMode === 'board' ? unscheduledBlocks : undefined}
           defaultCurrency={displayCurrency}
         />
       )}

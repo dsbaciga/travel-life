@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ChronicleBlock } from '../dayChronicle';
-import { planScheduleOnDay } from '../chronicleSchedule';
+import { canUnschedule, planScheduleOnDay, planUnschedule } from '../chronicleSchedule';
 
 function block(
   entityType: ChronicleBlock['entityType'],
@@ -85,5 +85,85 @@ describe('planScheduleOnDay', () => {
 
   it('has no plan for a stay, which always has a day', () => {
     expect(planScheduleOnDay(block('lodging'), '2026-10-14')).toBeNull();
+  });
+});
+
+describe('canUnschedule', () => {
+  it('allows activities, custom items and transport only', () => {
+    expect(canUnschedule(block('activity'))).toBe(true);
+    expect(canUnschedule(block('custom'))).toBe(true);
+    expect(canUnschedule(block('transportation'))).toBe(true);
+    for (const kind of ['food', 'journal', 'expense', 'lodging'] as const) {
+      expect(canUnschedule(block(kind))).toBe(false);
+    }
+  });
+});
+
+describe('planUnschedule', () => {
+  const entities = {
+    activities: [
+      { id: 1, startTime: '2026-10-13T15:00:00.000Z', endTime: null, allDay: true },
+      { id: 2, startTime: '2026-10-13T01:00:00.000Z', endTime: '2026-10-13T03:00:00.000Z', allDay: false },
+    ],
+    customItems: [{ id: 1, startTime: '2026-10-14T00:00:00.000Z', endTime: null, allDay: true }],
+    transportation: [
+      { id: 1, departureTime: '2026-10-13T09:00:00.000Z', arrivalTime: '2026-10-13T11:00:00.000Z' },
+      { id: 2, departureTime: '2026-10-13T09:00:00.000Z', arrivalTime: null },
+    ],
+  } as unknown as Parameters<typeof planUnschedule>[1];
+
+  it('clears the times and the all-day flag of an activity, and undoes to the exact values', () => {
+    const plan = planUnschedule(block('activity'), entities);
+    expect(plan?.patch).toEqual({
+      kind: 'activity',
+      id: 1,
+      data: { startTime: null, endTime: null, allDay: false },
+    });
+    expect(plan?.undo).toEqual({
+      kind: 'activity',
+      id: 1,
+      data: { startTime: '2026-10-13T15:00:00.000Z', endTime: null, allDay: true },
+    });
+  });
+
+  it('restores a timed activity with its end', () => {
+    const plan = planUnschedule({ ...block('activity'), entityId: 2 }, entities);
+    expect(plan?.undo).toEqual({
+      kind: 'activity',
+      id: 2,
+      data: { startTime: '2026-10-13T01:00:00.000Z', endTime: '2026-10-13T03:00:00.000Z', allDay: false },
+    });
+  });
+
+  it('plans a custom item', () => {
+    const plan = planUnschedule(block('custom'), entities);
+    expect(plan?.patch).toMatchObject({ kind: 'custom', data: { startTime: null, endTime: null, allDay: false } });
+    expect(plan?.undo).toMatchObject({ kind: 'custom', data: { allDay: true } });
+  });
+
+  it('clears departure and arrival of transport and keeps a null arrival on undo', () => {
+    const plan = planUnschedule({ ...block('transportation'), entityId: 2 }, entities);
+    expect(plan?.patch).toEqual({
+      kind: 'transportation',
+      id: 2,
+      data: { departureTime: null, arrivalTime: null },
+    });
+    expect(plan?.undo).toEqual({
+      kind: 'transportation',
+      id: 2,
+      data: { departureTime: '2026-10-13T09:00:00.000Z', arrivalTime: null },
+    });
+  });
+
+  it('refuses kinds that hold only a date', () => {
+    for (const kind of ['food', 'journal', 'expense', 'lodging'] as const) {
+      expect(planUnschedule(block(kind), entities)).toBeNull();
+    }
+  });
+
+  it('returns null when the item is not loaded', () => {
+    expect(planUnschedule({ ...block('activity'), entityId: 99 }, entities)).toBeNull();
+    expect(planUnschedule({ ...block('transportation'), entityId: 99 }, entities)).toBeNull();
+    expect(planUnschedule({ ...block('custom'), entityId: 99 }, entities)).toBeNull();
   });
 });

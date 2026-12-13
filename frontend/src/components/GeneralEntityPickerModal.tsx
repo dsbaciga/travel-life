@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import type { EntityType } from '../types/entityLink';
 import { ENTITY_TYPE_CONFIG, LINKABLE_ENTITY_TYPES } from '../lib/entityConfig';
 import { useEntityFetcher, useEntityFilter } from '../hooks/useEntityFetcher';
@@ -9,6 +9,7 @@ import { getAccessToken } from '../lib/axios';
 import toast from 'react-hot-toast';
 import Icon from './ui/Icon';
 import { getApiErrorMessage } from '../lib/errors';
+import { pushModal, popModal, isTopModal } from '../utils/modalStack';
 
 // Threshold for showing search bar
 const SEARCH_THRESHOLD = 5;
@@ -42,12 +43,17 @@ export default function GeneralEntityPickerModal({
   const invalidateEntityLinks = useInvalidateEntityLinks();
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const modalStackIdRef = useRef<number | null>(null);
   const blobUrlsRef = useRef<string[]>([]);
 
-  // Handle keyboard events including focus trap
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+  // Handle keyboard events including focus trap. Only the topmost dialog responds.
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (!isTopModal(modalStackIdRef.current)) return;
+
     // Escape to close
     if (e.key === 'Escape') {
+      // Another listener on document may still run for this event; it must not also close
+      e.stopImmediatePropagation();
       onClose();
       return;
     }
@@ -68,29 +74,38 @@ export default function GeneralEntityPickerModal({
         firstElement.focus();
       }
     }
-  }, [onClose]);
-
-  // Focus management and keyboard handling
+  };
+  const handleKeyDownRef = useRef(handleKeyDown);
   useEffect(() => {
+    handleKeyDownRef.current = handleKeyDown;
+  });
+
+  // Register once per mount: the dialog is only rendered while open, and the stack owns the scroll lock.
+  useEffect(() => {
+    const modalId = pushModal();
+    modalStackIdRef.current = modalId;
+
     // Store the currently focused element to restore later
     triggerElementRef.current = document.activeElement as HTMLElement;
 
     // Focus the first focusable element
-    setTimeout(() => {
+    const focusTimer = setTimeout(() => {
       const firstFocusable = modalRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       firstFocusable?.focus();
     }, 0);
 
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
+    const listener = (e: KeyboardEvent) => handleKeyDownRef.current(e);
+    document.addEventListener('keydown', listener);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      clearTimeout(focusTimer);
+      document.removeEventListener('keydown', listener);
+      popModal(modalId);
+      modalStackIdRef.current = null;
       // Return focus to the trigger element
       triggerElementRef.current?.focus();
     };
-  }, [handleKeyDown]);
+  }, []);
 
   // Use shared hook for entity fetching (with pagination support for photos)
   const { entities, loading, loadingMore, hasMore, total, loadMore } = useEntityFetcher(tripId, selectedType);

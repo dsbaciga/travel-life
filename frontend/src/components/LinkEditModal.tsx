@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Icon from './ui/Icon';
 import { useMutation } from '@tanstack/react-query';
 import entityLinkService from '../services/entityLink.service';
@@ -12,6 +12,7 @@ import {
 } from '../lib/entityConfig';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '../lib/errors';
+import { pushModal, popModal, isTopModal } from '../utils/modalStack';
 
 /** Selector for all focusable elements within a modal */
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -34,11 +35,16 @@ export default function LinkEditModal({
   const invalidateEntityLinks = useInvalidateEntityLinks();
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const modalStackIdRef = useRef<number | null>(null);
 
-  // Handle keyboard events including focus trap
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+  // Handle keyboard events including focus trap. Only the topmost dialog responds.
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (!isTopModal(modalStackIdRef.current)) return;
+
     // Escape to close
     if (e.key === 'Escape') {
+      // Another listener on document may still run for this event; it must not also close
+      e.stopImmediatePropagation();
       onClose();
       return;
     }
@@ -59,29 +65,38 @@ export default function LinkEditModal({
         firstElement.focus();
       }
     }
-  }, [onClose]);
-
-  // Focus management and keyboard handling
+  };
+  const handleKeyDownRef = useRef(handleKeyDown);
   useEffect(() => {
+    handleKeyDownRef.current = handleKeyDown;
+  });
+
+  // Register once per mount: the dialog is only rendered while open, and the stack owns the scroll lock.
+  useEffect(() => {
+    const modalId = pushModal();
+    modalStackIdRef.current = modalId;
+
     // Store the currently focused element to restore later
     triggerElementRef.current = document.activeElement as HTMLElement;
 
     // Focus the first focusable input (the select dropdown)
-    setTimeout(() => {
+    const focusTimer = setTimeout(() => {
       const firstInput = modalRef.current?.querySelector<HTMLElement>('select, input, textarea');
       firstInput?.focus();
     }, 0);
 
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
+    const listener = (e: KeyboardEvent) => handleKeyDownRef.current(e);
+    document.addEventListener('keydown', listener);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      clearTimeout(focusTimer);
+      document.removeEventListener('keydown', listener);
+      popModal(modalId);
+      modalStackIdRef.current = null;
       // Return focus to the trigger element
       triggerElementRef.current?.focus();
     };
-  }, [handleKeyDown]);
+  }, []);
 
   const updateMutation = useMutation({
     mutationFn: () =>

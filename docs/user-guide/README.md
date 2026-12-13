@@ -291,7 +291,7 @@ The day-by-day view of a trip is the **Days** view, described under [Trip Page a
 ### Viewing a trip over time
 
 1. Open a trip and stay on **Days**
-2. Pick a day in the day list, or choose **Whole trip** to see every day under its own heading
+2. Pick a day in the day list, or choose **Whole trip** to see every day under its own heading, or **Board** (on a wide screen) to see the days side by side
 
 ### Dual Timezone Display
 
@@ -441,7 +441,7 @@ tags, checklists and jet lag calculator, and a **More trip actions** menu.
   no time of day are grouped under **Also today**. Days are numbered from the trip's first day; a day
   outside the trip's dates is **Before the trip** or **After the trip**. **Places** shows places
   grouped by city.
-- **Day or Trip.** Show one day, or the whole trip with every day under its own heading.
+- **Day, Board or Whole trip.** Show one day, or the whole trip with every day under its own heading, or on a wide screen a **Board** with the days side by side and a **No day yet** column on the left. On the Board, in any phase, drag an item to another day, or onto **No day yet** to take it off its day (activities, custom items and travel only), then use Undo if needed. Click a card to open its details over the board. Printing from the Board prints the whole trip.
 - **Details.** Click a row to open **Details**: the item's fields, editable in place. On a phone
   it opens under the row. If you click another item with unsaved edits, you are asked before they
   are discarded.
