@@ -132,7 +132,7 @@ import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 import { friendlyZoneLabel } from './chronicleOptions';
-import WeatherRefreshButton from './WeatherRefreshButton';
+import DayWeather from './DayWeather';
 import { useShowHomeTime } from './useShowHomeTime';
 import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
@@ -2393,9 +2393,6 @@ export default function TripChronicleView({
               Photo timeline
             </button>
           </div>
-          <div className="flex justify-end border-t border-gray-100 pt-2 dark:border-dusk-700">
-            <WeatherRefreshButton tripId={trip.id} />
-          </div>
         </div>
       </div>
     );
@@ -2834,7 +2831,7 @@ export default function TripChronicleView({
                   <span className="eyebrow text-primary-700 dark:text-gold">
                     {activeDayLabel} · {formatDateOnly(selectedDay)}
                   </span>
-                  <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+                  <DayWeather tripId={trip.id} weather={weatherByDay[selectedDay]} />
                 </DayDraftPanel>
 
                 <DayPhotoStrip
@@ -2852,7 +2849,7 @@ export default function TripChronicleView({
                 <span className="eyebrow min-w-0 truncate text-primary-700 dark:text-gold">
                   {activeDayLabel} · {formatDateOnly(selectedDay)}
                 </span>
-                <ChronicleWeatherChip weather={weatherByDay[selectedDay]} />
+                <DayWeather tripId={trip.id} weather={weatherByDay[selectedDay]} />
               </div>
             )}
 
