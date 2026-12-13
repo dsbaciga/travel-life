@@ -4,7 +4,6 @@ import Icon from "./ui/Icon";
 interface DietaryTagSelectorProps {
   selectedTags: string[];
   onChange: (tags: string[]) => void;
-  showLabels?: boolean;
   className?: string;
   compact?: boolean;
   id?: string;
@@ -14,12 +13,11 @@ interface DietaryTagSelectorProps {
 
 /**
  * Multi-select component for dietary tags.
- * Displays a grid of checkbox items showing icon + label.
+ * Displays a grid of checkbox items showing each label.
  */
 export default function DietaryTagSelector({
   selectedTags,
   onChange,
-  showLabels = true,
   className = "",
   compact = false,
   id,
@@ -107,18 +105,15 @@ export default function DietaryTagSelector({
                 onChange={() => toggleTag(tag.id)}
                 className="sr-only"
               />
-              <Icon name={tag.icon} />
-              {showLabels && (
-                <span
-                  className={`text-sm truncate ${
-                    isSelected
-                      ? "text-primary-800 dark:text-gold font-medium"
-                      : "text-gray-700 dark:text-dusk-300"
-                  }`}
-                >
-                  {tag.label}
-                </span>
-              )}
+              <span
+                className={`text-sm truncate ${
+                  isSelected
+                    ? "text-primary-800 dark:text-gold font-medium"
+                    : "text-gray-700 dark:text-dusk-300"
+                }`}
+              >
+                {tag.label}
+              </span>
               {isSelected && (
                 <span className="ml-auto text-primary-600 dark:text-gold">
                   <Icon name="check" size={16} />

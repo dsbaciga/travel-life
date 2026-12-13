@@ -1,5 +1,5 @@
 import { haversineMeters } from './_shared/vendored/geo';
-import routingService from './routing.service';
+import routingService, { isRoutingConfigured, type RoutingContext } from './routing.service';
 import travelTimeService from './travelTime.service';
 import { verifyTripAccessWithPermission } from './_shared/tripAccess';
 import { FLIGHT_LEG_THRESHOLD_KM } from '../types/tripStop.types';
@@ -61,16 +61,16 @@ function estimate(from: LatLng, to: LatLng, mode: 'walk' | 'drive', km: number):
   };
 }
 
-async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean, userId: number): Promise<TravelTimeResult> {
+async function timeOnePair(from: LatLng, to: LatLng, routing: RoutingContext): Promise<TravelTimeResult> {
   const km = haversineMeters(from, to) / 1000;
   const mode = km <= WALK_MAX_KM ? 'walk' : 'drive';
   if (km < SAME_PLACE_KM) return { mode: 'walk', distanceKm: km, durationMinutes: 0, source: 'route' };
   // A flight-length hop has no sensible road time.
   if (km >= FLIGHT_LEG_THRESHOLD_KM) return { mode, distanceKm: km, durationMinutes: null, source: 'estimate' };
-  if (!canRoute) return estimate(from, to, mode, km);
+  if (!isRoutingConfigured(routing)) return estimate(from, to, mode, km);
   try {
     const route = await withRoutingSlot(() =>
-      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car', userId)
+      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car', routing)
     );
     if (route.source !== 'route') return estimate(from, to, mode, km);
     return { mode, distanceKm: route.distance, durationMinutes: route.duration, source: 'route' };
@@ -88,9 +88,10 @@ class DayTravelTimeService {
    */
   async getTravelTimes(userId: number, tripId: number, body: TravelTimesBody): Promise<{ results: TravelTimeResult[] }> {
     await verifyTripAccessWithPermission(userId, tripId, 'view');
-    const canRoute = await routingService.hasRoutingConfiguredForUser(userId);
+    // The trip owner's settings pick the provider and key, once for the whole batch.
+    const routing = await routingService.getRoutingContextForTrip(tripId);
     const results = await mapWithConcurrency(body.pairs, CONCURRENCY, ({ from, to }) =>
-      timeOnePair(from, to, canRoute, userId)
+      timeOnePair(from, to, routing)
     );
     return { results };
   }

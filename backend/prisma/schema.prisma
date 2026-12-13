@@ -112,14 +112,14 @@ model UserPreferences {
   linkIngestSenders        Json    @default("[]") @map("link_ingest_senders")
   useCustomMapStyle        Boolean @default(true) @map("use_custom_map_style")
   // Google Maps provider toggles (each independently opt-in once googleMapsApiKey is saved).
-  // CHECK constraints in migration 20261213000000_add_google_integrations.
+  // CHECK constraints in migration 20261213010000_add_google_integrations.
   mapProvider              String  @default("openstreetmap") @map("map_provider") @db.VarChar(30) // 'openstreetmap' | 'google'
   googleMapType            String  @default("roadmap") @map("google_map_type") @db.VarChar(20) // 'roadmap' | 'satellite' | 'terrain' | 'hybrid'
   geocodingProvider        String  @default("nominatim") @map("geocoding_provider") @db.VarChar(30) // 'nominatim' | 'google'
   routingProvider          String  @default("openrouteservice") @map("routing_provider") @db.VarChar(30) // 'openrouteservice' | 'google'
   // Home currency (ISO 4217) that mixed-currency budget totals are reported in.
   // Null means "no home currency chosen" — totals fall back to the trip's
-  // budgetCurrency, then to the most common currency among the costed items.
+  // budgetCurrency, its defaultCurrency, then to the most common currency among the costed items.
   baseCurrency             String? @map("base_currency") @db.VarChar(3)
   // Which external maps/rideshare app the "Directions" deep links open by
   // default (apple | google | citymapper | uber | lyft). Null = no preference,
@@ -166,6 +166,9 @@ model Trip {
   seriesOrder             Int?      @map("series_order")
   budget                  Decimal?  @db.Decimal(12, 2)
   budgetCurrency          String?   @map("budget_currency") @db.VarChar(3)
+  // Currency (ISO 4217) new costs on this trip start in. Separate from budgetCurrency, which is
+  // what the budget AMOUNT is in: changing this must never re-denominate the budget.
+  defaultCurrency         String?   @map("default_currency") @db.VarChar(3)
   // ISO 3166-1 alpha-2 for the trip's destination country. Null means "derive it
   // from the trip's locations": there is no other structured country anywhere in
   // the schema, so the client infers one from the free text in Location.address.
@@ -512,7 +515,7 @@ model Photo {
   tripId        Int       @map("trip_id")
   // The place the photo was taken at (a Location of the same trip). Null when it has none.
   locationId    Int?      @map("location_id")
-  source         String  @default("local") @db.VarChar(50) // 'local', 'immich', or 'google_photos'. CHECK photos_source_check (updated in 20261213000000_add_google_integrations)
+  source         String  @default("local") @db.VarChar(50) // 'local', 'immich', or 'google_photos'. CHECK photos_source_check (updated in 20261213010000_add_google_integrations)
   mediaType      String  @default("image") @map("media_type") @db.VarChar(20) // 'image' or 'video'. CHECK photos_media_type_check (migration 20261126000000_add_vocabulary_checks)
   immichAssetId  String? @map("immich_asset_id") @db.VarChar(255)
   googlePhotosId String? @map("google_photos_id") @db.VarChar(255)

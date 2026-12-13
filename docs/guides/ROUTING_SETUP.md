@@ -33,6 +33,11 @@ Travel Life uses OpenRouteService to calculate accurate road distances for car, 
 
 ### Step 2: Configure Your Installation
 
+There are two places for the key:
+
+- **Your own key:** paste it in **Settings > Integrations > OpenRouteService**. It is used for every trip you own, including when a collaborator opens it, and needs no restart.
+- **The server's key:** set `OPENROUTESERVICE_API_KEY` as described below. It is used for trips whose owner has not saved a key.
+
 #### For Development (docker-compose.yml)
 
 1. Open the `.env` file in the project root (or create it if it doesn't exist)
@@ -141,6 +146,7 @@ To minimize API calls and improve performance:
 - Cache matches routes within ~100 meters tolerance
 - Subsequent trips on the same route use cached data
 - No API calls needed for cached routes
+- The cache is shared by all users, whichever key fetched the route
 
 ### Fallback Behavior
 
@@ -155,9 +161,9 @@ If the OpenRouteService API is unavailable (network error, rate limit, invalid k
 
 ### "No API key configured" in logs
 
-**Problem:** Backend logs show: `[Routing Service] No API key configured, using Haversine formula`
+**Problem:** Backend logs show: `[Routing Service] No API key configured (in the trip owner's settings or OPENROUTESERVICE_API_KEY), using Haversine formula`
 
-**Solution:**
+**Solution:** the trip's owner can add their own key in Settings > Integrations, or set the server's key:
 1. Verify the API key is in your `.env` file
 2. Ensure the `.env` file is in the correct location:
    - Development: `/path/to/travel-life/.env`

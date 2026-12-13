@@ -10,6 +10,8 @@
  * - DTT-006: The body schema caps the batch and validates coordinates
  * - DTT-007: Estimates use the health check's speeds and the tight threshold is shared
  * - DTT-008: Routing calls are capped across concurrent requests
+ * - DTT-009: The trip owner's own key is used, also when the server has none
+ * - DTT-010: A Google-only owner routes with the owner's Google key, never the viewer's; ORS-only and neither still behave
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -17,7 +19,12 @@ import { AppError } from '../../errors/errors';
 
 jest.mock('@prisma/client', () => ({ Prisma: { Decimal: class {}, JsonNull: null } }));
 
-const mockPrisma = { routeCache: { findFirst: jest.fn(), upsert: jest.fn() } };
+const mockPrisma = {
+  routeCache: { findFirst: jest.fn(), upsert: jest.fn() },
+  trip: { findUnique: jest.fn() },
+  userIntegrations: { findUnique: jest.fn() },
+  userPreferences: { findUnique: jest.fn() },
+};
 jest.mock('../../config/database', () => ({ __esModule: true, default: mockPrisma }));
 
 const mockVerifyTrip = jest.fn();
@@ -83,6 +90,9 @@ describe('DayTravelTimeService.getTravelTimes', () => {
     mockVerifyTrip.mockResolvedValue(undefined);
     mockPrisma.routeCache.findFirst.mockResolvedValue(null);
     mockPrisma.routeCache.upsert.mockResolvedValue({});
+    mockPrisma.trip.findUnique.mockResolvedValue({ userId: 1 });
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: null });
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'openrouteservice' });
   });
 
   it('DTT-001: walks short hops and drives long ones, using routed durations', async () => {
@@ -113,6 +123,51 @@ describe('DayTravelTimeService.getTravelTimes', () => {
     expect(results[0].source).toBe('estimate');
     expect(results[0].mode).toBe('drive');
     expect(results[0].durationMinutes).toBeGreaterThan(0);
+  });
+
+  it("DTT-009: routes with the trip owner's key, not the viewer's, when the server has none", async () => {
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: 'owner-key' });
+    mockAxios.post.mockResolvedValue(orsResponse(6000, 900));
+
+    const { results } = await loadService(undefined).getTravelTimes(5, 10, {
+      pairs: [{ from: ORIGIN, to: FAR }],
+    });
+
+    expect(results[0].source).toBe('route');
+    expect(mockPrisma.userIntegrations.findUnique).toHaveBeenCalledWith({ where: { userId: 1 } });
+    expect(mockAxios.post.mock.calls[0][2]).toMatchObject({ headers: { Authorization: 'owner-key' } });
+  });
+
+  it("DTT-010: a Google-only owner routes with the owner's Google key, never the viewer's", async () => {
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+      openrouteserviceApiKey: null,
+      googleMapsApiKey: 'owner-google-key',
+    });
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'google' });
+    mockAxios.post.mockResolvedValue({
+      status: 200,
+      data: { routes: [{ distanceMeters: 6000, duration: '900s' }] },
+    });
+
+    const { results } = await loadService(undefined).getTravelTimes(5, 10, {
+      pairs: [{ from: ORIGIN, to: FAR }],
+    });
+
+    expect(results[0]).toMatchObject({ source: 'route', durationMinutes: 15 });
+    expect(mockAxios.post.mock.calls[0][2]).toMatchObject({ headers: { 'X-Goog-Api-Key': 'owner-google-key' } });
+    for (const call of [...mockPrisma.userIntegrations.findUnique.mock.calls, ...mockPrisma.userPreferences.findUnique.mock.calls]) {
+      expect(call[0]).toEqual({ where: { userId: 1 } }); // the trip owner, never viewer 5
+    }
+  });
+
+  it('DTT-010: with neither a Google nor an ORS key nothing is routed', async () => {
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'google' });
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: null, googleMapsApiKey: null });
+
+    const { results } = await loadService(undefined).getTravelTimes(5, 10, { pairs: [{ from: ORIGIN, to: FAR }] });
+
+    expect(results[0].source).toBe('estimate');
+    expect(mockAxios.post).not.toHaveBeenCalled();
   });
 
   it('DTT-003: one failing pair falls back on its own', async () => {

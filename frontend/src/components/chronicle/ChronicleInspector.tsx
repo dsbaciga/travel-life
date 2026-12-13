@@ -89,6 +89,8 @@ interface ChronicleInspectorProps {
   block: ChronicleBlock | null;
   dayKey: string;
   defaultCurrency: string;
+  /** Currency the cost field starts in on an item with no cost yet. Defaults to `defaultCurrency`. */
+  entryCurrency?: string;
   /** The trip's zone (resolved). What "follow the trip" means when the time zone is cleared. */
   tripTimezone?: string;
   onDeleted?: () => void;
@@ -334,6 +336,7 @@ function InspectorBody({
   block,
   dayKey,
   defaultCurrency,
+  entryCurrency = defaultCurrency,
   tripTimezone,
   onDeleted,
   onDirtyReport,
@@ -358,7 +361,7 @@ function InspectorBody({
   const formRef = useRef<HTMLFormElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
-  const initial = buildInitialForm(block, dayKey, defaultCurrency);
+  const initial = buildInitialForm(block, dayKey, (block.raw?.cost ?? block.cost) == null ? entryCurrency : defaultCurrency);
   const [seed, setSeed] = useState(initial);
   const [form, setForm] = useState(initial);
 
@@ -1310,7 +1313,7 @@ function InspectorBody({
               <DietaryBadges
                 tags={block.raw.dietaryTags}
                 userPreferences={userDietaryPreferences}
-                maxDisplay={6}
+                maxDisplay={block.raw.dietaryTags.length}
               />
             </div>
           )}

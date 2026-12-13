@@ -160,7 +160,16 @@ describe('OidcService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOidcConfig.autoProvision = true;
-    mockPrisma.userPreferences.findUnique.mockResolvedValue({ userId: 1, measurementSystem: null });
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({
+      userId: 1,
+      measurementSystem: 'metric',
+      useCustomMapStyle: true,
+      mapProvider: 'google',
+      googleMapType: 'hybrid',
+      geocodingProvider: 'google',
+      routingProvider: 'google',
+      baseCurrency: 'EUR',
+    });
     service = new OidcService();
     mockIdpEndpoints();
   });
@@ -213,12 +222,20 @@ describe('OidcService', () => {
         where: { oidcSubject: 'https://idp.example.com|subject-123' },
       });
       expect(mockPrisma.user.create).not.toHaveBeenCalled();
+      // Same shape as the password sign-in payload, including the map, geocoding and routing choices.
       expect(result.user).toEqual({
         id: 1,
-        measurementSystem: null,
         username: 'traveler',
         email: 'traveler@example.com',
         avatarUrl: null,
+        timezone: undefined,
+        measurementSystem: 'metric',
+        useCustomMapStyle: true,
+        mapProvider: 'google',
+        googleMapType: 'hybrid',
+        geocodingProvider: 'google',
+        routingProvider: 'google',
+        baseCurrency: 'EUR',
       });
       expect(result.accessToken).toBe('access-token');
       expect(result.refreshToken).toBe('refresh-token');

@@ -10,6 +10,7 @@
  * - TCV-006: Deleting a place asks first, then deletes it
  * - TCV-007: Editing a place opens the form with its values; "Saved place" opens an empty one
  * - TCV-008: An empty trip says so and offers to save a place
+ * - TCV-010: A city with only saved places counts its places, not "0 items"
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -195,7 +196,7 @@ describe('TripCitiesView', () => {
     renderView();
     const lisbon = await screen.findByRole('region', { name: /Lisbon/ });
     expect(within(lisbon).getByText(/Portugal/)).toBeInTheDocument();
-    expect(within(lisbon).getByText(/3 items · 6 photos/)).toBeInTheDocument();
+    expect(within(lisbon).getByText(/3 places · 3 items · 6 photos/)).toBeInTheDocument();
     expect(within(lisbon).getByRole('heading', { level: 4, name: 'Hotel Alfama' })).toBeInTheDocument();
     expect(within(lisbon).getByRole('heading', { level: 4, name: 'Time Out Market' })).toBeInTheDocument();
     expect(within(lisbon).getAllByTestId('photo-strip')).toHaveLength(1);
@@ -224,6 +225,13 @@ describe('TripCitiesView', () => {
     // A saved place in the group with no city sits under it as well.
     const other = screen.getByRole('region', { name: 'Other places' });
     expect(within(other).getByText('Old fort')).toBeInTheDocument();
+  });
+
+  it('TCV-010: a city with only saved places counts its places, not "0 items"', async () => {
+    renderView();
+    const other = await screen.findByRole('region', { name: 'Other places' });
+    expect(within(other).getByText('1 place')).toBeInTheDocument();
+    expect(screen.queryByText(/0 items/)).toBeNull();
   });
 
   it('TCV-005: clicking an item reports its type, id and day', async () => {

@@ -42,7 +42,8 @@ export type FieldType =
   | 'select'
   | 'rating'
   | 'url'
-  | 'location';
+  | 'location'
+  | 'currency';
 
 export interface FormField {
   /**
@@ -101,7 +102,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'endTime', label: 'Ends', type: 'datetime', timezoneKey: 'timezone' },
       { key: 'locationId', label: 'Place', type: 'location' },
       { section: 'Booking', key: 'cost', label: 'Cost', type: 'number' },
-      { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
+      { key: 'currency', label: 'Currency', type: 'currency' },
       { key: 'bookingReference', label: 'Confirmation number', type: 'text' },
       { key: 'bookingUrl', label: 'Booking link', type: 'url' },
       { section: 'Notes', key: 'notes', label: 'Notes', type: 'multiline' },
@@ -149,7 +150,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'seatNumber', label: 'Seat', type: 'text' },
       { key: 'bookingReference', label: 'Confirmation number', type: 'text' },
       { key: 'cost', label: 'Cost', type: 'number' },
-      { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
+      { key: 'currency', label: 'Currency', type: 'currency' },
       { section: 'Notes', key: 'notes', label: 'Notes', type: 'multiline' },
     ],
   },
@@ -168,7 +169,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'checkOutDate', label: 'Check-out', type: 'datetime', timezoneKey: 'timezone' },
       { section: 'Booking', key: 'confirmationNumber', label: 'Confirmation number', type: 'text' },
       { key: 'cost', label: 'Cost', type: 'number' },
-      { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
+      { key: 'currency', label: 'Currency', type: 'currency' },
       { key: 'bookingUrl', label: 'Booking link', type: 'url' },
       { section: 'Notes', key: 'notes', label: 'Notes', type: 'multiline' },
     ],
@@ -213,7 +214,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'endTime', label: 'Ends', type: 'datetime', timezoneKey: 'timezone' },
       { key: 'locationId', label: 'Place', type: 'location' },
       { section: 'Booking', key: 'cost', label: 'Cost', type: 'number' },
-      { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
+      { key: 'currency', label: 'Currency', type: 'currency' },
       { key: 'confirmationNumber', label: 'Confirmation number', type: 'text' },
       { key: 'url', label: 'Link', type: 'url' },
       { section: 'Notes', key: 'notes', label: 'Notes', type: 'multiline' },
@@ -229,7 +230,7 @@ export const ENTITY_FORMS: Readonly<Record<FormKind, EntityFormDefinition>> = {
       { key: 'description', label: 'Description', type: 'text' },
       { key: 'category', label: 'Category', type: 'select', options: EXPENSE_CATEGORIES },
       { key: 'amount', label: 'Amount', type: 'number' },
-      { key: 'currency', label: 'Currency', type: 'text', placeholder: 'EUR' },
+      { key: 'currency', label: 'Currency', type: 'currency' },
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'notes', label: 'Notes', type: 'multiline' },
     ],

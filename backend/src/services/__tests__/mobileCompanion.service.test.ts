@@ -340,6 +340,11 @@ describe('ReceiptService', () => {
     });
     expect(mockLlm.chat).not.toHaveBeenCalled();
 
+    // The trip's own currency comes before the one its budget is in.
+    mockPrisma.trip.findUnique.mockResolvedValue({ defaultCurrency: 'JPY', budgetCurrency: 'EUR', userId: USER } as never);
+    const own = await receiptService.parseReceipt(USER, TRIP, { text: 'Shop\nTotal 1000' });
+    expect(own.currency).toBe('JPY');
+
     // An explicit default wins over the trip's.
     const explicit = await receiptService.parseReceipt(USER, TRIP, {
       text: 'Shop\nTotal 10.00',

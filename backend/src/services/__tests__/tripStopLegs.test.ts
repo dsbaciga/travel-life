@@ -13,6 +13,7 @@
  * - TSL-009: Every leg has a mode; short legs are 'drive'
  * - TSL-010: A flight leg (600 km or more straight-line) is never sent to ORS or the cache, with mode 'flight' and no duration
  * - TSL-011: The flight threshold is 600 km, defined once, and applies even when a cached route exists
+ * - TSL-012: The trip owner's own key is used, read once for all legs, also when the server has none
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -34,6 +35,9 @@ jest.mock('@prisma/client', () => {
 const mockPrisma = {
   tripStop: { findMany: jest.fn() },
   routeCache: { findFirst: jest.fn(), upsert: jest.fn() },
+  trip: { findUnique: jest.fn() },
+  userIntegrations: { findUnique: jest.fn() },
+  userPreferences: { findUnique: jest.fn() },
 };
 jest.mock('../../config/database', () => ({ __esModule: true, default: mockPrisma }));
 
@@ -110,6 +114,9 @@ describe('TripStopService.getLegs', () => {
     mockVerifyTrip.mockResolvedValue(undefined);
     mockPrisma.routeCache.findFirst.mockResolvedValue(null);
     mockPrisma.routeCache.upsert.mockResolvedValue({});
+    mockPrisma.trip.findUnique.mockResolvedValue({ userId: 1 });
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: null });
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'openrouteservice' });
   });
 
   it('TSL-001: returns road distance and duration for routed legs and caches them', async () => {
@@ -146,6 +153,21 @@ describe('TripStopService.getLegs', () => {
     // Munich to Salzburg is about 117 km in a straight line.
     expect(result.legs[0].distanceKm).toBeGreaterThan(100);
     expect(result.legs[0].distanceKm).toBeLessThan(130);
+  });
+
+  it("TSL-012: routes with the trip owner's key, read once, when the server has none", async () => {
+    mockPrisma.tripStop.findMany.mockResolvedValue([MUNICH, SALZBURG, VIENNA]);
+    mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: 'owner-key' });
+    mockAxios.post.mockResolvedValue(orsResponse(150_000, 5400));
+
+    const result = await loadService(undefined).getLegs(5, 10, 'driving-car');
+
+    expect(result.legs.map((l) => l.routed)).toEqual([true, true]);
+    expect(mockPrisma.userIntegrations.findUnique).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.userIntegrations.findUnique).toHaveBeenCalledWith({ where: { userId: 1 } });
+    for (const call of mockAxios.post.mock.calls) {
+      expect(call[2]).toMatchObject({ headers: { Authorization: 'owner-key' } });
+    }
   });
 
   it('TSL-003: a failing leg falls back on its own while the others stay routed', async () => {

@@ -8,6 +8,14 @@ export interface GoogleRouteCoordinates {
   longitude: number;
 }
 
+/** Google answered, but has no route for this pair of points. Says nothing about the key. */
+export class GoogleNoRouteError extends Error {
+  constructor() {
+    super('Google Routes API returned no route');
+    this.name = 'GoogleNoRouteError';
+  }
+}
+
 export type InternalRouteProfile = 'driving-car' | 'cycling-regular' | 'foot-walking';
 
 interface GoogleComputeRoutesResponse {
@@ -113,7 +121,7 @@ export async function calculateGoogleRoute(
 
   const route = response.data?.routes?.[0];
   if (!route) {
-    throw new Error('Google Routes API returned no route');
+    throw new GoogleNoRouteError();
   }
 
   const distanceMeters = typeof route.distanceMeters === 'number' ? route.distanceMeters : 0;

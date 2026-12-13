@@ -28,7 +28,8 @@ import { z } from 'zod';
 //          link, which restore promotes to the FK; they simply have no city (derived from the
 //          address on restore). Food log entries carry an optional `date` (the meal's day; files
 //          without it restore undated, as before).
-export const BACKUP_VERSION = '1.11.0';
+// v1.12.0 - Trips carry `defaultCurrency` (the currency new costs start in). Older files have none.
+export const BACKUP_VERSION = '1.12.0';
 
 // =============================================================================
 // Shared/Reusable Schemas
@@ -669,6 +670,8 @@ const BackupTripSchema = z.object({
   // Budget and destination country (added in v1.6.0)
   budget: FlexibleCoordinateSchema,
   budgetCurrency: z.string().nullable().optional(),
+  // Currency new costs start in (added in v1.12.0)
+  defaultCurrency: z.string().nullable().optional(),
   countryCode: z.string().nullable().optional(),
 
   // Related entities

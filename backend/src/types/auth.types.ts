@@ -58,6 +58,8 @@ export interface AuthResponse {
     googleMapType?: string;
     geocodingProvider?: string;
     routingProvider?: string;
+    /** Home currency (ISO 4217), or null when unset. New costs fall back to it. */
+    baseCurrency: string | null;
   };
   accessToken: string;
   refreshToken: string;

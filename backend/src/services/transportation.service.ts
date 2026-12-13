@@ -16,7 +16,7 @@ import { buildConditionalUpdateData } from '../services/_shared/prismaUpdateData
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
 import { locationWithAddressSelect } from '../prisma/prismaIncludes';
-import routingService from './routing.service';
+import routingService, { type RoutingContext } from './routing.service';
 import loyaltyProgramService from './loyaltyProgram.service';
 import {
   buildBookingCostCreate,
@@ -214,7 +214,7 @@ class TransportationService {
     });
 
     // Calculate route distance asynchronously (don't block the response)
-    this.calculateAndStoreRouteDistance(transportation.id, userId).catch(err =>
+    this.calculateAndStoreRouteDistance(transportation.id).catch(err =>
       console.error('Background route calculation failed:', err)
     );
 
@@ -240,7 +240,7 @@ class TransportationService {
       orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'asc' }],
     });
 
-    return await this.enhanceTransportations(transportations, userId);
+    return await this.enhanceTransportations(transportations);
   }
 
   async getAllTransportation(
@@ -287,18 +287,27 @@ class TransportationService {
       prisma.transportation.count({ where: whereClause }),
     ]);
 
-    const data = await this.enhanceTransportations(transportations, userId);
+    const data = await this.enhanceTransportations(transportations);
     const totalPages = Math.ceil(total / limit);
 
     return { data, total, page, limit, totalPages };
   }
 
   private async enhanceTransportations(
-    transportations: TransportationWithRelations[],
-    userId?: number
+    transportations: TransportationWithRelations[]
   ): Promise<TransportationFrontend[]> {
     // Enhance with computed fields and map to frontend format
     const now = new Date();
+    // The list can span trips with different owners, so the routing context is resolved once per trip.
+    const routingByTrip = new Map<number, Promise<RoutingContext>>();
+    const routingFor = (tripId: number): Promise<RoutingContext> => {
+      let routing = routingByTrip.get(tripId);
+      if (!routing) {
+        routing = routingService.getRoutingContextForTrip(tripId);
+        routingByTrip.set(tripId, routing);
+      }
+      return routing;
+    };
     let enhancedTransportations: TransportationFrontend[];
     try {
       enhancedTransportations = await Promise.all(transportations.map(async (t) => {
@@ -350,7 +359,7 @@ class TransportationService {
                 longitude: Number(t.endLocation.longitude),
               },
               profile,
-              userId
+              await routingFor(t.tripId)
             );
 
             if (route.geometry) {
@@ -535,7 +544,7 @@ class TransportationService {
       data.fromLocationId !== undefined ||
       data.toLocationId !== undefined
     ) {
-      this.calculateAndStoreRouteDistance(transportationId, userId).catch(err =>
+      this.calculateAndStoreRouteDistance(transportationId).catch(err =>
         console.error('Background route calculation failed:', err)
       );
     }
@@ -548,8 +557,7 @@ class TransportationService {
    * Updates the database with the calculated values
    */
   private async calculateAndStoreRouteDistance(
-    transportationId: number,
-    userId?: number
+    transportationId: number
   ): Promise<void> {
     // Get the transportation with location data
     const transportation = await prisma.transportation.findUnique({
@@ -604,7 +612,8 @@ class TransportationService {
 
     try {
       // Calculate route (will fallback to Haversine if API unavailable)
-      const route = await routingService.calculateRoute(from, to, profile, userId);
+      const routing = await routingService.getRoutingContextForTrip(transportation.tripId);
+      const route = await routingService.calculateRoute(from, to, profile, routing);
 
       // Update the transportation with calculated values
       await prisma.transportation.update({
@@ -641,7 +650,7 @@ class TransportationService {
 
     let count = 0;
     for (const t of transportations) {
-      await this.calculateAndStoreRouteDistance(t.id, userId);
+      await this.calculateAndStoreRouteDistance(t.id);
       count++;
     }
 

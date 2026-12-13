@@ -4,6 +4,7 @@
  * Test cases:
  * - TFP-001: a failed submit focuses the title field and scrolls it into view
  * - TFP-002: an end date before the start date focuses the end date field
+ * - TFP-003: the trip currency is saved on a new trip, and null when left blank
  * - TFP-010..016: linking the companion pre-selected with ?companionId=
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -215,5 +216,32 @@ describe('TripFormPage pre-selected companion', () => {
 
     expect(await screen.findByText('Trip page')).toBeInTheDocument();
     expect(tripService.createTrip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TripFormPage trip currency', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(tripService.createTrip).mockResolvedValue({ id: 55 } as never);
+  });
+
+  it('TFP-003: saves the chosen currency, and null when left blank', async () => {
+    const { unmount } = renderForm();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Spain' } });
+    fireEvent.click(screen.getByRole('button', { name: /more|optional/i }));
+    fireEvent.change(screen.getByLabelText('Trip currency'), { target: { value: 'EUR' } });
+    fireEvent.submit(screen.getByLabelText(/^Title/).closest('form')!);
+    await waitFor(() =>
+      expect(tripService.createTrip).toHaveBeenCalledWith(expect.objectContaining({ defaultCurrency: 'EUR' }))
+    );
+    unmount();
+
+    vi.mocked(tripService.createTrip).mockClear();
+    renderForm();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Spain' } });
+    fireEvent.submit(screen.getByLabelText(/^Title/).closest('form')!);
+    await waitFor(() =>
+      expect(tripService.createTrip).toHaveBeenCalledWith(expect.objectContaining({ defaultCurrency: null }))
+    );
   });
 });

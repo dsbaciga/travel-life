@@ -901,7 +901,8 @@ Every icon is a Material Symbols (outlined, weight 400) glyph drawn with the `Ic
 - **No emoji as UI icons.** Type badges, buttons, headers, tabs, toasts, empty states, weather and transport markers all use `Icon`. Emoji stay only where they are content: user-entered text, a user-chosen trip type or category emoji, journal mood faces, country flags.
 - **No `@heroicons/react`, `lucide-react` or hand-written `<svg>` icons.** If a meaning has no name, add one to `src/components/ui/iconRegistry.ts` (semantic name to a `material-symbols` `*-outline` glyph, imported through `~icons/material-symbols/...`) instead of drawing a new one. Spinners, logos, charts, maps and illustrations are not icons and may stay SVG.
 - **Names mirror mobile** where they overlap (`today`, `map`, `trip`, `place`, `stay`, `parking`, `receipt`, `chevronRight`, ...). Entity types (`activity`, `transportation`, `lodging`, `location`, `journal`, `expense`, `photo`, `document`, `checklist`), transport modes (`flight`, `train`, `bus`, `car`, `ferry`, `bike`, `walk`), weather (`weatherRain`, ...) and status (`success`, `alert`, `error`, `info`) are all names.
-- Data that used to hold an emoji holds an `IconName` (`ENTITY_TYPE_CONFIG[type].icon`, `DIETARY_TAGS[].icon`, `getWeatherIcon()`, `getTransportationIcon()`). Anything persisted to the backend keeps its stored value.
+- Data that used to hold an emoji holds an `IconName` (`ENTITY_TYPE_CONFIG[type].icon`, `getWeatherIcon()`, `getTransportationIcon()`). Anything persisted to the backend keeps its stored value.
+- **Dietary needs are words, never icons.** Use `DietaryBadges`. The glyph set has nothing for nuts, soy or shellfish, and a food icon next to "-free" reads as "contains it".
 
 ### Usage
 

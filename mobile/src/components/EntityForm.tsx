@@ -15,6 +15,7 @@ import {
 } from '@travel-life/shared';
 import type { FormField } from '../lib/entityForms';
 import { radius, spacing, TOUCH_TARGET, usePalette } from '../lib/theme';
+import CurrencyPicker from './CurrencyPicker';
 import PlacePicker from './PlacePicker';
 import { AppText, Button, Chip, Field, Row } from './ui';
 
@@ -270,6 +271,17 @@ export default function EntityForm({
             tripId={tripId}
             error={error}
             onChange={(id) => onChange(field.key, id)}
+          />
+        );
+
+      case 'currency':
+        return (
+          <CurrencyPicker
+            key={field.key}
+            label={field.label}
+            value={typeof value === 'string' ? value : null}
+            error={error}
+            onChange={(code) => onChange(field.key, code)}
           />
         );
 

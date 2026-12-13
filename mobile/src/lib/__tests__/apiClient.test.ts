@@ -115,6 +115,14 @@ describe('apiClient', () => {
       'http://100.128.0.1/api',
       'http://192.168.1.5.example.com/api',
       'ftp://192.168.1.5/api',
+      // Addresses that only look local.
+      'http://localhost:x@example.com/api',
+      'http://localhost:5000@example.com/api',
+      'http://localhost\\@example.com/api',
+      'http://nas%2eexample%2ecom/api',
+      'http://example。com/api',
+      'http://134744072/api',
+      'http://0x08080808/api',
     ]) {
       expect(() => assertSecureServerUrl(url), url).toThrow();
     }
@@ -141,6 +149,14 @@ describe('apiClient', () => {
       '/auth/refresh',
       '/trips',
     ]);
+  });
+
+  it('API-003b: a refresh hands on the user, so settings changed on the web reach the phone', async () => {
+    const user = { id: 1, username: 'a', email: 'a@example.com', avatarUrl: null, timezone: 'UTC', baseCurrency: 'GBP' };
+    handler = () =>
+      json(200, { status: 'success', data: { accessToken: 'access-2', refreshToken: 'refresh-2', user } });
+    await make().refreshTokens();
+    expect(saveTokens).toHaveBeenCalledWith({ accessToken: 'access-2', refreshToken: 'refresh-2', user });
   });
 
   it('API-004: concurrent 401s share a single refresh', async () => {

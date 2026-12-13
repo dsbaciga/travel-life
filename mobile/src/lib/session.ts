@@ -141,10 +141,10 @@ export const useSession = create<SessionState>((set, get) => {
 export const api = createApiClient({
   fetch: (input, init) => fetch(input, init),
   getSession: () => useSession.getState().session,
-  async saveTokens(tokens) {
+  async saveTokens({ user, ...tokens }) {
     const current = useSession.getState().session;
     if (!current) return;
-    const next = { ...current, ...tokens };
+    const next = { ...current, ...tokens, ...(user?.id === current.user.id ? { user } : {}) };
     await persist(next);
     useSession.setState({ session: next });
   },

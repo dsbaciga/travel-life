@@ -249,6 +249,7 @@ database container is not published to the host.
 | `CORS_ORIGIN` | localhost origins | Comma-separated allowed browser origins. Only needed when the frontend and API are on different origins |
 | `VITE_API_URL` | `/api` | Build-time only — requires an image rebuild |
 | `VITE_UPLOAD_URL` | `/uploads` | Build-time only — requires an image rebuild |
+| `VITE_CARTO_API_KEY` | — | Build-time only. [CARTO basemaps key](https://carto.com/basemaps/apikey) for the light and dark map styles; OpenStreetMap tiles are used without it |
 
 ### Geocoding (Nominatim)
 
@@ -263,11 +264,12 @@ database container is not published to the host.
 
 | Variable | Description |
 | ---------- | ------------- |
-| `OPENROUTESERVICE_API_KEY` | **Recommended.** Road distances for car/bike/walking; falls back to straight-line math without it |
+| `OPENROUTESERVICE_API_KEY` | **Recommended.** Road distances for car/bike/walking; falls back to straight-line math without it. A trip owner's own key from Settings > Integrations is used first |
 | `OPENROUTESERVICE_URL` | Only for a self-hosted ORS instance |
 | `OPENWEATHERMAP_API_KEY` | Weather data |
 | `AVIATIONSTACK_API_KEY` | Flight status, gate, terminal, baggage |
-| `IMMICH_API_URL`, `IMMICH_API_KEY` | Immich photo library |
+
+Immich has no server-wide setting: each user connects their own library in Settings > Integrations.
 
 ### AI Features
 
@@ -613,15 +615,17 @@ To deploy a release you only need the steps in [Manual Update](#manual-update) b
 ### Manual Update
 
 ```bash
-# Pull latest images
-docker-compose -f docker-compose.prod.yml pull
+# Switch to the release (replace vX.Y.Z)
+git fetch --tags
+git checkout vX.Y.Z
 
-# Restart with new images
-docker-compose -f docker-compose.prod.yml up -d
-
-# Run any new migrations
-docker exec travel-life-backend npx prisma migrate deploy
+# Rebuild and restart. The backend applies new migrations when it starts
+docker-compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
+
+`docker-compose.prod.yml` builds its images from the checked-out code, so `pull` does not
+update the app. If you run without Nominatim, add `db backend frontend` to the end of the
+`up` command.
 
 ### Rollback
 
@@ -636,16 +640,13 @@ APP_VERSION=vX.Y.Z docker-compose -f docker-compose.truenas.yml up -d
 For `docker-compose.prod.yml`:
 
 ```bash
-# Stop current version
-docker-compose -f docker-compose.prod.yml down
-
-# Pull the target version explicitly (replace vX.Y.Z with the target version tag)
-docker pull ghcr.io/dsbaciga/travel-life-backend:vX.Y.Z
-docker pull ghcr.io/dsbaciga/travel-life-frontend:vX.Y.Z
-
-# Start with that version
-docker-compose -f docker-compose.prod.yml up -d --no-build
+# Switch to the version you want (replace vX.Y.Z) and rebuild
+git checkout vX.Y.Z
+docker-compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
+
+A rollback does not undo database migrations. If the newer version added any, restore the
+database from the backup you took before upgrading.
 
 ## Security Checklist
 

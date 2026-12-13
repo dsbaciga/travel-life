@@ -280,7 +280,9 @@ export default function AccountSettingsSection({
         <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Trip budgets and expenses recorded in other currencies are converted
           to this currency, using the exchange rate from the day each amount was
-          spent. Leave it unset to report each trip in its own budget currency.
+          spent. New costs start in it too, unless the trip has its own currency
+          (set that when you edit the trip). Leave it unset to report each trip
+          in its own currency.
         </p>
         <label htmlFor={baseCurrencySelectId} className="sr-only">
           Home currency
@@ -319,7 +321,6 @@ export default function AccountSettingsSection({
         <DietaryTagSelector
           selectedTags={dietaryPreferences}
           onChange={onDietaryPreferencesChange}
-          showLabels={true}
           showSelectAll={false}
           className="max-sm:[&_span.truncate]:whitespace-normal max-sm:[&_span.truncate]:break-words max-sm:[&_span.truncate]:min-w-0"
         />

@@ -64,8 +64,9 @@ interface RestoreStats {
  *          and journal entries export their `id`. Older files express a photo's place as a
  *          PHOTO <-> LOCATION entity link; restore promotes one per photo (TAKEN_AT first, then
  *          file order) to the FK and drops only that link, as the 20261130000000 migration does.
+ * v1.12.0 - Trips carry `defaultCurrency`. Older files simply have none.
  */
-const SUPPORTED_BACKUP_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'];
+const SUPPORTED_BACKUP_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'];
 
 /**
  * Second layer of defence for file paths coming out of an uploaded backup.
@@ -668,6 +669,7 @@ export async function restoreFromBackup(
               seriesOrder: mappedSeriesId ? (tripData.seriesOrder || null) : null,
               budget: tripData.budget != null ? new Prisma.Decimal(tripData.budget) : null,
               budgetCurrency: tripData.budgetCurrency ?? null,
+              defaultCurrency: tripData.defaultCurrency ?? null,
               countryCode: tripData.countryCode ?? null,
             },
           });

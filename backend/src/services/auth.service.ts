@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import prisma from '../config/database';
 import { hashPassword, comparePassword } from '../auth/password';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../auth/jwt';
+import { buildAuthUser } from '../auth/authUser';
 import { AppError } from '../middleware/errorHandler';
 import { invalidatePasswordVersionCache } from '../middleware/auth';
 import logger from '../config/logger';
@@ -113,6 +114,7 @@ export class AuthService {
         googleMapType: 'roadmap',
         geocodingProvider: 'nominatim',
         routingProvider: 'openrouteservice',
+        baseCurrency: null,
       },
       accessToken,
       refreshToken,
@@ -150,19 +152,7 @@ export class AuthService {
     const refreshToken = generateRefreshToken({ id: user.id, userId: user.id, email: user.email, passwordVersion: user.passwordVersion ?? 0 });
 
     return {
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        timezone: user.timezone,
-        measurementSystem: prefs.measurementSystem,
-        useCustomMapStyle: prefs.useCustomMapStyle,
-        mapProvider: prefs.mapProvider,
-        googleMapType: prefs.googleMapType,
-        geocodingProvider: prefs.geocodingProvider,
-        routingProvider: prefs.routingProvider,
-      },
+      user: buildAuthUser(user, prefs),
       accessToken,
       refreshToken,
     };
@@ -266,19 +256,7 @@ export class AuthService {
       const result: RefreshResult = {
         accessToken,
         refreshToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          avatarUrl: user.avatarUrl,
-          timezone: user.timezone,
-          measurementSystem: prefs.measurementSystem,
-          useCustomMapStyle: prefs.useCustomMapStyle,
-          mapProvider: prefs.mapProvider,
-          googleMapType: prefs.googleMapType,
-          geocodingProvider: prefs.geocodingProvider,
-          routingProvider: prefs.routingProvider,
-        }
+        user: buildAuthUser(user, prefs)
       };
 
       // Remember this rotation briefly so a concurrent request holding the same
@@ -317,19 +295,7 @@ export class AuthService {
       passwordVersion: user.passwordVersion ?? 0,
     };
     return {
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        timezone: user.timezone,
-        measurementSystem: prefs.measurementSystem,
-        useCustomMapStyle: prefs.useCustomMapStyle,
-        mapProvider: prefs.mapProvider,
-        googleMapType: prefs.googleMapType,
-        geocodingProvider: prefs.geocodingProvider,
-        routingProvider: prefs.routingProvider,
-      },
+      user: buildAuthUser(user, prefs),
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),
     };
@@ -366,6 +332,7 @@ export class AuthService {
       googleMapType: prefs.googleMapType,
       geocodingProvider: prefs.geocodingProvider,
       routingProvider: prefs.routingProvider,
+      baseCurrency: prefs.baseCurrency,
       createdAt: user.createdAt,
     };
   }

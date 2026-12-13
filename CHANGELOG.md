@@ -22,17 +22,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Optional Google Photos integration.** Connect your own Google Cloud OAuth credentials in Settings → Integrations, pick photos in the Google Photos Picker from any trip's photo uploader, and save permanent local copies (with EXIF metadata, thumbnails, and per-trip deduplication) so they stay available offline.
 - **Optional Google Maps integration.** Add your own Google Maps API key in Settings → Integrations (stored encrypted on the server and never sent to the browser) and independently enable Google Maps for interactive map tiles (Roadmap, Satellite, Terrain, Hybrid, plus dark mode), place search and geocoding (Places API New + Geocoding API), and driving/cycling/walking routes (Routes API v2) with automatic fallback to OpenStreetMap, Nominatim and OpenRouteService.
 - **Import places from Google Maps.** Upload Google Takeout `Saved Places.json` or saved list `.csv` files (with preview and duplicate detection) or paste a Google Maps / `maps.app.goo.gl` link directly from a trip's Places view.
+- **Trips have their own currency.** Set "Trip currency" when you add or edit a trip, and new costs on it start in that currency. Totals stay in your home currency, and your budget keeps the currency you entered it in. The Budget page shows the currency and links to the setting.
+- **The Android app uses the trip currency, with a picker to change it.** Receipts and new costs start in the trip's currency, even offline. Tap the currency to choose another: the likely ones come first, then the full list with a search. Needs the new APK.
 
 ### Changed
 
+- **Google road routing uses the trip owner's settings.** Whether a trip is routed with Google or OpenRouteService, and which key pays for it, follows the person who owns the trip, not whoever is looking at it. If Google fails, saved OpenRouteService routes and then OpenRouteService itself are tried before a straight-line estimate, and a Google key that keeps failing is paused for a few minutes.
 - **Saving a place starts with the map search.** The name now sits below the map, and picking a search result or a spot on the map fills it in. You can still change it. Pressing Enter in the search box no longer tries to save the place.
+- **Booking deadlines have their own card in Plan.** They were at the bottom of the Triage tray. Go now shows a deadline only when it is due within two days, such as online check-in for your flight home.
 - **The "Map to" button in the Android app now says "Directions".** It matches the website and the rest of the app. On a journey it says "Directions to destination".
+- **Dietary needs and allergies are shown in words.** The icons did not match what they stood for, and on a phone nothing said what they meant. Trip items, companions and settings now say "Nut-Free", "Vegan" and so on, and an item's details list all of them.
 - **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
 - **Maps in the printed trip fill the width of the page.** The coordinates and the "Open in Maps" link under each map are gone, since neither helps on paper.
+- **Refresh weather sits next to the weather.** It is now a small button beside the day's forecast, instead of on the Essentials page and the Checklists panel, where no weather was shown.
+- **"Scan Receipt" is now "Upload receipt".** It opens your files, not the camera. On phones where it went straight to the camera, you can now also pick a photo you already have.
 
 ### Fixed
 
+- **Corrections to a scanned receipt stay put in the Android app.** A better reading from the server, a few seconds later, could overwrite an amount or description you had already fixed. Needs the new APK.
+- **The Android app picks up a changed timezone or home currency by itself.** It used to keep the ones from when you signed in.
+- **The Android app connects to a server on your home network without https.** The released app could not reach any `http://` address, even a local one like `http://192.168.1.5:5000`. It now can, and it still refuses plain http to a server on the internet. Needs the new APK.
+- **Cities count their places.** In Places, a city with only saved places said "0 items" above the list. It now says how many places it has, then how many items and photos when there are any.
+- **Your home currency is remembered after a page reload.** Quick entry went back to US dollars until you saved the setting again.
 - **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
+- **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
+- **Your own OpenRouteService key is used.** A key saved in Settings > Integrations was stored but never read, so road distances only worked with a key set on the server. Trips you own now use your key first, then the server's.
+- **Road distances older than 30 days are looked up once, not every time.** A refreshed route kept its old date, so each visit to the trip asked OpenRouteService again and used up the daily limit.
+
+### Removed
+
+- **The `IMMICH_API_URL` and `IMMICH_API_KEY` server settings.** They never did anything. Immich is set up per person in Settings > Integrations, so nobody's photos are shared with every account. You can delete both from your env file.
 
 ## [9.1.2] - 2026-12-13
 

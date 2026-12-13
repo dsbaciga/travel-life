@@ -307,7 +307,7 @@ export default function CompanionDossierPage() {
                 </div>
 
                 {companion.dietaryPreferences && companion.dietaryPreferences.length > 0 && (
-                  <DietaryBadges tags={companion.dietaryPreferences} maxDisplay={6} />
+                  <DietaryBadges tags={companion.dietaryPreferences} maxDisplay={companion.dietaryPreferences.length} />
                 )}
 
                 {(companion.email || companion.phone) && (

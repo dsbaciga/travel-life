@@ -16,6 +16,15 @@ export function upcomingDeadlines(
     .slice(0, limit);
 }
 
+/** How far ahead the Go phase looks: on the road only something about to happen is worth the space. */
+const DUE_SOON_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** The upcoming deadlines due within two days (an online check-in, a last day to cancel), soonest first. */
+export function deadlinesDueSoon(deadlines: BookingDeadline[], now: Date = new Date()): BookingDeadline[] {
+  const horizon = now.getTime() + DUE_SOON_MS;
+  return upcomingDeadlines(deadlines, now).filter((d) => Date.parse(d.dueAt) <= horizon);
+}
+
 /** What a deadline is called: its own title, else the kind ("Free cancellation ends"). */
 export function deadlineLabel(deadline: BookingDeadline): string {
   return deadline.title?.trim() || DEADLINE_KIND_LABELS[deadline.kind];
