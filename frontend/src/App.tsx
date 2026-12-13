@@ -95,6 +95,7 @@ const PublicTripStoryPage = lazyWithRetry(() => import('./pages/PublicTripStoryP
 const AlbumDetailPage = lazyWithRetry(() => import('./pages/AlbumDetailPage'));
 const GlobalAlbumsPage = lazyWithRetry(() => import('./pages/GlobalAlbumsPage'));
 const CompanionsPage = lazyWithRetry(() => import('./pages/CompanionsPage'));
+const CompanionDossierPage = lazyWithRetry(() => import('./pages/CompanionDossierPage'));
 const PlacesVisitedPage = lazyWithRetry(() => import('./pages/PlacesVisitedPage'));
 const TripComparisonPage = lazyWithRetry(() => import('./pages/TripComparisonPage'));
 const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
@@ -158,8 +159,12 @@ function resolveRouteTitle(pathname: string): string | null {
   if (/^\/share\/[^/]+\/story$/.test(normalized)) {
     return null; // PublicTripStoryPage names the trip
   }
-  // TripDetailPage (/trips/:id) and PublicTripPage (/share/:token) set trip-specific titles
-  if (/^\/trips\/[^/]+$/.test(normalized) || /^\/share\/[^/]+$/.test(normalized)) {
+  // TripDetailPage (/trips/:id), PublicTripPage (/share/:token), and CompanionDossierPage (/companions/:id) set specific titles
+  if (
+    /^\/trips\/[^/]+$/.test(normalized) ||
+    /^\/share\/[^/]+$/.test(normalized) ||
+    /^\/companions\/[^/]+$/.test(normalized)
+  ) {
     return null;
   }
   return 'Page not found — Travel Life';
@@ -432,6 +437,16 @@ function App() {
                   <ProtectedRoute>
                     <ErrorBoundary>
                       <CompanionsPage />
+                    </ErrorBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/companions/:id"
+                element={
+                  <ProtectedRoute>
+                    <ErrorBoundary>
+                      <CompanionDossierPage />
                     </ErrorBoundary>
                   </ProtectedRoute>
                 }

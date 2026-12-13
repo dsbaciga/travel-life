@@ -36,6 +36,8 @@ export interface PublicActivity {
   endTime: string | null;
   timezone: string | null;
   locationName: string | null;
+  /** Id of the place in `locations`. Optional: an older cached payload has none. */
+  locationId?: number | null;
   notes: string | null;
 }
 
@@ -48,6 +50,9 @@ export interface PublicTransportation {
   endTimezone: string | null;
   from: string | null;
   to: string | null;
+  /** Ids of the places the leg starts and ends at. Optional: an older cached payload has none. */
+  fromLocationId?: number | null;
+  toLocationId?: number | null;
   /** Carrier or company. Optional: an older cached payload has none. */
   carrier?: string | null;
   /** Flight, train or vehicle number (never a booking number). */
@@ -64,6 +69,8 @@ export interface PublicCustomItem {
   endTime: string | null;
   timezone: string | null;
   locationName: string | null;
+  /** Id of the place in `locations`. Optional: an older cached payload has none. */
+  locationId?: number | null;
 }
 
 export interface PublicMeal {
@@ -74,6 +81,8 @@ export interface PublicMeal {
   date: string | null;
   activityId: number | null;
   locationName: string | null;
+  /** Id of the place in `locations`. Optional: an older cached payload has none. */
+  locationId?: number | null;
 }
 
 export interface PublicLodging {

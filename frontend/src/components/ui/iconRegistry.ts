@@ -145,6 +145,7 @@ import MiOpenInNew from '~icons/material-symbols/open-in-new';
 import MiParkOutline from '~icons/material-symbols/park-outline';
 import MiPartlyCloudyDayOutline from '~icons/material-symbols/partly-cloudy-day-outline';
 import MiPassportOutline from '~icons/material-symbols/passport-outline';
+import MiPause from '~icons/material-symbols/pause';
 import MiPaymentsOutline from '~icons/material-symbols/payments-outline';
 import MiPersonAddOutline from '~icons/material-symbols/person-add-outline';
 import MiPersonOutline from '~icons/material-symbols/person-outline';
@@ -202,6 +203,7 @@ import MiWarningOutline from '~icons/material-symbols/warning-outline';
 import MiWaterDropOutline from '~icons/material-symbols/water-drop-outline';
 import MiWavingHandOutline from '~icons/material-symbols/waving-hand-outline';
 import MiWbSunnyOutline from '~icons/material-symbols/wb-sunny-outline';
+import MiWbTwilight from '~icons/material-symbols/wb-twilight';
 import MiWeatherSnowyOutline from '~icons/material-symbols/weather-snowy-outline';
 import MiWifi from '~icons/material-symbols/wifi';
 import MiZoomIn from '~icons/material-symbols/zoom-in';
@@ -243,6 +245,7 @@ export const ICONS = {
   history: MiHistory,
   undo: MiUndo,
   play: MiPlayArrow,
+  pause: MiPause,
   print: MiPrintOutline,
   spinner: MiProgressActivity,
   // Direction
@@ -418,6 +421,7 @@ export const ICONS = {
   weatherUnknown: MiDeviceThermostat,
   humidity: MiHumidityPercentageOutline,
   nightClear: MiBedtimeOutline,
+  twilight: MiWbTwilight,
   // Diet and food
   leaf: MiEcoOutline,
   nutrition: MiNutritionOutline,

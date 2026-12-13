@@ -455,10 +455,10 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       ].sort()
     );
     expect(Object.keys(payload.customItems[0]).sort()).toEqual(
-      ['allDay', 'endTime', 'id', 'locationName', 'name', 'startTime', 'timezone', 'type'].sort()
+      ['allDay', 'endTime', 'id', 'locationId', 'locationName', 'name', 'startTime', 'timezone', 'type'].sort()
     );
     expect(Object.keys(payload.meals[0]).sort()).toEqual(
-      ['activityId', 'date', 'dish', 'id', 'locationName', 'restaurantName'].sort()
+      ['activityId', 'date', 'dish', 'id', 'locationId', 'locationName', 'restaurantName'].sort()
     );
     expect(Object.keys(payload.activities[0]).sort()).toEqual(
       [
@@ -466,6 +466,7 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
         'category',
         'endTime',
         'id',
+        'locationId',
         'locationName',
         'name',
         'notes',
@@ -478,11 +479,13 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
         'carrier',
         'endTimezone',
         'from',
+        'fromLocationId',
         'id',
         'scheduledEnd',
         'scheduledStart',
         'startTimezone',
         'to',
+        'toLocationId',
         'type',
         'vehicleNumber',
       ].sort()
@@ -540,6 +543,7 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       endTime: null,
       timezone: 'Europe/Rome',
       locationName: 'Colosseum',
+      locationId: 11,
     });
     expect(payload.meals[0]).toEqual({
       id: 81,
@@ -548,7 +552,41 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
       date: '2026-07-02',
       activityId: 21,
       locationName: 'Colosseum',
+      locationId: 11,
     });
+  });
+
+  it('exposes the id of the linked place on activities, meals, custom items and transport legs', async () => {
+    const payload = await shareService.getPublicTrip(VALID_TOKEN);
+    expect(payload.activities[0].locationId).toBe(11);
+    expect(payload.transportation[0].fromLocationId).toBeNull();
+    expect(payload.transportation[0].toLocationId).toBe(11);
+    // Every id points at a place the payload publishes.
+    const published = new Set(payload.locations.map((l) => l.id));
+    for (const id of [
+      payload.activities[0].locationId,
+      payload.customItems[0].locationId,
+      payload.meals[0].locationId,
+      payload.transportation[0].toLocationId,
+    ]) {
+      expect(published.has(id as number)).toBe(true);
+    }
+  });
+
+  it('gives a null id when nothing is linked, and never an id that is not in the payload', async () => {
+    const row = buildSensitiveTripRow();
+    row.activities[0].locationId = null;
+    row.customItems[0].locationId = 999;
+    row.foodLogEntries[0].locationId = 999;
+    row.transportation[0].startLocationId = 998 as unknown as null;
+    row.transportation[0].endLocationId = null as unknown as number;
+    mockPrismaClient.trip.findFirst.mockResolvedValue(row);
+    const payload = await shareService.getPublicTrip(VALID_TOKEN);
+    expect(payload.activities[0].locationId).toBeNull();
+    expect(payload.customItems[0].locationId).toBeNull();
+    expect(payload.meals[0].locationId).toBeNull();
+    expect(payload.transportation[0].fromLocationId).toBeNull();
+    expect(payload.transportation[0].toLocationId).toBeNull();
   });
 
   it('hides the city of a place whose city is unknown, and its country code', async () => {

@@ -7,9 +7,48 @@ import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { config } from '../config';
+import { TripStatus } from '../types/trip.types';
+import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
+import { todayKeyInTimezone } from './_shared/tripListOrder';
 
 const UPLOADS_ROOT = path.resolve(config.upload.dir);
 const AVATAR_DIR = path.join(UPLOADS_ROOT, 'avatars');
+
+const DAY_MS = 86_400_000;
+
+/** Trip statuses that stand for travel that really happened (or is happening). */
+const REAL_TRAVEL_STATUSES: string[] = [TripStatus.COMPLETED, TripStatus.IN_PROGRESS];
+
+/** Whole-day number of a calendar date stored at UTC midnight. */
+function utcDayNumber(date: Date): number {
+  return Math.floor(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / DAY_MS
+  );
+}
+
+/**
+ * Distinct calendar days covered by a set of inclusive day ranges. Overlapping
+ * ranges (two trips on the same days) are merged so no day counts twice.
+ */
+function countDistinctDays(ranges: Array<[number, number]>): number {
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let curStart = 0;
+  let curEnd = 0;
+  let open = false;
+  for (const [start, end] of sorted) {
+    if (open && start <= curEnd + 1) {
+      curEnd = Math.max(curEnd, end);
+      continue;
+    }
+    if (open) total += curEnd - curStart + 1;
+    curStart = start;
+    curEnd = end;
+    open = true;
+  }
+  if (open) total += curEnd - curStart + 1;
+  return total;
+}
 
 // Ensure avatar directory exists
 async function ensureAvatarDir() {
@@ -360,5 +399,284 @@ export const companionService = {
       where: { id: companionId },
       data: { avatarUrl: null },
     });
+  },
+
+  // Read-only Shared Travel Dossier aggregating trips, places, meals, and photos with a companion
+  async getCompanionDossier(userId: number, companionId: number) {
+    const companion = await prisma.travelCompanion.findFirst({
+      where: { id: companionId, userId },
+    });
+
+    if (!companion) {
+      throw new AppError("We couldn't find that companion.", 404);
+    }
+
+    const trips = await prisma.trip.findMany({
+      where: {
+        archived: false,
+        companionAssignments: { some: { companionId } },
+        OR: [{ userId }, { collaborators: { some: { userId } } }],
+      },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        tripType: true,
+        tripTypeEmoji: true,
+        countryCode: true,
+        coverImagePath: true,
+        coverImageThumbnailPath: true,
+        coverPhoto: {
+          select: {
+            source: true,
+            immichAssetId: true,
+            localPath: true,
+            thumbnailPath: true,
+          },
+        },
+      },
+      orderBy: [{ startDate: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+    });
+
+    if (trips.length === 0) {
+      return {
+        companion,
+        stats: {
+          tripCount: 0,
+          completedTripCount: 0,
+          totalDays: 0,
+          countryCount: 0,
+          cityCount: 0,
+          placeCount: 0,
+          photoCount: 0,
+          mealCount: 0,
+        },
+        trips: [],
+        places: [],
+        topPlaces: [],
+        topMeals: [],
+        recentPhotos: [],
+      };
+    }
+
+    const tripIds = trips.map((t) => t.id);
+    const tripTitleById = new Map(trips.map((t) => [t.id, t.title]));
+
+    // Stats only count trips that happened or are happening; the lists below still
+    // cover every shared trip.
+    const statTrips = trips.filter((t) => REAL_TRAVEL_STATUSES.includes(t.status));
+    const statTripIds = statTrips.map((t) => t.id);
+    const todayKey = todayKeyInTimezone(resolveTimezone(await getUserTimezone(userId)));
+
+    const [placeGroups, locations, topPlacesRaw, topMealsRaw, mealCount, recentPhotosRaw, photoCount] =
+      await Promise.all([
+      // Visited places for the stats, grouped so the counts stay exact without
+      // loading every row. Places marked "exclude from map" (a far-off home) are left out.
+      statTripIds.length === 0
+        ? Promise.resolve([] as Array<{ city: string | null; countryCode: string | null; _count: { _all: number } }>)
+        : prisma.location.groupBy({
+            by: ['city', 'countryCode'],
+            where: { tripId: { in: statTripIds }, excludeFromMap: false },
+            _count: { _all: true },
+          }),
+      // Mappable places for the map (every shared trip).
+      prisma.location.findMany({
+        where: {
+          tripId: { in: tripIds },
+          excludeFromMap: false,
+          latitude: { not: null },
+          longitude: { not: null },
+        },
+        select: {
+          id: true,
+          tripId: true,
+          name: true,
+          city: true,
+          countryCode: true,
+          latitude: true,
+          longitude: true,
+          rating: true,
+        },
+        orderBy: [{ rating: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }],
+      }),
+      prisma.location.findMany({
+        where: { tripId: { in: tripIds }, rating: { gte: 4 } },
+        select: {
+          id: true,
+          tripId: true,
+          name: true,
+          city: true,
+          countryCode: true,
+          rating: true,
+        },
+        orderBy: [{ rating: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }],
+        take: 12,
+      }),
+      prisma.foodLogEntry.findMany({
+        where: {
+          tripId: { in: tripIds },
+          OR: [{ orderAgain: true }, { rating: { gte: 4 } }],
+        },
+        select: {
+          id: true,
+          tripId: true,
+          restaurantName: true,
+          dish: true,
+          rating: true,
+          orderAgain: true,
+          date: true,
+        },
+        orderBy: [{ orderAgain: 'desc' }, { rating: 'desc' }, { createdAt: 'desc' }], // rating is required
+        take: 12,
+      }),
+      prisma.foodLogEntry.count({ where: { tripId: { in: tripIds } } }),
+      prisma.photo.findMany({
+        where: { tripId: { in: tripIds } },
+        select: {
+          id: true,
+          tripId: true,
+          source: true,
+          mediaType: true,
+          immichAssetId: true,
+          localPath: true,
+          thumbnailPath: true,
+          caption: true,
+          takenAt: true,
+          isFavorite: true,
+        },
+        orderBy: [
+          { isFavorite: 'desc' },
+          { takenAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+        ],
+        take: 12,
+      }),
+      prisma.photo.count({ where: { tripId: { in: tripIds } } }),
+    ]);
+
+    const completedTripCount = trips.filter(
+      (t) => typeof t.status === 'string' && t.status.toLowerCase() === 'completed'
+    ).length;
+
+    // A trip in progress only counts the days up to today; the rest has not happened.
+    const todayDay = utcDayNumber(new Date(`${todayKey}T00:00:00Z`));
+    const dayRanges: Array<[number, number]> = [];
+    for (const trip of statTrips) {
+      if (!trip.startDate || !trip.endDate) continue;
+      const start = utcDayNumber(trip.startDate);
+      let end = utcDayNumber(trip.endDate);
+      if (trip.status === TripStatus.IN_PROGRESS) end = Math.min(end, todayDay);
+      if (end < start) continue;
+      dayRanges.push([start, end]);
+    }
+    const totalDays = countDistinctDays(dayRanges);
+
+    const countryCodes = new Set<string>();
+    for (const trip of statTrips) {
+      const code = trip.countryCode?.trim().toUpperCase();
+      if (code) countryCodes.add(code);
+    }
+    const cities = new Set<string>();
+    let placeCount = 0;
+    for (const group of placeGroups) {
+      placeCount += group._count._all;
+      const code = group.countryCode?.trim().toUpperCase();
+      if (code) countryCodes.add(code);
+      const city = group.city?.trim().toLowerCase();
+      if (city) cities.add(city);
+    }
+
+    const formattedTrips = trips.map((trip) => {
+      const hasCustomCover = Boolean(trip.coverImageThumbnailPath || trip.coverImagePath);
+      const coverPhotoUrl =
+        trip.coverImageThumbnailPath ??
+        trip.coverImagePath ??
+        trip.coverPhoto?.thumbnailPath ??
+        trip.coverPhoto?.localPath ??
+        (trip.coverPhoto?.source === 'immich' && trip.coverPhoto.immichAssetId
+          ? `/api/immich/assets/${trip.coverPhoto.immichAssetId}/thumbnail`
+          : null);
+      const coverPhotoSource = hasCustomCover ? 'local' : (trip.coverPhoto?.source ?? null);
+      return {
+        id: trip.id,
+        title: trip.title,
+        status: trip.status,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+        tripType: trip.tripType,
+        tripTypeEmoji: trip.tripTypeEmoji,
+        countryCode: trip.countryCode,
+        coverPhotoUrl,
+        coverPhotoSource,
+      };
+    });
+
+    const formattedPlaces = locations.map((loc) => ({
+      id: loc.id,
+      name: loc.name,
+      city: loc.city,
+      countryCode: loc.countryCode,
+      latitude: Number(loc.latitude),
+      longitude: Number(loc.longitude),
+      rating: loc.rating != null ? Number(loc.rating) : null,
+      tripId: loc.tripId,
+      tripTitle: tripTitleById.get(loc.tripId) ?? '',
+    }));
+
+    const topPlaces = topPlacesRaw.map((loc) => ({
+      id: loc.id,
+      name: loc.name,
+      city: loc.city,
+      countryCode: loc.countryCode,
+      rating: Number(loc.rating),
+      tripId: loc.tripId,
+      tripTitle: tripTitleById.get(loc.tripId) ?? '',
+    }));
+
+    const topMeals = topMealsRaw.map((meal) => ({
+      id: meal.id,
+      restaurantName: meal.restaurantName,
+      dish: meal.dish,
+      rating: meal.rating != null ? Number(meal.rating) : null,
+      orderAgain: meal.orderAgain,
+      date: meal.date,
+      tripId: meal.tripId,
+      tripTitle: tripTitleById.get(meal.tripId) ?? '',
+    }));
+
+    const recentPhotos = recentPhotosRaw.map((photo) => ({
+      id: photo.id,
+      tripId: photo.tripId,
+      tripTitle: tripTitleById.get(photo.tripId) ?? '',
+      source: photo.source,
+      mediaType: photo.mediaType,
+      immichAssetId: photo.immichAssetId,
+      localPath: photo.localPath,
+      thumbnailPath: photo.thumbnailPath,
+      caption: photo.caption,
+      takenAt: photo.takenAt,
+      isFavorite: photo.isFavorite,
+    }));
+
+    return {
+      companion,
+      stats: {
+        tripCount: trips.length,
+        completedTripCount,
+        totalDays,
+        countryCount: countryCodes.size,
+        cityCount: cities.size,
+        placeCount,
+        photoCount,
+        mealCount,
+      },
+      trips: formattedTrips,
+      places: formattedPlaces,
+      topPlaces,
+      topMeals,
+      recentPhotos,
+    };
   },
 };

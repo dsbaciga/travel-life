@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sunrise, golden hour and sunset in the Chronicle.** Each day with weather shows them in order among your plans, in the local time of the place. Outdoor stops that start around sunset or run on after it are marked "After sunset".
+- **Route replay.** Play your trip stop by stop on the map, with a photo for each day. It is in the Chronicle's whole-trip map and on shared trip pages, where it uses only what the share page already shows.
+- **A page for each travel companion.** Open one from Companions to see the trips you share, the places, meals and photos from them, and how many days you have spent together. "Plan a trip together" starts a new trip with that companion already added.
 - **A Board view for the trip, on a wide screen.** The trip page offers **Day | Board | Whole trip**. The Board lays the days out side by side, each with its date, city, weather, overlap count and how full it is, and a **No day yet** column stays pinned on the left. People who can edit the trip drag items to another day, or onto **No day yet** to take them off their day, with Undo. Activities, custom items and travel can go there; stays, meals, journal entries and expenses cannot. Moving a booking can offer to shift the later items, as in the Day view. Click a card to open its details over the board. Cards show the time zone when it differs from the trip's, and home time when that is on. The day shortcuts and "Go to day" scroll the board, and Print from the Board prints the whole trip.
 
 ### Changed
@@ -27,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forecasts land on the right day.** After midday UTC, a trip day could show the previous day's forecast. Days too far ahead for a forecast no longer store another day's sunrise and sunset.
 - **The day list in the Day view shows overlap dots.** A day with items that overlap gets the same dot it has in the Board.
 - **Escape in the Links panel closes only that panel.** It no longer also closes the details behind it.
 - **Place search says when it fails.** When a search could not run, the map search, route stops and place picker showed nothing or a misleading "No places match". Now you see a short message asking you to try again, and "No places match" only appears after a search that really found nothing.

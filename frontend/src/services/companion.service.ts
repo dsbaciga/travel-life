@@ -1,5 +1,10 @@
 import axios from '../lib/axios';
-import type { Companion, CreateCompanionInput, UpdateCompanionInput } from '../types/companion';
+import type {
+  Companion,
+  CompanionDossier,
+  CreateCompanionInput,
+  UpdateCompanionInput,
+} from '../types/companion';
 
 const companionService = {
   async createCompanion(data: CreateCompanionInput): Promise<Companion> {
@@ -54,6 +59,11 @@ const companionService = {
     const response = await axios.post(`/companions/${companionId}/avatar/immich`, {
       immichAssetId,
     });
+    return response.data;
+  },
+
+  async getCompanionDossier(companionId: number): Promise<CompanionDossier> {
+    const response = await axios.get(`/companions/${companionId}/dossier`);
     return response.data;
   },
 

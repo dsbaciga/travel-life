@@ -15,71 +15,72 @@ export function useImmichThumbnail(
   thumbnailPath: string | null | undefined,
   source: string | null | undefined
 ): string | null {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const blobUrlRef = useRef<string | null>(null);
+  // The URL is stored with the request it belongs to, so a render for a new path never shows
+  // the previous path's photo while the new one loads.
+  const requestKey = `${source ?? ''}|${thumbnailPath ?? ''}`;
+  const [result, setResult] = useState<{ key: string; url: string | null }>({
+    key: requestKey,
+    url: null,
+  });
 
   useEffect(() => {
-    // Cleanup previous blob URL
-    if (blobUrlRef.current) {
-      URL.revokeObjectURL(blobUrlRef.current);
-      blobUrlRef.current = null;
-    }
-
     if (!thumbnailPath) {
-      setBlobUrl(null);
+      setResult({ key: requestKey, url: null });
       return;
     }
 
     // For local photos, return direct URL
     if (source === 'local' || !thumbnailPath.includes('/api/immich/')) {
-      setBlobUrl(getFullAssetUrl(thumbnailPath));
+      setResult({ key: requestKey, url: getFullAssetUrl(thumbnailPath) });
       return;
     }
 
-    // For Immich photos, fetch with authentication
+    // For Immich photos, fetch with authentication. A newer path (or unmount) aborts this
+    // request, and its blob is never created, so a slow earlier photo cannot replace the
+    // current one or leak its blob URL.
+    const controller = new AbortController();
+    let createdUrl: string | null = null;
+
     const fetchThumbnail = async () => {
       const token = getAccessToken();
-      if (!token) {
-        setBlobUrl(null);
+      const fullUrl = token ? getFullAssetUrl(thumbnailPath) : null;
+      if (!token || !fullUrl) {
+        setResult({ key: requestKey, url: null });
         return;
       }
 
       try {
-        const fullUrl = getFullAssetUrl(thumbnailPath);
-        if (!fullUrl) {
-          setBlobUrl(null);
-          return;
-        }
-
         const response = await fetch(fullUrl, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
 
-        if (response.ok) {
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
-          blobUrlRef.current = url;
-          setBlobUrl(url);
-        } else {
-          setBlobUrl(null);
+        if (!response.ok) {
+          setResult({ key: requestKey, url: null });
+          return;
         }
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        createdUrl = URL.createObjectURL(blob);
+        setResult({ key: requestKey, url: createdUrl });
       } catch {
-        setBlobUrl(null);
+        if (!controller.signal.aborted) setResult({ key: requestKey, url: null });
       }
     };
 
     fetchThumbnail();
 
-    // Cleanup on unmount
     return () => {
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current);
-        blobUrlRef.current = null;
+      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+        createdUrl = null;
       }
     };
-  }, [thumbnailPath, source]);
+  }, [thumbnailPath, source, requestKey]);
 
-  return blobUrl;
+  return result.key === requestKey ? result.url : null;
 }
 
 /**

@@ -8,7 +8,9 @@ import Icon from '../ui/Icon';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import ChronicleOverlapChip from './ChronicleOverlapChip';
 import { ChronicleHoursChip } from './ChronicleHoursChip';
+import { ChronicleDarkSkyChip } from './ChronicleDaylightLine';
 import type { ActivityOpeningCheck } from '../../types/openingCheck';
+import type { AfterSunsetWarning, DaylightMarker } from '../../utils/chronicleDaylight';
 import FlightStatusBadge from '../FlightStatusBadge';
 import { StarRatingDisplay } from '../ui/StarRating';
 import { useIsDesktop } from './useIsDesktop';
@@ -36,6 +38,8 @@ export interface ChronicleBlockRowProps {
   overlapsWith?: string[];
   /** What the place's opening hours say about this visit, for the "Closed Mondays" chip. */
   openingCheck?: ActivityOpeningCheck | null;
+  /** Dark-sky note when a timed outdoor activity starts near/after sunset or ends after dark. */
+  afterSunsetWarning?: AfterSunsetWarning | null;
   /** Select mode: a checkbox in front of the row. */
   selectMode?: boolean;
   onToggleSelect?: (key: string) => void;
@@ -56,7 +60,10 @@ export function ChronicleBlockList({
   renderRow,
   renderGap,
   nowLineIndex = null,
+  nowMs = null,
   renderNowLine,
+  daylightMarkers,
+  renderDaylightMarker,
   className = 'space-y-2',
 }: {
   blocks: ChronicleBlock[];
@@ -69,25 +76,68 @@ export function ChronicleBlockList({
   renderGap?: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => ReactNode;
   /** Index in the timed list before which the Go-phase Now-Line renders. */
   nowLineIndex?: number | null;
+  /** Current timestamp in ms for ordering same-slot daylight markers relative to the Now-Line. */
+  nowMs?: number | null;
   renderNowLine?: () => ReactNode;
+  /** Chronological daylight markers (Sunrise, Golden Hour, Sunset) keyed to `timed` indexes. */
+  daylightMarkers?: readonly DaylightMarker[];
+  renderDaylightMarker?: (marker: DaylightMarker) => ReactNode;
   className?: string;
 }) {
   const { timed, alsoToday } = splitAlsoToday(blocks);
   const timedKeys = new Set(timed.map((block) => block.key));
+  const renderSlotMarkersAndNowLine = (slotIndex: number, slotMarkers: readonly DaylightMarker[]) => {
+    const showNow = nowLineIndex === slotIndex && Boolean(renderNowLine);
+    const renderMarkerItem = (marker: DaylightMarker) => (
+      <li key={`daylight-${marker.kind}`} role="presentation">
+        {renderDaylightMarker!(marker)}
+      </li>
+    );
+
+    if (showNow && nowMs != null) {
+      const beforeNow = slotMarkers.filter((marker) => marker.ms < nowMs);
+      const afterNow = slotMarkers.filter((marker) => marker.ms >= nowMs);
+      return (
+        <>
+          {beforeNow.map(renderMarkerItem)}
+          <li role="presentation">{renderNowLine!()}</li>
+          {afterNow.map(renderMarkerItem)}
+        </>
+      );
+    }
+
+    return (
+      <>
+        {slotMarkers.map(renderMarkerItem)}
+        {showNow && <li role="presentation">{renderNowLine!()}</li>}
+      </>
+    );
+  };
   const renderTimed = () => (
     <ul role="list" className="space-y-2">
-      {timed.map((block, index) => (
-        <Fragment key={block.key}>
-          {nowLineIndex === index && renderNowLine && <li role="presentation">{renderNowLine()}</li>}
-          {/* The gap stays inside this item's li, directly above the item it leads to, even when
-              the Now-Line sits just before it. */}
-          <li className="space-y-2">
-            {renderGap?.(block, timedKeys)}
-            {renderRow(block)}
-          </li>
-        </Fragment>
-      ))}
-      {nowLineIndex === timed.length && renderNowLine && <li role="presentation">{renderNowLine()}</li>}
+      {timed.map((block, index) => {
+        const slotMarkers =
+          daylightMarkers && renderDaylightMarker
+            ? daylightMarkers.filter((marker) => marker.insertBeforeIndex === index)
+            : [];
+        return (
+          <Fragment key={block.key}>
+            {renderSlotMarkersAndNowLine(index, slotMarkers)}
+            {/* The gap stays inside this item's li, directly above the item it leads to, even when
+                the Now-Line sits just before it. */}
+            <li className="space-y-2">
+              {renderGap?.(block, timedKeys)}
+              {renderRow(block)}
+            </li>
+          </Fragment>
+        );
+      })}
+      {renderSlotMarkersAndNowLine(
+        timed.length,
+        daylightMarkers && renderDaylightMarker
+          ? daylightMarkers.filter((marker) => marker.insertBeforeIndex >= timed.length)
+          : []
+      )}
     </ul>
   );
   const renderUntimed = (list: ChronicleBlock[]) => (
@@ -126,6 +176,7 @@ export default function ChronicleBlockRow({
   homeTimezone,
   overlapsWith,
   openingCheck,
+  afterSunsetWarning,
   selectMode = false,
   onToggleSelect,
   dimmed = false,
@@ -265,6 +316,7 @@ export default function ChronicleBlockRow({
               )}
               <ChronicleOverlapChip with={overlapsWith} />
               <ChronicleHoursChip check={openingCheck} />
+              {!selectMode && <ChronicleDarkSkyChip warning={afterSunsetWarning} />}
               <ChroniclePlaceChip place={block.place} endPlace={block.endPlace} />
               <FlightStatusBadge flightTracking={block.flightTracking} compact />
             </div>

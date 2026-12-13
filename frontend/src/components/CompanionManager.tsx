@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import companionService from '../services/companion.service';
 import type { Companion } from '../types/companion';
 import toast from 'react-hot-toast';
@@ -41,6 +42,10 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
   });
 
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+  const queryClient = useQueryClient();
+  // Shared-travel dossiers count trips and places, so any companion change makes them stale.
+  const invalidateDossiers = () =>
+    queryClient.invalidateQueries({ queryKey: ['companion-dossier'] });
   const [companions, setCompanions] = useState<Companion[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -115,6 +120,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
         dietaryPreferences: formData.dietaryPreferences,
       });
       toast.success('Companion updated');
+      void invalidateDossiers();
       resetForm();
       loadAllCompanions();
       manager.loadItems();
@@ -128,6 +134,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
     try {
       await companionService.linkCompanionToTrip(tripId, companionId);
       toast.success('Companion added to trip');
+      void invalidateDossiers();
       manager.loadItems();
       onUpdate?.();
     } catch (err: unknown) {
@@ -153,6 +160,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
     try {
       await companionService.unlinkCompanionFromTrip(tripId, companionId);
       toast.success('Companion removed from trip');
+      void invalidateDossiers();
       manager.loadItems();
       onUpdate?.();
     } catch {

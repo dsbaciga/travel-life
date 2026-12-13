@@ -8,6 +8,7 @@
  * - PTP-004: Items with no day go under "No day yet", untimed after timed
  * - PTP-005: Transport shows carrier and number
  * - PTP-006: An older payload without the new fields still renders
+ * - PTP-012: The replay toggle reports whether the replay is on
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -25,6 +26,9 @@ vi.mock('react-leaflet', () => ({
 vi.mock('../../components/AppTileLayer', () => ({ default: () => null }));
 vi.mock('../../components/MarkdownRenderer', () => ({
   default: ({ content }: { content: string }) => <p>{content}</p>,
+}));
+vi.mock('../../components/map/RouteReplayPlayer', () => ({
+  default: () => <div data-testid="replay-player" />,
 }));
 vi.mock('leaflet/dist/leaflet.css', () => ({}));
 vi.mock('../../utils/mapUtils', () => ({}));
@@ -324,5 +328,46 @@ describe('PublicTripPage', () => {
     );
     expect(await screen.findByRole('heading', { name: "Couldn't load this trip" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('PTP-012: the replay toggle reports whether the replay is on', async () => {
+    const trip = baseTrip();
+    trip.timezone = 'Europe/Lisbon';
+    trip.locations = [
+      { ...place(1, 'Sé', 'Lisbon', null), latitude: 38.7, longitude: -9.1 },
+      { ...place(2, 'Torre', 'Lisbon', null), latitude: 38.69, longitude: -9.2 },
+    ];
+    trip.activities = [
+      {
+        id: 1,
+        name: 'Cathedral',
+        category: null,
+        allDay: false,
+        startTime: '2026-07-02T09:00:00Z',
+        endTime: null,
+        timezone: null,
+        locationName: 'Sé',
+        locationId: 1,
+        notes: null,
+      },
+      {
+        id: 2,
+        name: 'Tower',
+        category: null,
+        allDay: false,
+        startTime: '2026-07-02T13:00:00Z',
+        endTime: null,
+        timezone: null,
+        locationName: 'Torre',
+        locationId: 2,
+        notes: null,
+      },
+    ];
+    await renderPage(trip);
+    const toggle = screen.getByRole('button', { name: /Replay journey/ });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /Static map/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('replay-player')).toBeInTheDocument();
   });
 });

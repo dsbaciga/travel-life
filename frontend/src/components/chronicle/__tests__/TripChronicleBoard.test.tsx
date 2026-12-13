@@ -16,6 +16,7 @@ import TripChronicleView from '../TripChronicleView';
 import { BOARD_TRIAGE_TARGET } from '../ChronicleBoardView';
 import { boardCollisionDetection } from '../boardCollision';
 import type { ChronicleDragData } from '../ChronicleDraggable';
+import weatherService from '../../../services/weather.service';
 import { useTripCommandStore } from '../../../store/tripCommandStore';
 import { buildDayChronicle, buildUnscheduledChronicle, type ChronicleBlock } from '../../../utils/dayChronicle';
 import type { Trip } from '../../../types/trip';
@@ -801,6 +802,37 @@ describe('Trip Board: the details dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Edit' }));
     await user.type(within(dialog).getByLabelText('Notes'), text);
   };
+
+  it('shows the after-sunset note of the item own day, not the selected day', async () => {
+    // Day 3, 5:55 PM JST; that day's sunset is 6:00 PM JST. Day 1 is the selected day and has no weather.
+    vi.mocked(weatherService.getWeatherForTrip).mockResolvedValue([
+      {
+        id: 1,
+        tripId: 10,
+        locationId: null,
+        date: DAY3,
+        temperatureHigh: 60,
+        temperatureLow: 45,
+        conditions: 'Clear',
+        precipitation: 0,
+        humidity: 40,
+        windSpeed: 5,
+        sunrise: '2027-03-02T21:30:00.000Z',
+        sunset: '2027-03-03T09:00:00.000Z',
+        fetchedAt: '2027-02-01T00:00:00.000Z',
+        createdAt: '2027-02-01T00:00:00.000Z',
+      },
+    ] as never);
+    const ridge = activity({ id: 11, name: 'Ridge Hike', startTime: '2027-03-03T08:55:00.000Z', endTime: null });
+    const board = await openBoard({ activities: [...baseFixtures.activities, ridge] });
+    await board.user.click(
+      await within(screen.getByTestId(`board-column-${DAY3}`)).findByRole('button', { name: /Ridge Hike/ })
+    );
+    const dialog = await screen.findByRole('dialog', { name: /Ridge Hike/ });
+    expect(
+      await within(dialog).findByText('Sunset is at 6:00 PM. This outdoor stop starts at 5:55 PM, just before dark.')
+    ).toBeInTheDocument();
+  });
 
   it('opens from a card and marks it', async () => {
     const { dialog } = await openMuseum();

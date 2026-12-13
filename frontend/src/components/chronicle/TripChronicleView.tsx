@@ -20,6 +20,8 @@ import savedLinkService from '../../services/savedLink.service';
 import customItemService from '../../services/customItem.service';
 import bookingDeadlineService from '../../services/bookingDeadline.service';
 import journalEntryService from '../../services/journalEntry.service';
+import photoService from '../../services/photo.service';
+import type { Photo } from '../../types/photo';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
@@ -123,6 +125,9 @@ import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
 import { useOpeningChecks } from '../../hooks/useOpeningChecks';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
+import { ChronicleDaylightLine } from './ChronicleDaylightLine';
+import { buildDaylightMarkers, checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
+import { buildReplayKeyframes } from '../../utils/routeReplay';
 import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
@@ -134,6 +139,7 @@ import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
 
 const TripMap = lazy(() => import('../TripMap'));
+const RouteReplayPlayer = lazy(() => import('../map/RouteReplayPlayer'));
 const PhotosMapView = lazy(() => import('../PhotosMapView'));
 const RoutePlanner = lazy(() => import('../route-planner/RoutePlanner'));
 const TripCitiesView = lazy(() => import('../cities/TripCitiesView'));
@@ -309,6 +315,8 @@ function DayStreamWithTimeline({
   selectMode,
   canEdit,
   tripTimezone,
+  dayKey,
+  dayWeather,
   onCompose,
   renderRow,
 }: {
@@ -319,9 +327,27 @@ function DayStreamWithTimeline({
   /** The Now-Line's quick-add buttons are editing controls. */
   canEdit: boolean;
   tripTimezone: string;
+  /** The Chronicle day these blocks are filed under; a sunrise or sunset from another date is ignored. */
+  dayKey: string;
+  dayWeather?: WeatherDisplay;
   onCompose: (type: ComposerItemType) => void;
   renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
 }) {
+  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
+  const daylightMarkers = useMemo(
+    () => (selectMode ? [] : buildDaylightMarkers(dayWeather, timed, tripTimezone, dayKey)),
+    [dayWeather, timed, tripTimezone, dayKey, selectMode]
+  );
+  const renderDaylightMarker = useMemo(
+    () =>
+      selectMode
+        ? undefined
+        : (marker: ReturnType<typeof buildDaylightMarkers>[number]) => (
+            <ChronicleDaylightLine marker={marker} />
+          ),
+    [selectMode]
+  );
+
   if (isGoToday) {
     return (
       <GoDayStream
@@ -330,12 +356,22 @@ function DayStreamWithTimeline({
         selectMode={selectMode}
         canEdit={canEdit}
         tripTimezone={tripTimezone}
+        daylightMarkers={daylightMarkers}
+        renderDaylightMarker={renderDaylightMarker}
         onCompose={onCompose}
         renderRow={renderRow}
       />
     );
   }
-  return <ChronicleBlockList blocks={blocks} renderGap={renderGap} renderRow={(block) => renderRow(block, false)} />;
+  return (
+    <ChronicleBlockList
+      blocks={blocks}
+      renderGap={renderGap}
+      daylightMarkers={daylightMarkers}
+      renderDaylightMarker={renderDaylightMarker}
+      renderRow={(block) => renderRow(block, false)}
+    />
+  );
 }
 
 function GoDayStream({
@@ -344,6 +380,8 @@ function GoDayStream({
   selectMode,
   canEdit,
   tripTimezone,
+  daylightMarkers,
+  renderDaylightMarker,
   onCompose,
   renderRow,
 }: {
@@ -352,6 +390,8 @@ function GoDayStream({
   selectMode: boolean;
   canEdit: boolean;
   tripTimezone: string;
+  daylightMarkers?: ReturnType<typeof buildDaylightMarkers>;
+  renderDaylightMarker?: (marker: ReturnType<typeof buildDaylightMarkers>[number]) => React.ReactNode;
   onCompose: (type: ComposerItemType) => void;
   renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
 }) {
@@ -366,8 +406,11 @@ function GoDayStream({
     <ChronicleBlockList
       blocks={blocks}
       renderGap={renderGap}
+      daylightMarkers={daylightMarkers}
+      renderDaylightMarker={renderDaylightMarker}
       renderRow={(block) => renderRow(block, nowPos.completedKeys.has(block.key))}
       nowLineIndex={nowPos.insertBeforeIndex}
+      nowMs={now.getTime()}
       renderNowLine={
         !selectMode
           ? () => <ChronicleNowLine tripTimezone={tripTimezone} onCompose={canEdit ? onCompose : undefined} />
@@ -428,7 +471,12 @@ export default function TripChronicleView({
   const [lens, setLens] = useState<ChronicleLens>('all');
   const [rightTab, setRightTab] = useState<ContextTab>('map');
   const [mapScope, setMapScope] = useState<MapScope>('day');
+  const [replayOpen, setReplayOpen] = useState(false);
   const [mapFullscreen, setMapFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (mapScope !== 'trip') setReplayOpen(false);
+  }, [mapScope]);
   const [routePlannerOpen, setRoutePlannerOpen] = useState(false);
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   // Browse by day (the stream), or one of the other views in its place: Places, Photos, Budget or
@@ -793,6 +841,7 @@ export default function TripChronicleView({
   );
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
+  const selectedDayZone = useMemo(() => resolveDayZone(dayBlocks, tripTimezone), [dayBlocks, tripTimezone]);
   const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
   const { canEdit: canEditTrip, isOwner: isTripOwner } = useTripEditAccess(trip.id);
   const dayGapExtras = useGapExtras(trip.id, selectedDay, canEditTrip, phase);
@@ -811,9 +860,17 @@ export default function TripChronicleView({
   useEffect(() => {
     if (isBoardView) scrollBoardDayIntoView(selectedDay);
   }, [isBoardView, selectedDay]);
+  // The Board has no map panel: a replay or an expanded map left open would keep playing out of sight.
+  useEffect(() => {
+    if (!isBoardView) return;
+    setReplayOpen(false);
+    setMapFullscreen(false);
+  }, [isBoardView]);
   const needAllDays =
     shownMode === 'trip' ||
     shownMode === 'board' ||
+    mapScope === 'trip' ||
+    replayOpen ||
     phase === 'plan' ||
     printRequest !== null ||
     // The Board's details dialog resolves its item from every day's blocks, and outlives the Board.
@@ -1059,6 +1116,64 @@ export default function TripChronicleView({
   const activeDayIndex = Math.max(0, days.indexOf(selectedDay));
   const getDayNumber = useCallback((day: string) => dayInfo(day).number, [dayInfo]);
   const getDayLabel = useCallback((day: string) => tripDayLabel(dayInfo(day)), [dayInfo]);
+
+  // Every photo of the trip, a page at a time (the backend allows up to 1000 per request), so a
+  // day late in a big trip gets its cover too. Only fetched while the replay is open.
+  const { data: replayPhotos, isPending: replayPhotosPending } = useQuery({
+    queryKey: ['replay-photos', trip.id],
+    queryFn: async () => {
+      const all: Photo[] = [];
+      const take = 1000;
+      let skip = 0;
+      let hasMore = true;
+      while (hasMore) {
+        const page = await photoService.getPhotosByTrip(trip.id, {
+          skip,
+          take,
+          sortBy: 'date',
+          sortOrder: 'asc',
+        });
+        all.push(...page.photos);
+        hasMore = page.hasMore && page.photos.length > 0;
+        skip += take;
+      }
+      return all;
+    },
+    enabled: replayOpen && totalPhotosCount > 0,
+    staleTime: 5 * 60_000,
+    // The photos shape the replay's keyframes: a refetch mid-play would restart it.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  // The replay waits for its photos (or for their request to fail) before it mounts, so photos
+  // arriving late never restart a replay that is already playing.
+  const replayPhotosReady = totalPhotosCount === 0 || !replayPhotosPending;
+
+  const photosByDay = useMemo(() => {
+    const map = new Map<string, string>();
+    const favoriteDays = new Set<string>();
+    for (const photo of replayPhotos ?? []) {
+      if (!photo.takenAt) continue;
+      const day = dayKeyInTimezone(photo.takenAt, tripTimezone);
+      if (!day) continue;
+      const url =
+        photo.thumbnailPath ||
+        (photo.source === 'immich' && photo.immichAssetId
+          ? `/api/immich/assets/${photo.immichAssetId}/thumbnail`
+          : photo.localPath);
+      if (!url) continue;
+      if (!map.has(day) || (photo.isFavorite && !favoriteDays.has(day))) {
+        map.set(day, url);
+        if (photo.isFavorite) favoriteDays.add(day);
+      }
+    }
+    return map;
+  }, [replayPhotos, tripTimezone]);
+
+  const replayKeyframes = useMemo(
+    () => buildReplayKeyframes({ days, blocksByDay: allDayBlocks, getDayLabel, photosByDay }),
+    [days, allDayBlocks, getDayLabel, photosByDay]
+  );
 
   // The Board's details dialog is covering the page and a link (the Links panel's, `?item=`, `?view=`)
   // has taken the URL somewhere else: take the dialog away. Returns true once it is gone. With unsaved
@@ -1986,8 +2101,31 @@ export default function TripChronicleView({
     hasPins: agendaItems.some((item) => item.point !== null && item.number > 0),
   });
 
-  const renderActiveMap = (heightClass: string) => {
+  const renderActiveMap = (heightClass: string, slot: 'panel' | 'modal' = 'panel') => {
     if (mapScope === 'trip') {
+      if (replayOpen && replayKeyframes.length >= 2) {
+        // The side panel and the expanded map both call this; only one player may be mounted.
+        if (slot === 'panel' && mapFullscreen) {
+          return (
+            <div className={`flex ${heightClass} items-center justify-center p-4 text-center text-sm text-slate dark:text-dusk-300`}>
+              The replay is playing in the expanded map.
+            </div>
+          );
+        }
+        if (!replayPhotosReady) {
+          return <LoadingSpinner label="Loading route replay…" className={heightClass} />;
+        }
+        return (
+          <Suspense fallback={<LoadingSpinner label="Loading route replay…" className={heightClass} />}>
+            <RouteReplayPlayer
+              keyframes={replayKeyframes}
+              autoPlay
+              heightClassName="h-full"
+              onClose={() => setReplayOpen(false)}
+            />
+          </Suspense>
+        );
+      }
       return (
         <Suspense fallback={<LoadingSpinner label="Loading the trip map…" className={heightClass} />}>
           <TripMap transportations={transportation} height="100%">
@@ -2015,6 +2153,17 @@ export default function TripChronicleView({
     );
   };
 
+  // The "After sunset" note for a block on the day it is filed under, with that day's weather and
+  // zone. The Board's dialog can show an item from any day, so the day is passed, not assumed.
+  const afterSunsetFor = (block: ChronicleBlock, day: string) =>
+    checkAfterSunset(
+      block,
+      weatherByDay[day],
+      tripTimezone,
+      day,
+      resolveDayZone(allDayBlocks.get(day) ?? (day === selectedDay ? dayBlocks : []), tripTimezone)
+    );
+
   const renderInspector = (
     block: ChronicleBlock | null,
     slot: 'side' | 'inline' = 'side',
@@ -2027,6 +2176,7 @@ export default function TripChronicleView({
       defaultCurrency={displayCurrency}
       tripTimezone={tripTimezone}
       openingCheck={block ? openingCheckFor(block) : undefined}
+      afterSunsetWarning={block ? afterSunsetFor(block, selectedDay) : undefined}
       focusToken={detailsFocusToken}
       onDirtyChange={slot === 'inline' ? setInlineDirty : setSideDirty}
       headingLevel={slot === 'side' ? 2 : inlineHeadingLevel}
@@ -2064,6 +2214,18 @@ export default function TripChronicleView({
               options={MAP_SCOPES}
             />
             <div className="flex items-center gap-2">
+              {mapScope === 'trip' && replayKeyframes.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setReplayOpen((open) => !open)}
+                  aria-pressed={replayOpen}
+                  className="btn-ghost-sm"
+                  title={replayOpen ? 'Return to static map' : 'Play animated route replay'}
+                >
+                  <Icon name={replayOpen ? 'map' : 'play'} size={16} />
+                  {replayOpen ? 'Static map' : 'Replay'}
+                </button>
+              )}
               <button type="button" onClick={() => setRoutePlannerOpen(true)} className="btn-ghost-sm">
                 <Icon name="route" size={16} />
                 Route planner
@@ -2836,6 +2998,8 @@ export default function TripChronicleView({
                 selectMode={selectMode}
                 canEdit={canEditTrip}
                 tripTimezone={tripTimezone}
+                dayKey={selectedDay}
+                dayWeather={weatherByDay[selectedDay]}
                 onCompose={openComposer}
                 renderRow={(block, dimmed) => (
                   <ChronicleDraggable
@@ -2854,6 +3018,11 @@ export default function TripChronicleView({
                       homeTimezone={homeTimeZone}
                       overlapsWith={dayOverlaps.get(block.key)}
                       openingCheck={openingCheckFor(block)}
+                      afterSunsetWarning={
+                        selectMode
+                          ? undefined
+                          : checkAfterSunset(block, weatherByDay[selectedDay], tripTimezone, selectedDay, selectedDayZone)
+                      }
                       selectMode={selectMode}
                       onToggleSelect={toggleBulkKey}
                       dimmed={dimmed}
@@ -2944,6 +3113,7 @@ export default function TripChronicleView({
             defaultCurrency={displayCurrency}
             tripTimezone={tripTimezone}
             openingCheck={openingCheckFor(boardInspected.block)}
+            afterSunsetWarning={boardInspected.day === null ? undefined : afterSunsetFor(boardInspected.block, boardInspected.day)}
             onDirtyChange={setBoardDirty}
             headingLevel={3}
             onDeleted={() => {
@@ -3002,8 +3172,26 @@ export default function TripChronicleView({
         icon="map"
         maxWidth="6xl"
       >
+        {mapScope === 'trip' && replayKeyframes.length >= 2 && (
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate dark:text-dusk-300">
+              {replayOpen
+                ? `Replaying ${replayKeyframes.length} stops`
+                : `${replayKeyframes.length} mapped route stops`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setReplayOpen((open) => !open)}
+              aria-pressed={replayOpen}
+              className="btn-ghost-sm"
+            >
+              <Icon name={replayOpen ? 'map' : 'play'} size={16} />
+              {replayOpen ? 'Static map' : 'Replay'}
+            </button>
+          </div>
+        )}
         <div className="h-[72vh] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
-          {renderActiveMap('h-full')}
+          {renderActiveMap('h-full', 'modal')}
         </div>
       </Modal>
 

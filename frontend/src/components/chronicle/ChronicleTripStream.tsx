@@ -11,6 +11,8 @@ import EmptyState from '../EmptyState';
 import Icon from '../ui/Icon';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
 import type { WeatherDisplay } from '../../types/weather';
+import { checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
+import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 
 export interface ChronicleTripStreamProps {
   /** Every day of the trip, in order. */
@@ -114,6 +116,9 @@ function DaySection({
   onCloseInline,
 }: DaySectionProps) {
   const overlapCount = overlaps?.size ?? 0;
+  const resolveTz = useTimezoneResolver();
+  const tripZone = resolveTz(tripTimezone);
+  const dayZone = resolveDayZone(blocks, tripZone);
   // A collapsed day asks for no travel times.
   const gapExtras = useGapExtras(tripId ?? 0, day, canEdit, tripId ? phase : 'relive');
   // A day asks for its travel times only once it is near the screen: a 30-day trip opened whole
@@ -191,6 +196,7 @@ function DaySection({
                 homeTimezone={homeTimezone}
                 overlapsWith={overlaps?.get(block.key)}
                 openingCheck={openingCheckFor?.(block)}
+                afterSunsetWarning={checkAfterSunset(block, weather, tripZone, day, dayZone)}
                 onClick={() => onSelectBlock(day, block.key)}
                 inlineInspector={isSelectedDay && inlineInspectKey === block.key ? renderInspector(block) : undefined}
                 onCloseInline={onCloseInline}

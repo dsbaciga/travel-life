@@ -63,6 +63,10 @@ export interface ChronicleBlock {
   confirmationNumber: string | null;
   point: AgendaPoint | null;
   endPoint: AgendaPoint | null;
+  /** True when the place behind `point` is marked "hidden from trip maps entirely". The route replay skips it. */
+  pointHidden?: boolean;
+  /** True when the place behind `endPoint` is marked hidden from trip maps. */
+  endPointHidden?: boolean;
   /** The item's place (a transport's start), or null. */
   place?: ChroniclePlace | null;
   /** Transport only: the place the journey ends at. */
@@ -217,6 +221,34 @@ function createDraftFactories({
 
   const linkedPoint = createLinkedPointResolver(locations, locationLinks);
 
+  /** The place `linkedPoint` pins an item to: its own place when it has coordinates, else the first linked one that does. */
+  const linkedLocation = (
+    sourceType: string,
+    sourceId: number,
+    ownLocationId: number | null | undefined
+  ): Location | undefined => {
+    const own = ownLocationId != null ? locationById.get(ownLocationId) : undefined;
+    if (own && toPoint(own)) return own;
+    for (const link of locationLinks) {
+      if (link.sourceType !== sourceType || link.sourceId !== sourceId) continue;
+      const target = locationById.get(link.targetId);
+      if (target && toPoint(target)) return target;
+    }
+    return undefined;
+  };
+
+  /** Whether the place behind an item's pin is hidden from trip maps. Spread into a draft; empty when not hidden. */
+  const hiddenPin = (
+    sourceType: string,
+    sourceId: number,
+    ownLocationId: number | null | undefined
+  ): { pointHidden?: true } => {
+    const place =
+      linkedLocation(sourceType, sourceId, ownLocationId) ??
+      (ownLocationId != null ? locationById.get(ownLocationId) : undefined);
+    return place?.excludeFromMap ? { pointHidden: true } : {};
+  };
+
   const activityDraft = (activity: Activity, timezone: string): Draft => ({
     key: `activity-${activity.id}`,
     entityType: 'activity',
@@ -235,6 +267,7 @@ function createDraftFactories({
     confirmationNumber: activity.bookingReference ?? null,
     point: linkedPoint('ACTIVITY', activity.id, activity.locationId) ?? toPoint(activity.location),
     endPoint: null,
+    ...hiddenPin('ACTIVITY', activity.id, activity.locationId),
     place: placeOf(activity.locationId, activity.location),
     endPlace: null,
     raw: {
@@ -286,6 +319,10 @@ function createDraftFactories({
         toPoint(leg.route?.to) ??
         toPoint(leg.toLocation) ??
         (leg.toLocationId != null ? toPoint(locationById.get(leg.toLocationId)) : null),
+      ...hiddenPin('TRANSPORTATION', leg.id, leg.fromLocationId),
+      ...(leg.toLocationId != null && locationById.get(leg.toLocationId)?.excludeFromMap
+        ? { endPointHidden: true as const }
+        : {}),
       place: placeOf(leg.fromLocationId, leg.fromLocation),
       endPlace: placeOf(leg.toLocationId, leg.toLocation),
       flightTracking: leg.type === 'flight' ? (leg.flightTracking ?? null) : null,
@@ -334,6 +371,7 @@ function createDraftFactories({
       confirmationNumber: stay.confirmationNumber ?? null,
       point: linkedPoint('LODGING', stay.id, stay.locationId) ?? toPoint(stay.location),
       endPoint: null,
+      ...hiddenPin('LODGING', stay.id, stay.locationId),
       place: placeOf(stay.locationId, stay.location),
       endPlace: null,
       stayRole,
@@ -374,6 +412,7 @@ function createDraftFactories({
     confirmationNumber: item.confirmationNumber ?? null,
     point: linkedPoint('CUSTOM_ITEM', item.id, item.locationId) ?? toPoint(item.location),
     endPoint: null,
+    ...hiddenPin('CUSTOM_ITEM', item.id, item.locationId),
     place: placeOf(item.locationId, item.location),
     endPlace: null,
     raw: {
@@ -415,6 +454,9 @@ function createDraftFactories({
     confirmationNumber: null,
     point: meal.locationId != null ? toPoint(locationById.get(meal.locationId)) : null,
     endPoint: null,
+    ...(meal.locationId != null && locationById.get(meal.locationId)?.excludeFromMap
+      ? { pointHidden: true as const }
+      : {}),
     place: placeOf(meal.locationId, meal.location),
     endPlace: null,
     raw: {

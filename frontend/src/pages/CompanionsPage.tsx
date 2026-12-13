@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { LIBRARY_BACK_LINK } from "../components/LibraryBackLink";
 import { Link } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import companionService from "../services/companion.service";
 import tripService from "../services/trip.service";
 import immichService from "../services/immich.service";
@@ -43,6 +44,10 @@ interface CompanionWithTrips extends Companion {
 let immichConfiguredCache: boolean | null = null;
 
 export default function CompanionsPage() {
+  const queryClient = useQueryClient();
+  // Shared-travel dossiers count trips and places, so any companion change makes them stale.
+  const invalidateDossiers = () =>
+    queryClient.invalidateQueries({ queryKey: ["companion-dossier"] });
   const [companions, setCompanions] = useState<Companion[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -135,6 +140,7 @@ export default function CompanionsPage() {
         dietaryPreferences,
       });
       toast.success("Companion updated");
+      void invalidateDossiers();
       resetForm();
       loadCompanions();
     } catch {
@@ -154,6 +160,7 @@ export default function CompanionsPage() {
     try {
       await companionService.deleteCompanion(companionId);
       toast.success("Companion deleted");
+      void invalidateDossiers();
       loadCompanions();
     } catch {
       toast.error("Couldn't delete companion. Try again.");
@@ -243,6 +250,7 @@ export default function CompanionsPage() {
         selectedCompanionForTrip.id
       );
       toast.success("Companion added to trip");
+      void invalidateDossiers();
       setShowAddToTripModal(false);
       setSelectedCompanionForTrip(null);
       setAllTrips([]);
@@ -278,6 +286,7 @@ export default function CompanionsPage() {
         assets[0].id
       );
       toast.success("Avatar updated from Immich");
+      void invalidateDossiers();
       // Update companion in list
       setCompanions((prev) =>
         prev.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c))
@@ -291,6 +300,7 @@ export default function CompanionsPage() {
   };
 
   const handleAvatarUpdate = (updated: Companion) => {
+    void invalidateDossiers();
     setCompanions((prev) =>
       prev.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c))
     );
@@ -315,6 +325,7 @@ export default function CompanionsPage() {
     try {
       await companionService.unlinkCompanionFromTrip(tripId, companionId);
       toast.success("Companion removed from trip");
+      void invalidateDossiers();
 
       // Refresh the companion's trips in the modal
       if (selectedCompanionTrips) {
@@ -498,7 +509,12 @@ export default function CompanionsPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <h3 className="font-display font-semibold text-base text-charcoal dark:text-white break-words [overflow-wrap:anywhere] sm:truncate">
-                              {companion.name}
+                              <Link
+                                to={`/companions/${companion.id}`}
+                                className="focus-ring rounded hover:text-primary-600 hover:underline dark:hover:text-gold"
+                              >
+                                {companion.name}
+                              </Link>
                             </h3>
                             {companion.isMyself && (
                               <span className="text-xs bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold px-2 py-0.5 rounded-full flex-shrink-0">
@@ -601,6 +617,12 @@ export default function CompanionsPage() {
                         <Icon name="add" size={16} />
                         Add to trip
                       </button>
+                      <Link
+                        to={`/companions/${companion.id}`}
+                        className="btn btn-secondary btn-sm flex-1 justify-center"
+                      >
+                        View dossier
+                      </Link>
                       <button
                         onClick={() => startEdit(companion)}
                         aria-label={`Edit ${companion.name}`}
