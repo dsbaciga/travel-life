@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import Icon, { type IconName } from "./ui/Icon";
+import Icon from "./ui/Icon";
 import { DIETARY_TAGS } from "../constants/dietaryTags";
 
 interface DietaryBadgesProps {
@@ -28,7 +28,6 @@ function useDietaryTagData(tags: string[], userPreferences: string[]) {
       .filter(Boolean) as Array<{
         id: string;
         label: string;
-        icon: IconName;
         isPreference: boolean;
       }>;
 
@@ -42,7 +41,7 @@ function useDietaryTagData(tags: string[], userPreferences: string[]) {
 }
 
 /**
- * Compact inline display of dietary tags for activity cards.
+ * Compact inline display of dietary tags, in words, for activity and companion cards.
  * Highlights tags that match user preferences with different styling.
  * Shows "+N more" if there are more than maxDisplay tags.
  */
@@ -72,9 +71,8 @@ export default function DietaryBadges({
       {displayedTags.map((tag) => (
         <span
           key={tag.id}
-          title={tag.label}
           className={`
-            inline-flex items-center rounded-full
+            inline-flex items-center gap-1 whitespace-nowrap rounded-full
             ${sizeClasses[size]}
             ${
               tag.isPreference
@@ -83,7 +81,8 @@ export default function DietaryBadges({
             }
           `}
         >
-          <Icon name={tag.icon} size={size === "sm" ? 16 : 20} />
+          {tag.label}
+          {tag.isPreference && <Icon name="check" size={14} title="Matches your dietary preference" />}
         </span>
       ))}
       {remainingCount > 0 && (
@@ -132,7 +131,6 @@ export function DietaryBadgesExpanded({
             }
           `}
         >
-          <Icon name={tag.icon} size={16} />
           <span>{tag.label}</span>
           {tag.isPreference && (
             <span

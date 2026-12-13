@@ -77,10 +77,8 @@ import MiDirectionsCarOutline from '~icons/material-symbols/directions-car-outli
 import MiDirectionsOutline from '~icons/material-symbols/directions-outline';
 import MiDirectionsWalk from '~icons/material-symbols/directions-walk';
 import MiDownload from '~icons/material-symbols/download';
-import MiEcoOutline from '~icons/material-symbols/eco-outline';
 import MiEditNote from '~icons/material-symbols/edit-note';
 import MiEditOutline from '~icons/material-symbols/edit-outline';
-import MiEggAltOutline from '~icons/material-symbols/egg-alt-outline';
 import MiEmergencyOutline from '~icons/material-symbols/emergency-outline';
 import MiErrorOutline from '~icons/material-symbols/error-outline';
 import MiEventOutline from '~icons/material-symbols/event-outline';
@@ -94,8 +92,6 @@ import MiFlightLand from '~icons/material-symbols/flight-land';
 import MiFlightOutline from '~icons/material-symbols/flight-outline';
 import MiFoggyOutline from '~icons/material-symbols/foggy-outline';
 import MiFolderOutline from '~icons/material-symbols/folder-outline';
-import MiGrain from '~icons/material-symbols/grain';
-import MiGrass from '~icons/material-symbols/grass';
 import MiGridView from '~icons/material-symbols/grid-view';
 import MiGroupOutline from '~icons/material-symbols/group-outline';
 import MiHiking from '~icons/material-symbols/hiking';
@@ -121,7 +117,6 @@ import MiList from '~icons/material-symbols/list';
 import MiLocalActivityOutline from '~icons/material-symbols/local-activity-outline';
 import MiLocalBarOutline from '~icons/material-symbols/local-bar-outline';
 import MiLocalCafeOutline from '~icons/material-symbols/local-cafe-outline';
-import MiLocalDrinkOutline from '~icons/material-symbols/local-drink-outline';
 import MiLocalFireDepartmentOutline from '~icons/material-symbols/local-fire-department-outline';
 import MiLocalPoliceOutline from '~icons/material-symbols/local-police-outline';
 import MiLocationCity from '~icons/material-symbols/location-city';
@@ -134,13 +129,10 @@ import MiMenu from '~icons/material-symbols/menu';
 import MiMenuBookOutline from '~icons/material-symbols/menu-book-outline';
 import MiMoreHoriz from '~icons/material-symbols/more-horiz';
 import MiMoreVert from '~icons/material-symbols/more-vert';
-import MiMosqueOutline from '~icons/material-symbols/mosque-outline';
 import MiMuseumOutline from '~icons/material-symbols/museum-outline';
 import MiMyLocation from '~icons/material-symbols/my-location';
 import MiNavigationOutline from '~icons/material-symbols/navigation-outline';
-import MiNoFoodOutline from '~icons/material-symbols/no-food-outline';
 import MiNotificationsOutline from '~icons/material-symbols/notifications-outline';
-import MiNutritionOutline from '~icons/material-symbols/nutrition-outline';
 import MiOpenInNew from '~icons/material-symbols/open-in-new';
 import MiParkOutline from '~icons/material-symbols/park-outline';
 import MiPartlyCloudyDayOutline from '~icons/material-symbols/partly-cloudy-day-outline';
@@ -170,7 +162,6 @@ import MiRoute from '~icons/material-symbols/route';
 import MiScheduleOutline from '~icons/material-symbols/schedule-outline';
 import MiSearch from '~icons/material-symbols/search';
 import MiSellOutline from '~icons/material-symbols/sell-outline';
-import MiSetMealOutline from '~icons/material-symbols/set-meal-outline';
 import MiSettingsOutline from '~icons/material-symbols/settings-outline';
 import MiShareOutline from '~icons/material-symbols/share-outline';
 import MiShieldLockOutline from '~icons/material-symbols/shield-lock-outline';
@@ -182,7 +173,6 @@ import MiSpaOutline from '~icons/material-symbols/spa-outline';
 import MiSportsOutline from '~icons/material-symbols/sports-outline';
 import MiStar from '~icons/material-symbols/star';
 import MiStarOutline from '~icons/material-symbols/star-outline';
-import MiSynagogueOutline from '~icons/material-symbols/synagogue-outline';
 import MiSync from '~icons/material-symbols/sync';
 import MiTarget from '~icons/material-symbols/target';
 import MiTheaterComedyOutline from '~icons/material-symbols/theater-comedy-outline';
@@ -422,19 +412,8 @@ export const ICONS = {
   humidity: MiHumidityPercentageOutline,
   nightClear: MiBedtimeOutline,
   twilight: MiWbTwilight,
-  // Diet and food
-  leaf: MiEcoOutline,
-  nutrition: MiNutritionOutline,
-  mosque: MiMosqueOutline,
-  synagogue: MiSynagogueOutline,
-  grain: MiGrain,
-  noFood: MiNoFoodOutline,
-  drink: MiLocalDrinkOutline,
-  seafood: MiSetMealOutline,
-  egg: MiEggAltOutline,
-  grass: MiGrass,
+  // Health
   vaccine: MiVaccinesOutline,
-  salt: MiWaterDropOutline,
   // Language phrases
   greeting: MiWavingHandOutline,
   courtesy: MiVolunteerActivismOutline,

@@ -334,7 +334,7 @@ describe('Details panel: linked items, dietary badges and the full form', () => 
         },
       })
     );
-    expect(await screen.findByTitle('Vegan')).toBeInTheDocument();
+    expect(await screen.findByText('Vegan')).toBeInTheDocument();
   });
 
   it.each([
