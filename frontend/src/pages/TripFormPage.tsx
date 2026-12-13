@@ -19,6 +19,7 @@ import MarkdownEditor from '../components/MarkdownEditor';
 import TripCoverImageField from '../components/TripCoverImageField';
 import { useNavigationBlock } from '../hooks/useNavigationBlock';
 import { useSubmitLock } from '../hooks/useSubmitLock';
+import CurrencySelect from '../components/CurrencySelect';
 import Icon from '../components/ui/Icon';
 import ConfirmDialog from '../components/ConfirmDialog';
 
@@ -52,6 +53,7 @@ export default function TripFormPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [timezone, setTimezone] = useState('');
+  const [defaultCurrency, setDefaultCurrency] = useState('');
   const [status, setStatus] = useState<TripStatusType>(TripStatus.PLANNING);
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevelType>(PrivacyLevel.PRIVATE);
   const [excludeFromAutoShare, setExcludeFromAutoShare] = useState(false);
@@ -70,7 +72,7 @@ export default function TripFormPage() {
   const optionalFieldsVisible = isEdit || showOptionalFields;
 
   // Track initial form values for dirty state detection
-  const initialValuesRef = useRef({ title: '', description: '', startDate: '', endDate: '', timezone: '', status: TripStatus.PLANNING as string, privacyLevel: PrivacyLevel.PRIVATE as string, tripType: '', excludeFromAutoShare: false });
+  const initialValuesRef = useRef({ title: '', description: '', startDate: '', endDate: '', timezone: '', defaultCurrency: '', status: TripStatus.PLANNING as string, privacyLevel: PrivacyLevel.PRIVATE as string, tripType: '', excludeFromAutoShare: false });
   const formSavedRef = useRef(false);
 
   const isDirty = useCallback(() => {
@@ -81,12 +83,13 @@ export default function TripFormPage() {
       startDate !== initial.startDate ||
       endDate !== initial.endDate ||
       timezone !== initial.timezone ||
+      defaultCurrency !== initial.defaultCurrency ||
       status !== initial.status ||
       privacyLevel !== initial.privacyLevel ||
       tripType !== initial.tripType ||
       excludeFromAutoShare !== initial.excludeFromAutoShare
     );
-  }, [title, description, startDate, endDate, timezone, status, privacyLevel, tripType, excludeFromAutoShare]);
+  }, [title, description, startDate, endDate, timezone, defaultCurrency, status, privacyLevel, tripType, excludeFromAutoShare]);
 
   // Warn before browser navigation (refresh, close tab) when form is dirty
   useEffect(() => {
@@ -141,6 +144,7 @@ export default function TripFormPage() {
       setStartDate(loadedStartDate);
       setEndDate(loadedEndDate);
       setTimezone(loadedTimezone);
+      setDefaultCurrency(trip.defaultCurrency || '');
       setStatus(trip.status);
       setPrivacyLevel(trip.privacyLevel);
       setExcludeFromAutoShare(trip.excludeFromAutoShare || false);
@@ -163,6 +167,7 @@ export default function TripFormPage() {
         startDate: loadedStartDate,
         endDate: loadedEndDate,
         timezone: loadedTimezone,
+        defaultCurrency: trip.defaultCurrency || '',
         status: trip.status,
         privacyLevel: trip.privacyLevel,
         tripType: loadedTripType,
@@ -297,6 +302,7 @@ export default function TripFormPage() {
         startDate: formatDate(startDate),
         endDate: formatDate(endDate),
         timezone: timezone || undefined,
+        defaultCurrency: defaultCurrency || null,
         status,
         privacyLevel,
         excludeFromAutoShare,
@@ -343,6 +349,8 @@ export default function TripFormPage() {
       // Also invalidate the specific trip detail cache so header/dates update
       if (isEdit && id) {
         await queryClient.invalidateQueries({ queryKey: ['trip', parseInt(id)] });
+        // The trip's currency can decide what its totals are shown in
+        await queryClient.invalidateQueries({ queryKey: ['budget-summary', parseInt(id)] });
       }
       // When editing, restore trips page position; when creating, start fresh
       if (isEdit) {
@@ -590,6 +598,25 @@ export default function TripFormPage() {
               </select>
               <p className="text-xs text-slate dark:text-dusk-400 mt-1">
                 Leave this blank to use your default timezone from Settings.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="defaultCurrency" className="label">
+                Trip currency
+              </label>
+              <CurrencySelect
+                id="defaultCurrency"
+                value={defaultCurrency}
+                onChange={setDefaultCurrency}
+                emptyLabel={
+                  currentUser?.baseCurrency ? `Use my home currency (${currentUser.baseCurrency})` : 'Use my home currency'
+                }
+                aria-describedby="defaultCurrency-help"
+              />
+              <p id="defaultCurrency-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
+                New costs on this trip start in this currency. Totals are shown in your home currency, which you set in
+                Settings, under Account.
               </p>
             </div>
 

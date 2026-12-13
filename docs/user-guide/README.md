@@ -83,6 +83,7 @@ Contact your administrator."
    - **Dates**: Start and end dates (optional for dream trips)
    - **Status**: Dream, Planning, Planned, etc.
    - **Description**: Trip overview
+   - **Trip currency**: What new costs on the trip start in (totals stay in your home currency)
 3. Click **Create**
 
 ### Trip Statuses
@@ -500,7 +501,8 @@ Track dates you must not miss, such as the end of free cancellation.
 4. Set the due date and time, an optional **Title** and **Note**, and optionally attach it
    to a lodging, transportation or activity booking (a deadline can also stand alone)
 
-Deadlines that are due soon, including overdue ones, appear on **Today**.
+Deadlines that are due soon, including overdue ones, appear on **Today**. On the trip page, **Plan** lists the next
+three, and **Go** shows one only when it is due within two days.
 
 ---
 
@@ -592,7 +594,7 @@ documents), **Integrations**, **Invites** and **Backup**.
 
 ### Account
 
-Name, password, timezone, home currency, dietary preferences and appearance (light or
+Name, password, timezone, home currency (what trip totals are shown in), dietary preferences and appearance (light or
 dark).
 
 ### Tags & Categories
@@ -659,12 +661,16 @@ allow them for the site in your browser settings.
 
 Sign in to the Travel Life companion app by scanning a code instead of typing a password.
 
-1. On the web app, go to **Settings > Integrations > Mobile App**
-2. Click **Pair Mobile App** to show a QR code
-3. Scan it in the companion app. It sets the server address and signs you in
+1. Install the app on your Android phone from the
+   [latest release](https://github.com/dsbaciga/travel-life/releases/latest) (the `.apk` file
+   under **Assets**)
+2. On the web app, go to **Settings > Integrations > Mobile app**
+3. Click **Pair mobile app** to show a QR code
+4. Scan it in the companion app. It sets the server address and signs you in
 
-The code works once and expires after a few minutes (a countdown is shown). **Generate New
-Code** replaces it and **Hide Code** hides it. Treat the code like a password.
+The code works once and expires after 5 minutes (a countdown is shown). **Generate new
+code** replaces it and **Hide code** hides it. Treat the code like a password. If it won't
+connect, see [the README](../../README.md#if-it-wont-connect).
 
 ---
 

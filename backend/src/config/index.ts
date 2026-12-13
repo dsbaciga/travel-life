@@ -124,11 +124,6 @@ export const config = {
   },
 
   // External APIs
-  immich: {
-    apiUrl: process.env.IMMICH_API_URL || '',
-    apiKey: process.env.IMMICH_API_KEY || '',
-  },
-
   openWeatherMap: {
     apiKey: process.env.OPENWEATHERMAP_API_KEY || '',
   },

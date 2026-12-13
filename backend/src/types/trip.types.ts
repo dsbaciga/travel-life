@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   nullableOptional,
+  optionalCurrencyCode,
   optionalTimezone,
 } from '../validation/zodHelpers';
 
@@ -99,6 +100,8 @@ export const createTripSchema = z.object({
   tripType: z.string().nullable().optional(),
   tripTypeEmoji: z.string().nullable().optional(),
   countryCode: isoCountryCode().nullable().optional(),
+  // Currency new costs on the trip start in; null clears it.
+  defaultCurrency: optionalCurrencyCode(),
 });
 
 export const updateTripSchema = z.object({
@@ -129,6 +132,8 @@ export const updateTripSchema = z.object({
   budget: z.number().min(0).nullable().optional(),
   budgetCurrency: z.string().length(3).nullable().optional(),
   countryCode: isoCountryCode().nullable().optional(),
+  // Currency new costs on the trip start in; null clears it.
+  defaultCurrency: optionalCurrencyCode(),
 });
 
 export const getTripQuerySchema = z.object({

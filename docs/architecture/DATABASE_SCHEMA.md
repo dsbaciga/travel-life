@@ -137,6 +137,8 @@ Central entity representing a travel trip.
 | coverColor | String? | `cover_color VARCHAR(7)`: dominant colour of the current cover as `#rrggbb`. Derived server-side wherever the cover changes (null when the cover is removed or has no usable hue); never user-supplied. Clients turn it into a tint with `tripTint` |
 | bannerPhotoId | Int? | Banner photo foreign key |
 | addToPlacesVisited | Boolean | Include in visited places map |
+| budget, budgetCurrency | Decimal?, VarChar(3)? | The trip's budget and the currency that amount is in |
+| defaultCurrency | VarChar(3)? | Currency new costs start in. Never changes what the budget is in |
 
 **Status Values:**
 - `Dream` - Wishlist trip
@@ -803,7 +805,8 @@ Every costed record is a `TripExpense` (a booking's cost is its linked expense r
 | baseAmount | Decimal? | The amount restated in `baseCurrency` |
 | baseCurrency | String? | **Stored per row**, so changing your home currency invalidates the snapshot rather than silently reinterpreting it |
 
-`User.baseCurrency` is the home currency totals are reported in.
+The owner's `baseCurrency` is the home currency totals are reported in. Without one, totals use the trip's
+`budgetCurrency`, then its `defaultCurrency`, then the most common currency among its costs.
 
 ### ExchangeRate
 

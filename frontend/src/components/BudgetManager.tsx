@@ -58,6 +58,8 @@ interface BudgetManagerProps {
   tripId: number;
   budget: number | null;
   budgetCurrency: string | null;
+  /** The trip's own currency, which new expenses start in. */
+  defaultCurrency?: string | null;
   onUpdate?: () => void;
 }
 
@@ -87,6 +89,7 @@ export default function BudgetManager({
   tripId,
   budget,
   budgetCurrency,
+  defaultCurrency = null,
   onUpdate,
 }: BudgetManagerProps) {
   const queryClient = useQueryClient();
@@ -161,6 +164,7 @@ export default function BudgetManager({
   // The backend is authoritative about which currency the totals are in.
   // Only fall back to the trip's own currency while the summary is loading.
   const displayCurrency = summary?.currency || budgetCurrency || "USD";
+  const entryCurrency = defaultCurrency || displayCurrency;
 
   // Delegates to the shared guarded formatter so every call site in the app
   // handles an invalid currency code identically.
@@ -284,7 +288,7 @@ export default function BudgetManager({
     setScannedFields([]);
     setCurrencyDefaulted(false);
     resetReceiptState();
-    setExpenseForm({ ...EMPTY_EXPENSE_FORM, currency: displayCurrency });
+    setExpenseForm({ ...EMPTY_EXPENSE_FORM, currency: entryCurrency });
     setSplitForm(emptySplitState());
     setShowExpenseForm(true);
   };
@@ -331,7 +335,7 @@ export default function BudgetManager({
   const handleReceiptScanned = (result: ReceiptScanResult, file: File) => {
     const prefill = receiptToExpenseForm(result, {
       category: EMPTY_EXPENSE_FORM.category,
-      currency: displayCurrency,
+      currency: entryCurrency,
     });
     setEditingExpenseId(null);
     setExpenseForm({
@@ -637,6 +641,15 @@ export default function BudgetManager({
                 Includes activity, transport and stay costs plus
                 recorded expenses, converted to {displayCurrency} at the rate
                 in effect on each item&apos;s date.
+              </p>
+              <p className="mt-1 text-xs text-slate dark:text-warm-gray/60">
+                New expenses start in {entryCurrency}.{" "}
+                <Link
+                  to={`/trips/${tripId}/edit`}
+                  className="text-primary-700 dark:text-gold hover:underline"
+                >
+                  Change the trip currency
+                </Link>
               </p>
 
               {/* Conversion caveats — never let a total look more precise than it is */}

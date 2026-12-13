@@ -77,8 +77,6 @@ services:
       JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET environment variable is required - generate with: openssl rand -base64 48}"
       NOMINATIM_URL: ${NOMINATIM_URL:-http://nominatim:8080}
       # Optional Integrations
-      IMMICH_API_URL: ${IMMICH_API_URL:-}
-      IMMICH_API_KEY: ${IMMICH_API_KEY:-}
       OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY:-}
       AVIATIONSTACK_API_KEY: ${AVIATIONSTACK_API_KEY:-}
       OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
