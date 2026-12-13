@@ -76,7 +76,10 @@ interface TripItemComposerModalProps {
   tripTimezone: string;
   /** Pre-selected calendar day (YYYY-MM-DD), if adding to a specific day. */
   dayKey: string | null;
-  /** How the page names that day ("Day 5"), so the title matches the button that opened this. */
+  /**
+   * What the title says the item is added to: the page's name for the day ("Day 5"), or "trip" when
+   * it was opened for the whole trip. Matches the button that opened this.
+   */
   dayLabel?: string;
   initialType?: ComposerItemType;
   initialTitle?: string;

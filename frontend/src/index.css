@@ -374,15 +374,11 @@ textarea:focus-visible:not(.input) {
     min-width: 44px;
   }
 
-  /* Switches, checkboxes and radios keep their designed size. Forcing 44px
-     would turn a 44x24 toggle into a 44x44 disc and a 16px box into a blank
-     square. The tap area grows with a transparent overlay (switches) or the
-     surrounding label (checkboxes and radios). */
-  button[role="switch"]::before {
-    content: "";
-    position: absolute;
-    inset: -10px -4px;
-  }
+  /* Switches, checkboxes and radios keep their designed size: forcing 44px
+     would turn a 16px box into a blank square. `ui/Switch` is already a 44px
+     button around a smaller track; a checkbox or radio gets its tap area from
+     the surrounding label. Do not add a positioned overlay to switches here:
+     without a positioned parent it covers the whole screen and takes every tap. */
 
   /* A checkbox or radio with no label around it is its own tap target, so it
      gets the 24px minimum (WCAG 2.2 target size) rather than 16px. */

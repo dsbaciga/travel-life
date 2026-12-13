@@ -471,6 +471,8 @@ export default function TripChronicleView({
   const [composerTime, setComposerTime] = useState<string | undefined>(undefined);
   const [composerTransportType, setComposerTransportType] = useState<Transportation['type'] | undefined>(undefined);
   const [composerNoDay, setComposerNoDay] = useState(false);
+  // Opened from the whole-trip view with no day chosen: the form is not tied to the last day viewed.
+  const [composerForTrip, setComposerForTrip] = useState(false);
   // Go and Relive tuck the items with no day yet behind a count; this is whether that disclosure is open.
   const [noDayOpen, setNoDayOpen] = useState(false);
   // Unsaved edits in Details or the composer: leaving the page asks first.
@@ -971,6 +973,7 @@ export default function TripChronicleView({
   const activeDayLabel = tripDayLabel(activeDayInfo);
   const activeDayShortLabel = tripDayShortLabel(activeDayInfo);
   const activeDayIndex = Math.max(0, days.indexOf(selectedDay));
+  const getDayNumber = useCallback((day: string) => dayInfo(day).number, [dayInfo]);
   const getDayLabel = useCallback((day: string) => tripDayLabel(dayInfo(day)), [dayInfo]);
 
   // `?item=` opens that item: on its day (the check-in day for a stay) with the Inspector showing it.
@@ -1044,8 +1047,11 @@ export default function TripChronicleView({
       currency?: string;
       time?: string;
       transportType?: Transportation['type'];
+      /** The user named the day ("Add to day 3"), so it stands even in the whole-trip view. */
+      dayChosen?: boolean;
     }
   ) => {
+    setComposerForTrip(viewMode === 'trip' && !prefill?.dayChosen);
     setComposerType(type);
     setComposerNoDay(prefill?.noDay ?? false);
     setComposerTitle(prefill?.title ?? '');
@@ -1061,6 +1067,7 @@ export default function TripChronicleView({
   useTripCommands({
     tripId: trip.id,
     days,
+    getDayNumber,
     todayKey,
     // From another view the day stream is not on screen: go back to Days first.
     onSelectDay: (day) => (isDaysView ? requestDay(day) : handleJumpToDay(day)),
@@ -1072,6 +1079,7 @@ export default function TripChronicleView({
         currency: prefill?.currency,
         time: prefill?.time,
         transportType: prefill?.transportType,
+        dayChosen: true,
       }),
   });
 
@@ -2011,7 +2019,11 @@ export default function TripChronicleView({
     />
   );
 
-  const addLabel = selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
+  // The whole-trip view shows every day, so its button names none of them.
+  const addLabel = viewMode === 'trip' ? 'Add to trip' : selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
+  // The day the form starts on when it was opened for the whole trip: today during the trip, else its first day.
+  const wholeTripAddDay =
+    (todayInTrip ? todayKey : days.find((d) => dayInfo(d).position === 'in-trip')) ?? selectedDay;
   // Adding is an edit: a view-only member does not get the button.
   const addButton = canEditTrip ? (
     <button type="button" onClick={() => openComposer('activity')} className="btn btn-primary btn-sm">
@@ -2629,8 +2641,8 @@ export default function TripChronicleView({
         onDirtyChange={setComposerDirty}
         tripId={trip.id}
         tripTimezone={tripTimezone}
-        dayKey={selectedDay}
-        dayLabel={activeDayShortLabel}
+        dayKey={composerForTrip ? wholeTripAddDay : selectedDay}
+        dayLabel={composerForTrip ? 'trip' : activeDayShortLabel}
         initialType={composerType}
         initialTitle={composerTitle}
         initialNotes={composerNotes}
