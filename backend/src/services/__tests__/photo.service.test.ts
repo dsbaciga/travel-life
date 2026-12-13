@@ -101,6 +101,7 @@ const mockFs = {
   mkdir: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
+  readFile: jest.fn().mockResolvedValue(Buffer.from('fake-dng-bytes')),
 };
 
 jest.mock('fs/promises', () => mockFs);
@@ -156,8 +157,10 @@ jest.mock('axios', () => ({
 
 // Mock exifr for EXIF extraction
 jest.mock('exifr', () => ({
+  __esModule: true,
   default: {
     parse: jest.fn(),
+    gps: jest.fn(),
   },
 }));
 
@@ -165,6 +168,8 @@ jest.mock('exifr', () => ({
 import photoService from '../photo.service';
 import { AppError } from '../../errors/errors';
 import axios from 'axios';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const exifr = require('exifr').default as { parse: jest.Mock };
 
 describe('PhotoService', () => {
   // Test data fixtures
@@ -302,6 +307,26 @@ describe('PhotoService', () => {
       // Thumbnail is generated via sharp for standard images
       expect(mockSharp).toHaveBeenCalled();
       expect(result).toBeDefined();
+    });
+
+    it('reads DNG metadata from a Buffer, never a path (exifr cannot open paths on Node 26)', async () => {
+      mockFileTypeFromFile.mockResolvedValue({ mime: 'image/x-adobe-dng', ext: 'dng' });
+      exifr.parse.mockResolvedValue({
+        GPSLatitude: 12.5,
+        GPSLongitude: 45.25,
+        DateTimeOriginal: '2026-07-01T10:00:00Z',
+      });
+      mockPrisma.photo.create.mockResolvedValue(mockPhoto);
+
+      await photoService.uploadPhoto(mockUserId, mockMulterFile, { tripId: mockTripId });
+
+      expect(exifr.parse).toHaveBeenCalledTimes(1);
+      const [input] = exifr.parse.mock.calls[0];
+      expect(typeof input).not.toBe('string');
+      expect(Buffer.isBuffer(input)).toBe(true);
+      const createCall = mockPrisma.photo.create.mock.calls[0][0];
+      expect(createCall.data.latitude).toBe(12.5);
+      expect(createCall.data.longitude).toBe(45.25);
     });
 
     it('should use provided coordinates over EXIF data', async () => {

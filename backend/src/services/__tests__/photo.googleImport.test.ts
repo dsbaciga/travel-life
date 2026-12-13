@@ -23,6 +23,18 @@ jest.mock('../_shared/tripAccess', () => ({
   verifyEntityInTrip: jest.fn(),
   verifyEntityAccessWithPermission: jest.fn(),
 }));
+// Wrap the real exifr so the calls can be inspected while the parsing stays real
+jest.mock('exifr', () => {
+  const real = jest.requireActual('exifr') as { default?: Record<string, (...a: unknown[]) => unknown> };
+  const impl = (real.default ?? real) as Record<string, (...a: unknown[]) => unknown>;
+  return {
+    __esModule: true,
+    default: {
+      gps: jest.fn((...a: unknown[]) => impl.gps(...a)),
+      parse: jest.fn((...a: unknown[]) => impl.parse(...a)),
+    },
+  };
+});
 jest.mock(
   'file-type',
   () => ({
@@ -39,6 +51,7 @@ const prisma = require('../../config/database').default as {
   trip: { findUnique: jest.Mock };
   user: { findUnique: jest.Mock };
 };
+const exifr = require('exifr') as { default: { gps: jest.Mock; parse: jest.Mock } };
 const photoService = require('../photo.service').default as typeof import('../photo.service').default;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -160,6 +173,26 @@ describe('photoService.importGooglePhotoFromFile', () => {
     expect(Number(photo.longitude)).toBeCloseTo(-73.98, 4);
   });
 
+  it('never hands exifr a file path, only a Buffer (exifr cannot open paths on Node 26)', async () => {
+    const gpsSpy = exifr.default.gps;
+    const parseSpy = exifr.default.parse;
+    gpsSpy.mockClear();
+    parseSpy.mockClear();
+    const file = await makeJpeg('buffer-only.jpg', {
+      date: '2026:07:01 23:30:00',
+      gps: { latRef: 'N', lat: '10/1 0/1 0/1', lonRef: 'E', lon: '20/1 0/1 0/1' },
+    });
+
+    await photoService.importGooglePhotoFromFile(1, file, { tripId: 5, googlePhotosId: 'gp-buf' });
+
+    expect(gpsSpy).toHaveBeenCalled();
+    expect(parseSpy).toHaveBeenCalled();
+    for (const call of [...gpsSpy.mock.calls, ...parseSpy.mock.calls]) {
+      expect(typeof call[0]).not.toBe('string');
+      expect(Buffer.isBuffer(call[0])).toBe(true);
+    }
+  });
+
   it('removes the stored files and rethrows when the insert fails', async () => {
     const file = await makeJpeg('dup.jpg', {});
     const duplicate = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
@@ -173,8 +206,8 @@ describe('photoService.importGooglePhotoFromFile', () => {
       ? fsSync.readdirSync(path.join(uploadRoot, 'photos'))
       : [];
     expect(stored.filter((f) => f.endsWith('.jpg')).length).toBe(
-      // earlier tests in this file stored 6 photos; the failed one must add none
-      6
+      // earlier tests in this file stored 7 photos; the failed one must add none
+      7
     );
   });
 });
