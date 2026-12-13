@@ -659,12 +659,16 @@ allow them for the site in your browser settings.
 
 Sign in to the Travel Life companion app by scanning a code instead of typing a password.
 
-1. On the web app, go to **Settings > Integrations > Mobile App**
-2. Click **Pair Mobile App** to show a QR code
-3. Scan it in the companion app. It sets the server address and signs you in
+1. Install the app on your Android phone from the
+   [latest release](https://github.com/dsbaciga/travel-life/releases/latest) (the `.apk` file
+   under **Assets**)
+2. On the web app, go to **Settings > Integrations > Mobile app**
+3. Click **Pair mobile app** to show a QR code
+4. Scan it in the companion app. It sets the server address and signs you in
 
-The code works once and expires after a few minutes (a countdown is shown). **Generate New
-Code** replaces it and **Hide Code** hides it. Treat the code like a password.
+The code works once and expires after 5 minutes (a countdown is shown). **Generate new
+code** replaces it and **Hide code** hides it. Treat the code like a password. If it won't
+connect, see [the README](../../README.md#if-it-wont-connect).
 
 ---
 
