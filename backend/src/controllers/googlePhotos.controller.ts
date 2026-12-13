@@ -139,7 +139,9 @@ export const googlePhotosController = {
     }
     const { data, contentType } = await googlePhotosService.getPreviewThumbnail(userId, baseUrl);
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    // Private image served with the sign-in cookie: same-site (not helmet's cross-origin) keeps
+    // other sites from embedding it, while localhost:3000/5173 -> :5000 still loads.
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.send(data);
   }),

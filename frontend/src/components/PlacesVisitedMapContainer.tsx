@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from "react";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, useMap } from "react-leaflet";
 import L from "leaflet";
 import PlacesVisitedMap from "./PlacesVisitedMap";
 import MapTouchGuard from "./map/MapTouchGuard";
 import MapUnmountGuard from "./map/MapUnmountGuard";
 import type { Location } from "../types/location";
 import type { Transportation } from "../types/transportation";
-import { useMapTiles } from "../hooks/useMapTiles";
+import AppTileLayer from "./AppTileLayer";
 import {
     SINGLE_PLACE_ZOOM,
     isSinglePoint,
@@ -52,7 +52,6 @@ function FitToLocations({ points }: { points: [number, number][] }) {
 }
 
 const PlacesVisitedMapContainer = ({ locations, transportation }: PlacesVisitedMapContainerProps) => {
-    const tileConfig = useMapTiles();
     const points = useMemo(() => validCoordinates(locations), [locations]);
 
     return (
@@ -63,12 +62,7 @@ const PlacesVisitedMapContainer = ({ locations, transportation }: PlacesVisitedM
             style={{ height: "100%", width: "100%" }}
             className="z-0 [@media(pointer:coarse)]:[&_.leaflet-bar_a]:!flex [@media(pointer:coarse)]:[&_.leaflet-bar_a]:!h-11 [@media(pointer:coarse)]:[&_.leaflet-bar_a]:!w-11 [@media(pointer:coarse)]:[&_.leaflet-bar_a]:!items-center [@media(pointer:coarse)]:[&_.leaflet-bar_a]:!justify-center [@media(pointer:coarse)]:[&_.leaflet-popup-close-button]:!h-11 [@media(pointer:coarse)]:[&_.leaflet-popup-close-button]:!w-11 [@media(pointer:coarse)]:[&_.leaflet-popup-close-button]:!text-2xl [@media(pointer:coarse)]:[&_.leaflet-popup-content_a]:inline-block [@media(pointer:coarse)]:[&_.leaflet-popup-content_a]:py-3"
         >
-            <TileLayer
-                key={tileConfig.url}
-                url={tileConfig.url}
-                attribution={tileConfig.attribution}
-                maxZoom={tileConfig.maxZoom}
-            />
+            <AppTileLayer />
             <MapUnmountGuard />
             <InvalidateOnResize />
             <FitToLocations points={points} />

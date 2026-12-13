@@ -331,7 +331,7 @@ export default function GoogleMapsSettings() {
                 <select
                   id="google-maps-tile-provider"
                   value={settings.mapProvider}
-                  disabled={!settings.apiKeySet || isSavingPrefs}
+                  disabled={(!settings.apiKeySet && settings.mapProvider !== 'google') || isSavingPrefs}
                   onChange={(e) =>
                     void handleProviderChange({ mapProvider: e.target.value as MapProvider })
                   }
@@ -371,7 +371,7 @@ export default function GoogleMapsSettings() {
                 <select
                   id="google-maps-geocoding-provider"
                   value={settings.geocodingProvider}
-                  disabled={!settings.apiKeySet || isSavingPrefs}
+                  disabled={(!settings.apiKeySet && settings.geocodingProvider !== 'google') || isSavingPrefs}
                   onChange={(e) =>
                     void handleProviderChange({
                       geocodingProvider: e.target.value as GeocodingProviderType,
@@ -391,7 +391,7 @@ export default function GoogleMapsSettings() {
                 <select
                   id="google-maps-routing-provider"
                   value={settings.routingProvider}
-                  disabled={!settings.apiKeySet || isSavingPrefs}
+                  disabled={(!settings.apiKeySet && settings.routingProvider !== 'google') || isSavingPrefs}
                   onChange={(e) =>
                     void handleProviderChange({
                       routingProvider: e.target.value as RoutingProviderType,

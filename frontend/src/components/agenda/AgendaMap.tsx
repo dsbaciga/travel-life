@@ -1,10 +1,10 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import MapTouchGuard from '../map/MapTouchGuard';
 import MapUnmountGuard from '../map/MapUnmountGuard';
-import { useMapTiles } from '../../hooks/useMapTiles';
+import AppTileLayer from '../AppTileLayer';
 import type { AgendaItem } from '../../utils/dayAgenda';
 
 interface AgendaMapProps {
@@ -77,7 +77,6 @@ function InvalidateOnResize() {
  * their start to their end; a faint dashed line joins the pins in order.
  */
 export default function AgendaMap({ items, activeKey, onSelect, className = 'h-full', children }: AgendaMapProps) {
-  const tiles = useMapTiles();
 
   // Untimed items have number 0: they are listed under "Also today" and have no pin.
   const pinned = useMemo(() => items.filter((item) => item.point !== null && item.number > 0), [items]);
@@ -122,7 +121,7 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
         style={{ height: '100%', width: '100%' }}
         className="z-0"
       >
-        <TileLayer key={tiles.url} url={tiles.url} attribution={tiles.attribution} maxZoom={tiles.maxZoom} />
+        <AppTileLayer />
         <FitToPoints points={points} />
         <InvalidateOnResize />
         <MapTouchGuard />
