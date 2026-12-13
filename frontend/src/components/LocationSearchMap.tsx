@@ -179,6 +179,10 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // The search runs as you type; Enter must not submit the form around it.
+              if (e.key === 'Enter') e.preventDefault();
+            }}
             placeholder="Search for a place (e.g., Eiffel Tower, Paris)"
             className="input pr-10 w-full"
           />
@@ -195,6 +199,7 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
             {searchResults.map((result) => (
               <button
                 key={result.place_id}
+                type="button"
                 onClick={() => handleSearchResultClick(result)}
                 className="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-dusk-700 border-b border-gray-100 dark:border-dusk-700 last:border-b-0 transition-colors"
               >

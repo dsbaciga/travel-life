@@ -75,9 +75,9 @@ function fieldsFromPlace(place: Location | null, initial?: PlaceFormModalProps['
 }
 
 /**
- * The place form: name, map search, address, city, category, opening hours, notes, favourite and
- * "exclude from map". Used from the Places view to edit a place or to save one that no item points
- * at yet. (It is the form the standalone Places list used.)
+ * The place form: map search first (a pick fills in the name, address and city), then name, address,
+ * city, category, opening hours, notes, favourite and "exclude from map". Used from the Places view to
+ * edit a place or to save one that no item points at yet. (It is the form the standalone Places list used.)
  */
 export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved, initial }: PlaceFormModalProps) {
   const [fields, setFields] = useState<PlaceFields>(() => fieldsFromPlace(place, initial));
@@ -213,22 +213,6 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
       }
     >
       <form id="place-form" onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <label htmlFor="place-name" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
-            Name *
-          </label>
-          <input
-            id="place-name"
-            type="text"
-            autoComplete="off"
-            value={fields.name}
-            onChange={(e) => set('name', e.target.value)}
-            className="input"
-            required
-            placeholder="Eiffel Tower"
-          />
-        </div>
-
         <FormSection title="Find on the map" icon="map">
           <LocationSearchMap
             onLocationSelect={handleLocationSelect}
@@ -239,6 +223,22 @@ export default function PlaceFormModal({ tripId, isOpen, place, onClose, onSaved
         </FormSection>
 
         <FormSection title="Place details" icon="place">
+          <div>
+            <label htmlFor="place-name" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
+              Name *
+            </label>
+            <input
+              id="place-name"
+              type="text"
+              autoComplete="off"
+              value={fields.name}
+              onChange={(e) => set('name', e.target.value)}
+              className="input"
+              required
+              placeholder="Eiffel Tower"
+            />
+          </div>
+
           <div>
             <label htmlFor="place-address" className="block text-sm font-medium text-charcoal dark:text-warm-gray mb-1">
               Address
