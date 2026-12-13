@@ -25,7 +25,7 @@ const getRemainingTtlMs = (token: string): number | null => {
 type RefreshResult = {
   accessToken: string;
   refreshToken: string;
-  user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null };
+  user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null; baseCurrency: string | null };
 };
 
 /**
@@ -108,6 +108,7 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: null, // a new user has no preference yet
+        baseCurrency: null,
       },
       accessToken,
       refreshToken,
@@ -152,13 +153,14 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: prefs.measurementSystem,
+        baseCurrency: prefs.baseCurrency,
       },
       accessToken,
       refreshToken,
     };
   }
 
-  async refreshToken(token: string): Promise<{ accessToken: string; refreshToken: string; user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null } }> {
+  async refreshToken(token: string): Promise<{ accessToken: string; refreshToken: string; user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null; baseCurrency: string | null } }> {
     try {
       // Verify refresh token
       const decoded = verifyRefreshToken(token);
@@ -263,6 +265,7 @@ export class AuthService {
           avatarUrl: user.avatarUrl,
           timezone: user.timezone,
           measurementSystem: prefs.measurementSystem,
+          baseCurrency: prefs.baseCurrency,
         }
       };
 
@@ -309,6 +312,7 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: prefs.measurementSystem,
+        baseCurrency: prefs.baseCurrency,
       },
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),
@@ -341,6 +345,7 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       timezone: user.timezone,
       measurementSystem: prefs.measurementSystem,
+      baseCurrency: prefs.baseCurrency,
       createdAt: user.createdAt,
     };
   }

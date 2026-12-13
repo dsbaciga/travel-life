@@ -264,7 +264,7 @@ database container is not published to the host.
 
 | Variable | Description |
 | ---------- | ------------- |
-| `OPENROUTESERVICE_API_KEY` | **Recommended.** Road distances for car/bike/walking; falls back to straight-line math without it |
+| `OPENROUTESERVICE_API_KEY` | **Recommended.** Road distances for car/bike/walking; falls back to straight-line math without it. A trip owner's own key from Settings > Integrations is used first |
 | `OPENROUTESERVICE_URL` | Only for a self-hosted ORS instance |
 | `OPENWEATHERMAP_API_KEY` | Weather data |
 | `AVIATIONSTACK_API_KEY` | Flight status, gate, terminal, baggage |

@@ -226,10 +226,32 @@ describe.each(['go', 'relive'] as const)('No day yet disclosure in the %s phase'
   });
 });
 
+describe('Booking deadlines by phase', () => {
+  it('has its own card above the Triage tray in Plan', () => {
+    setup({ deadlines: [deadline(1, future(20))] });
+    const card = screen.getByTestId('chronicle-deadlines');
+    const tray = screen.getByText('Triage tray');
+    expect(card.compareDocumentPosition(tray) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('Booking deadlines')).toHaveLength(1);
+  });
+
+  it('shows in Go only what is due within two days', () => {
+    setup({ phase: 'go', deadlines: [deadline(1, future(1), 'Check in online'), deadline(2, future(5), 'Later')] });
+    const list = within(screen.getByTestId('chronicle-deadlines'));
+    expect(list.getByText('Check in online')).toBeInTheDocument();
+    expect(list.queryByText('Later')).toBeNull();
+  });
+
+  it('takes no space in Go when nothing is due soon', () => {
+    setup({ phase: 'go', deadlines: [deadline(1, future(5))] });
+    expect(screen.queryByTestId('chronicle-deadlines')).toBeNull();
+  });
+});
+
 describe('Pocket reference', () => {
   it('shows the trip zone, upcoming deadlines and the emergency and local norms links', async () => {
     const user = userEvent.setup();
-    const props = setup({ phase: 'go', deadlines: [deadline(1, future(2))], tripTimezone: 'Asia/Tokyo' });
+    const props = setup({ phase: 'go', deadlines: [deadline(1, future(1))], tripTimezone: 'Asia/Tokyo' });
     expect(screen.getByText('Pocket reference')).toBeInTheDocument();
     expect(screen.getByText(friendlyZoneLabel('Asia/Tokyo'))).toBeInTheDocument();
     expect(within(screen.getByTestId('chronicle-deadlines')).getAllByRole('listitem')).toHaveLength(1);

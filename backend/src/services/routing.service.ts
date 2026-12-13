@@ -5,6 +5,8 @@ import config from '../config';
 import { AppError } from '../errors/errors';
 import prisma from '../config/database';
 import { RouteStep, isAxiosError } from '../types/prisma-helpers';
+import { decryptSecret } from '../security/encryption';
+import { getUserIntegrations } from './_shared/userSettings';
 
 function toJsonValue(geometry: number[][] | undefined): Prisma.InputJsonValue | typeof Prisma.JsonNull {
   if (!geometry) return Prisma.JsonNull;
@@ -77,19 +79,41 @@ class RoutingService {
   private readonly API_URL = config.openRouteService.url ?? 'https://api.openrouteservice.org';
   private readonly CACHE_DAYS = 30; // Cache routes for 30 days
 
-  /** True when an OpenRouteService API key is configured (routed results are possible). */
-  hasApiKey(): boolean {
-    return !!this.API_KEY && this.API_KEY.trim().length > 0;
+  /**
+   * The OpenRouteService key for a trip: its owner's own key from Settings, else the server's
+   * key, else null (only cached routes and straight-line estimates are possible). Resolve it once
+   * per trip and pass it to every {@link calculateRoute} call. Never throws: a trip still loads
+   * when the stored key can't be read.
+   */
+  async getApiKeyForTrip(tripId: number): Promise<string | null> {
+    const serverKey = this.API_KEY?.trim() || null;
+    try {
+      const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { userId: true } });
+      if (!trip) return serverKey;
+      const integrations = await getUserIntegrations(trip.userId);
+      return decryptSecret(integrations.openrouteserviceApiKey)?.trim() || serverKey;
+    } catch (error) {
+      console.warn(
+        `[Routing Service] Couldn't read the trip owner's API key, using the server key: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+      return serverKey;
+    }
   }
 
   /**
    * Calculate route distance and duration between two points
-   * Falls back to Haversine formula if routing service is unavailable
+   * Falls back to Haversine formula if routing service is unavailable.
+   *
+   * The route cache is shared by all users: it holds only road data for a pair of points, which
+   * does not depend on whose key fetched it.
+   *
+   * @param apiKey - from {@link getApiKeyForTrip}; null means no OpenRouteService call is made
    */
   async calculateRoute(
     from: RouteCoordinates,
     to: RouteCoordinates,
-    profile: 'driving-car' | 'cycling-regular' | 'foot-walking' = 'driving-car'
+    profile: 'driving-car' | 'cycling-regular' | 'foot-walking',
+    apiKey: string | null
   ): Promise<RouteResult> {
     if (process.env.NODE_ENV === 'development') {
       console.log(`[Routing Service] calculateRoute called: profile=${profile}, from=(${from.latitude}, ${from.longitude}), to=(${to.latitude}, ${to.longitude})`);
@@ -113,13 +137,12 @@ class RoutingService {
     }
 
     // Try to fetch from OpenRouteService
-    // Check for truthy API key (not undefined, null, or empty string)
-    if (this.API_KEY && this.API_KEY.trim().length > 0) {
+    if (apiKey) {
       if (process.env.NODE_ENV === 'development') {
         console.log(`[Routing Service] API key configured, fetching from OpenRouteService...`);
       }
       try {
-        const routeData = await this.fetchRouteFromAPI(from, to, profile);
+        const routeData = await this.fetchRouteFromAPI(from, to, profile, apiKey);
         const hasGeometry = routeData.geometry && routeData.geometry.length > 0;
         if (process.env.NODE_ENV === 'development') {
           console.log(`[Routing Service] API response received: distance=${routeData.distance.toFixed(2)}km, hasGeometry=${hasGeometry}, points=${hasGeometry ? routeData.geometry!.length : 0}`);
@@ -149,13 +172,7 @@ class RoutingService {
         console.warn('[Routing Service] Falling back to Haversine formula');
       }
     } else {
-      if (this.API_KEY === undefined) {
-        console.warn('[Routing Service] No API key configured (OPENROUTESERVICE_API_KEY not set), using Haversine formula');
-      } else if (this.API_KEY === '') {
-        console.warn('[Routing Service] API key is empty string, using Haversine formula');
-      } else {
-        console.warn(`[Routing Service] API key is whitespace-only (length: ${this.API_KEY.length}), using Haversine formula`);
-      }
+      console.warn('[Routing Service] No API key configured (in the trip owner\'s settings or OPENROUTESERVICE_API_KEY), using Haversine formula');
     }
 
     // Fallback to Haversine
@@ -174,7 +191,8 @@ class RoutingService {
   private async fetchRouteFromAPI(
     from: RouteCoordinates,
     to: RouteCoordinates,
-    profile: string
+    profile: string,
+    apiKey: string
   ): Promise<{ distance: number; duration: number; geometry?: number[][] }> {
     // Use geojson endpoint to get coordinates array instead of encoded polyline
     const url = `${this.API_URL}/v2/directions/${profile}/geojson`;
@@ -202,7 +220,7 @@ class RoutingService {
         { coordinates },
         {
           headers: {
-            'Authorization': this.API_KEY,
+            'Authorization': apiKey,
             'Content-Type': 'application/json',
           },
           timeout: 10000, // 10 second timeout
@@ -408,6 +426,9 @@ class RoutingService {
           distance,
           duration,
           routeGeometry: toJsonValue(geometry),
+          // Cache age is read from createdAt, so a refreshed route has to restart it. Otherwise an
+          // expired row stays expired and every later request spends the key's quota again.
+          createdAt: new Date(),
         },
         create: {
           fromLat: from.latitude,

@@ -114,6 +114,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
 
   // Keep active trip query enabled while either the sheet or inline composer is open.
   const { trip, isLoading } = useActiveTrip({ enabled: isOpen || inlineComposerType !== null });
+  const entryCurrency = trip?.defaultCurrency || baseCurrency;
   const sheetRef = useRef<HTMLDivElement>(null);
   const quickInputRef = useRef<HTMLInputElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -128,8 +129,8 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   );
 
   const parsedQuick = useMemo(
-    () => parseQuickCapture(quickInput, { todayKey, defaultCurrency: baseCurrency }),
-    [quickInput, todayKey, baseCurrency]
+    () => parseQuickCapture(quickInput, { todayKey, defaultCurrency: entryCurrency }),
+    [quickInput, todayKey, entryCurrency]
   );
 
   // Reset quick input on close
@@ -246,7 +247,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         const res = await quickCaptureService.parseWithLlm({
           text: trimmed,
           todayKey,
-          defaultCurrency: baseCurrency,
+          defaultCurrency: entryCurrency,
         });
         if (res.parsed) {
           openInlineComposer(res.parsed.type, res.parsed);
@@ -430,6 +431,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
         initialNotes={inlinePrefill?.notes ?? ''}
         initialCost={inlinePrefill?.cost}
         initialCurrency={inlinePrefill?.currency}
+        defaultCurrency={entryCurrency}
         initialTime={inlinePrefill?.time}
         initialTransportType={inlinePrefill?.transportType}
       />

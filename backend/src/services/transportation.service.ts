@@ -296,6 +296,16 @@ class TransportationService {
   private async enhanceTransportations(transportations: TransportationWithRelations[]): Promise<TransportationFrontend[]> {
     // Enhance with computed fields and map to frontend format
     const now = new Date();
+    // The list can span trips with different owners, so the routing key is looked up once per trip.
+    const apiKeysByTrip = new Map<number, Promise<string | null>>();
+    const apiKeyForTrip = (tripId: number): Promise<string | null> => {
+      let apiKey = apiKeysByTrip.get(tripId);
+      if (!apiKey) {
+        apiKey = routingService.getApiKeyForTrip(tripId);
+        apiKeysByTrip.set(tripId, apiKey);
+      }
+      return apiKey;
+    };
     let enhancedTransportations: TransportationFrontend[];
     try {
       enhancedTransportations = await Promise.all(transportations.map(async (t) => {
@@ -346,7 +356,8 @@ class TransportationService {
                 latitude: Number(t.endLocation.latitude),
                 longitude: Number(t.endLocation.longitude),
               },
-              profile
+              profile,
+              await apiKeyForTrip(t.tripId)
             );
 
             if (route.geometry) {
@@ -599,7 +610,8 @@ class TransportationService {
 
     try {
       // Calculate route (will fallback to Haversine if API unavailable)
-      const route = await routingService.calculateRoute(from, to, profile);
+      const apiKey = await routingService.getApiKeyForTrip(transportation.tripId);
+      const route = await routingService.calculateRoute(from, to, profile, apiKey);
 
       // Update the transportation with calculated values
       await prisma.transportation.update({

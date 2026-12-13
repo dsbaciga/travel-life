@@ -106,7 +106,7 @@ model UserPreferences {
   useCustomMapStyle        Boolean @default(true) @map("use_custom_map_style")
   // Home currency (ISO 4217) that mixed-currency budget totals are reported in.
   // Null means "no home currency chosen" — totals fall back to the trip's
-  // budgetCurrency, then to the most common currency among the costed items.
+  // budgetCurrency, its defaultCurrency, then to the most common currency among the costed items.
   baseCurrency             String? @map("base_currency") @db.VarChar(3)
   // Which external maps/rideshare app the "Directions" deep links open by
   // default (apple | google | citymapper | uber | lyft). Null = no preference,
@@ -153,6 +153,9 @@ model Trip {
   seriesOrder             Int?      @map("series_order")
   budget                  Decimal?  @db.Decimal(12, 2)
   budgetCurrency          String?   @map("budget_currency") @db.VarChar(3)
+  // Currency (ISO 4217) new costs on this trip start in. Separate from budgetCurrency, which is
+  // what the budget AMOUNT is in: changing this must never re-denominate the budget.
+  defaultCurrency         String?   @map("default_currency") @db.VarChar(3)
   // ISO 3166-1 alpha-2 for the trip's destination country. Null means "derive it
   // from the trip's locations": there is no other structured country anywhere in
   // the schema, so the client infers one from the free text in Location.address.

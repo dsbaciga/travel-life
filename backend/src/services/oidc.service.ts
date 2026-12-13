@@ -314,6 +314,7 @@ export class OidcService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: prefs.measurementSystem,
+        baseCurrency: prefs.baseCurrency,
       },
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),

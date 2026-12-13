@@ -128,7 +128,7 @@ When you can use both, your own setting wins over the server's.
 | [Immich](https://immich.app/) | Add photos from your Immich library without uploading them again | **Immich** | Not available |
 | [OpenWeatherMap](https://openweathermap.org/api) | Forecasts. Past weather works without a key | **Weather** | `OPENWEATHERMAP_API_KEY` |
 | [Aviationstack](https://aviationstack.com/) | Flight status, gate, terminal and baggage claim | **Aviationstack** | `AVIATIONSTACK_API_KEY` |
-| [OpenRouteService](https://openrouteservice.org/dev/#/signup) | Road distances for driving, cycling and walking. Without it you get straight-line distances | Use the server setting | `OPENROUTESERVICE_API_KEY` |
+| [OpenRouteService](https://openrouteservice.org/dev/#/signup) | Road distances for driving, cycling and walking. Without it you get straight-line distances | **OpenRouteService** | `OPENROUTESERVICE_API_KEY` |
 | AI | PDF booking import, suggestions and journal summaries | **AI (LLM)** | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` |
 | Email (SMTP) | Sends trip invitations. Without it you share the link yourself | **Email (SMTP)** | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` |
 | Calendar feed | Your trips in Google Calendar, Apple Calendar or Outlook | **Calendar feed** | Nothing to set |

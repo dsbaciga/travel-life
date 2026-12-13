@@ -7,6 +7,8 @@
  * - CWR-003: A failed refresh says so and leaves the weather as it was
  * - CWR-004: The Go phase's Pocket reference has the action next to today's weather
  * - CWR-005: The action is there in Go even when today has no forecast, and absent without a trip
+ * - CWR-006: The Day view puts the refresh beside the forecast
+ * - CWR-007: No refresh on a day with no forecast
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -14,6 +16,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import WeatherRefreshButton from '../WeatherRefreshButton';
+import DayWeather from '../DayWeather';
 import ChroniclePhasePanel, { type ChroniclePhasePanelProps } from '../ChroniclePhasePanel';
 import { tripWeatherQueryKey } from '../../../hooks/useTripWeather';
 import type { WeatherDisplay } from '../../../types/weather';
@@ -140,6 +143,22 @@ describe('Pocket reference weather refresh', () => {
     expect(screen.getByRole('button', { name: 'Refresh weather' })).toBeInTheDocument();
     unmount();
     panel({});
+    expect(screen.queryByRole('button', { name: 'Refresh weather' })).toBeNull();
+  });
+});
+
+describe('DayWeather', () => {
+  it('CWR-006: puts the refresh beside the day forecast', async () => {
+    const user = userEvent.setup();
+    mocks.refreshAllWeather.mockResolvedValue([]);
+    withClient(<DayWeather tripId={10} weather={sunny} />);
+    expect(screen.getByTestId('chronicle-weather-chip')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Refresh weather' }));
+    expect(mocks.refreshAllWeather).toHaveBeenCalledWith(10);
+  });
+
+  it('CWR-007: shows no refresh on a day with no forecast', () => {
+    withClient(<DayWeather tripId={10} weather={undefined} />);
     expect(screen.queryByRole('button', { name: 'Refresh weather' })).toBeNull();
   });
 });

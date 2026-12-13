@@ -16,6 +16,8 @@ import journalEntryService from '../services/journalEntry.service';
 import photoService from '../services/photo.service';
 import savedLinkService from '../services/savedLink.service';
 import customItemService from '../services/customItem.service';
+import pdfImportService from '../services/pdfImport.service';
+import type { PdfImport } from '../types/pdfImport';
 import type { CustomItem } from '../types/customItem';
 import type { SavedLink } from '../types/savedLink';
 import { savedLinkDisplayTitle } from '../types/savedLink';
@@ -31,6 +33,9 @@ import { formatDate } from '../utils/dateFormat';
 import { formatCurrency } from '../utils/formatCurrency';
 import { useUnits } from '../hooks/useUnits';
 import { safeHref } from '../utils/safeUrl';
+import { getFullAssetUrl } from '../lib/config';
+import { isAxiosError } from 'axios';
+import { formatBytes } from '../services/storageManager.service';
 
 interface EntityDetailModalProps {
   isOpen: boolean;
@@ -236,6 +241,29 @@ function CustomItemDetails({ entity }: { entity: CustomItem }) {
         value={entity.notes ? <MarkdownRenderer content={entity.notes} compact /> : null}
       />
     </dl>
+  );
+}
+
+/** The file an item was imported from: a PDF, a screenshot, or pasted text kept as a .txt file. */
+function PdfImportDetails({ entity }: { entity: PdfImport }) {
+  const formatDateTime = useFormatDateTime();
+  const fileUrl = getFullAssetUrl(`/uploads/${entity.storedPath}`);
+  // The server sends text as a download; PDFs and images open in the browser.
+  const isText = entity.storedPath.toLowerCase().endsWith('.txt');
+  return (
+    <>
+      <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
+        <DetailRow label="File" value={<span className="break-words">{entity.originalName}</span>} />
+        <DetailRow label="Imported" value={formatDateTime(entity.createdAt)} />
+        <DetailRow label="Size" value={formatBytes(entity.fileSizeBytes, 1)} />
+      </dl>
+      {fileUrl && (
+        <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary mt-4 inline-flex items-center gap-2">
+          <Icon name={isText ? 'download' : 'externalLink'} size={20} />
+          {isText ? 'Download the text' : 'Open the file'}
+        </a>
+      )}
+    </>
   );
 }
 
@@ -516,7 +544,7 @@ function AlbumDetails({ entity }: { entity: AlbumWithPhotos }) {
 async function fetchEntityData(
   entityType: EntityType,
   entityId: number
-): Promise<Location | Activity | Lodging | Transportation | JournalEntry | Photo | AlbumWithPhotos | SavedLink | CustomItem> {
+): Promise<Location | Activity | Lodging | Transportation | JournalEntry | Photo | AlbumWithPhotos | SavedLink | CustomItem | PdfImport> {
   switch (entityType) {
     case 'LOCATION':
       return locationService.getLocationById(entityId);
@@ -536,6 +564,8 @@ async function fetchEntityData(
       return savedLinkService.getSavedLinkById(entityId);
     case 'CUSTOM_ITEM':
       return customItemService.getCustomItemById(entityId);
+    case 'PDF_IMPORT':
+      return pdfImportService.getPdfImportById(entityId);
     default:
       throw new Error(`Unknown entity type: ${entityType}`);
   }
@@ -666,6 +696,8 @@ export default function EntityDetailModal({
         return <SavedLinkDetails entity={entity as SavedLink} />;
       case 'CUSTOM_ITEM':
         return <CustomItemDetails entity={entity as CustomItem} />;
+      case 'PDF_IMPORT':
+        return <PdfImportDetails entity={entity as PdfImport} />;
       default:
         return <p>Unknown entity type</p>;
     }
@@ -719,7 +751,10 @@ export default function EntityDetailModal({
             </div>
           ) : error ? (
             <div className="text-center py-8 text-red-500 dark:text-red-400">
-              Couldn't load details. Try again.
+              {/* An import belongs to whoever uploaded it, so others on the trip get a 404. */}
+              {entityType === 'PDF_IMPORT' && isAxiosError(error) && error.response?.status === 404
+                ? 'Only the person who imported this file can open it.'
+                : "Couldn't load details. Try again."}
             </div>
           ) : (
             <TripTimezoneContext.Provider value={tripTimezone}>{renderDetails()}</TripTimezoneContext.Provider>
@@ -728,14 +763,15 @@ export default function EntityDetailModal({
 
         {/* Footer */}
         <div className="flex justify-end gap-3 p-4 sm:p-6 border-t border-gray-200 dark:border-dusk-700 flex-shrink-0 bg-gray-50 dark:bg-dusk-800/50">
-          <button
+          {/* An import has nothing to edit and no page of its own on the trip. */}
+          {entityType !== 'PDF_IMPORT' && <button
             type="button"
             onClick={handleEdit}
             disabled={isNavigating}
             className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-dusk-300 bg-white dark:bg-dusk-700 border border-gray-300 dark:border-dusk-600 rounded-lg hover:bg-gray-50 dark:hover:bg-dusk-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isNavigating ? 'Loading' : 'Edit'}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={onClose}

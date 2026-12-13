@@ -61,6 +61,9 @@ async function verifyExpenseInTrip(expenseId: number, tripId: number) {
   return expense;
 }
 
+/** The two currencies a trip can name: what its budget is in, and what new costs start in. */
+type TripCurrencies = { budgetCurrency: string | null; defaultCurrency: string | null };
+
 /**
  * The reporting currency as explicitly CONFIGURED, or null if it was never set.
  *
@@ -71,11 +74,15 @@ async function verifyExpenseInTrip(expenseId: number, tripId: number) {
  */
 async function resolveConfiguredCurrency(
   ownerId: number,
-  budgetCurrency: string | null
+  trip: TripCurrencies
 ): Promise<string | null> {
   const owner = await findUserPreferences(ownerId);
 
-  return normalizeCurrency(owner?.baseCurrency ?? null) ?? normalizeCurrency(budgetCurrency);
+  return (
+    normalizeCurrency(owner?.baseCurrency ?? null) ??
+    normalizeCurrency(trip.budgetCurrency) ??
+    normalizeCurrency(trip.defaultCurrency)
+  );
 }
 
 /**
@@ -86,10 +93,10 @@ async function resolveConfiguredCurrency(
  */
 async function resolveReportingCurrency(
   ownerId: number,
-  budgetCurrency: string | null,
+  trip: TripCurrencies,
   records: CostedRecord[]
 ): Promise<string> {
-  const configured = await resolveConfiguredCurrency(ownerId, budgetCurrency);
+  const configured = await resolveConfiguredCurrency(ownerId, trip);
   if (configured) return configured;
 
   const counts = new Map<string, number>();
@@ -312,7 +319,7 @@ class ExpenseService {
    *
    * Currency handling: every costed record is converted into a single
    * reporting currency (the trip owner's `baseCurrency`, else the trip's
-   * `budgetCurrency`, else the most common currency among the records, else
+   * `budgetCurrency`, else its `defaultCurrency`, else the most common currency among the records, else
    * USD) using the FX rate frozen at the record's own date. Records created
    * before conversion existed are filled in lazily here — the rate is fetched
    * once, written back to the record, and reported as `estimated`. Records for
@@ -328,7 +335,7 @@ class ExpenseService {
     const [trip, expenses] = await Promise.all([
       prisma.trip.findUnique({
         where: { id: tripId },
-        select: { userId: true, budget: true, budgetCurrency: true },
+        select: { userId: true, budget: true, budgetCurrency: true, defaultCurrency: true },
       }),
       prisma.tripExpense.findMany({
         where: { tripId },
@@ -362,7 +369,7 @@ class ExpenseService {
 
     const reportingCurrency = await resolveReportingCurrency(
       trip.userId,
-      trip.budgetCurrency,
+      trip,
       records
     );
 
@@ -601,12 +608,12 @@ class ExpenseService {
   ): Promise<FxSnapshot> {
     const trip = await prisma.trip.findUnique({
       where: { id: tripId },
-      select: { budgetCurrency: true },
+      select: { budgetCurrency: true, defaultCurrency: true },
     });
 
     const reportingCurrency = await resolveConfiguredCurrency(
       ownerId,
-      trip?.budgetCurrency ?? null
+      trip ?? { budgetCurrency: null, defaultCurrency: null }
     );
 
     if (!reportingCurrency) {
