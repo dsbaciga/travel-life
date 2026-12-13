@@ -311,6 +311,77 @@ describe('googleMapsImportService', () => {
       expect(result).toMatchObject({ importedCount: 1, failedCount: 1 });
     });
 
+    describe('same-named places without coordinates', () => {
+      const starbucks = (n: number) => ({ name: 'Starbucks', googleMapsUrl: `https://maps.app.goo.gl/${n}` });
+      const resolveTo = (lat: number, lng: number) => ({
+        latitude: lat,
+        longitude: lng,
+        displayName: 'x',
+        address: {},
+      });
+
+      it('imports two branches in one batch when the lookups tell them apart', async () => {
+        mockResolve.mockResolvedValueOnce(resolveTo(10, 10)).mockResolvedValueOnce(resolveTo(20, 20));
+        const result = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1), starbucks(2)], {
+          resolveMissingCoordinates: true,
+        });
+        expect(result).toMatchObject({ importedCount: 2, skippedDuplicates: 0 });
+      });
+
+      it('imports two branches in two batches', async () => {
+        mockResolve.mockResolvedValueOnce(resolveTo(10, 10)).mockResolvedValueOnce(resolveTo(20, 20));
+        const opts = { resolveMissingCoordinates: true };
+        const first = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1)], opts);
+        // The database now holds the first branch, with coordinates but no link.
+        mockFindMany.mockResolvedValue([existing(100, 'Starbucks', 10, 10)]);
+        const second = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(2)], opts);
+        expect(first.importedCount + second.importedCount).toBe(2);
+        expect(second.skippedDuplicates).toBe(0);
+      });
+
+      it('still skips a true repeat once its lookup shows the same spot', async () => {
+        mockResolve.mockResolvedValue(resolveTo(10, 10));
+        const result = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1), starbucks(2)], {
+          resolveMissingCoordinates: true,
+        });
+        expect(result).toMatchObject({ importedCount: 1, skippedDuplicates: 1 });
+      });
+
+      it('skips a same-named place whose lookup finds nothing', async () => {
+        mockFindMany.mockResolvedValue([existing(1, 'Starbucks', 10, 10)]);
+        mockResolve.mockRejectedValue(new Error('no'));
+        mockSearch.mockResolvedValue({ results: [] });
+        const result = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(2)], {
+          resolveMissingCoordinates: true,
+        });
+        expect(result).toMatchObject({ importedCount: 0, skippedDuplicates: 1 });
+      });
+
+      it('with lookups off, same name and differing links are kept apart, as in the preview', async () => {
+        const result = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1), starbucks(2)]);
+        expect(result).toMatchObject({ importedCount: 2, skippedDuplicates: 0 });
+      });
+
+      it('hands the remaining time budget to the lookups as their maximum wait', async () => {
+        mockResolve.mockResolvedValue(resolveTo(10, 10));
+        await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1)], {
+          resolveMissingCoordinates: true,
+        });
+        const passed = mockResolve.mock.calls[0][2] as { maxWaitMs: number };
+        expect(passed.maxWaitMs).toBeGreaterThan(0);
+        expect(passed.maxWaitMs).toBeLessThanOrEqual(LOOKUP_BUDGET_MS);
+      });
+
+      it('leaves the place unresolved when the lookup is refused as busy', async () => {
+        mockResolve.mockRejectedValue(new Error('busy'));
+        mockSearch.mockRejectedValue(new Error('Place search is busy right now.'));
+        const result = await googleMapsImportService.commitTakeoutImport(1, 5, [starbucks(1)], {
+          resolveMissingCoordinates: true,
+        });
+        expect(result).toMatchObject({ importedCount: 1, unresolvedCount: 1 });
+      });
+    });
+
     describe('lookup time budget', () => {
       beforeEach(() => {
         jest.useFakeTimers({ now: new Date('2026-01-01T00:00:00Z') });

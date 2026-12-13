@@ -7,7 +7,12 @@
  *  - they have the same name and their coordinates are close together (a chain's other
  *    branches share the name but not the spot).
  * When either side has no coordinates the same name still counts, unless both sides have a
- * Maps link or an address that can be compared and those differ.
+ * Maps link or an address that can be compared and those differ. The same Maps link is always
+ * the same place, and so is the same name at the same address.
+ *
+ * `definiteOnly` drops that last, name-only guess. A commit that is about to look up a place's
+ * coordinates uses it first, so two rows named alike are not merged before the lookup can tell
+ * them apart, and applies the full rule after.
  */
 
 /** Same name within this distance (metres) is the same place. */
@@ -52,10 +57,18 @@ function normalizeLink(url: string): string {
   }
 }
 
-export function isSamePlace(a: PlaceIdentity, b: PlaceIdentity): boolean {
+export function isSamePlace(
+  a: PlaceIdentity,
+  b: PlaceIdentity,
+  options: { definiteOnly?: boolean } = {}
+): boolean {
   if (a.googlePlaceId && b.googlePlaceId) {
     // Two different Google place ids are two different places, whatever they are called.
     return a.googlePlaceId === b.googlePlaceId;
+  }
+
+  if (a.googleMapsUrl?.trim() && b.googleMapsUrl?.trim() && normalizeLink(a.googleMapsUrl) === normalizeLink(b.googleMapsUrl)) {
+    return true;
   }
 
   const nameA = normalizeText(a.name);
@@ -67,15 +80,20 @@ export function isSamePlace(a: PlaceIdentity, b: PlaceIdentity): boolean {
 
   const comparisons: boolean[] = [];
   if (a.googleMapsUrl?.trim() && b.googleMapsUrl?.trim()) {
-    comparisons.push(normalizeLink(a.googleMapsUrl) === normalizeLink(b.googleMapsUrl));
+    comparisons.push(false); // equal links returned above, so these differ
   }
   if (a.address?.trim() && b.address?.trim()) {
     comparisons.push(normalizeText(a.address) === normalizeText(b.address));
   }
+  if (options.definiteOnly) return comparisons.some(Boolean);
   return comparisons.length === 0 || comparisons.some(Boolean);
 }
 
 /** The first of `known` that `candidate` repeats, or undefined. */
-export function findSamePlace<T extends PlaceIdentity>(candidate: PlaceIdentity, known: readonly T[]): T | undefined {
-  return known.find((place) => isSamePlace(candidate, place));
+export function findSamePlace<T extends PlaceIdentity>(
+  candidate: PlaceIdentity,
+  known: readonly T[],
+  options: { definiteOnly?: boolean } = {}
+): T | undefined {
+  return known.find((place) => isSamePlace(candidate, place, options));
 }

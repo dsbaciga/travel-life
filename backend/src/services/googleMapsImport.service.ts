@@ -396,7 +396,10 @@ class GoogleMapsImportService {
 
     if (item.googleMapsUrl) {
       try {
-        return toHit(await geocodingService.resolveGoogleMapsUrl(userId, item.googleMapsUrl, { language }));
+        return toHit(await geocodingService.resolveGoogleMapsUrl(userId, item.googleMapsUrl, {
+            language,
+            maxWaitMs: Math.max(0, deadline - Date.now()),
+          }));
       } catch {
         // Fall through to a search by name and address.
       }
@@ -405,7 +408,12 @@ class GoogleMapsImportService {
     if (Date.now() >= deadline) return null;
     try {
       const query = item.address ? `${item.name}, ${item.address}` : item.name;
-      const search = await geocodingService.searchPlaces(userId, query, { limit: 1, language, ...bias });
+      const search = await geocodingService.searchPlaces(userId, query, {
+        limit: 1,
+        language,
+        maxWaitMs: Math.max(0, deadline - Date.now()),
+        ...bias,
+      });
       return search.results[0] ? toHit(search.results[0]) : null;
     } catch {
       return null;
@@ -440,7 +448,10 @@ class GoogleMapsImportService {
       if (!name) continue;
 
       const candidate: PlaceIdentity = { ...item, name };
-      if (findSamePlace(candidate, known)) {
+      const willLookUp = Boolean(options?.resolveMissingCoordinates) && !hasCoords(item) && Date.now() < deadline;
+      // Before a lookup only a definite match skips the row; the name-only guess waits for
+      // the coordinates, so two branches of a chain are not merged.
+      if (findSamePlace(candidate, known, { definiteOnly: willLookUp })) {
         result.skippedDuplicates += 1;
         continue;
       }
@@ -452,8 +463,8 @@ class GoogleMapsImportService {
       let city: string | null = null;
       let googlePlaceId = item.googlePlaceId ?? null;
 
-      if (options?.resolveMissingCoordinates && !hasCoords(item) && Date.now() < deadline) {
-        const hit = await this.lookupPlace(userId, { ...item, name }, bias, options.language, deadline);
+      if (willLookUp) {
+        const hit = await this.lookupPlace(userId, { ...item, name }, bias, options?.language, deadline);
         if (hit) {
           latitude = hit.latitude;
           longitude = hit.longitude;
@@ -463,10 +474,14 @@ class GoogleMapsImportService {
           googlePlaceId = googlePlaceId || hit.googlePlaceId;
 
           // The lookup may show this is a place already on the trip (or earlier in this batch).
-          if (findSamePlace({ ...candidate, latitude, longitude, googlePlaceId }, known)) {
+          if (findSamePlace({ ...candidate, latitude, longitude, googlePlaceId, address }, known)) {
             result.skippedDuplicates += 1;
             continue;
           }
+        } else if (findSamePlace(candidate, known)) {
+          // Nothing found: fall back to the full rule, name-only guess included.
+          result.skippedDuplicates += 1;
+          continue;
         }
       }
 
@@ -489,7 +504,15 @@ class GoogleMapsImportService {
         result.createdIds.push(created.id);
         result.importedCount += 1;
         if (latitude === null || longitude === null) result.unresolvedCount += 1;
-        known.push({ id: created.id, name, address, googlePlaceId, latitude, longitude });
+        known.push({
+          id: created.id,
+          name,
+          address,
+          googlePlaceId,
+          latitude,
+          longitude,
+          googleMapsUrl: item.googleMapsUrl,
+        });
       } catch (error) {
         result.failedCount += 1;
         logger.warn(
