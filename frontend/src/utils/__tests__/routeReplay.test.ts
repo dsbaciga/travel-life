@@ -7,7 +7,7 @@ import {
   shortestEndLng,
 } from '../routeReplay';
 import type { ChronicleBlock } from '../dayChronicle';
-import type { PublicTrip } from '../../services/share.service';
+import type { PublicActivity, PublicLocation, PublicMeal, PublicTrip } from '../../services/share.service';
 
 function makeBlock(overrides: Partial<ChronicleBlock> & { key: string }): ChronicleBlock {
   return {
@@ -195,6 +195,318 @@ describe('buildPublicReplayKeyframes', () => {
       photoUrl: '/api/public/photos/99/thumb',
       rating: null,
     });
+  });
+});
+
+function place(id: number, name: string, latitude: number, longitude: number, extra: Partial<PublicLocation> = {}): PublicLocation {
+  return { id, name, category: null, latitude, longitude, notes: null, excludeFromMap: false, ...extra };
+}
+
+function activity(
+  id: number,
+  name: string,
+  startTime: string | null,
+  locationId: number | null | undefined,
+  extra: Partial<PublicActivity> = {}
+): PublicActivity {
+  return {
+    id,
+    name,
+    category: null,
+    allDay: false,
+    startTime,
+    endTime: null,
+    timezone: null,
+    locationName: null,
+    ...(locationId !== undefined ? { locationId } : {}),
+    notes: null,
+    ...extra,
+  };
+}
+
+function meal(id: number, name: string, date: string | null, activityId: number | null, locationId: number): PublicMeal {
+  return { id, restaurantName: name, dish: '', date, activityId, locationName: null, locationId };
+}
+
+function tripOf(overrides: Partial<PublicTrip>): PublicTrip {
+  return {
+    title: 'Trip',
+    description: null,
+    startDate: '2026-07-01',
+    endDate: '2026-07-10',
+    timezone: 'America/Los_Angeles',
+    tripType: null,
+    tripTypeEmoji: null,
+    locations: [],
+    activities: [],
+    transportation: [],
+    lodging: [],
+    journalEntries: [],
+    photos: [],
+    ...overrides,
+  };
+}
+
+const titles = (frames: { title: string }[]) => frames.map((f) => f.title);
+
+describe('buildPublicReplayKeyframes: places by id', () => {
+  it('keeps two same-named places apart', () => {
+    const trip = tripOf({
+      locations: [place(1, 'Cafe', 10, 10), place(2, 'Cafe', 50, 50), place(3, 'Museum', 30, 30)],
+      activities: [
+        activity(1, 'Second cafe', '2026-07-02T17:00:00Z', 2, { locationName: 'Cafe' }),
+        activity(2, 'Museum visit', '2026-07-02T19:00:00Z', 3, { locationName: 'Museum' }),
+      ],
+    });
+    const frames = buildPublicReplayKeyframes(trip);
+    expect(frames[0]).toMatchObject({ title: 'Second cafe', lat: 50, lng: 50 });
+  });
+
+  it('gives a hidden place no stop and never borrows a same-named visible place', () => {
+    const trip = tripOf({
+      locations: [
+        place(1, 'Home', 10, 10),
+        place(2, 'Home', 80, 80, { excludeFromMap: true }),
+        place(3, 'Museum', 30, 30),
+        place(4, 'Park', 40, 40),
+      ],
+      activities: [
+        activity(1, 'Hidden visit', '2026-07-02T17:00:00Z', 2, { locationName: 'Home' }),
+        activity(2, 'Museum visit', '2026-07-02T19:00:00Z', 3),
+        activity(3, 'Park visit', '2026-07-02T21:00:00Z', 4),
+      ],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual(['Museum visit', 'Park visit']);
+  });
+
+  it('gives an unlinked item (null id) no stop even when its name matches a place', () => {
+    const trip = tripOf({
+      locations: [place(1, 'Museum', 30, 30), place(2, 'Park', 40, 40)],
+      activities: [
+        activity(1, 'Unlinked', '2026-07-02T17:00:00Z', null, { locationName: 'Museum' }),
+        activity(2, 'Museum visit', '2026-07-02T19:00:00Z', 1),
+        activity(3, 'Park visit', '2026-07-02T21:00:00Z', 2),
+      ],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual(['Museum visit', 'Park visit']);
+  });
+
+  it('still matches by name for an older cached payload without ids', () => {
+    const trip = tripOf({
+      locations: [place(1, 'Museum', 30, 30), place(2, 'Park', 40, 40)],
+      activities: [
+        activity(1, 'Museum visit', '2026-07-02T19:00:00Z', undefined, { locationName: 'Museum' }),
+        activity(2, 'Park visit', '2026-07-02T21:00:00Z', undefined, { locationName: 'park' }),
+      ],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual(['Museum visit', 'Park visit']);
+  });
+
+  it('resolves transport ends by id and uses only the visible end of a leg', () => {
+    const base = {
+      id: 1,
+      type: 'train',
+      scheduledStart: '2026-07-02T17:00:00Z',
+      scheduledEnd: null,
+      startTimezone: null,
+      endTimezone: null,
+      from: 'Hub',
+      to: 'Hub',
+    };
+    const trip = tripOf({
+      locations: [
+        place(1, 'Hub', 10, 10),
+        place(2, 'Hub', 20, 20),
+        place(3, 'Hidden hub', 60, 60, { excludeFromMap: true }),
+        place(4, 'Park', 40, 40),
+        place(5, 'Hub', 25, 25),
+      ],
+      transportation: [
+        { ...base, id: 1, fromLocationId: 1, toLocationId: 2 },
+        { ...base, id: 2, scheduledStart: '2026-07-02T20:00:00Z', fromLocationId: 3, toLocationId: 5 },
+      ],
+      activities: [activity(1, 'Park visit', '2026-07-03T19:00:00Z', 4)],
+    });
+    const frames = buildPublicReplayKeyframes(trip);
+    expect(frames[0]).toMatchObject({ lat: 10, lng: 10, endLat: 20, endLng: 20 });
+    // The hidden start is dropped: the leg becomes a single stop at the visible end.
+    expect(frames[1]).toMatchObject({ lat: 25, lng: 25 });
+    expect(frames[1].endLat).toBeUndefined();
+  });
+});
+
+describe('buildPublicReplayKeyframes: meals and ordering', () => {
+  const locations = [place(1, 'A', 10, 10), place(2, 'B', 20, 20), place(3, 'C', 30, 30), place(4, 'D', 40, 40)];
+
+  it('puts a meal with no date on its linked activity day, right after that activity', () => {
+    const trip = tripOf({
+      locations,
+      activities: [
+        activity(1, 'Tour', '2026-07-02T19:00:00Z', 1),
+        activity(2, 'Evening walk', '2026-07-03T02:00:00Z', 3),
+      ],
+      meals: [meal(1, 'Lunch', null, 1, 2)],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual(['Tour', 'Lunch', 'Evening walk']);
+  });
+
+  it('skips a dateless meal whose activity has no day', () => {
+    const trip = tripOf({
+      locations,
+      activities: [
+        activity(1, 'Tour', '2026-07-02T19:00:00Z', 1),
+        activity(2, 'Walk', '2026-07-02T21:00:00Z', 3),
+        activity(3, 'Undated', null, 1),
+      ],
+      meals: [meal(1, 'Lost lunch', null, 3, 2), meal(2, 'Orphan', null, null, 2)],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual(['Tour', 'Walk']);
+  });
+
+  it('orders an untimed meal after the real events of its day in Los Angeles (not at 4 AM)', () => {
+    const trip = tripOf({
+      timezone: 'America/Los_Angeles',
+      locations,
+      activities: [
+        activity(1, 'Afternoon tour', '2026-07-02T20:00:00Z', 1),
+        activity(2, 'Evening show', '2026-07-03T03:00:00Z', 3),
+        activity(3, 'Next day', '2026-07-03T19:00:00Z', 4),
+      ],
+      meals: [meal(1, 'Dinner', '2026-07-02', null, 2)],
+    });
+    // 12:00Z would have put Dinner (5 AM in Los Angeles) before the tour.
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual([
+      'Afternoon tour',
+      'Evening show',
+      'Dinner',
+      'Next day',
+    ]);
+  });
+
+  it('keeps day-first order in Auckland, across the date line from Los Angeles', () => {
+    const trip = tripOf({
+      timezone: 'Pacific/Auckland',
+      locations,
+      activities: [
+        // 2026-07-03 08:30 and 19:00 in Auckland.
+        activity(1, 'NZ breakfast', '2026-07-02T20:30:00Z', 1),
+        activity(2, 'NZ dinner', '2026-07-03T07:00:00Z', 3),
+        // Auckland 2026-07-04 01:00: the next calendar day.
+        activity(3, 'NZ late', '2026-07-03T13:00:00Z', 4),
+      ],
+      transportation: [
+        {
+          id: 1,
+          type: 'flight',
+          scheduledStart: '2026-07-02T05:00:00Z', // 2026-07-01 22:00 in Los Angeles
+          scheduledEnd: null,
+          startTimezone: 'America/Los_Angeles',
+          endTimezone: 'Pacific/Auckland',
+          from: 'A',
+          to: 'B',
+          fromLocationId: 1,
+          toLocationId: 2,
+        },
+      ],
+      meals: [meal(1, 'NZ lunch', '2026-07-03', null, 2)],
+    });
+    expect(titles(buildPublicReplayKeyframes(trip))).toEqual([
+      'A → B',
+      'NZ breakfast',
+      'NZ dinner',
+      'NZ lunch',
+      'NZ late',
+    ]);
+  });
+
+  it('files fallback stops by the trip calendar day of firstDate, not the UTC day', () => {
+    const trip = tripOf({
+      timezone: 'America/Los_Angeles',
+      locations: [
+        place(1, 'A', 10, 10, { firstDate: '2026-07-03T03:30:00.000Z' }), // 20:30 on 2 July in LA
+        place(2, 'B', 20, 20, { firstDate: '2026-07-04T19:00:00.000Z' }),
+      ],
+    });
+    const frames = buildPublicReplayKeyframes(trip);
+    expect(frames.map((f) => f.dayKey)).toEqual(['2026-07-02', '2026-07-04']);
+  });
+});
+
+describe('buildReplayKeyframes: hidden points', () => {
+  const baseArgs = (blocks: ChronicleBlock[]) => ({
+    days: ['2026-10-14'],
+    blocksByDay: new Map([['2026-10-14', blocks]]),
+    getDayLabel: () => 'Day 1',
+  });
+
+  it('skips a stop whose place is hidden from the map', () => {
+    const frames = buildReplayKeyframes(
+      baseArgs([
+        makeBlock({ key: 'a', title: 'Hidden', point: { latitude: 1, longitude: 1 }, pointHidden: true }),
+        makeBlock({ key: 'b', title: 'Shown', point: { latitude: 5, longitude: 5 } }),
+      ])
+    );
+    expect(titles(frames)).toEqual(['Shown']);
+  });
+
+  it('uses only the visible end of a transport leg', () => {
+    const frames = buildReplayKeyframes(
+      baseArgs([
+        makeBlock({
+          key: 'leg',
+          entityType: 'transportation',
+          title: 'Leg',
+          point: { latitude: 1, longitude: 1 },
+          endPoint: { latitude: 9, longitude: 9 },
+          pointHidden: true,
+        }),
+      ])
+    );
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toMatchObject({ lat: 9, lng: 9 });
+    expect(frames[0].endLat).toBeUndefined();
+
+    const endHidden = buildReplayKeyframes(
+      baseArgs([
+        makeBlock({
+          key: 'leg2',
+          entityType: 'transportation',
+          title: 'Leg',
+          point: { latitude: 1, longitude: 1 },
+          endPoint: { latitude: 9, longitude: 9 },
+          endPointHidden: true,
+        }),
+      ])
+    );
+    expect(endHidden[0]).toMatchObject({ lat: 1, lng: 1 });
+    expect(endHidden[0].endLat).toBeUndefined();
+  });
+});
+
+describe('flight arcs', () => {
+  it('bows toward the south pole in the southern hemisphere', () => {
+    const from: [number, number] = [-33.9, 151.2];
+    const to: [number, number] = [-41.3, 174.8];
+    const linear = interpolateReplayPoint(from, to, 0.5, false);
+    expect(interpolateReplayPoint(from, to, 0.5, true)[0]).toBeLessThan(linear[0]);
+  });
+
+  it('bows toward the north pole in the northern hemisphere', () => {
+    const from: [number, number] = [35.7, 139.8];
+    const to: [number, number] = [40.7, -74];
+    const linear = interpolateReplayPoint(from, to, 0.5, false);
+    expect(interpolateReplayPoint(from, to, 0.5, true)[0]).toBeGreaterThan(linear[0]);
+  });
+
+  it('never pushes the arc past the map latitude limit on high-latitude flights', () => {
+    for (const [from, to] of [
+      [[80, 0], [80, 170]],
+      [[-80, 0], [-80, 170]],
+    ] as [[number, number], [number, number]][]) {
+      for (const [lat] of buildSegmentPolyline(from, to, true)) {
+        expect(Math.abs(lat)).toBeLessThanOrEqual(85);
+      }
+    }
   });
 });
 

@@ -148,10 +148,11 @@ const populatedDossier: CompanionDossier = {
   ],
 };
 
-function renderPage(initialEntry = '/companions/7') {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+function makeClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+function renderPage(initialEntry = '/companions/7', client: QueryClient = makeClient()) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -162,6 +163,17 @@ function renderPage(initialEntry = '/companions/7') {
     </QueryClientProvider>
   );
 }
+
+const emptyStats = {
+  tripCount: 0,
+  completedTripCount: 0,
+  totalDays: 0,
+  countryCount: 0,
+  cityCount: 0,
+  placeCount: 0,
+  photoCount: 0,
+  mealCount: 0,
+};
 
 describe('CompanionDossierPage', () => {
   beforeEach(() => {
@@ -286,7 +298,135 @@ describe('CompanionDossierPage', () => {
     document.title = 'Travel Life';
     h.getCompanionDossier.mockRejectedValue(new Error('Not found'));
     renderPage('/companions/999');
-    expect(await screen.findByText("Couldn't load companion dossier")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load this dossier")).toBeInTheDocument();
     expect(document.title).toBe('Companion — Travel Life');
+  });
+
+  it('offers a retry on a load failure that fetches again', async () => {
+    h.getCompanionDossier.mockRejectedValueOnce(new Error('Network Error'));
+    h.getCompanionDossier.mockResolvedValue(populatedDossier);
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Elena' })).toBeInTheDocument();
+    expect(h.getCompanionDossier).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the page when a background refetch fails and data is already cached', async () => {
+    const client = makeClient();
+    client.setQueryData(['companion-dossier', 7], populatedDossier);
+    h.getCompanionDossier.mockRejectedValue(new Error('Network Error'));
+
+    renderPage('/companions/7', client);
+
+    await waitFor(() => expect(h.getCompanionDossier).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryState(['companion-dossier', 7])?.status).toBe('error'));
+    expect(screen.getByRole('heading', { name: 'Elena' })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load this dossier")).not.toBeInTheDocument();
+  });
+
+  it('refetches on mount even when cached data is fresh', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    client.setQueryData(['companion-dossier', 7], populatedDossier);
+    h.getCompanionDossier.mockResolvedValue(populatedDossier);
+
+    renderPage('/companions/7', client);
+
+    await waitFor(() => expect(h.getCompanionDossier).toHaveBeenCalledTimes(1));
+  });
+
+  it('hides Plan a trip together on your own dossier, including the empty state', async () => {
+    h.getCompanionDossier.mockResolvedValue({
+      ...populatedDossier,
+      companion: { ...populatedDossier.companion, name: 'Me', isMyself: true },
+      stats: emptyStats,
+      trips: [],
+      places: [],
+      topPlaces: [],
+      topMeals: [],
+      recentPhotos: [],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('No trips with Me yet')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Plan a trip together/i })).not.toBeInTheDocument();
+  });
+
+  it('hides Plan a trip together on your own dossier when it has trips', async () => {
+    h.getCompanionDossier.mockResolvedValue({
+      ...populatedDossier,
+      companion: { ...populatedDossier.companion, name: 'Me', isMyself: true },
+    });
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Me' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Plan a trip together/i })).not.toBeInTheDocument();
+  });
+
+  it('explains zero days and places when every shared trip is still upcoming', async () => {
+    h.getCompanionDossier.mockResolvedValue({
+      ...populatedDossier,
+      stats: { ...emptyStats, tripCount: 1 },
+      trips: [{ ...populatedDossier.trips[0], status: 'Planning' }],
+      places: [],
+      topPlaces: [],
+      topMeals: [],
+      recentPhotos: [],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText(/fill in once a shared trip is under way/i)).toBeInTheDocument();
+  });
+
+  it('does not show the upcoming-trips note once days are counted', async () => {
+    h.getCompanionDossier.mockResolvedValue(populatedDossier);
+
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Elena' });
+    expect(screen.queryByText(/fill in once a shared trip is under way/i)).not.toBeInTheDocument();
+  });
+
+  it('invalidates every dossier after saving the edit form', async () => {
+    const client = makeClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    h.getCompanionDossier.mockResolvedValue(populatedDossier);
+    h.updateCompanion.mockResolvedValue(populatedDossier.companion);
+
+    renderPage('/companions/7', client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await screen.findByLabelText('Relationship');
+    fireEvent.submit(document.getElementById('dossier-companion-edit-form') as HTMLFormElement);
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith({ queryKey: ['companion-dossier'] })
+    );
+  });
+
+  it('sends one update when the edit form is submitted twice quickly', async () => {
+    h.getCompanionDossier.mockResolvedValue(populatedDossier);
+    let resolveUpdate: (value: unknown) => void = () => {};
+    h.updateCompanion.mockReturnValue(
+      new Promise((resolve) => {
+        resolveUpdate = resolve;
+      })
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await screen.findByLabelText('Relationship');
+    const form = document.getElementById('dossier-companion-edit-form') as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    expect(h.updateCompanion).toHaveBeenCalledTimes(1);
+    resolveUpdate(populatedDossier.companion);
+    await waitFor(() => expect(screen.queryByLabelText('Relationship')).not.toBeInTheDocument());
   });
 });

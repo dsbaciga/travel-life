@@ -364,7 +364,7 @@ describe('Daylight markers and dark-sky warnings', () => {
     });
     const warning = {
       label: 'After sunset',
-      note: 'Sunset is at 5:00 PM — this outdoor stop starts at 5:30 PM.',
+      note: 'Sunset is at 5:00 PM. This outdoor stop starts at 5:30 PM.',
       sunsetTime: '5:00 PM',
     };
     const markers = [
@@ -373,11 +373,14 @@ describe('Daylight markers and dark-sky warnings', () => {
         label: 'Sunset',
         iso: '2027-03-01T08:00:00.000Z',
         ms: Date.parse('2027-03-01T08:00:00.000Z'),
+        timezone: 'UTC',
+        showZone: false,
         insertBeforeIndex: 0,
       },
     ];
 
-    const { rerender } = render(
+    // The same list, with the chip's row in or out of select mode.
+    const list = (selectMode: boolean) => (
       <ChronicleBlockList
         blocks={[hike]}
         daylightMarkers={markers}
@@ -389,27 +392,20 @@ describe('Daylight markers and dark-sky warnings', () => {
             dayKey="2027-03-01"
             isSelected={false}
             displayCurrency="JPY"
+            selectMode={selectMode}
             afterSunsetWarning={warning}
             onClick={vi.fn()}
           />
         )}
       />
     );
+    const { rerender } = render(list(false));
 
     expect(screen.getByTestId('daylight-sunset')).toHaveTextContent('Sunset');
     expect(screen.getByText('After sunset')).toBeInTheDocument();
 
-    rerender(
-      <ChronicleBlockRow
-        block={hike}
-        dayKey="2027-03-01"
-        isSelected={false}
-        displayCurrency="JPY"
-        selectMode
-        afterSunsetWarning={warning}
-        onClick={vi.fn()}
-      />
-    );
+    rerender(list(true));
+    expect(screen.getByText('Evening Trail Walk')).toBeInTheDocument();
     expect(screen.queryByText('After sunset')).not.toBeInTheDocument();
   });
 
@@ -425,6 +421,8 @@ describe('Daylight markers and dark-sky warnings', () => {
         label: 'Golden hour',
         iso: '2027-03-01T16:15:00.000Z',
         ms: Date.parse('2027-03-01T16:15:00.000Z'),
+        timezone: 'UTC',
+        showZone: false,
         insertBeforeIndex: 0,
       },
       {
@@ -432,6 +430,8 @@ describe('Daylight markers and dark-sky warnings', () => {
         label: 'Sunset',
         iso: '2027-03-01T17:00:00.000Z',
         ms: Date.parse('2027-03-01T17:00:00.000Z'),
+        timezone: 'UTC',
+        showZone: false,
         insertBeforeIndex: 0,
       },
     ];
@@ -477,6 +477,8 @@ describe('Daylight markers and dark-sky warnings', () => {
         label: 'Golden hour',
         iso: '2027-03-01T16:15:00.000Z',
         ms: Date.parse('2027-03-01T16:15:00.000Z'),
+        timezone: 'UTC',
+        showZone: false,
         insertBeforeIndex: 1,
       },
       {
@@ -484,6 +486,8 @@ describe('Daylight markers and dark-sky warnings', () => {
         label: 'Sunset',
         iso: '2027-03-01T17:00:00.000Z',
         ms: Date.parse('2027-03-01T17:00:00.000Z'),
+        timezone: 'UTC',
+        showZone: false,
         insertBeforeIndex: 1,
       },
     ];
@@ -517,12 +521,31 @@ describe('Daylight markers and dark-sky warnings', () => {
           label: 'Sunset',
           iso: '2027-03-01T17:00:00.000Z',
           ms: Date.parse('2027-03-01T17:00:00.000Z'),
+          timezone: 'UTC',
+          showZone: false,
           insertBeforeIndex: 0,
         }}
-        tripTimezone="UTC"
       />
     );
     expect(screen.getByRole('separator', { name: 'Sunset at 5:00 PM' })).toBeInTheDocument();
+  });
+
+  it('shows a daylight marker in its own zone, labelled, when the day is spent outside the trip zone', () => {
+    // 08:40 UTC is 5:40 PM in Tokyo; the trip is in New York, where it would read 4:40 AM.
+    render(
+      <ChronicleDaylightLine
+        marker={{
+          kind: 'sunset',
+          label: 'Sunset',
+          iso: '2027-03-01T08:40:00.000Z',
+          ms: Date.parse('2027-03-01T08:40:00.000Z'),
+          timezone: 'Asia/Tokyo',
+          showZone: true,
+          insertBeforeIndex: 0,
+        }}
+      />
+    );
+    expect(screen.getByRole('separator', { name: 'Sunset at 5:40 PM GMT+9' })).toBeInTheDocument();
   });
 
   it('shows After sunset chip in ChronicleTripStream when an outdoor block runs past sunset', () => {
@@ -562,6 +585,51 @@ describe('Daylight markers and dark-sky warnings', () => {
         onSelectBlock={vi.fn()}
       />
     );
+    expect(screen.getByText('After sunset')).toBeInTheDocument();
+  });
+  it('judges a Tokyo day of a New York trip by Tokyo dates in ChronicleTripStream', () => {
+    const hike = testBlock('activity-13', {
+      title: 'Ridge Hike',
+      time: '2027-03-01T01:00:00.000Z', // 10:00 AM JST, Mar 1; still Feb 28 in New York
+      timezone: 'Asia/Tokyo',
+      allDay: false,
+    });
+    const weather = (sunset: string) => ({
+      date: '2027-03-01',
+      high: 18,
+      low: 10,
+      conditions: 'Clear',
+      icon: 'weatherClear' as const,
+      precipitation: 0,
+      humidity: 45,
+      windSpeed: 5,
+      locationName: 'Tokyo',
+      sunrise: null,
+      sunset,
+    });
+    const renderStream = (sunset: string) =>
+      render(
+        <ChronicleTripStream
+          days={['2027-03-01']}
+          blocksByDay={new Map([['2027-03-01', [hike]]])}
+          overlapsByDay={new Map()}
+          todayKey={null}
+          weatherByDay={{ '2027-03-01': weather(sunset) }}
+          selectedDay="2027-03-01"
+          selectedKey={null}
+          displayCurrency="USD"
+          tripTimezone="America/New_York"
+          inlineInspectKey={null}
+          renderInspector={() => null}
+          onSelectBlock={vi.fn()}
+        />
+      );
+    // A sunset stored from weeks earlier must not flag the morning hike.
+    const stale = renderStream('2027-02-05T08:40:00.000Z');
+    expect(screen.queryByText('After sunset')).not.toBeInTheDocument();
+    stale.unmount();
+    // Sunset at 9:50 AM JST (a contrived early sunset on the right date) does.
+    renderStream('2027-03-01T00:50:00.000Z');
     expect(screen.getByText('After sunset')).toBeInTheDocument();
   });
 });

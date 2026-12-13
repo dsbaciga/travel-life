@@ -32,6 +32,7 @@ import EmptyState from '../components/EmptyState';
 import LoadingSpinner from '../components/LoadingSpinner';
 import FormModal from '../components/FormModal';
 import FormModalFooter from '../components/shared/FormModalFooter';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import Icon from '../components/ui/Icon';
 import { StarRatingDisplay } from '../components/ui/StarRating';
 import { getTripStatusColor } from '../utils/statusColors';
@@ -108,10 +109,14 @@ export default function CompanionDossierPage() {
     data: dossier,
     isLoading,
     isError,
+    refetch,
+    isRefetching,
   } = useQuery<CompanionDossier>({
     queryKey: ['companion-dossier', companionId],
     queryFn: () => companionService.getCompanionDossier(companionId),
     enabled: validId,
+    // Trips and places change from many screens, so always check again on arrival.
+    refetchOnMount: 'always',
   });
 
   // Dynamic document title matching the App.tsx convention once companion loads
@@ -152,7 +157,7 @@ export default function CompanionDossierPage() {
   const [editPhone, setEditPhone] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editDietary, setEditDietary] = useState<string[]>([]);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const { isSubmitting: savingEdit, run: runSaveEdit } = useSubmitLock();
 
   const openEditModal = () => {
     if (!dossier) return;
@@ -166,12 +171,15 @@ export default function CompanionDossierPage() {
     setEditOpen(true);
   };
 
-  const handleSaveEdit = async (event: FormEvent) => {
+  const handleSaveEdit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dossier || !editName.trim() || savingEdit) return;
+    if (!dossier || !editName.trim()) return;
+    return runSaveEdit(() => saveEdit(dossier.companion.id));
+  };
+
+  const saveEdit = async (companionIdToSave: number) => {
     try {
-      setSavingEdit(true);
-      await companionService.updateCompanion(dossier.companion.id, {
+      await companionService.updateCompanion(companionIdToSave, {
         name: editName.trim(),
         relationship: editRelationship.trim() || null,
         email: editEmail.trim() || null,
@@ -182,13 +190,11 @@ export default function CompanionDossierPage() {
       toast.success('Companion updated');
       setEditOpen(false);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['companion-dossier', companionId] }),
+        queryClient.invalidateQueries({ queryKey: ['companion-dossier'] }),
         queryClient.invalidateQueries({ queryKey: ['companions'] }),
       ]);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't update companion. Try again."));
-    } finally {
-      setSavingEdit(false);
     }
   };
 
@@ -237,7 +243,8 @@ export default function CompanionDossierPage() {
     );
   }
 
-  if (isError || !dossier) {
+  // A failed background refetch keeps showing the data we already have.
+  if (!dossier) {
     return (
       <div className="min-h-screen bg-cream dark:bg-navy-900 px-4 py-12">
         <div className="max-w-3xl mx-auto space-y-4">
@@ -250,8 +257,10 @@ export default function CompanionDossierPage() {
           </Link>
           <EmptyState
             icon="users"
-            message="Couldn't load companion dossier"
-            subMessage="This companion may have been removed or belongs to another account."
+            message="Couldn't load this dossier"
+            subMessage="Check your connection and try again. If it keeps failing, the companion may have been removed."
+            actionLabel={isRefetching ? 'Trying again…' : 'Try again'}
+            onAction={() => void refetch()}
           />
         </div>
       </div>
@@ -325,10 +334,12 @@ export default function CompanionDossierPage() {
                 <Icon name="edit" size={16} />
                 Edit
               </button>
-              <Link to={planTripHref} className="btn btn-primary btn-sm">
-                <Icon name="add" size={16} />
-                Plan a trip together
-              </Link>
+              {!companion.isMyself && (
+                <Link to={planTripHref} className="btn btn-primary btn-sm">
+                  <Icon name="add" size={16} />
+                  Plan a trip together
+                </Link>
+              )}
             </div>
           </div>
         </header>
@@ -375,13 +386,24 @@ export default function CompanionDossierPage() {
           </div>
         </section>
 
+        {stats.tripCount > 0 && stats.totalDays === 0 && (
+          <p className="-mt-3 text-xs text-slate dark:text-dusk-400">
+            Days, countries, cities, and places fill in once a shared trip is under way.
+          </p>
+        )}
+
         {trips.length === 0 ? (
           <EmptyState
             icon="globe"
             message={`No trips with ${companion.name} yet`}
-            subMessage="Start planning an adventure together and your shared atlas, favorites, and photos will gather here."
-            actionLabel="Plan a trip together"
-            actionHref={planTripHref}
+            subMessage={
+              companion.isMyself
+                ? 'Your trips will gather here as you create them.'
+                : 'Start planning an adventure together and your shared atlas, favorites, and photos will gather here.'
+            }
+            {...(companion.isMyself
+              ? {}
+              : { actionLabel: 'Plan a trip together', actionHref: planTripHref })}
           />
         ) : (
           <>

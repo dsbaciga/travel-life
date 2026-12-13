@@ -21,6 +21,7 @@ import customItemService from '../../services/customItem.service';
 import bookingDeadlineService from '../../services/bookingDeadline.service';
 import journalEntryService from '../../services/journalEntry.service';
 import photoService from '../../services/photo.service';
+import type { Photo } from '../../types/photo';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
@@ -122,7 +123,7 @@ import { useTripWeather } from '../../hooks/useTripWeather';
 import { useOpeningChecks } from '../../hooks/useOpeningChecks';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
 import { ChronicleDaylightLine } from './ChronicleDaylightLine';
-import { buildDaylightMarkers, checkAfterSunset } from '../../utils/chronicleDaylight';
+import { buildDaylightMarkers, checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
 import { buildReplayKeyframes } from '../../utils/routeReplay';
 import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
@@ -299,6 +300,7 @@ function DayStreamWithTimeline({
   selectMode,
   canEdit,
   tripTimezone,
+  dayKey,
   dayWeather,
   onCompose,
   renderRow,
@@ -310,23 +312,25 @@ function DayStreamWithTimeline({
   /** The Now-Line's quick-add buttons are editing controls. */
   canEdit: boolean;
   tripTimezone: string;
+  /** The Chronicle day these blocks are filed under; a sunrise or sunset from another date is ignored. */
+  dayKey: string;
   dayWeather?: WeatherDisplay;
   onCompose: (type: ComposerItemType) => void;
   renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
 }) {
   const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
   const daylightMarkers = useMemo(
-    () => (selectMode ? [] : buildDaylightMarkers(dayWeather, timed, tripTimezone)),
-    [dayWeather, timed, tripTimezone, selectMode]
+    () => (selectMode ? [] : buildDaylightMarkers(dayWeather, timed, tripTimezone, dayKey)),
+    [dayWeather, timed, tripTimezone, dayKey, selectMode]
   );
   const renderDaylightMarker = useMemo(
     () =>
       selectMode
         ? undefined
         : (marker: ReturnType<typeof buildDaylightMarkers>[number]) => (
-            <ChronicleDaylightLine marker={marker} tripTimezone={tripTimezone} />
+            <ChronicleDaylightLine marker={marker} />
           ),
-    [selectMode, tripTimezone]
+    [selectMode]
   );
 
   if (isGoToday) {
@@ -802,6 +806,7 @@ export default function TripChronicleView({
   );
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
+  const selectedDayZone = useMemo(() => resolveDayZone(dayBlocks, tripTimezone), [dayBlocks, tripTimezone]);
   const dayOverlaps = useMemo(() => findOverlappingBlocks(dayBlocks), [dayBlocks]);
   const { canEdit: canEditTrip, isOwner: isTripOwner } = useTripEditAccess(trip.id);
   const dayGapExtras = useGapExtras(trip.id, selectedDay, canEditTrip, phase);
@@ -1022,18 +1027,42 @@ export default function TripChronicleView({
   const getDayNumber = useCallback((day: string) => dayInfo(day).number, [dayInfo]);
   const getDayLabel = useCallback((day: string) => tripDayLabel(dayInfo(day)), [dayInfo]);
 
-  const { data: replayPhotosPage } = useQuery({
+  // Every photo of the trip, a page at a time (the backend allows up to 1000 per request), so a
+  // day late in a big trip gets its cover too. Only fetched while the replay is open.
+  const { data: replayPhotos, isPending: replayPhotosPending } = useQuery({
     queryKey: ['replay-photos', trip.id],
-    queryFn: () =>
-      photoService.getPhotosByTrip(trip.id, { take: 200, sortBy: 'date', sortOrder: 'asc' }),
-    enabled: (mapScope === 'trip' || replayOpen) && totalPhotosCount > 0,
+    queryFn: async () => {
+      const all: Photo[] = [];
+      const take = 1000;
+      let skip = 0;
+      let hasMore = true;
+      while (hasMore) {
+        const page = await photoService.getPhotosByTrip(trip.id, {
+          skip,
+          take,
+          sortBy: 'date',
+          sortOrder: 'asc',
+        });
+        all.push(...page.photos);
+        hasMore = page.hasMore && page.photos.length > 0;
+        skip += take;
+      }
+      return all;
+    },
+    enabled: replayOpen && totalPhotosCount > 0,
     staleTime: 5 * 60_000,
+    // The photos shape the replay's keyframes: a refetch mid-play would restart it.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
+  // The replay waits for its photos (or for their request to fail) before it mounts, so photos
+  // arriving late never restart a replay that is already playing.
+  const replayPhotosReady = totalPhotosCount === 0 || !replayPhotosPending;
 
   const photosByDay = useMemo(() => {
     const map = new Map<string, string>();
     const favoriteDays = new Set<string>();
-    for (const photo of replayPhotosPage?.photos ?? []) {
+    for (const photo of replayPhotos ?? []) {
       if (!photo.takenAt) continue;
       const day = dayKeyInTimezone(photo.takenAt, tripTimezone);
       if (!day) continue;
@@ -1049,7 +1078,7 @@ export default function TripChronicleView({
       }
     }
     return map;
-  }, [replayPhotosPage, tripTimezone]);
+  }, [replayPhotos, tripTimezone]);
 
   const replayKeyframes = useMemo(
     () => buildReplayKeyframes({ days, blocksByDay: allDayBlocks, getDayLabel, photosByDay }),
@@ -1790,9 +1819,20 @@ export default function TripChronicleView({
     hasPins: agendaItems.some((item) => item.point !== null && item.number > 0),
   });
 
-  const renderActiveMap = (heightClass: string) => {
+  const renderActiveMap = (heightClass: string, slot: 'panel' | 'modal' = 'panel') => {
     if (mapScope === 'trip') {
       if (replayOpen && replayKeyframes.length >= 2) {
+        // The side panel and the expanded map both call this; only one player may be mounted.
+        if (slot === 'panel' && mapFullscreen) {
+          return (
+            <div className={`flex ${heightClass} items-center justify-center p-4 text-center text-sm text-slate dark:text-dusk-300`}>
+              The replay is playing in the expanded map.
+            </div>
+          );
+        }
+        if (!replayPhotosReady) {
+          return <LoadingSpinner label="Loading route replay…" className={heightClass} />;
+        }
         return (
           <Suspense fallback={<LoadingSpinner label="Loading route replay…" className={heightClass} />}>
             <RouteReplayPlayer
@@ -1845,10 +1885,13 @@ export default function TripChronicleView({
       openingCheck={block ? openingCheckFor(block) : undefined}
       afterSunsetWarning={
         block
-          ? checkAfterSunset(
+          ? // The row's day: the one the block is filed under, not the day its instant falls on in the trip's zone.
+            checkAfterSunset(
               block,
-              weatherByDay[(block.time && dayKeyInTimezone(block.time, tripTimezone)) || selectedDay],
-              tripTimezone
+              weatherByDay[selectedDay],
+              tripTimezone,
+              selectedDay,
+              resolveDayZone(allDayBlocks.get(selectedDay) ?? dayBlocks, tripTimezone)
             )
           : undefined
       }
@@ -2635,6 +2678,7 @@ export default function TripChronicleView({
                 selectMode={selectMode}
                 canEdit={canEditTrip}
                 tripTimezone={tripTimezone}
+                dayKey={selectedDay}
                 dayWeather={weatherByDay[selectedDay]}
                 onCompose={openComposer}
                 renderRow={(block, dimmed) => (
@@ -2655,7 +2699,9 @@ export default function TripChronicleView({
                       overlapsWith={dayOverlaps.get(block.key)}
                       openingCheck={openingCheckFor(block)}
                       afterSunsetWarning={
-                        selectMode ? undefined : checkAfterSunset(block, weatherByDay[selectedDay], tripTimezone)
+                        selectMode
+                          ? undefined
+                          : checkAfterSunset(block, weatherByDay[selectedDay], tripTimezone, selectedDay, selectedDayZone)
                       }
                       selectMode={selectMode}
                       onToggleSelect={toggleBulkKey}
@@ -2798,7 +2844,7 @@ export default function TripChronicleView({
           </div>
         )}
         <div className="h-[72vh] rounded-xl overflow-hidden border border-gray-200 dark:border-dusk-700">
-          {renderActiveMap('h-full')}
+          {renderActiveMap('h-full', 'modal')}
         </div>
       </Modal>
 

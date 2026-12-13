@@ -75,7 +75,14 @@ router.get('/', companionController.getCompanionsByUser);
  * /api/companions/{id}/dossier:
  *   get:
  *     summary: Get the read-only travel dossier for a companion
- *     description: Aggregates shared trips, mapped places, top-rated places, favorite meals, and recent photos with the specified companion.
+ *     description: |
+ *       Aggregates shared trips, mapped places, top-rated places, favorite meals, and recent photos with the specified companion.
+ *       Every shared trip that is not archived is listed in `trips`, and `tripCount` and `completedTripCount` count them as listed.
+ *       `totalDays`, `countryCount`, `cityCount` and `placeCount` count only trips with status Completed or In Progress.
+ *       `totalDays` is distinct calendar days (overlapping trips are merged, undated trips add none), and an In Progress trip counts only up to today on the user's calendar.
+ *       `countryCount` is distinct country codes from those trips and their places. `cityCount` is distinct city names (case-insensitive) from their places.
+ *       `placeCount` is the number of places on those trips, leaving out places marked as excluded from the map.
+ *       `photoCount` and `mealCount` cover every shared trip. `places` holds mappable places (with coordinates, not excluded from the map) from every shared trip.
  *     tags: [Companions]
  *     security:
  *       - bearerAuth: []

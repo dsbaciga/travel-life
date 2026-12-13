@@ -334,7 +334,7 @@ describe('WeatherService', () => {
         precipitation: null,
         humidity: 55,
         windSpeed: 7.5,
-        fetchedAt: new Date('2023-07-02'),
+        fetchedAt: new Date('2023-07-03'),
         location: { name: 'Times Square' },
       };
       mockPrisma.weatherData.findFirst.mockResolvedValue(cachedWeather);
@@ -775,6 +775,282 @@ describe('WeatherService', () => {
 
       expect(mockAxios.get.mock.calls[1][0]).toContain('openweathermap.org/data/3.0/onecall/timemachine');
       expect(result).toHaveLength(1);
+    });
+  });
+
+  describe('forecast entries are matched by local calendar date', () => {
+    const HOUR = 3600;
+    const iso = (unix: number) => new Date(unix * 1000).toISOString();
+
+    /** Eight daily entries starting on the place's local `firstDay`, each at local noon. */
+    const forecast = (firstDay: string, offsetSeconds: number) => ({
+      data: {
+        timezone_offset: offsetSeconds,
+        daily: Array.from({ length: 8 }, (_, i) => {
+          const noonLocal = Date.parse(`${firstDay}T12:00:00Z`) / 1000 + i * 24 * HOUR;
+          const dt = noonLocal - offsetSeconds;
+          return {
+            dt,
+            sunrise: dt - 6 * HOUR,
+            sunset: dt + 6 * HOUR,
+            temp: { day: 50 + i, min: 40 + i, max: 60 + i },
+            weather: [{ description: `day ${i}`, main: 'Clear' }],
+            pop: 0,
+            humidity: 50,
+            wind_speed: 5,
+          };
+        }),
+      },
+    });
+
+    const tripFor = (day: string) => ({
+      id: 1,
+      userId: 1,
+      startDate: new Date(day),
+      endDate: new Date(day),
+      user: { weatherApiKey: 'user-weather-key' },
+    });
+
+    const placeAt = (lon: number) => ({ id: 10, latitude: 10, longitude: lon, name: 'Somewhere' });
+
+    const setClock = (isoNow: string) => jest.useFakeTimers({ now: new Date(isoNow) });
+
+    beforeEach(() => {
+      mockAxios.get.mockReset();
+      mockPrisma.weatherData.upsert.mockReset();
+      mockPrisma.weatherData.update.mockReset();
+      mockPrisma.weatherData.findFirst.mockReset();
+      mockPrisma.weatherData.findFirst.mockResolvedValue(null);
+      mockPrisma.weatherData.upsert.mockImplementation(async (args: unknown) => ({
+        id: 1,
+        tripId: 1,
+        ...(args as { create: Record<string, unknown> }).create,
+        location: { name: 'Somewhere' },
+      }));
+      mockPrisma.weatherData.update.mockImplementation(async (args: unknown) => ({
+        id: 1,
+        tripId: 1,
+        ...(args as { data: Record<string, unknown> }).data,
+        location: { name: 'Somewhere' },
+      }));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ['before 12:00 UTC', '2026-12-13T06:00:00Z'],
+      ['after 12:00 UTC', '2026-12-13T18:00:00Z'],
+    ])("WEA-030: tomorrow takes tomorrow's entry %s", async (_label, now) => {
+      setClock(now);
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-14'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(1));
+      const response = forecast('2026-12-13', 0);
+      mockAxios.get.mockResolvedValue(response);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      const entry = response.data.daily[1];
+      expect(result[0]).toMatchObject({
+        conditions: 'day 1',
+        sunrise: new Date(iso(entry.sunrise)),
+        sunset: new Date(iso(entry.sunset)),
+      });
+    });
+
+    it('WEA-031: Los Angeles, where the local date trails UTC, still gets the target date entry', async () => {
+      // 05:00 UTC on the 13th is still the evening of the 12th in LA, so daily[0] is the 12th.
+      setClock('2026-12-13T05:00:00Z');
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-13'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(-118));
+      const response = forecast('2026-12-12', -8 * HOUR);
+      mockAxios.get.mockResolvedValue(response);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(result[0]).toMatchObject({
+        conditions: 'day 1',
+        sunrise: new Date(iso(response.data.daily[1].sunrise)),
+      });
+    });
+
+    it.each([
+      ['Tokyo', 9 * HOUR, 139],
+      ['Auckland', 13 * HOUR, 175],
+    ])('WEA-032: %s, where the local date leads UTC, gets the target date entry', async (_name, offset, lon) => {
+      // 16:00 UTC on the 13th is already the 14th in both places (01:00 Tokyo, 05:00 Auckland).
+      setClock('2026-12-13T16:00:00Z');
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-15'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(lon));
+      const response = forecast('2026-12-14', offset);
+      mockAxios.get.mockResolvedValue(response);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(result[0]).toMatchObject({
+        conditions: 'day 1',
+        sunrise: new Date(iso(response.data.daily[1].sunrise)),
+      });
+    });
+
+    it("WEA-033: a day with no entry stores the nearest entry's weather but no sun times", async () => {
+      // Tokyo's first forecast day is the 14th; the target 13th (UTC today) has no entry.
+      setClock('2026-12-13T16:00:00Z');
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-13'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(139));
+      mockAxios.get.mockResolvedValue(forecast('2026-12-14', 9 * HOUR));
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(result[0]).toMatchObject({ conditions: 'day 0', sunrise: null, sunset: null });
+    });
+
+    it('WEA-034: a day beyond the forecast uses the last entry for weather but stores no sun times', async () => {
+      setClock('2026-12-13T09:00:00Z');
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-30'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(1));
+      mockAxios.get.mockResolvedValue(forecast('2026-12-13', 0));
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(result[0]).toMatchObject({ conditions: 'day 7', sunrise: null, sunset: null });
+    });
+
+    it('WEA-035: today after 12:00 UTC uses the forecast, not the archive', async () => {
+      setClock('2026-12-13T15:00:00Z');
+      mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-13'));
+      mockPrisma.location.findFirst.mockResolvedValue(placeAt(1));
+      const response = forecast('2026-12-13', 0);
+      mockAxios.get.mockResolvedValue(response);
+
+      const result = await weatherService.getWeatherForTrip(1, 1);
+
+      expect(mockAxios.get).toHaveBeenCalledTimes(1);
+      expect(mockAxios.get.mock.calls[0][0]).toBe('https://api.openweathermap.org/data/3.0/onecall');
+      expect(result[0]).toMatchObject({
+        conditions: 'day 0',
+        sunrise: new Date(iso(response.data.daily[0].sunrise)),
+      });
+    });
+
+    describe('a refresh without sun times', () => {
+      const staleFetch = new Date('2026-12-12T00:00:00Z');
+
+      const cachedWith = (sunrise: Date, sunset: Date) => ({
+        id: 7,
+        tripId: 1,
+        date: new Date('2026-12-30'),
+        temperatureHigh: 40,
+        temperatureLow: 30,
+        sunrise,
+        sunset,
+        locationId: 10,
+        fetchedAt: staleFetch,
+        location: { name: 'Somewhere' },
+      });
+
+      beforeEach(() => {
+        setClock('2026-12-13T09:00:00Z');
+        mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-30'));
+        mockPrisma.location.findFirst.mockResolvedValue(placeAt(1));
+        mockAxios.get.mockResolvedValue(forecast('2026-12-13', 0));
+      });
+
+      it('WEA-036: keeps stored sun times that fall on the target date', async () => {
+        mockPrisma.weatherData.findFirst.mockResolvedValue(
+          cachedWith(new Date('2026-12-30T07:00:00Z'), new Date('2026-12-30T17:00:00Z'))
+        );
+
+        const result = await weatherService.getWeatherForTrip(1, 1);
+
+        expect(result[0]).toMatchObject({
+          sunrise: new Date('2026-12-30T07:00:00Z'),
+          sunset: new Date('2026-12-30T17:00:00Z'),
+        });
+      });
+
+      it("WEA-037: drops stored sun times from another date", async () => {
+        mockPrisma.weatherData.findFirst.mockResolvedValue(
+          cachedWith(new Date('2026-12-13T07:00:00Z'), new Date('2026-12-13T17:00:00Z'))
+        );
+
+        const result = await weatherService.getWeatherForTrip(1, 1);
+
+        expect(result[0]).toMatchObject({ sunrise: null, sunset: null });
+      });
+    });
+
+    describe('days that are over', () => {
+      const archiveDay = {
+        data: {
+          daily: {
+            weather_code: [0],
+            temperature_2m_max: [50],
+            temperature_2m_min: [40],
+            sunrise: [Date.parse('2026-12-10T07:00:00Z') / 1000],
+            sunset: [Date.parse('2026-12-10T17:00:00Z') / 1000],
+          },
+        },
+      };
+
+      const cachedFetchedAt = (fetchedAt: string) => ({
+        id: 9,
+        tripId: 1,
+        date: new Date('2026-12-10'),
+        temperatureHigh: 99,
+        temperatureLow: 90,
+        sunrise: new Date('2026-12-09T07:00:00Z'),
+        sunset: new Date('2026-12-09T17:00:00Z'),
+        locationId: 10,
+        fetchedAt: new Date(fetchedAt),
+        location: { name: 'Somewhere' },
+      });
+
+      beforeEach(() => {
+        setClock('2026-12-13T12:00:00Z');
+        mockPrisma.trip.findUnique.mockResolvedValue(tripFor('2026-12-10'));
+        mockPrisma.location.findFirst.mockResolvedValue(placeAt(1));
+      });
+
+      it('WEA-038: refreshes a past day last fetched while it was still going on', async () => {
+        mockPrisma.weatherData.findFirst.mockResolvedValue(cachedFetchedAt('2026-12-10T08:00:00Z'));
+        mockAxios.get.mockResolvedValue(archiveDay);
+
+        const result = await weatherService.getWeatherForTrip(1, 1);
+
+        expect(mockAxios.get.mock.calls[0][0]).toBe('https://archive-api.open-meteo.com/v1/archive');
+        expect(result[0]).toMatchObject({
+          temperatureHigh: 50,
+          sunrise: new Date('2026-12-10T07:00:00Z'),
+          sunset: new Date('2026-12-10T17:00:00Z'),
+        });
+      });
+
+      it('WEA-039: leaves a past day alone once it was fetched after the day ended', async () => {
+        mockPrisma.weatherData.findFirst.mockResolvedValue(cachedFetchedAt('2026-12-11T13:00:00Z'));
+
+        const result = await weatherService.getWeatherForTrip(1, 1);
+
+        expect(mockAxios.get).not.toHaveBeenCalled();
+        expect(result[0]).toMatchObject({ temperatureHigh: 99 });
+      });
+
+      it('WEA-040: does not ask again within the cache window when nothing came back', async () => {
+        mockPrisma.weatherData.findFirst.mockResolvedValue(cachedFetchedAt('2026-12-10T08:00:00Z'));
+        mockAxios.get.mockResolvedValue({ data: { daily: { temperature_2m_max: [null], temperature_2m_min: [null] } } });
+        // The timemachine answer has no data points either.
+        mockAxios.get.mockResolvedValueOnce({ data: { daily: { temperature_2m_max: [null], temperature_2m_min: [null] } } });
+
+        await weatherService.getWeatherForTrip(1, 1);
+        const callsAfterFirst = mockAxios.get.mock.calls.length;
+        expect(callsAfterFirst).toBeGreaterThan(0);
+
+        const second = await weatherService.getWeatherForTrip(1, 1);
+
+        expect(mockAxios.get.mock.calls.length).toBe(callsAfterFirst);
+        expect(second[0]).toMatchObject({ temperatureHigh: 99 });
+      });
     });
   });
 });

@@ -7,9 +7,48 @@ import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { config } from '../config';
+import { TripStatus } from '../types/trip.types';
+import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
+import { todayKeyInTimezone } from './_shared/tripListOrder';
 
 const UPLOADS_ROOT = path.resolve(config.upload.dir);
 const AVATAR_DIR = path.join(UPLOADS_ROOT, 'avatars');
+
+const DAY_MS = 86_400_000;
+
+/** Trip statuses that stand for travel that really happened (or is happening). */
+const REAL_TRAVEL_STATUSES: string[] = [TripStatus.COMPLETED, TripStatus.IN_PROGRESS];
+
+/** Whole-day number of a calendar date stored at UTC midnight. */
+function utcDayNumber(date: Date): number {
+  return Math.floor(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / DAY_MS
+  );
+}
+
+/**
+ * Distinct calendar days covered by a set of inclusive day ranges. Overlapping
+ * ranges (two trips on the same days) are merged so no day counts twice.
+ */
+function countDistinctDays(ranges: Array<[number, number]>): number {
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let curStart = 0;
+  let curEnd = 0;
+  let open = false;
+  for (const [start, end] of sorted) {
+    if (open && start <= curEnd + 1) {
+      curEnd = Math.max(curEnd, end);
+      continue;
+    }
+    if (open) total += curEnd - curStart + 1;
+    curStart = start;
+    curEnd = end;
+    open = true;
+  }
+  if (open) total += curEnd - curStart + 1;
+  return total;
+}
 
 // Ensure avatar directory exists
 async function ensureAvatarDir() {
@@ -398,7 +437,7 @@ export const companionService = {
           },
         },
       },
-      orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ startDate: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     });
 
     if (trips.length === 0) {
@@ -425,9 +464,31 @@ export const companionService = {
     const tripIds = trips.map((t) => t.id);
     const tripTitleById = new Map(trips.map((t) => [t.id, t.title]));
 
-    const [locations, topMealsRaw, mealCount, recentPhotosRaw, photoCount] = await Promise.all([
+    // Stats only count trips that happened or are happening; the lists below still
+    // cover every shared trip.
+    const statTrips = trips.filter((t) => REAL_TRAVEL_STATUSES.includes(t.status));
+    const statTripIds = statTrips.map((t) => t.id);
+    const todayKey = todayKeyInTimezone(resolveTimezone(await getUserTimezone(userId)));
+
+    const [placeGroups, locations, topPlacesRaw, topMealsRaw, mealCount, recentPhotosRaw, photoCount] =
+      await Promise.all([
+      // Visited places for the stats, grouped so the counts stay exact without
+      // loading every row. Places marked "exclude from map" (a far-off home) are left out.
+      statTripIds.length === 0
+        ? Promise.resolve([] as Array<{ city: string | null; countryCode: string | null; _count: { _all: number } }>)
+        : prisma.location.groupBy({
+            by: ['city', 'countryCode'],
+            where: { tripId: { in: statTripIds }, excludeFromMap: false },
+            _count: { _all: true },
+          }),
+      // Mappable places for the map (every shared trip).
       prisma.location.findMany({
-        where: { tripId: { in: tripIds } },
+        where: {
+          tripId: { in: tripIds },
+          excludeFromMap: false,
+          latitude: { not: null },
+          longitude: { not: null },
+        },
         select: {
           id: true,
           tripId: true,
@@ -437,9 +498,21 @@ export const companionService = {
           latitude: true,
           longitude: true,
           rating: true,
-          excludeFromMap: true,
         },
-        orderBy: [{ rating: 'desc' }, { name: 'asc' }],
+        orderBy: [{ rating: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }],
+      }),
+      prisma.location.findMany({
+        where: { tripId: { in: tripIds }, rating: { gte: 4 } },
+        select: {
+          id: true,
+          tripId: true,
+          name: true,
+          city: true,
+          countryCode: true,
+          rating: true,
+        },
+        orderBy: [{ rating: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }],
+        take: 12,
       }),
       prisma.foodLogEntry.findMany({
         where: {
@@ -455,7 +528,7 @@ export const companionService = {
           orderAgain: true,
           date: true,
         },
-        orderBy: [{ orderAgain: 'desc' }, { rating: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ orderAgain: 'desc' }, { rating: 'desc' }, { createdAt: 'desc' }], // rating is required
         take: 12,
       }),
       prisma.foodLogEntry.count({ where: { tripId: { in: tripIds } } }),
@@ -473,7 +546,11 @@ export const companionService = {
           takenAt: true,
           isFavorite: true,
         },
-        orderBy: [{ isFavorite: 'desc' }, { takenAt: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [
+          { isFavorite: 'desc' },
+          { takenAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+        ],
         take: 12,
       }),
       prisma.photo.count({ where: { tripId: { in: tripIds } } }),
@@ -483,32 +560,31 @@ export const companionService = {
       (t) => typeof t.status === 'string' && t.status.toLowerCase() === 'completed'
     ).length;
 
-    const totalDays = trips.reduce((sum, trip) => {
-      if (!trip.startDate || !trip.endDate) return sum;
-      const startMs = Date.UTC(
-        trip.startDate.getUTCFullYear(),
-        trip.startDate.getUTCMonth(),
-        trip.startDate.getUTCDate()
-      );
-      const endMs = Date.UTC(
-        trip.endDate.getUTCFullYear(),
-        trip.endDate.getUTCMonth(),
-        trip.endDate.getUTCDate()
-      );
-      if (endMs < startMs) return sum;
-      return sum + Math.round((endMs - startMs) / 86_400_000) + 1;
-    }, 0);
+    // A trip in progress only counts the days up to today; the rest has not happened.
+    const todayDay = utcDayNumber(new Date(`${todayKey}T00:00:00Z`));
+    const dayRanges: Array<[number, number]> = [];
+    for (const trip of statTrips) {
+      if (!trip.startDate || !trip.endDate) continue;
+      const start = utcDayNumber(trip.startDate);
+      let end = utcDayNumber(trip.endDate);
+      if (trip.status === TripStatus.IN_PROGRESS) end = Math.min(end, todayDay);
+      if (end < start) continue;
+      dayRanges.push([start, end]);
+    }
+    const totalDays = countDistinctDays(dayRanges);
 
     const countryCodes = new Set<string>();
-    for (const trip of trips) {
+    for (const trip of statTrips) {
       const code = trip.countryCode?.trim().toUpperCase();
       if (code) countryCodes.add(code);
     }
     const cities = new Set<string>();
-    for (const loc of locations) {
-      const code = loc.countryCode?.trim().toUpperCase();
+    let placeCount = 0;
+    for (const group of placeGroups) {
+      placeCount += group._count._all;
+      const code = group.countryCode?.trim().toUpperCase();
       if (code) countryCodes.add(code);
-      const city = loc.city?.trim().toLowerCase();
+      const city = group.city?.trim().toLowerCase();
       if (city) cities.add(city);
     }
 
@@ -537,38 +613,27 @@ export const companionService = {
       };
     });
 
-    const formattedPlaces = locations
-      .filter(
-        (loc) =>
-          !loc.excludeFromMap &&
-          loc.latitude !== null &&
-          loc.longitude !== null
-      )
-      .map((loc) => ({
-        id: loc.id,
-        name: loc.name,
-        city: loc.city,
-        countryCode: loc.countryCode,
-        latitude: Number(loc.latitude),
-        longitude: Number(loc.longitude),
-        rating: loc.rating != null ? Number(loc.rating) : null,
-        tripId: loc.tripId,
-        tripTitle: tripTitleById.get(loc.tripId) ?? '',
-      }));
+    const formattedPlaces = locations.map((loc) => ({
+      id: loc.id,
+      name: loc.name,
+      city: loc.city,
+      countryCode: loc.countryCode,
+      latitude: Number(loc.latitude),
+      longitude: Number(loc.longitude),
+      rating: loc.rating != null ? Number(loc.rating) : null,
+      tripId: loc.tripId,
+      tripTitle: tripTitleById.get(loc.tripId) ?? '',
+    }));
 
-    const topPlaces = locations
-      .filter((loc) => loc.rating != null && Number(loc.rating) >= 4)
-      .sort((a, b) => Number(b.rating) - Number(a.rating) || a.name.localeCompare(b.name))
-      .slice(0, 12)
-      .map((loc) => ({
-        id: loc.id,
-        name: loc.name,
-        city: loc.city,
-        countryCode: loc.countryCode,
-        rating: Number(loc.rating),
-        tripId: loc.tripId,
-        tripTitle: tripTitleById.get(loc.tripId) ?? '',
-      }));
+    const topPlaces = topPlacesRaw.map((loc) => ({
+      id: loc.id,
+      name: loc.name,
+      city: loc.city,
+      countryCode: loc.countryCode,
+      rating: Number(loc.rating),
+      tripId: loc.tripId,
+      tripTitle: tripTitleById.get(loc.tripId) ?? '',
+    }));
 
     const topMeals = topMealsRaw.map((meal) => ({
       id: meal.id,
@@ -603,7 +668,7 @@ export const companionService = {
         totalDays,
         countryCount: countryCodes.size,
         cityCount: cities.size,
-        placeCount: locations.length,
+        placeCount,
         photoCount,
         mealCount,
       },

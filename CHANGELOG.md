@@ -17,9 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sunrise, golden hour and sunset in the Chronicle.** Each day with weather shows them in order among your plans, in the local time of the place. Outdoor stops that start around sunset or run on after it are marked "After sunset".
+- **Route replay.** Play your trip stop by stop on the map, with a photo for each day. It is in the Chronicle's whole-trip map and on shared trip pages, where it uses only what the share page already shows.
+- **A page for each travel companion.** Open one from Companions to see the trips you share, the places, meals and photos from them, and how many days you have spent together. "Plan a trip together" starts a new trip with that companion already added.
+
 ### Changed
 
 - **Trip time and home time each get their own line in the Android app.** On Home, the two clocks no longer run together and wrap mid-phrase. The Trips button and the settings icon beside them now line up.
+
+### Fixed
+
+- **Forecasts land on the right day.** After midday UTC, a trip day could show the previous day's forecast. Days too far ahead for a forecast no longer store another day's sunrise and sunset.
 
 ## [9.1.1] - 2026-12-12
 

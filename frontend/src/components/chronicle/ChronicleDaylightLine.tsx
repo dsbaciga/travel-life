@@ -37,16 +37,12 @@ const MARKER_STYLE: Record<
 
 /**
  * Slim chronological divider in the Chronicle day stream marking Sunrise, Golden Hour, or Sunset.
+ * Its time is in the day's own zone, so a Tokyo day on a New York trip reads in JST with the zone named.
  */
-export function ChronicleDaylightLine({
-  marker,
-  tripTimezone,
-}: {
-  marker: DaylightMarker;
-  tripTimezone: string;
-}) {
+export function ChronicleDaylightLine({ marker }: { marker: DaylightMarker }) {
   const style = MARKER_STYLE[marker.kind];
-  const timeText = formatTimeInTimezone(marker.iso, tripTimezone, undefined, false);
+  // Shown in the zone of the place the day is spent in, labelled when that is not the trip's zone.
+  const timeText = formatTimeInTimezone(marker.iso, marker.timezone, undefined, marker.showZone);
 
   return (
     <div

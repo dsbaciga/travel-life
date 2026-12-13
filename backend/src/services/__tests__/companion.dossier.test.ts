@@ -34,6 +34,10 @@ const mockPrisma = {
   },
   location: {
     findMany: jest.fn(),
+    groupBy: jest.fn(),
+  },
+  user: {
+    findUnique: jest.fn(),
   },
   foodLogEntry: {
     findMany: jest.fn(),
@@ -66,8 +70,42 @@ jest.mock('fs/promises', () => ({
 import { companionService } from '../companion.service';
 
 describe('companionService.getCompanionDossier', () => {
+  const NOW = new Date('2026-12-13T12:00:00Z');
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers({ now: NOW });
+    mockPrisma.user.findUnique.mockResolvedValue({ timezone: 'UTC' });
+    mockPrisma.location.groupBy.mockResolvedValue([]);
+    mockPrisma.location.findMany.mockResolvedValue([]);
+    mockPrisma.foodLogEntry.findMany.mockResolvedValue([]);
+    mockPrisma.foodLogEntry.count.mockResolvedValue(0);
+    mockPrisma.photo.findMany.mockResolvedValue([]);
+    mockPrisma.photo.count.mockResolvedValue(0);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const makeTrip = (id: number, status: string, start: string | null, end: string | null, countryCode: string | null = null) => ({
+    id,
+    title: `Trip ${id}`,
+    status,
+    startDate: start ? new Date(`${start}T00:00:00Z`) : null,
+    endDate: end ? new Date(`${end}T00:00:00Z`) : null,
+    tripType: null,
+    tripTypeEmoji: null,
+    countryCode,
+    coverImagePath: null,
+    coverImageThumbnailPath: null,
+    coverPhoto: null,
+  });
+
+  const group = (city: string | null, countryCode: string | null, n: number) => ({
+    city,
+    countryCode,
+    _count: { _all: n },
   });
 
   const baseCompanion = {
@@ -160,41 +198,26 @@ describe('companionService.getCompanionDossier', () => {
       },
     ]);
 
-    mockPrisma.location.findMany.mockResolvedValue([
-      {
-        id: 101,
-        tripId: 10,
-        name: 'Fushimi Inari',
-        city: 'Kyoto',
-        countryCode: 'JP',
-        latitude: new MockDecimal('34.9671'),
-        longitude: new MockDecimal('135.7727'),
-        rating: 5,
-        excludeFromMap: false,
-      },
-      {
-        id: 102,
-        tripId: 10,
-        name: 'Kyoto Station Locker',
-        city: 'kyoto ', // duplicate city (case + whitespace)
-        countryCode: 'JP',
-        latitude: new MockDecimal('34.9858'),
-        longitude: new MockDecimal('135.7588'),
-        rating: 3,
-        excludeFromMap: true, // excluded from map places, counted in placeCount/cities
-      },
-      {
-        id: 103,
-        tripId: 11,
-        name: 'Gyeongbokgung',
-        city: 'Seoul',
-        countryCode: 'kr',
-        latitude: null,
-        longitude: null, // missing coords -> excluded from map places, still included in topPlaces
-        rating: 5,
-        excludeFromMap: false,
-      },
-    ]);
+    // Map places: coordinates present, not excluded. Top places: rating 4+.
+    mockPrisma.location.findMany
+      .mockResolvedValueOnce([
+        {
+          id: 101,
+          tripId: 10,
+          name: 'Fushimi Inari',
+          city: 'Kyoto',
+          countryCode: 'JP',
+          latitude: new MockDecimal('34.9671'),
+          longitude: new MockDecimal('135.7727'),
+          rating: 5,
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: 101, tripId: 10, name: 'Fushimi Inari', city: 'Kyoto', countryCode: 'JP', rating: 5 },
+        { id: 103, tripId: 11, name: 'Gyeongbokgung', city: 'Seoul', countryCode: 'kr', rating: 5 },
+      ]);
+    // Visited places on the Completed trip only: two in Kyoto (case + whitespace differ).
+    mockPrisma.location.groupBy.mockResolvedValue([group('Kyoto', 'JP', 1), group('kyoto ', 'JP', 1)]);
 
     mockPrisma.foodLogEntry.findMany.mockResolvedValue([
       {
@@ -240,10 +263,10 @@ describe('companionService.getCompanionDossier', () => {
     expect(dossier.stats).toEqual({
       tripCount: 2,
       completedTripCount: 1,
-      totalDays: 5,
-      countryCount: 2, // JP + KR
-      cityCount: 2, // kyoto + seoul
-      placeCount: 3,
+      totalDays: 3, // the Planning trip's 2 days do not count
+      countryCount: 1, // JP only; the Planning trip is KR
+      cityCount: 1, // kyoto
+      placeCount: 2,
       photoCount: 18,
       mealCount: 4,
     });
@@ -330,30 +353,12 @@ describe('companionService.getCompanionDossier', () => {
         },
       },
     ]);
-    mockPrisma.location.findMany.mockResolvedValue([
-      {
-        id: 501,
-        tripId: 20,
-        name: 'Home Espresso Bar',
-        city: 'Paris',
-        countryCode: 'FR',
-        latitude: new MockDecimal('48.8566'),
-        longitude: new MockDecimal('2.3522'),
-        rating: 4,
-        excludeFromMap: true,
-      },
-      {
-        id: 502,
-        tripId: 20,
-        name: 'Louvre Museum',
-        city: 'Paris',
-        countryCode: 'FR',
-        latitude: null,
-        longitude: null,
-        rating: 5,
-        excludeFromMap: false,
-      },
-    ]);
+    mockPrisma.location.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: 502, tripId: 20, name: 'Louvre Museum', city: 'Paris', countryCode: 'FR', rating: 5 },
+        { id: 501, tripId: 20, name: 'Home Espresso Bar', city: 'Paris', countryCode: 'FR', rating: 4 },
+      ]);
     mockPrisma.foodLogEntry.findMany.mockResolvedValue([]);
     mockPrisma.foodLogEntry.count.mockResolvedValue(0);
     mockPrisma.photo.findMany.mockResolvedValue([]);
@@ -402,5 +407,132 @@ describe('companionService.getCompanionDossier', () => {
         tripTitle: 'Immich Cover Trip',
       },
     ]);
+  });
+
+  describe('stats', () => {
+    const statsFor = async (trips: ReturnType<typeof makeTrip>[]) => {
+      mockPrisma.travelCompanion.findFirst.mockResolvedValue(baseCompanion);
+      mockPrisma.trip.findMany.mockResolvedValue(trips);
+      return (await companionService.getCompanionDossier(1, 7)).stats;
+    };
+
+    it('lists every shared trip but counts days only for Completed and In Progress trips', async () => {
+      mockPrisma.travelCompanion.findFirst.mockResolvedValue(baseCompanion);
+      mockPrisma.trip.findMany.mockResolvedValue([
+        makeTrip(1, 'Completed', '2026-01-01', '2026-01-03', 'JP'),
+        makeTrip(2, 'Cancelled', '2026-02-01', '2026-02-10', 'KR'),
+        makeTrip(3, 'Dream', '2026-03-01', '2026-03-10', 'IT'),
+        makeTrip(4, 'Planning', '2027-01-01', '2027-01-10', 'FR'),
+        makeTrip(5, 'Planned', '2027-02-01', '2027-02-10', 'ES'),
+      ]);
+
+      const dossier = await companionService.getCompanionDossier(1, 7);
+
+      expect(dossier.trips).toHaveLength(5);
+      expect(dossier.stats).toMatchObject({
+        tripCount: 5,
+        completedTripCount: 1,
+        totalDays: 3,
+        countryCount: 1,
+      });
+      expect(mockPrisma.location.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { tripId: { in: [1] }, excludeFromMap: false },
+        })
+      );
+    });
+
+    it('counts an In Progress trip only up to today on the user calendar', async () => {
+      // 2026-12-13 12:00 UTC is already 2026-12-14 in Auckland.
+      mockPrisma.user.findUnique.mockResolvedValue({ timezone: 'Pacific/Auckland' });
+      const stats = await statsFor([makeTrip(1, 'In Progress', '2026-12-10', '2026-12-20')]);
+      expect(stats.totalDays).toBe(5); // 10th to 14th
+    });
+
+    it('counts a whole In Progress trip that already ended in dates', async () => {
+      const stats = await statsFor([makeTrip(1, 'In Progress', '2026-12-01', '2026-12-05')]);
+      expect(stats.totalDays).toBe(5);
+    });
+
+    it('ignores an In Progress trip whose start is still ahead', async () => {
+      const stats = await statsFor([makeTrip(1, 'In Progress', '2026-12-20', '2026-12-25')]);
+      expect(stats.totalDays).toBe(0);
+    });
+
+    it('counts overlapping and touching trips as distinct calendar days', async () => {
+      const stats = await statsFor([
+        makeTrip(1, 'Completed', '2026-05-01', '2026-05-10'),
+        makeTrip(2, 'Completed', '2026-05-05', '2026-05-12'), // overlaps: adds 11, 12
+        makeTrip(3, 'Completed', '2026-05-06', '2026-05-07'), // inside another trip
+        makeTrip(4, 'Completed', '2026-06-01', '2026-06-01'), // one day
+      ]);
+      expect(stats.totalDays).toBe(13);
+    });
+
+    it('adds no days for undated trips but still counts their country', async () => {
+      const stats = await statsFor([
+        makeTrip(1, 'Completed', null, null, 'FR'),
+        makeTrip(2, 'Completed', '2026-05-01', null, 'FR'),
+      ]);
+      expect(stats).toMatchObject({ tripCount: 2, totalDays: 0, countryCount: 1 });
+    });
+
+    it('reports zero stats but still lists trips when every shared trip is still ahead', async () => {
+      mockPrisma.travelCompanion.findFirst.mockResolvedValue(baseCompanion);
+      mockPrisma.trip.findMany.mockResolvedValue([
+        makeTrip(1, 'Planning', '2027-01-01', '2027-01-05', 'JP'),
+        makeTrip(2, 'Planned', '2027-03-01', '2027-03-05', 'KR'),
+        makeTrip(3, 'Dream', null, null, 'IT'),
+      ]);
+
+      const dossier = await companionService.getCompanionDossier(1, 7);
+
+      expect(dossier.trips).toHaveLength(3);
+      expect(dossier.stats).toMatchObject({
+        tripCount: 3,
+        completedTripCount: 0,
+        totalDays: 0,
+        countryCount: 0,
+        cityCount: 0,
+        placeCount: 0,
+      });
+      expect(mockPrisma.location.groupBy).not.toHaveBeenCalled();
+    });
+
+    it('takes country, city and place counts from the visited-place groups', async () => {
+      mockPrisma.location.groupBy.mockResolvedValue([
+        group('Kyoto', 'JP', 3),
+        group('Osaka', 'jp', 2),
+        group(null, 'KR', 1),
+        group(null, null, 4),
+      ]);
+      const stats = await statsFor([makeTrip(1, 'Completed', '2026-05-01', '2026-05-02', 'JP')]);
+      expect(stats).toMatchObject({ placeCount: 10, cityCount: 2, countryCount: 2 });
+    });
+  });
+
+  it('puts undated trips, photos and unrated items last in the query ordering', async () => {
+    mockPrisma.travelCompanion.findFirst.mockResolvedValue(baseCompanion);
+    mockPrisma.trip.findMany.mockResolvedValue([makeTrip(1, 'Completed', '2026-05-01', '2026-05-02')]);
+
+    await companionService.getCompanionDossier(1, 7);
+
+    const nullsLast = { sort: 'desc', nulls: 'last' };
+    expect(mockPrisma.trip.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: [{ startDate: nullsLast }, { createdAt: 'desc' }] })
+    );
+    expect(mockPrisma.photo.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ isFavorite: 'desc' }, { takenAt: nullsLast }, { createdAt: 'desc' }],
+      })
+    );
+    expect(mockPrisma.foodLogEntry.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ orderAgain: 'desc' }, { rating: 'desc' }, { createdAt: 'desc' }], // rating is not nullable
+      })
+    );
+    for (const call of mockPrisma.location.findMany.mock.calls) {
+      expect(call[0].orderBy[0]).toEqual({ rating: nullsLast });
+    }
   });
 });

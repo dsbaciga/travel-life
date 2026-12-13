@@ -791,3 +791,95 @@ describe('buildUnscheduledChronicle: meals, journal entries and expenses with no
     expect(stream).toEqual([]);
   });
 });
+
+describe('places hidden from trip maps', () => {
+  const place = (id: number, extra: Partial<Location> = {}) =>
+    ({
+      id,
+      tripId: 10,
+      name: `Place ${id}`,
+      latitude: 35 + id,
+      longitude: 135 + id,
+      excludeFromMap: false,
+      ...extra,
+    }) as unknown as Location;
+
+  const activity = (id: number, locationId: number | null) =>
+    ({
+      id,
+      tripId: 10,
+      locationId,
+      name: `Activity ${id}`,
+      allDay: false,
+      startTime: `2026-10-14T0${id}:00:00.000Z`,
+      endTime: null,
+      timezone: 'UTC',
+    }) as unknown as Activity;
+
+  const build = (
+    activities: Activity[],
+    locations: Location[],
+    locationLinks: { sourceType: string; sourceId: number; targetId: number }[] = [],
+    transportation: Transportation[] = []
+  ) =>
+    buildDayChronicle({
+      activities,
+      transportation,
+      lodging: [],
+      locations,
+      locationLinks,
+      journalEntries: [],
+      foodLogs: [],
+      expenses: [],
+      dayKey: '2026-10-14',
+      resolveTimezone: resolveUtc,
+    });
+
+  it('marks a pin whose place is hidden, and leaves a visible one unmarked', () => {
+    const blocks = build(
+      [activity(1, 1), activity(2, 2)],
+      [place(1, { excludeFromMap: true }), place(2)]
+    );
+    expect(blocks[0].pointHidden).toBe(true);
+    expect(blocks[0].point).not.toBeNull();
+    expect(blocks[1].pointHidden).toBeUndefined();
+  });
+
+  it('marks a pin reached through an entity link to a hidden place', () => {
+    const blocks = build(
+      [activity(1, null)],
+      [place(7, { excludeFromMap: true })],
+      [{ sourceType: 'ACTIVITY', sourceId: 1, targetId: 7 }]
+    );
+    expect(blocks[0].point).not.toBeNull();
+    expect(blocks[0].pointHidden).toBe(true);
+  });
+
+  it('does not mark an item whose own visible place wins over a hidden linked one', () => {
+    const blocks = build(
+      [activity(1, 2)],
+      [place(2), place(7, { excludeFromMap: true })],
+      [{ sourceType: 'ACTIVITY', sourceId: 1, targetId: 7 }]
+    );
+    expect(blocks[0].pointHidden).toBeUndefined();
+  });
+
+  it('marks the start and the end of a transport leg separately', () => {
+    const leg = {
+      id: 5,
+      tripId: 10,
+      type: 'train',
+      fromLocationId: 1,
+      toLocationId: 2,
+      fromLocationName: null,
+      toLocationName: null,
+      departureTime: '2026-10-14T09:00:00.000Z',
+      arrivalTime: null,
+      startTimezone: 'UTC',
+      endTimezone: 'UTC',
+    } as unknown as Transportation;
+    const [block] = build([], [place(1), place(2, { excludeFromMap: true })], [], [leg]);
+    expect(block.pointHidden).toBeUndefined();
+    expect(block.endPointHidden).toBe(true);
+  });
+});

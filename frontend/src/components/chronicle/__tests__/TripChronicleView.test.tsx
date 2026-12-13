@@ -7,6 +7,9 @@ import KeyboardShortcutsHelp from '../../KeyboardShortcutsHelp';
 import TripChronicleView from '../TripChronicleView';
 import { useTripCommandStore } from '../../../store/tripCommandStore';
 import { useAuthStore } from '../../../store/authStore';
+import weatherService from '../../../services/weather.service';
+import photoService from '../../../services/photo.service';
+import type { Location } from '../../../types/location';
 import { installMemoryLocalStorage } from '../../../test/memoryStorage';
 import type { Trip } from '../../../types/trip';
 import type { Activity } from '../../../types/activity';
@@ -64,6 +67,9 @@ vi.mock('../views/ChronicleEssentialsView', () => ({
       </button>
     </div>
   ),
+}));
+vi.mock('../../map/RouteReplayPlayer', () => ({
+  default: ({ keyframes }: { keyframes: unknown[] }) => <div data-testid="replay-player">{keyframes.length} stops</div>,
 }));
 vi.mock('../../agenda/AgendaMap', () => ({ default: () => <div>map</div> }));
 // Stands in for the composer: shows when it is open and can report unsaved edits.
@@ -175,6 +181,8 @@ function renderChronicle(
     lodging?: Lodging[];
     url?: string;
     photosCount?: number;
+    trip?: Trip;
+    locations?: Location[];
   } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -184,11 +192,11 @@ function renderChronicle(
       <LocationProbe />
       <KeyboardShortcutsHelp />
       <TripChronicleView
-        trip={trip}
+        trip={props.trip ?? trip}
         activities={props.activities ?? []}
         transportation={props.transportation ?? []}
         lodging={props.lodging ?? []}
-        locations={[]}
+        locations={props.locations ?? []}
         journalEntries={[]}
         checklists={[]}
         companions={[]}
@@ -1519,5 +1527,160 @@ describe('TripChronicleView home time and trip summary', () => {
       window.dispatchEvent(new Event('afterprint'));
     });
     print.mockRestore();
+  });
+});
+
+describe('daylight on a Tokyo day of a New York trip', () => {
+  const nyTrip = { ...trip, timezone: 'America/New_York' } as unknown as Trip;
+  // Tokyo, 1 March 2027: sunrise 6:30 AM JST, sunset 6:00 PM JST.
+  const tokyoWeather = {
+    id: 1,
+    tripId: 10,
+    locationId: null,
+    date: '2027-03-01',
+    temperatureHigh: 60,
+    temperatureLow: 45,
+    conditions: 'Clear',
+    precipitation: 0,
+    humidity: 40,
+    windSpeed: 5,
+    sunrise: '2027-02-28T21:30:00.000Z',
+    sunset: '2027-03-01T09:00:00.000Z',
+    fetchedAt: '2027-02-01T00:00:00.000Z',
+    createdAt: '2027-02-01T00:00:00.000Z',
+  };
+  const tokyoActivity = (id: number, name: string, startTime: string) =>
+    ({
+      id,
+      tripId: 10,
+      name,
+      startTime,
+      endTime: null,
+      allDay: false,
+      timezone: 'Asia/Tokyo',
+      locationId: null,
+    }) as unknown as Activity;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    vi.mocked(weatherService.getWeatherForTrip).mockResolvedValue([tokyoWeather] as never);
+  });
+
+  it('names the marker zone, flags only the evening hike, and gives the Inspector the same note', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      trip: nyTrip,
+      activities: [
+        tokyoActivity(1, 'Morning Ridge Hike', '2027-03-01T01:00:00.000Z'), // 10:00 AM JST
+        tokyoActivity(2, 'Dusk Beach Walk', '2027-03-01T08:55:00.000Z'), // 5:55 PM JST
+      ],
+    });
+    // The marker reads in JST, labelled, not 4:00 AM in New York.
+    expect(await screen.findByRole('separator', { name: 'Sunset at 6:00 PM GMT+9' })).toBeInTheDocument();
+    const morning = await screen.findByRole('button', { name: /Morning Ridge Hike/ });
+    const evening = await screen.findByRole('button', { name: /Dusk Beach Walk/ });
+    expect(within(morning).queryByText('After sunset')).not.toBeInTheDocument();
+    expect(within(evening).getByText('After sunset')).toBeInTheDocument();
+
+    await user.click(evening);
+    expect(
+      (await screen.findAllByText('Sunset is at 6:00 PM GMT+9. This outdoor stop starts at 5:55 PM GMT+9, just before dark.'))
+        .length
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('route replay wiring', () => {
+  const place = (id: number, excludeFromMap = false) =>
+    ({
+      id,
+      tripId: 10,
+      name: `Place ${id}`,
+      latitude: 35 + id,
+      longitude: 139 + id,
+      excludeFromMap,
+    }) as unknown as Location;
+  const stop = (id: number, locationId: number) =>
+    ({
+      id,
+      tripId: 10,
+      name: `Stop ${id}`,
+      startTime: `2027-03-01T0${id}:00:00.000Z`,
+      endTime: null,
+      allDay: false,
+      timezone: 'Asia/Tokyo',
+      locationId,
+    }) as unknown as Activity;
+  const photo = (id: number) => ({ id, takenAt: '2027-03-02T03:00:00.000Z', isFavorite: false, thumbnailPath: `/t${id}.jpg` });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCustomItems.mockResolvedValue([]);
+    mocks.getExpenses.mockResolvedValue([]);
+    mocks.getDeadlines.mockResolvedValue([]);
+    vi.mocked(weatherService.getWeatherForTrip).mockResolvedValue([] as never);
+  });
+
+  const openTripMap = async (user: ReturnType<typeof userEvent.setup>) => {
+    const scope = await screen.findByRole('radiogroup', { name: 'Map shows' });
+    await user.click(within(scope).getByRole('radio', { name: 'Trip' }));
+  };
+
+  it('leaves a place hidden from maps out of the replay, and the Replay button agrees', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      locations: [place(1), place(2, true), place(3)],
+      activities: [stop(1, 1), stop(2, 2), stop(3, 3)],
+    });
+    await openTripMap(user);
+    await user.click(await screen.findByRole('button', { name: /Replay/ }));
+    expect(await screen.findByTestId('replay-player')).toHaveTextContent('2 stops');
+  });
+
+  it('offers no Replay when only one visible stop remains', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      locations: [place(1), place(2, true)],
+      activities: [stop(1, 1), stop(2, 2)],
+    });
+    await openTripMap(user);
+    expect(screen.queryByRole('button', { name: /Replay/ })).not.toBeInTheDocument();
+  });
+
+  it('fetches every page of photos, only once the replay is open', async () => {
+    const user = userEvent.setup();
+    const spy = vi
+      .spyOn(photoService, 'getPhotosByTrip')
+      .mockResolvedValueOnce({ photos: [photo(1)], total: 1001, hasMore: true } as never)
+      .mockResolvedValueOnce({ photos: [photo(2)], total: 1001, hasMore: false } as never);
+    renderChronicle({
+      locations: [place(1), place(3)],
+      activities: [stop(1, 1), stop(3, 3)],
+      photosCount: 1001,
+    });
+    await openTripMap(user);
+    await screen.findByRole('button', { name: /Replay/ });
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Replay/ }));
+    await screen.findByTestId('replay-player');
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[0][1]).toMatchObject({ skip: 0, take: 1000 });
+    expect(spy.mock.calls[1][1]).toMatchObject({ skip: 1000, take: 1000 });
+  });
+
+  it('mounts one player only when the map is expanded', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      locations: [place(1), place(3)],
+      activities: [stop(1, 1), stop(3, 3)],
+    });
+    await openTripMap(user);
+    await user.click(await screen.findByRole('button', { name: /Replay/ }));
+    expect(await screen.findAllByTestId('replay-player')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /Expand/ }));
+    expect(screen.getAllByTestId('replay-player')).toHaveLength(1);
   });
 });

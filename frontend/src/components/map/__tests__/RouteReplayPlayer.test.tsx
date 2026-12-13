@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReplayKeyframe } from '../../../utils/routeReplay';
 
 const fitBoundsSpy = vi.fn();
+const seenPathOptions = vi.hoisted(() => new Set<object>());
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children: React.ReactNode }) => (
@@ -15,28 +16,46 @@ vi.mock('react-leaflet', () => ({
   }: {
     positions?: [number, number][];
     pathOptions?: { dashArray?: string };
-  }) => (
+  }) => {
+    if (pathOptions) seenPathOptions.add(pathOptions);
+    return (
     <div
       data-testid={pathOptions?.dashArray ? 'polyline-remaining' : 'polyline-traveled'}
       data-positions={positions ? JSON.stringify(positions) : undefined}
     />
-  ),
+    );
+  },
   CircleMarker: ({
     center,
     radius,
+    pathOptions,
   }: {
     center?: [number, number];
     radius?: number;
-  }) => (
+    pathOptions?: object;
+  }) => {
+    if (pathOptions) seenPathOptions.add(pathOptions);
+    return (
     <div
       data-testid="stop-dot"
       data-center={center ? JSON.stringify(center) : undefined}
       data-radius={radius}
     />
-  ),
-  Marker: ({ position }: { position?: [number, number] }) => (
+    );
+  },
+  Marker: ({
+    position,
+    interactive,
+    keyboard,
+  }: {
+    position?: [number, number];
+    interactive?: boolean;
+    keyboard?: boolean;
+  }) => (
     <div
       data-testid="cursor-marker"
+      data-interactive={String(interactive)}
+      data-keyboard={String(keyboard)}
       data-position={position ? JSON.stringify(position) : undefined}
     />
   ),
@@ -153,6 +172,43 @@ describe('RouteReplayPlayer', () => {
 
     rerender(<RouteReplayPlayer keyframes={sampleFrames} isPublic />);
     expect(screen.queryByRole('img', { name: /stars/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the moving cursor out of the tab order', () => {
+    render(<RouteReplayPlayer keyframes={sampleFrames} />);
+    const marker = screen.getByTestId('cursor-marker');
+    expect(marker).toHaveAttribute('data-interactive', 'false');
+    expect(marker).toHaveAttribute('data-keyboard', 'false');
+  });
+
+  it('describes the slider position and announces the stop only when paused or scrubbed', async () => {
+    const user = userEvent.setup();
+    render(<RouteReplayPlayer keyframes={sampleFrames} />);
+    const slider = screen.getByRole('slider', { name: 'Journey progress' });
+    expect(slider).toHaveAttribute('aria-valuetext', 'Day 1, Tokyo Station, stop 1 of 3');
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toHaveTextContent('Day 1, stop 1 of 3: Tokyo Station');
+
+    // Silent while playing, so fast playback does not flood a screen reader.
+    await user.click(screen.getByRole('button', { name: 'Play replay' }));
+    expect(status).toBeEmptyDOMElement();
+
+    fireEvent.change(slider, { target: { value: '2' } });
+    expect(slider).toHaveAttribute('aria-valuetext', 'Day 3, Fushimi Inari, stop 3 of 3');
+    expect(status).toHaveTextContent('Day 3, stop 3 of 3: Fushimi Inari');
+  });
+
+  it('reuses its path style objects across frames so react-leaflet does not restyle every line', () => {
+    seenPathOptions.clear();
+    render(<RouteReplayPlayer keyframes={sampleFrames} />);
+    const slider = screen.getByRole('slider', { name: 'Journey progress' });
+    for (const value of ['1', '2', '0', '1', '2']) {
+      fireEvent.change(slider, { target: { value } });
+    }
+    // Remaining line, completed line, visited dot and pending dot: four styles in total.
+    expect(seenPathOptions.size).toBeLessThanOrEqual(4);
   });
 
   it('jumps cleanly stop-to-stop when prefers-reduced-motion is enabled', () => {

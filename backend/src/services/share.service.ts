@@ -62,6 +62,8 @@ export interface PublicActivity {
   endTime: string | null;
   timezone: string | null;
   locationName: string | null;
+  /** Id of the place in `locations`, or null when unlinked. Lets clients tell same-named places apart. */
+  locationId: number | null;
   notes: string | null;
 }
 
@@ -74,6 +76,9 @@ export interface PublicTransportation {
   endTimezone: string | null;
   from: string | null;
   to: string | null;
+  /** Ids of the places in `locations` the leg starts and ends at, or null when unlinked. */
+  fromLocationId: number | null;
+  toLocationId: number | null;
   /** Carrier or company, e.g. "TAP Air Portugal". */
   carrier: string | null;
   /** Flight, train or vehicle number, e.g. "TP 123". NOT a confirmation or booking number. */
@@ -90,6 +95,8 @@ export interface PublicCustomItem {
   endTime: string | null;
   timezone: string | null;
   locationName: string | null;
+  /** Id of the place in `locations`, or null when unlinked. */
+  locationId: number | null;
 }
 
 export interface PublicMeal {
@@ -100,6 +107,8 @@ export interface PublicMeal {
   date: string | null;
   activityId: number | null;
   locationName: string | null;
+  /** Id of the place in `locations`, or null when unlinked. */
+  locationId: number | null;
 }
 
 export interface PublicLodging {
@@ -392,6 +401,10 @@ class ShareService {
       locationNameById.set(location.id, location.name);
     }
 
+    // Only ids of places that are in the published `locations` leave this function.
+    const publishedLocationId = (locationId: number | null | undefined): number | null =>
+      locationId != null && locationNameById.has(locationId) ? locationId : null;
+
     // Earliest dated item at each place, so the page can list cities in the order the trip
     // reached them. Only the instant leaves this function, never the items themselves.
     const activityStartById = new Map<number, Date | null>();
@@ -451,6 +464,7 @@ class ShareService {
         endTime: toIso(activity.endTime),
         timezone: activity.timezone,
         locationName: (activity.locationId != null ? locationNameById.get(activity.locationId) : undefined) ?? null,
+        locationId: publishedLocationId(activity.locationId),
         notes: activity.notes,
       })),
       transportation: trip.transportation.map((transport) => ({
@@ -462,6 +476,8 @@ class ShareService {
         endTimezone: transport.endTimezone,
         from: transport.startLocation?.name ?? transport.startLocationText,
         to: transport.endLocation?.name ?? transport.endLocationText,
+        fromLocationId: publishedLocationId(transport.startLocationId),
+        toLocationId: publishedLocationId(transport.endLocationId),
         carrier: transport.company,
         vehicleNumber: transport.referenceNumber,
       })),
@@ -482,6 +498,7 @@ class ShareService {
         endTime: toIso(item.endTime),
         timezone: item.timezone,
         locationName: (item.locationId != null ? locationNameById.get(item.locationId) : undefined) ?? null,
+        locationId: publishedLocationId(item.locationId),
       })),
       meals: trip.foodLogEntries.map((meal) => ({
         id: meal.id,
@@ -490,6 +507,7 @@ class ShareService {
         date: toDateOnly(meal.date),
         activityId: meal.activityId,
         locationName: (meal.locationId != null ? locationNameById.get(meal.locationId) : undefined) ?? null,
+        locationId: publishedLocationId(meal.locationId),
       })),
       journalEntries: trip.journalEntries.map((entry) => ({
         id: entry.id,

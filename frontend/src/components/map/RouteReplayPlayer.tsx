@@ -29,6 +29,13 @@ export interface RouteReplayPlayerProps {
   className?: string;
 }
 
+// Style objects are module constants: react-leaflet restyles a path whenever its pathOptions
+// identity changes, and the layer re-renders every animation frame.
+const REMAINING_LINE_STYLE = { color: '#64748B', weight: 2.5, opacity: 0.45, dashArray: '6 6' };
+const COMPLETED_LINE_STYLE = { color: '#C5962B', weight: 3.5, opacity: 0.95 };
+const VISITED_DOT_STYLE = { color: '#9A6E12', fillColor: '#F3D27A', fillOpacity: 0.95, weight: 1.5 };
+const PENDING_DOT_STYLE = { color: '#64748B', fillColor: '#CBD5E1', fillOpacity: 0.7, weight: 1.5 };
+
 const SPEEDS = [1, 2, 5] as const;
 type PlaybackSpeed = (typeof SPEEDS)[number];
 
@@ -231,14 +238,14 @@ function RouteReplayMapLayer({
         <Polyline
           key={`rem-${idx}`}
           positions={pts}
-          pathOptions={{ color: '#64748B', weight: 2.5, opacity: 0.45, dashArray: '6 6' }}
+          pathOptions={REMAINING_LINE_STYLE}
         />
       ))}
       {completedSegments.map((pts, idx) => (
         <Polyline
           key={`done-${idx}`}
           positions={pts}
-          pathOptions={{ color: '#C5962B', weight: 3.5, opacity: 0.95 }}
+          pathOptions={COMPLETED_LINE_STYLE}
         />
       ))}
       {keyframes.map((kf) => {
@@ -250,12 +257,7 @@ function RouteReplayMapLayer({
             key={`stop-dot-${kf.index}`}
             center={pos}
             radius={kf.index === activeIndex ? 6 : 4}
-            pathOptions={{
-              color: visited ? '#9A6E12' : '#64748B',
-              fillColor: visited ? '#F3D27A' : '#CBD5E1',
-              fillOpacity: visited ? 0.95 : 0.7,
-              weight: 1.5,
-            }}
+            pathOptions={visited ? VISITED_DOT_STYLE : PENDING_DOT_STYLE}
           />
         );
       })}
@@ -264,6 +266,8 @@ function RouteReplayMapLayer({
           position={cursorPos}
           {...(cursorIcon ? { icon: cursorIcon } : {})}
           zIndexOffset={1000}
+          interactive={false}
+          keyboard={false}
         />
       )}
     </>
@@ -459,6 +463,12 @@ export default function RouteReplayPlayer({
     return new LatLngBounds(routePoints).pad(0.18);
   }, [routePoints]);
 
+  // Announced only when playback is paused or scrubbed, so fast playback never floods a screen reader.
+  const announcement =
+    !playing && activeKeyframe
+      ? `${activeKeyframe.dayLabel}, stop ${activeIndex + 1} of ${keyframes.length}: ${activeKeyframe.title}`
+      : '';
+
   const handlePlayPause = () => {
     if (maxProgress <= 0) return;
     if (!playing && progressRef.current >= maxProgress - 0.001) {
@@ -510,6 +520,10 @@ export default function RouteReplayPlayer({
             reducedMotion={reducedMotion}
           />
         </MapContainer>
+
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </div>
 
         {/* Floating Active Stop Card */}
         <div
@@ -598,6 +612,7 @@ export default function RouteReplayPlayer({
           step={1}
           value={activeIndex}
           aria-label="Journey progress"
+          aria-valuetext={`${activeKeyframe.dayLabel}, ${activeKeyframe.title}, stop ${activeIndex + 1} of ${keyframes.length}`}
           onChange={(event) => {
             const targetIdx = Number(event.target.value);
             setPlaying(false);

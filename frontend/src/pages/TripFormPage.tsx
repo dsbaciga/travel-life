@@ -18,6 +18,7 @@ import { useUser } from '../store/authStore';
 import MarkdownEditor from '../components/MarkdownEditor';
 import TripCoverImageField from '../components/TripCoverImageField';
 import { useNavigationBlock } from '../hooks/useNavigationBlock';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import Icon from '../components/ui/Icon';
 import ConfirmDialog from '../components/ConfirmDialog';
 
@@ -37,6 +38,9 @@ export default function TripFormPage() {
     Number.isInteger(rawCompanionId) && rawCompanionId > 0 ? rawCompanionId : null;
   const [prelinkedCompanion, setPrelinkedCompanion] = useState<Companion | null>(null);
   const [companionBannerDismissed, setCompanionBannerDismissed] = useState(false);
+  // The lookup of the pre-selected companion, so a save can wait for it instead of skipping the link.
+  const companionLookupRef = useRef<Promise<Companion | null> | null>(null);
+  const { run: runSubmit } = useSubmitLock();
   const { triggerConfetti } = useConfetti();
   const setSkipNextScrollToTop = useSetSkipNextScrollToTop();
   const currentUser = useUser();
@@ -201,20 +205,24 @@ export default function TripFormPage() {
   useEffect(() => {
     setCompanionBannerDismissed(false);
     if (!preselectedCompanionId) {
+      companionLookupRef.current = null;
       setPrelinkedCompanion(null);
       return;
     }
     let cancelled = false;
-    companionService
+    const lookup = companionService
       .getCompanionById(preselectedCompanionId)
-      .then((companion) => {
+      .then((companion): Companion | null => {
         if (!cancelled) setPrelinkedCompanion(companion);
+        return companion;
       })
-      .catch(() => {
+      .catch((): Companion | null => {
         if (!cancelled) {
           setPrelinkedCompanion(null);
         }
+        return null;
       });
+    companionLookupRef.current = lookup;
     return () => {
       cancelled = true;
     };
@@ -240,7 +248,7 @@ export default function TripFormPage() {
     field.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const validationErrors = validate();
@@ -250,6 +258,28 @@ export default function TripFormPage() {
       return;
     }
 
+    return runSubmit(saveTrip);
+  };
+
+  /** Links the pre-selected companion to a trip that was just created. Never throws. */
+  const linkPreselectedCompanion = async (tripId: number, companionId: number): Promise<boolean> => {
+    // Wait for the lookup so we know whether this is the user's own companion, which
+    // createTrip already links. If the lookup failed, still try the link by id.
+    const known = prelinkedCompanion ?? (await companionLookupRef.current);
+    if (known?.isMyself) return true;
+    try {
+      await companionService.linkCompanionToTrip(tripId, companionId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['companion-dossier'] }),
+        queryClient.invalidateQueries({ queryKey: ['companions'] }),
+      ]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const saveTrip = async () => {
     try {
       setLoading(true);
 
@@ -292,18 +322,16 @@ export default function TripFormPage() {
         createdTripId = created?.id ?? null;
         if (
           createdTripId != null &&
-          prelinkedCompanion != null &&
+          preselectedCompanionId != null &&
           !companionBannerDismissed
         ) {
-          try {
-            await companionService.linkCompanionToTrip(createdTripId, prelinkedCompanion.id);
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ['companion-dossier', prelinkedCompanion.id] }),
-              queryClient.invalidateQueries({ queryKey: ['companions'] }),
-            ]);
+          const linked = await linkPreselectedCompanion(createdTripId, preselectedCompanionId);
+          if (linked) {
             toast.success('Trip created');
-          } catch {
-            toast.error('Trip created, though the companion could not be linked.');
+          } else {
+            toast.error(
+              "Trip created, but we couldn't add your companion. You can add them from the trip's companions."
+            );
           }
         } else {
           toast.success('Trip created');
@@ -399,7 +427,7 @@ export default function TripFormPage() {
             {isEdit ? 'Edit trip' : 'New trip'}
           </h1>
 
-          {!isEdit && prelinkedCompanion && !companionBannerDismissed && (
+          {!isEdit && prelinkedCompanion && !prelinkedCompanion.isMyself && !companionBannerDismissed && (
             <div className="mb-5 flex items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50/80 px-3.5 py-2.5 text-sm text-primary-800 dark:border-gold/30 dark:bg-gold/10 dark:text-gold">
               <div className="flex items-center gap-2 min-w-0">
                 <Icon name="users" size={16} className="shrink-0" />

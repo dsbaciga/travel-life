@@ -414,6 +414,7 @@ function TripMap({ trip }: { trip: PublicTrip }) {
           <button
             type="button"
             onClick={() => setReplayOpen((open) => !open)}
+            aria-pressed={replayOpen}
             className="btn-ghost-sm"
           >
             <Icon name={replayOpen ? 'map' : 'play'} size={15} />

@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CompanionManager from '../CompanionManager';
 import companionService from '../../services/companion.service';
 
@@ -28,6 +29,14 @@ const companion = {
   dietaryPreferences: [],
 };
 
+function renderManager(client = new QueryClient()) {
+  return render(
+    <QueryClientProvider client={client}>
+      <CompanionManager tripId={1} />
+    </QueryClientProvider>
+  );
+}
+
 describe('CompanionManager remove', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -38,7 +47,7 @@ describe('CompanionManager remove', () => {
 
   it('does not unlink until the confirmation is accepted', async () => {
     const user = userEvent.setup();
-    render(<CompanionManager tripId={1} />);
+    renderManager();
 
     await user.click(await screen.findByRole('button', { name: /Remove companion Alexandria/ }));
     expect(companionService.unlinkCompanionFromTrip).not.toHaveBeenCalled();
@@ -51,10 +60,24 @@ describe('CompanionManager remove', () => {
 
   it('keeps the companion when the confirmation is cancelled', async () => {
     const user = userEvent.setup();
-    render(<CompanionManager tripId={1} />);
+    renderManager();
 
     await user.click(await screen.findByRole('button', { name: /Remove companion Alexandria/ }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(companionService.unlinkCompanionFromTrip).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the companion dossiers after removing from the trip', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    renderManager(client);
+
+    await user.click(await screen.findByRole('button', { name: /Remove companion Alexandria/ }));
+    await user.click(await screen.findByRole('button', { name: 'Remove from trip' }));
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith({ queryKey: ['companion-dossier'] })
+    );
   });
 });
