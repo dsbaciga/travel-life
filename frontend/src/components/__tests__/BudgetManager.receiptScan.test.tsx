@@ -62,7 +62,7 @@ describe('receiptToExpenseForm', () => {
   });
 });
 
-describe('Scan receipt on the Budget tab', () => {
+describe('Upload receipt on the Budget tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createExpense.mockResolvedValue({ id: 1 });
@@ -74,11 +74,11 @@ describe('Scan receipt on the Budget tab', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  it('uses a camera-capable image input', () => {
+  it('picks any image, not only a new camera photo', () => {
     renderBudget();
     const input = screen.getByTestId('receipt-scan-input');
     expect(input).toHaveAttribute('accept', 'image/*');
-    expect(input).toHaveAttribute('capture', 'environment');
+    expect(input).not.toHaveAttribute('capture');
   });
 
   it('opens the expense form pre-filled and marks scanned fields, then saves through createExpense', async () => {
@@ -235,7 +235,7 @@ describe('Scan receipt on the Budget tab', () => {
     await userEvent.upload(screen.getByTestId('receipt-scan-input'), photo());
 
     await waitFor(() => expect(scanReceipt).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Scan Receipt' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Upload receipt' })).toBeEnabled());
     expect(screen.queryByLabelText(/Description/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
     expect(screen.getByLabelText(/Description/)).toHaveValue('');
