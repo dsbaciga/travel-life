@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Uploading a DNG (raw) photo no longer risks crashing the server.** Reading the photo's date and location failed on the version of Node the server image uses, and could stop the server shortly after. DNG photos now keep their date and location again.
 - **Corrections to a scanned receipt stay put in the Android app.** A better reading from the server, a few seconds later, could overwrite an amount or description you had already fixed. Needs the new APK.
 - **The Android app picks up a changed timezone or home currency by itself.** It used to keep the ones from when you signed in.
 - **The Android app connects to a server on your home network without https.** The released app could not reach any `http://` address, even a local one like `http://192.168.1.5:5000`. It now can, and it still refuses plain http to a server on the internet. Needs the new APK.
