@@ -1,5 +1,5 @@
 /**
- * Where an itinerary item can be navigated to, for the "Map to" button.
+ * Where an itinerary item can be navigated to, for the "Directions" button.
  *
  * Pure: the screens load the rows, this works out the destination of each.
  * Entities carry very different amounts of location detail (see `MapsPlace`), so
@@ -23,7 +23,7 @@ import { isUsableCoordinate } from '@travel-life/shared';
 export interface NavTarget {
   place: MapsPlace;
   mode: TravelMode;
-  /** Button words: "Map to", or "Map to destination" for a journey. */
+  /** Button words: "Directions", or "Directions to destination" for a journey. */
   label: string;
   /** What is being navigated to, for messages. */
   title: string;
@@ -124,7 +124,7 @@ export function buildNavTargets(sources: NavSources): Map<string, NavTarget> {
     return location ? placeOf(location) : null;
   };
 
-  const set = (kind: SyncEntityKind, id: EntityId, place: MapsPlace | null, title: string, mode: TravelMode = 'driving', label = 'Map to') => {
+  const set = (kind: SyncEntityKind, id: EntityId, place: MapsPlace | null, title: string, mode: TravelMode = 'driving', label = 'Directions') => {
     if (place) targets.set(navKey(kind, id), { place, mode, label, title });
   };
 
@@ -159,7 +159,7 @@ export function buildNavTargets(sources: NavSources): Map<string, NavTarget> {
     // A journey is navigated to where it ends: its end place, else the destination as typed.
     const endText = text(leg.endLocationText);
     const place = byLocationId(leg.endLocationId) ?? (endText ? { name: endText, address: endText } : null);
-    set('TRANSPORTATION', leg.id, place, endText ?? 'the destination', travelModeForTransport(leg.type), 'Map to destination');
+    set('TRANSPORTATION', leg.id, place, endText ?? 'the destination', travelModeForTransport(leg.type), 'Directions to destination');
   }
 
   return targets;

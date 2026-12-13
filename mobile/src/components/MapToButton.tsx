@@ -1,5 +1,5 @@
 /**
- * "Map to" button: starts Google Maps navigation to an item's destination.
+ * "Directions" button: starts Google Maps navigation to an item's destination.
  * Renders nothing when the item has nowhere to go (no place, address or coordinates).
  * Transport goes to where the journey ends.
  */
