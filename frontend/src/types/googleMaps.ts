@@ -40,6 +40,11 @@ export interface NormalizedGeocodeResult {
   provider: 'nominatim' | 'google';
 }
 
+/** A resolved Maps link, with the place already on the trip it repeats (when asked for a trip). */
+export interface ResolvedGoogleMapsPlace extends NormalizedGeocodeResult {
+  duplicateOf?: { id: number; name: string } | null;
+}
+
 export interface TakeoutParsedPlace {
   index: number;
   name: string;
@@ -51,6 +56,8 @@ export interface TakeoutParsedPlace {
   googleMapsUrl?: string | null;
   googlePlaceId?: string | null;
   isDuplicate: boolean;
+  /** Where the repeat is: already on the trip, or an earlier row of the same file. */
+  duplicateOf?: 'trip' | 'file' | null;
   needsGeocoding: boolean;
 }
 
@@ -63,5 +70,9 @@ export interface TakeoutPreviewResponse {
 export interface TakeoutCommitResponse {
   importedCount: number;
   skippedDuplicates: number;
+  /** Places saved without a location: nothing found, no lookup asked for, or out of time. */
+  unresolvedCount: number;
+  /** Places that could not be saved. */
+  failedCount: number;
   createdIds: number[];
 }

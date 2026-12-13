@@ -5,12 +5,27 @@ import { AppError } from '../errors/errors';
 import { decryptSecret } from '../security/encryption';
 import { publicRequestOptions } from '../security/integrationRequestGuard';
 import { validateUrlNotInternal } from '../security/urlValidation';
+import type { ParsedAcceptLanguage } from '../http/acceptLanguage';
+import { isPublicNominatim, waitForNominatimSlot } from './_shared/nominatimThrottle';
 import { getUserIntegrations, getUserPreferences } from './_shared/userSettings';
 import type { NormalizedGeocodeResult } from '../types/googleMaps.types';
 
 const USER_AGENT = 'TravelLife/1.0 (self-hosted travel journal; geocoding)';
 const HTTP_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 5;
+/** Half-width in degrees of the box that nudges a Nominatim search towards a point (about 55 km). */
+const NOMINATIM_BIAS_DEGREES = 0.5;
+
+export interface GeocodingLookupOptions {
+  /** The browser's validated Accept-Language: names come back in the user's language. */
+  language?: ParsedAcceptLanguage | null;
+}
+
+export interface SearchPlacesOptions extends GeocodingLookupOptions {
+  limit?: number;
+  biasLat?: number;
+  biasLng?: number;
+}
 
 const ALLOWED_GOOGLE_MAPS_HOSTS = new Set([
   'maps.google.com',
@@ -245,15 +260,53 @@ class GeocodingService {
     return decryptSecret(integrations.googleMapsApiKey);
   }
 
-  private async searchNominatim(query: string, limit: number): Promise<NormalizedGeocodeResult[]> {
-    const response = await axios.get<NominatimResult[]>(`${this.getNominatimBaseUrl()}/search`, {
+  private nominatimHeaders(language?: ParsedAcceptLanguage | null): Record<string, string> {
+    return {
+      'User-Agent': USER_AGENT,
+      Accept: 'application/json',
+      ...(language ? { 'Accept-Language': language.header } : {}),
+    };
+  }
+
+  /** Waits for the one-request-a-second slot, but only on the public OpenStreetMap server. */
+  private async paceNominatim(baseUrl: string): Promise<void> {
+    if (isPublicNominatim(baseUrl)) await waitForNominatimSlot();
+  }
+
+  private async searchNominatim(
+    query: string,
+    limit: number,
+    options: SearchPlacesOptions = {}
+  ): Promise<NormalizedGeocodeResult[]> {
+    const baseUrl = this.getNominatimBaseUrl();
+    const { biasLat, biasLng } = options;
+    const hasBias =
+      typeof biasLat === 'number' &&
+      typeof biasLng === 'number' &&
+      Number.isFinite(biasLat) &&
+      Number.isFinite(biasLng);
+
+    await this.paceNominatim(baseUrl);
+    const response = await axios.get<NominatimResult[]>(`${baseUrl}/search`, {
       params: {
         q: query,
         format: 'json',
         addressdetails: 1,
         limit,
+        // A preference, not a filter: bounded stays off so places elsewhere still match.
+        ...(hasBias
+          ? {
+              viewbox: [
+                biasLng - NOMINATIM_BIAS_DEGREES,
+                biasLat + NOMINATIM_BIAS_DEGREES,
+                biasLng + NOMINATIM_BIAS_DEGREES,
+                biasLat - NOMINATIM_BIAS_DEGREES,
+              ].join(','),
+              bounded: 0,
+            }
+          : {}),
       },
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      headers: this.nominatimHeaders(options.language),
       timeout: HTTP_TIMEOUT_MS,
     });
 
@@ -263,15 +316,21 @@ class GeocodingService {
       .filter((r): r is NormalizedGeocodeResult => r !== null);
   }
 
-  private async reverseNominatim(lat: number, lon: number): Promise<NormalizedGeocodeResult | null> {
-    const response = await axios.get<NominatimResult>(`${this.getNominatimBaseUrl()}/reverse`, {
+  private async reverseNominatim(
+    lat: number,
+    lon: number,
+    language?: ParsedAcceptLanguage | null
+  ): Promise<NormalizedGeocodeResult | null> {
+    const baseUrl = this.getNominatimBaseUrl();
+    await this.paceNominatim(baseUrl);
+    const response = await axios.get<NominatimResult>(`${baseUrl}/reverse`, {
       params: {
         lat,
         lon,
         format: 'json',
         addressdetails: 1,
       },
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      headers: this.nominatimHeaders(language),
       timeout: HTTP_TIMEOUT_MS,
     });
 
@@ -283,11 +342,13 @@ class GeocodingService {
     query: string,
     limit: number,
     biasLat?: number,
-    biasLng?: number
+    biasLng?: number,
+    languageCode?: string | null
   ): Promise<NormalizedGeocodeResult[]> {
     const body: Record<string, unknown> = {
       textQuery: query,
       maxResultCount: Math.min(Math.max(limit, 1), 10),
+      ...(languageCode ? { languageCode } : {}),
     };
     if (
       typeof biasLat === 'number' &&
@@ -350,12 +411,13 @@ class GeocodingService {
   private async reverseGoogle(
     apiKey: string,
     lat: number,
-    lon: number
+    lon: number,
+    languageCode?: string | null
   ): Promise<NormalizedGeocodeResult | null> {
     const response = await axios.get<{ status?: string; results?: GoogleGeocodeApiResult[] }>(
       'https://maps.googleapis.com/maps/api/geocode/json',
       {
-        params: { latlng: `${lat},${lon}`, key: apiKey },
+        params: { latlng: `${lat},${lon}`, key: apiKey, ...(languageCode ? { language: languageCode } : {}) },
         timeout: HTTP_TIMEOUT_MS,
       }
     );
@@ -387,7 +449,7 @@ class GeocodingService {
   async searchPlaces(
     userId: number,
     query: string,
-    options?: { limit?: number; biasLat?: number; biasLng?: number }
+    options?: SearchPlacesOptions
   ): Promise<{ results: NormalizedGeocodeResult[]; provider: 'nominatim' | 'google'; fallbackUsed: boolean }> {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
@@ -404,7 +466,8 @@ class GeocodingService {
           trimmed,
           limit,
           options?.biasLat,
-          options?.biasLng
+          options?.biasLng,
+          options?.language?.languageCode
         );
         return { results, provider: 'google', fallbackUsed: false };
       } catch (error) {
@@ -413,25 +476,26 @@ class GeocodingService {
             error instanceof Error ? error.message : String(error)
           }`
         );
-        const results = await this.searchNominatim(trimmed, limit);
+        const results = await this.searchNominatim(trimmed, limit, options);
         return { results, provider: 'nominatim', fallbackUsed: true };
       }
     }
 
-    const results = await this.searchNominatim(trimmed, limit);
+    const results = await this.searchNominatim(trimmed, limit, options);
     return { results, provider: 'nominatim', fallbackUsed: false };
   }
 
   async reverseGeocode(
     userId: number,
     lat: number,
-    lon: number
+    lon: number,
+    options?: GeocodingLookupOptions
   ): Promise<{ result: NormalizedGeocodeResult | null; provider: 'nominatim' | 'google'; fallbackUsed: boolean }> {
     const googleKey = await this.getGoogleApiKeyIfEnabled(userId);
 
     if (googleKey) {
       try {
-        const result = await this.reverseGoogle(googleKey, lat, lon);
+        const result = await this.reverseGoogle(googleKey, lat, lon, options?.language?.languageCode);
         return { result, provider: 'google', fallbackUsed: false };
       } catch (error) {
         logger.warn(
@@ -439,16 +503,20 @@ class GeocodingService {
             error instanceof Error ? error.message : String(error)
           }`
         );
-        const result = await this.reverseNominatim(lat, lon);
+        const result = await this.reverseNominatim(lat, lon, options?.language);
         return { result, provider: 'nominatim', fallbackUsed: true };
       }
     }
 
-    const result = await this.reverseNominatim(lat, lon);
+    const result = await this.reverseNominatim(lat, lon, options?.language);
     return { result, provider: 'nominatim', fallbackUsed: false };
   }
 
-  async resolveGoogleMapsUrl(userId: number, rawUrl: string): Promise<NormalizedGeocodeResult> {
+  async resolveGoogleMapsUrl(
+    userId: number,
+    rawUrl: string,
+    options?: GeocodingLookupOptions
+  ): Promise<NormalizedGeocodeResult> {
     let resolvedUrl: string;
     try {
       resolvedUrl = await resolveShortGoogleMapsUrl(rawUrl);
@@ -461,7 +529,7 @@ class GeocodingService {
 
     if (typeof parsed.latitude === 'number' && typeof parsed.longitude === 'number') {
       try {
-        const reversed = await this.reverseGeocode(userId, parsed.latitude, parsed.longitude);
+        const reversed = await this.reverseGeocode(userId, parsed.latitude, parsed.longitude, options);
         if (reversed.result) {
           return {
             ...reversed.result,
@@ -486,7 +554,7 @@ class GeocodingService {
 
     const searchQuery = parsed.query || parsed.name;
     if (searchQuery) {
-      const search = await this.searchPlaces(userId, searchQuery, { limit: 1 });
+      const search = await this.searchPlaces(userId, searchQuery, { limit: 1, language: options?.language });
       if (search.results.length > 0) {
         return search.results[0];
       }

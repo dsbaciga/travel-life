@@ -38,6 +38,8 @@ export const createLocationSchema = z.object({
   city: z.string().max(CITY_MAX_LENGTH).optional().nullable(),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
+  // Google's id for the place, when it came from a Google search or Maps link.
+  googlePlaceId: z.string().max(255).optional().nullable(),
   categoryId: z.number().optional().nullable(),
   visitDatetime: z.string().optional(), // ISO datetime string
   visitDurationMinutes: z.number().min(0).optional(),

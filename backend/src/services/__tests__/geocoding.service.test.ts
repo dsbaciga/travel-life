@@ -13,6 +13,8 @@ import axios from 'axios';
 import { getUserIntegrations, getUserPreferences } from '../_shared/userSettings';
 import { encryptSecret } from '../../security/encryption';
 import geocodingService, { isGoogleMapsHost, parseGoogleMapsUrl } from '../geocoding.service';
+import { resetNominatimThrottle } from '../_shared/nominatimThrottle';
+import { parseAcceptLanguage } from '../../http/acceptLanguage';
 
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 const mockedGetPrefs = getUserPreferences as jest.MockedFunction<typeof getUserPreferences>;
@@ -21,6 +23,7 @@ const mockedGetIntegrations = getUserIntegrations as jest.MockedFunction<typeof 
 describe('geocodingService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetNominatimThrottle();
   });
 
   describe('isGoogleMapsHost', () => {
@@ -98,5 +101,105 @@ describe('geocodingService', () => {
     expect(fallbackRes.provider).toBe('nominatim');
     expect(fallbackRes.fallbackUsed).toBe(true);
     expect(fallbackRes.results).toHaveLength(1);
+  });
+
+  describe('language, bias and pacing', () => {
+    const nominatimHit = {
+      data: [{ place_id: 1, display_name: 'Rome, Italy', lat: '41.9', lon: '12.5' }],
+    };
+
+    it('sends the validated Accept-Language to Nominatim', async () => {
+      mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'nominatim' } as never);
+      mockedGetIntegrations.mockResolvedValue({} as never);
+      mockedAxios.get.mockResolvedValueOnce(nominatimHit as never);
+
+      await geocodingService.searchPlaces(1, 'Rome', { language: parseAcceptLanguage('it-IT,it;q=0.9') });
+
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        expect.stringContaining('/search'),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Accept-Language': 'it-IT,it;q=0.9' }),
+        })
+      );
+    });
+
+    it('sends no Accept-Language when none was given', async () => {
+      mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'nominatim' } as never);
+      mockedGetIntegrations.mockResolvedValue({} as never);
+      mockedAxios.get.mockResolvedValueOnce(nominatimHit as never);
+
+      await geocodingService.searchPlaces(1, 'Rome');
+
+      const headers = (mockedAxios.get.mock.calls[0][1] as { headers: Record<string, string> }).headers;
+      expect(headers).not.toHaveProperty('Accept-Language');
+    });
+
+    it('passes the language to Google as languageCode, and on to the Nominatim fallback', async () => {
+      mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'google' } as never);
+      mockedGetIntegrations.mockResolvedValue({ googleMapsApiKey: encryptSecret('gm-key') } as never);
+      mockedAxios.post.mockRejectedValueOnce(new Error('boom'));
+      mockedAxios.get.mockResolvedValueOnce(nominatimHit as never);
+
+      await geocodingService.searchPlaces(1, 'Rome', { language: parseAcceptLanguage('fr-CA,fr;q=0.8') });
+
+      expect(mockedAxios.post).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ languageCode: 'fr-CA' }),
+        expect.anything()
+      );
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Accept-Language': 'fr-CA,fr;q=0.8' }),
+        })
+      );
+    });
+
+    it('passes the language to the Google reverse geocoder', async () => {
+      mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'google' } as never);
+      mockedGetIntegrations.mockResolvedValue({ googleMapsApiKey: encryptSecret('gm-key') } as never);
+      mockedAxios.get.mockResolvedValueOnce({ data: { status: 'ZERO_RESULTS', results: [] } } as never);
+
+      await geocodingService.reverseGeocode(1, 1, 2, { language: parseAcceptLanguage('de') });
+
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        expect.stringContaining('maps.googleapis.com'),
+        expect.objectContaining({ params: expect.objectContaining({ language: 'de' }) })
+      );
+    });
+
+    it('leans a Nominatim search towards a point without restricting it', async () => {
+      mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'nominatim' } as never);
+      mockedGetIntegrations.mockResolvedValue({} as never);
+      mockedAxios.get.mockResolvedValueOnce(nominatimHit as never);
+
+      await geocodingService.searchPlaces(1, 'Rome', { biasLat: 40, biasLng: 10 });
+
+      const params = (mockedAxios.get.mock.calls[0][1] as { params: Record<string, unknown> }).params;
+      expect(params.viewbox).toBe('9.5,40.5,10.5,39.5');
+      expect(params.bounded).toBe(0);
+    });
+
+    it('spaces public Nominatim requests one second apart', async () => {
+      jest.useFakeTimers();
+      try {
+        mockedGetPrefs.mockResolvedValue({ geocodingProvider: 'nominatim' } as never);
+        mockedGetIntegrations.mockResolvedValue({} as never);
+        mockedAxios.get.mockResolvedValue(nominatimHit as never);
+
+        const first = geocodingService.searchPlaces(1, 'Rome');
+        const second = geocodingService.searchPlaces(1, 'Milan');
+        await jest.advanceTimersByTimeAsync(0);
+        expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+
+        await jest.advanceTimersByTimeAsync(999);
+        expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+        await Promise.all([first, second]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

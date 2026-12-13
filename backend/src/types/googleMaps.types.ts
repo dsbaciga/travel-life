@@ -28,6 +28,8 @@ export const testGoogleMapsSettingsSchema = z.object({
 
 export const resolveGoogleUrlSchema = z.object({
   url: z.string().trim().url().max(2000),
+  // When given, the answer says whether the place is already on this trip.
+  tripId: z.coerce.number().int().positive().optional(),
 });
 
 export const commitTakeoutSchema = z.object({
@@ -47,7 +49,8 @@ export const commitTakeoutSchema = z.object({
       })
     )
     .min(1)
-    .max(500),
+    // Same limit as MAX_PLACES_PER_COMMIT in googleMapsImport.service.ts; the web app sends batches of 25.
+    .max(50),
 });
 
 export interface GoogleMapsSettingsResponse {
@@ -98,5 +101,7 @@ export interface TakeoutParsedPlace {
   googleMapsUrl?: string | null;
   googlePlaceId?: string | null;
   isDuplicate: boolean;
+  /** Where the repeat is: already on the trip, or an earlier row of the same file. */
+  duplicateOf?: 'trip' | 'file' | null;
   needsGeocoding: boolean;
 }

@@ -1,7 +1,11 @@
 import prisma from '../config/database';
 import { AppError } from '../errors/errors';
 import { verifyTripAccessWithPermission } from './_shared/tripAccess';
+import logger from '../config/logger';
+import type { ParsedAcceptLanguage } from '../http/acceptLanguage';
 import geocodingService, { parseGoogleMapsUrl } from './geocoding.service';
+import locationService from './location.service';
+import { findSamePlace, type PlaceIdentity } from './_shared/placeDuplicates';
 import type { TakeoutParsedPlace } from '../types/googleMaps.types';
 
 interface RawTakeoutPlace {
@@ -68,7 +72,44 @@ export function parseCsvRows(csvText: string): string[][] {
 }
 
 const MAX_TAKEOUT_ENTRIES = 2000;
-const MAX_GEOCODE_PER_COMMIT = 50;
+/**
+ * Places accepted by one commit request. The web app sends them in batches of 25, so a file of
+ * any previewable size imports and every place gets a lookup. Keep this in step with
+ * `commitTakeoutSchema` and the modal's batch size.
+ */
+export const MAX_PLACES_PER_COMMIT = 50;
+/**
+ * Time a commit spends on lookups. Requests time out at 120 s, and one slow lookup (a link, then
+ * the name search, each up to 10 s plus the Nominatim one-a-second wait) can run past this
+ * budget, so it leaves room for that and for saving. Places not reached are saved without a location.
+ */
+export const LOOKUP_BUDGET_MS = 75_000;
+
+function firstString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
+/** Valid, non-zero coordinates from numbers or numeric strings, else nulls. */
+function toCoordinates(
+  rawLat: unknown,
+  rawLng: unknown
+): { latitude: number | null; longitude: number | null } {
+  const lat = typeof rawLat === 'string' && !rawLat.trim() ? NaN : Number(rawLat);
+  const lng = typeof rawLng === 'string' && !rawLng.trim() ? NaN : Number(rawLng);
+  if (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180 &&
+    (lat !== 0 || lng !== 0)
+  ) {
+    return { latitude: lat, longitude: lng };
+  }
+  return { latitude: null, longitude: null };
+}
 
 /**
  * Parse Google Takeout GeoJSON (`Saved Places.json`) or CSV (`Favorites.csv`, `Want to go.csv`).
@@ -100,9 +141,10 @@ export function parseGoogleTakeoutFile(content: string, filename: string): RawTa
       const props = (feature.properties && typeof feature.properties === 'object'
         ? feature.properties
         : {}) as Record<string, unknown>;
-      const loc = (props.location && typeof props.location === 'object'
-        ? props.location
-        : {}) as Record<string, unknown>;
+      // Current exports use `properties.location` with name/address/country_code; older ones
+      // used `properties.Location` with "Business Name", "Address" and "Country Code". Accept both.
+      const rawLoc = props.location ?? props.Location;
+      const loc = (rawLoc && typeof rawLoc === 'object' ? rawLoc : {}) as Record<string, unknown>;
       const geom = (feature.geometry && typeof feature.geometry === 'object'
         ? feature.geometry
         : {}) as { coordinates?: unknown };
@@ -110,46 +152,32 @@ export function parseGoogleTakeoutFile(content: string, filename: string): RawTa
       let latitude: number | null = null;
       let longitude: number | null = null;
       if (Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
-        const lng = Number(geom.coordinates[0]);
-        const lat = Number(geom.coordinates[1]);
-        if (
-          Number.isFinite(lat) &&
-          Number.isFinite(lng) &&
-          Math.abs(lat) <= 90 &&
-          Math.abs(lng) <= 180 &&
-          (lat !== 0 || lng !== 0)
-        ) {
-          latitude = lat;
-          longitude = lng;
+        ({ latitude, longitude } = toCoordinates(geom.coordinates[1], geom.coordinates[0]));
+      }
+      if (latitude === null) {
+        const geo = loc['Geo Coordinates'];
+        if (geo && typeof geo === 'object') {
+          const g = geo as Record<string, unknown>;
+          ({ latitude, longitude } = toCoordinates(g.Latitude ?? g.latitude, g.Longitude ?? g.longitude));
         }
       }
 
       const name =
-        (typeof loc.name === 'string' && loc.name.trim()) ||
-        (typeof props.Title === 'string' && props.Title.trim()) ||
-        (typeof props.title === 'string' && props.title.trim()) ||
+        firstString(loc.name, loc['Business Name']) ||
+        firstString(props.Title, props.title) ||
         null;
 
       if (!name) continue;
 
-      const address =
-        (typeof loc.address === 'string' && loc.address.trim()) ||
-        (typeof props.address === 'string' && props.address.trim()) ||
-        null;
+      const address = firstString(loc.address, loc.Address, props.address) || null;
 
-      const rawCountry =
-        (typeof loc.country_code === 'string' && loc.country_code.trim().toUpperCase()) || null;
+      const rawCountry = firstString(loc.country_code, loc['Country Code'])?.toUpperCase() ?? null;
       const countryCode = rawCountry && /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : null;
 
       const googleMapsUrl =
-        (typeof props['Google Maps URL'] === 'string' && props['Google Maps URL'].trim()) ||
-        (typeof props.google_maps_url === 'string' && props.google_maps_url.trim()) ||
-        null;
+        firstString(props['Google Maps URL'], props.google_maps_url) || null;
 
-      const notes =
-        (typeof props.Comment === 'string' && props.Comment.trim()) ||
-        (typeof props.Note === 'string' && props.Note.trim()) ||
-        null;
+      const notes = firstString(props.Comment, props.Note) || null;
 
       places.push({
         name,
@@ -216,7 +244,95 @@ export function parseGoogleTakeoutFile(content: string, filename: string): RawTa
   return places;
 }
 
+export interface TakeoutCommitPlace {
+  name: string;
+  address?: string | null;
+  countryCode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  notes?: string | null;
+  googleMapsUrl?: string | null;
+  googlePlaceId?: string | null;
+}
+
+export interface TakeoutCommitResult {
+  importedCount: number;
+  skippedDuplicates: number;
+  /** Places saved without coordinates: no lookup was asked for, it found nothing, or time ran out. */
+  unresolvedCount: number;
+  /** Places that could not be saved. */
+  failedCount: number;
+  createdIds: number[];
+}
+
+type ExistingPlace = PlaceIdentity & { id: number };
+
+interface LookupHit {
+  latitude: number;
+  longitude: number;
+  displayName: string;
+  countryCode: string | null;
+  city: string | null;
+  googlePlaceId: string | null;
+}
+
+const hasCoords = (p: { latitude?: number | null; longitude?: number | null }): boolean =>
+  typeof p.latitude === 'number' && typeof p.longitude === 'number';
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 class GoogleMapsImportService {
+  private async loadExistingPlaces(tripId: number): Promise<ExistingPlace[]> {
+    const rows = await prisma.location.findMany({
+      where: { tripId },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        googlePlaceId: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      googlePlaceId: row.googlePlaceId,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
+    }));
+  }
+
+  /** The trip's own places, as the point a search should lean towards (median of their coordinates). */
+  private searchBias(existing: ExistingPlace[]): { biasLat?: number; biasLng?: number } {
+    const located = existing.filter((p) => hasCoords(p));
+    if (located.length === 0) return {};
+    return {
+      biasLat: median(located.map((p) => p.latitude as number)),
+      biasLng: median(located.map((p) => p.longitude as number)),
+    };
+  }
+
+  /**
+   * The place already on the trip that `place` repeats, or null. Used by the pasted-link flow
+   * to warn before the same place is added twice; same rule as the Takeout import.
+   */
+  async findDuplicateOnTrip(
+    userId: number,
+    tripId: number,
+    place: PlaceIdentity
+  ): Promise<{ id: number; name: string } | null> {
+    await verifyTripAccessWithPermission(userId, tripId, 'edit');
+    const existing = await this.loadExistingPlaces(tripId);
+    const match = findSamePlace(place, existing);
+    return match ? { id: match.id, name: match.name } : null;
+  }
+
   async previewTakeoutImport(
     userId: number,
     tripId: number,
@@ -226,21 +342,14 @@ class GoogleMapsImportService {
     await verifyTripAccessWithPermission(userId, tripId, 'edit');
 
     const parsed = parseGoogleTakeoutFile(content, filename);
-    const existing = await prisma.location.findMany({
-      where: { tripId },
-      select: { name: true, googlePlaceId: true },
-    });
-
-    const existingNames = new Set(existing.map((l) => l.name.trim().toLowerCase()));
-    const existingPlaceIds = new Set(
-      existing.map((l) => l.googlePlaceId).filter((id): id is string => Boolean(id))
-    );
+    const existing = await this.loadExistingPlaces(tripId);
+    const seenInFile: PlaceIdentity[] = [];
 
     const places: TakeoutParsedPlace[] = parsed.map((p, index) => {
-      const isDuplicate =
-        (p.googlePlaceId ? existingPlaceIds.has(p.googlePlaceId) : false) ||
-        existingNames.has(p.name.trim().toLowerCase());
-      const hasCoords = typeof p.latitude === 'number' && typeof p.longitude === 'number';
+      const onTrip = findSamePlace(p, existing);
+      const repeatInFile = onTrip ? undefined : findSamePlace(p, seenInFile);
+      const isDuplicate = Boolean(onTrip || repeatInFile);
+      if (!isDuplicate) seenInFile.push(p);
       return {
         index,
         name: p.name,
@@ -252,7 +361,8 @@ class GoogleMapsImportService {
         googleMapsUrl: p.googleMapsUrl ?? null,
         googlePlaceId: p.googlePlaceId ?? null,
         isDuplicate,
-        needsGeocoding: !hasCoords,
+        duplicateOf: onTrip ? 'trip' : repeatInFile ? 'file' : null,
+        needsGeocoding: !hasCoords(p),
       };
     });
 
@@ -263,46 +373,75 @@ class GoogleMapsImportService {
     };
   }
 
+  /**
+   * Find coordinates for a place that has none: its Maps link first, and when the link cannot
+   * be resolved (an http `?cid=` link, say) or gives nothing, a search by name and address
+   * leaning towards the trip's other places.
+   */
+  private async lookupPlace(
+    userId: number,
+    item: TakeoutCommitPlace & { name: string },
+    bias: { biasLat?: number; biasLng?: number },
+    language: ParsedAcceptLanguage | null | undefined,
+    deadline: number
+  ): Promise<LookupHit | null> {
+    const toHit = (r: Awaited<ReturnType<typeof geocodingService.resolveGoogleMapsUrl>>): LookupHit => ({
+      latitude: r.latitude,
+      longitude: r.longitude,
+      displayName: r.displayName,
+      countryCode: r.address?.countryCode ?? null,
+      city: r.address?.city ?? null,
+      googlePlaceId: r.googlePlaceId ?? null,
+    });
+
+    if (item.googleMapsUrl) {
+      try {
+        return toHit(await geocodingService.resolveGoogleMapsUrl(userId, item.googleMapsUrl, { language }));
+      } catch {
+        // Fall through to a search by name and address.
+      }
+    }
+
+    if (Date.now() >= deadline) return null;
+    try {
+      const query = item.address ? `${item.name}, ${item.address}` : item.name;
+      const search = await geocodingService.searchPlaces(userId, query, { limit: 1, language, ...bias });
+      return search.results[0] ? toHit(search.results[0]) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async commitTakeoutImport(
     userId: number,
     tripId: number,
-    places: Array<{
-      name: string;
-      address?: string | null;
-      countryCode?: string | null;
-      latitude?: number | null;
-      longitude?: number | null;
-      notes?: string | null;
-      googleMapsUrl?: string | null;
-      googlePlaceId?: string | null;
-    }>,
-    options?: { resolveMissingCoordinates?: boolean }
-  ) {
+    places: TakeoutCommitPlace[],
+    options?: { resolveMissingCoordinates?: boolean; language?: ParsedAcceptLanguage | null }
+  ): Promise<TakeoutCommitResult> {
     await verifyTripAccessWithPermission(userId, tripId, 'edit');
+    if (places.length > MAX_PLACES_PER_COMMIT) {
+      throw new AppError(`Import at most ${MAX_PLACES_PER_COMMIT} places at a time.`, 400);
+    }
 
-    const existing = await prisma.location.findMany({
-      where: { tripId },
-      select: { name: true, googlePlaceId: true },
-    });
-    const existingNames = new Set(existing.map((l) => l.name.trim().toLowerCase()));
-    const existingPlaceIds = new Set(
-      existing.map((l) => l.googlePlaceId).filter((id): id is string => Boolean(id))
-    );
+    const known = await this.loadExistingPlaces(tripId);
+    const bias = this.searchBias(known);
+    const deadline = Date.now() + LOOKUP_BUDGET_MS;
 
-    let importedCount = 0;
-    let skippedDuplicates = 0;
-    let geocodeCount = 0;
-    const createdIds: number[] = [];
+    const result: TakeoutCommitResult = {
+      importedCount: 0,
+      skippedDuplicates: 0,
+      unresolvedCount: 0,
+      failedCount: 0,
+      createdIds: [],
+    };
 
     for (const item of places) {
-      const name = item.name.trim();
+      const name = item.name.trim().slice(0, 500);
       if (!name) continue;
 
-      if (
-        (item.googlePlaceId && existingPlaceIds.has(item.googlePlaceId)) ||
-        existingNames.has(name.toLowerCase())
-      ) {
-        skippedDuplicates += 1;
+      const candidate: PlaceIdentity = { ...item, name };
+      if (findSamePlace(candidate, known)) {
+        result.skippedDuplicates += 1;
         continue;
       }
 
@@ -313,65 +452,53 @@ class GoogleMapsImportService {
       let city: string | null = null;
       let googlePlaceId = item.googlePlaceId ?? null;
 
-      if (
-        options?.resolveMissingCoordinates &&
-        (latitude === null || longitude === null) &&
-        geocodeCount < MAX_GEOCODE_PER_COMMIT
-      ) {
-        geocodeCount += 1;
-        try {
-          if (item.googleMapsUrl) {
-            const resolved = await geocodingService.resolveGoogleMapsUrl(userId, item.googleMapsUrl);
-            latitude = resolved.latitude;
-            longitude = resolved.longitude;
-            address = address || resolved.displayName;
-            countryCode = countryCode || resolved.address?.countryCode || null;
-            city = resolved.address?.city || null;
-            googlePlaceId = googlePlaceId || resolved.googlePlaceId || null;
-          } else {
-            const search = await geocodingService.searchPlaces(userId, name, { limit: 1 });
-            if (search.results[0]) {
-              const hit = search.results[0];
-              latitude = hit.latitude;
-              longitude = hit.longitude;
-              address = address || hit.displayName;
-              countryCode = countryCode || hit.address?.countryCode || null;
-              city = hit.address?.city || null;
-              googlePlaceId = googlePlaceId || hit.googlePlaceId || null;
-            }
+      if (options?.resolveMissingCoordinates && !hasCoords(item) && Date.now() < deadline) {
+        const hit = await this.lookupPlace(userId, { ...item, name }, bias, options.language, deadline);
+        if (hit) {
+          latitude = hit.latitude;
+          longitude = hit.longitude;
+          address = address || hit.displayName;
+          countryCode = countryCode || hit.countryCode;
+          city = hit.city;
+          googlePlaceId = googlePlaceId || hit.googlePlaceId;
+
+          // The lookup may show this is a place already on the trip (or earlier in this batch).
+          if (findSamePlace({ ...candidate, latitude, longitude, googlePlaceId }, known)) {
+            result.skippedDuplicates += 1;
+            continue;
           }
-        } catch {
-          // Non-fatal: still import the place without coordinates
         }
       }
 
-      if (googlePlaceId && existingPlaceIds.has(googlePlaceId)) {
-        skippedDuplicates += 1;
-        continue;
+      try {
+        const created = await locationService.createLocation(
+          userId,
+          {
+            tripId,
+            name,
+            address: address ?? undefined,
+            countryCode: countryCode && /^[A-Z]{2}$/.test(countryCode) ? countryCode : undefined,
+            city: city ?? undefined,
+            latitude: latitude ?? undefined,
+            longitude: longitude ?? undefined,
+            notes: item.notes ?? undefined,
+            googlePlaceId,
+          },
+          { skipOpeningHoursLookup: true }
+        );
+        result.createdIds.push(created.id);
+        result.importedCount += 1;
+        if (latitude === null || longitude === null) result.unresolvedCount += 1;
+        known.push({ id: created.id, name, address, googlePlaceId, latitude, longitude });
+      } catch (error) {
+        result.failedCount += 1;
+        logger.warn(
+          `[GoogleMapsImport] Couldn't save "${name}": ${error instanceof Error ? error.message : String(error)}`
+        );
       }
-
-      const created = await prisma.location.create({
-        data: {
-          tripId,
-          name: name.slice(0, 500),
-          address,
-          countryCode: countryCode && /^[A-Z]{2}$/.test(countryCode) ? countryCode : null,
-          city,
-          latitude,
-          longitude,
-          notes: item.notes ?? null,
-          googlePlaceId,
-        },
-        select: { id: true },
-      });
-
-      createdIds.push(created.id);
-      importedCount += 1;
-      existingNames.add(name.toLowerCase());
-      if (googlePlaceId) existingPlaceIds.add(googlePlaceId);
     }
 
-    return { importedCount, skippedDuplicates, createdIds };
+    return result;
   }
 }
 

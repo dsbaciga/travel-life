@@ -1,6 +1,6 @@
 import axios from 'axios';
 import apiAxios from '../lib/axios';
-import { getAccessToken } from '../lib/tokenManager';
+import { useAuthStore } from '../store/authStore';
 import type { NormalizedGeocodeResult } from '../types/googleMaps';
 
 export type GeocodingResult = {
@@ -69,6 +69,15 @@ function toLegacyResult(item: NormalizedGeocodeResult): GeocodingResult {
   };
 }
 
+/**
+ * Only people who turned Google on for place search go through the backend. Everyone else
+ * asks Nominatim straight from the browser, which keeps the browser's language on the request,
+ * lets the service worker cache answers, and keeps everyone's traffic off the server's address.
+ */
+function usesBackendGeocoding(): boolean {
+  return useAuthStore.getState().user?.geocodingProvider === 'google';
+}
+
 class GeocodingService {
   private baseUrl = 'https://nominatim.openstreetmap.org';
 
@@ -77,8 +86,9 @@ class GeocodingService {
       return [];
     }
 
-    if (getAccessToken()) {
+    if (usesBackendGeocoding()) {
       try {
+        // The browser adds its Accept-Language; the backend passes it on to Google.
         const response = await apiAxios.get<{
           results: NormalizedGeocodeResult[];
           provider: 'nominatim' | 'google';
@@ -90,7 +100,7 @@ class GeocodingService {
           return response.data.results.map(toLegacyResult);
         }
       } catch {
-        // Fall back to direct public Nominatim
+        // Google or the server is unavailable: ask Nominatim directly
       }
     }
 
@@ -107,7 +117,7 @@ class GeocodingService {
   }
 
   async reverseGeocode(lat: number, lon: number): Promise<GeocodingResult | null> {
-    if (getAccessToken()) {
+    if (usesBackendGeocoding()) {
       try {
         const response = await apiAxios.get<{
           result: NormalizedGeocodeResult | null;
@@ -120,7 +130,7 @@ class GeocodingService {
           return toLegacyResult(response.data.result);
         }
       } catch {
-        // Fall back to direct public Nominatim
+        // Google or the server is unavailable: ask Nominatim directly
       }
     }
 

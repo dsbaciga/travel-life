@@ -5,7 +5,7 @@ import type {
   GoogleMapsSettings,
   GoogleMapsTestResult,
   MapProvider,
-  NormalizedGeocodeResult,
+  ResolvedGoogleMapsPlace,
   RoutingProviderType,
   TakeoutCommitResponse,
   TakeoutPreviewResponse,
@@ -41,9 +41,11 @@ class GoogleMapsService {
     return response.data;
   }
 
-  async resolveGoogleMapsUrl(url: string): Promise<NormalizedGeocodeResult> {
-    const response = await axios.post<NormalizedGeocodeResult>('/geocoding/resolve-google-url', {
+  /** Pass `tripId` to learn whether the place is already on that trip. */
+  async resolveGoogleMapsUrl(url: string, tripId?: number): Promise<ResolvedGoogleMapsPlace> {
+    const response = await axios.post<ResolvedGoogleMapsPlace>('/geocoding/resolve-google-url', {
       url,
+      ...(tripId !== undefined ? { tripId } : {}),
     });
     return response.data;
   }
