@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Cities count their places.** In Places, a city with only saved places said "0 items" above the list. It now says how many places it has, then how many items and photos when there are any.
 - **Your home currency is remembered after a page reload.** Quick entry went back to US dollars until you saved the setting again.
 - **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
 - **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
