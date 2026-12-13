@@ -2,9 +2,34 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import googleMapsService from '../services/googleMaps.service';
 import locationService from '../services/location.service';
-import type { NormalizedGeocodeResult, TakeoutParsedPlace } from '../types/googleMaps';
+import type { ResolvedGoogleMapsPlace, TakeoutParsedPlace } from '../types/googleMaps';
 import Modal from './Modal';
 import Notice from './ui/Notice';
+
+/**
+ * Places sent per request. A request does its lookups one after another (the public geocoder
+ * allows one a second) and must finish inside the server's two-minute limit, so a big file goes
+ * in as several small requests. Keep this at or below MAX_PLACES_PER_COMMIT on the backend.
+ */
+export const IMPORT_BATCH_SIZE = 25;
+
+const errorMessage = (err: unknown, fallback: string): string =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+
+function importSummary(totals: {
+  imported: number;
+  skipped: number;
+  unresolved: number;
+  failed: number;
+}): string {
+  const noun = totals.imported === 1 ? 'place' : 'places';
+  const notes = [
+    totals.skipped > 0 ? `${totals.skipped} already in this trip` : null,
+    totals.unresolved > 0 ? `${totals.unresolved} saved without a location` : null,
+    totals.failed > 0 ? `${totals.failed} couldn't be saved` : null,
+  ].filter(Boolean);
+  return `Imported ${totals.imported} ${noun}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+}
 
 interface GoogleMapsImportModalProps {
   tripId: number;
@@ -27,12 +52,13 @@ export default function GoogleMapsImportModal({
   const [places, setPlaces] = useState<TakeoutParsedPlace[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [resolveMissing, setResolveMissing] = useState(true);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [takeoutError, setTakeoutError] = useState<string | null>(null);
 
   // URL state
   const [mapsUrl, setMapsUrl] = useState('');
   const [isResolvingUrl, setIsResolvingUrl] = useState(false);
-  const [resolvedPlace, setResolvedPlace] = useState<NormalizedGeocodeResult | null>(null);
+  const [resolvedPlace, setResolvedPlace] = useState<ResolvedGoogleMapsPlace | null>(null);
   const [isSavingUrlPlace, setIsSavingUrlPlace] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
 
@@ -88,40 +114,63 @@ export default function GoogleMapsImportModal({
 
     setIsCommitting(true);
     setTakeoutError(null);
-    try {
-      const result = await googleMapsService.commitTakeout({
-        tripId,
-        resolveMissingCoordinates: resolveMissing,
-        places: chosen.map((p) => ({
-          name: p.name,
-          address: p.address,
-          countryCode: p.countryCode,
-          latitude: p.latitude,
-          longitude: p.longitude,
-          notes: p.notes,
-          googleMapsUrl: p.googleMapsUrl,
-          googlePlaceId: p.googlePlaceId,
-        })),
-      });
+    setProgress({ done: 0, total: chosen.length });
 
-      const noun = result.importedCount === 1 ? 'place' : 'places';
-      const msg =
-        result.skippedDuplicates > 0
-          ? `Imported ${result.importedCount} ${noun} (${result.skippedDuplicates} already in this trip)`
-          : `Imported ${result.importedCount} ${noun}`;
-      toast.success(msg);
+    const totals = { imported: 0, skipped: 0, unresolved: 0, failed: 0 };
+    let sent = 0;
+    let failure: string | null = null;
+
+    for (let start = 0; start < chosen.length; start += IMPORT_BATCH_SIZE) {
+      const batch = chosen.slice(start, start + IMPORT_BATCH_SIZE);
+      try {
+        const result = await googleMapsService.commitTakeout({
+          tripId,
+          resolveMissingCoordinates: resolveMissing,
+          places: batch.map((p) => ({
+            name: p.name,
+            address: p.address,
+            countryCode: p.countryCode,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            notes: p.notes,
+            googleMapsUrl: p.googleMapsUrl,
+            googlePlaceId: p.googlePlaceId,
+          })),
+        });
+        totals.imported += result.importedCount;
+        totals.skipped += result.skippedDuplicates;
+        totals.unresolved += result.unresolvedCount;
+        totals.failed += result.failedCount;
+        sent += batch.length;
+        setProgress({ done: sent, total: chosen.length });
+      } catch (err: unknown) {
+        failure = errorMessage(err, "Couldn't import places. Try again.");
+        break;
+      }
+    }
+
+    // Places from earlier batches are saved even when a later batch fails, so refresh either way.
+    if (totals.imported > 0) onImported();
+
+    if (failure === null) {
+      if (totals.failed > 0) toast.error(importSummary(totals));
+      else toast.success(importSummary(totals));
       setPlaces([]);
       setSelectedIndices(new Set());
-      onImported();
       onClose();
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        "Couldn't import places. Try again.";
-      setTakeoutError(msg);
-    } finally {
-      setIsCommitting(false);
+    } else {
+      const doneIndices = new Set(chosen.slice(0, sent).map((p) => p.index));
+      setPlaces((prev) => prev.filter((p) => !doneIndices.has(p.index)));
+      setSelectedIndices((prev) => new Set([...prev].filter((i) => !doneIndices.has(i))));
+      setTakeoutError(
+        sent > 0
+          ? `${importSummary(totals)}. We couldn't import the rest: ${failure} Import again to continue.`
+          : failure
+      );
     }
+
+    setProgress(null);
+    setIsCommitting(false);
   };
 
   const handleResolveUrl = async (e?: React.FormEvent) => {
@@ -131,7 +180,7 @@ export default function GoogleMapsImportModal({
     setUrlError(null);
     setResolvedPlace(null);
     try {
-      const place = await googleMapsService.resolveGoogleMapsUrl(mapsUrl.trim());
+      const place = await googleMapsService.resolveGoogleMapsUrl(mapsUrl.trim(), tripId);
       setResolvedPlace(place);
     } catch (err: unknown) {
       const msg =
@@ -156,6 +205,7 @@ export default function GoogleMapsImportModal({
         longitude: resolvedPlace.longitude,
         city: resolvedPlace.address?.city,
         countryCode: resolvedPlace.address?.countryCode,
+        googlePlaceId: resolvedPlace.googlePlaceId,
       });
       toast.success(`Added ${resolvedPlace.name}`);
       setMapsUrl('');
@@ -310,7 +360,7 @@ export default function GoogleMapsImportModal({
                           </span>
                           {p.isDuplicate && (
                             <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-navy-700 dark:text-dusk-300">
-                              Already in trip
+                              {p.duplicateOf === 'file' ? 'Repeated in file' : 'Already in trip'}
                             </span>
                           )}
                           {p.needsGeocoding && !p.isDuplicate && (
@@ -357,7 +407,9 @@ export default function GoogleMapsImportModal({
                     className="btn btn-primary"
                   >
                     {isCommitting
-                      ? 'Importing…'
+                      ? progress
+                        ? `Importing ${progress.done} of ${progress.total}…`
+                        : 'Importing…'
                       : `Import ${selectedIndices.size} ${selectedIndices.size === 1 ? 'place' : 'places'}`}
                   </button>
                 </div>
@@ -408,6 +460,12 @@ export default function GoogleMapsImportModal({
                   {resolvedPlace.name}
                 </p>
                 <p className="text-xs text-slate dark:text-dusk-400">{resolvedPlace.displayName}</p>
+                {resolvedPlace.duplicateOf && (
+                  <Notice tone="warning" className="mt-2">
+                    “{resolvedPlace.duplicateOf.name}” is already in this trip. Add it again only if
+                    it's a different place.
+                  </Notice>
+                )}
                 <p className="mt-1 font-mono text-xs text-slate dark:text-dusk-400">
                   {resolvedPlace.latitude.toFixed(5)}, {resolvedPlace.longitude.toFixed(5)}
                 </p>
@@ -426,7 +484,7 @@ export default function GoogleMapsImportModal({
                     onClick={() => void handleSaveResolvedPlace()}
                     className="btn btn-primary"
                   >
-                    {isSavingUrlPlace ? 'Adding…' : 'Add to trip'}
+                    {isSavingUrlPlace ? 'Adding…' : resolvedPlace.duplicateOf ? 'Add anyway' : 'Add to trip'}
                   </button>
                 </div>
               </div>

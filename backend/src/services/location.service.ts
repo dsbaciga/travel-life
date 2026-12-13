@@ -172,7 +172,15 @@ export class LocationService {
     }
   }
 
-  async createLocation(userId: number, data: CreateLocationInput) {
+  /**
+   * @param options.skipOpeningHoursLookup - Skip the per-place OpenStreetMap opening-hours
+   *   lookup. Bulk imports set it so a few hundred places do not each wait on Nominatim.
+   */
+  async createLocation(
+    userId: number,
+    data: CreateLocationInput,
+    options: { skipOpeningHoursLookup?: boolean } = {}
+  ) {
     // Verify user has edit permission on the trip
     await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
 
@@ -215,6 +223,7 @@ export class LocationService {
         city: deriveLocationCity(data.city, data.address),
         latitude: data.latitude,
         longitude: data.longitude,
+        googlePlaceId: data.googlePlaceId ?? null,
         categoryId: data.categoryId,
         visitDatetime: data.visitDatetime ? new Date(data.visitDatetime) : null,
         visitDurationMinutes: data.visitDurationMinutes,
@@ -243,7 +252,9 @@ export class LocationService {
     await this.autoSetTripTimezone(data.tripId, data.latitude, data.longitude);
 
     // Best-effort OSM enrichment. Already committed above, so this can only add data.
-    const enriched = await this.enrichOpeningHoursFromOsm(location.id, data.latitude, data.longitude);
+    const enriched = options.skipOpeningHoursLookup
+      ? null
+      : await this.enrichOpeningHoursFromOsm(location.id, data.latitude, data.longitude);
 
     return convertDecimals(enriched ? { ...location, ...enriched } : location);
   }

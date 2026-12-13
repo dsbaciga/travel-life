@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../http/asyncHandler';
 import { requireUserId as requireAuth } from '../auth/controllerHelpers';
 import { AppError } from '../errors/errors';
+import { parseAcceptLanguage } from '../http/acceptLanguage';
 import userService from '../services/user.service';
 import googleMapTilesService from '../services/googleMapTiles.service';
 import geocodingService from '../services/geocoding.service';
@@ -14,6 +15,9 @@ import {
   updateGoogleMapsSettingsSchema,
   type GoogleMapType,
 } from '../types/googleMaps.types';
+
+/** The browser's Accept-Language, validated, so results come back in the user's language. */
+const languageOf = (req: Request) => parseAcceptLanguage(req.headers['accept-language']);
 
 export const googleMapsController = {
   getSettings: asyncHandler(async (req: Request, res: Response) => {
@@ -85,6 +89,7 @@ export const googleMapsController = {
       limit: Number.isFinite(limit) ? limit : 5,
       biasLat: biasLat !== undefined && Number.isFinite(biasLat) ? biasLat : undefined,
       biasLng: biasLng !== undefined && Number.isFinite(biasLng) ? biasLng : undefined,
+      language: languageOf(req),
     });
     res.json({ status: 'success', data: result });
   }),
@@ -96,15 +101,28 @@ export const googleMapsController = {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
       throw new AppError('Valid lat and lon coordinates are required.', 400);
     }
-    const result = await geocodingService.reverseGeocode(userId, lat, lon);
+    const result = await geocodingService.reverseGeocode(userId, lat, lon, {
+      language: languageOf(req),
+    });
     res.json({ status: 'success', data: result });
   }),
 
   resolveGoogleUrl: asyncHandler(async (req: Request, res: Response) => {
     const userId = requireAuth(req);
-    const { url } = resolveGoogleUrlSchema.parse(req.body);
-    const place = await geocodingService.resolveGoogleMapsUrl(userId, url);
-    res.json({ status: 'success', data: place });
+    const { url, tripId } = resolveGoogleUrlSchema.parse(req.body);
+    const place = await geocodingService.resolveGoogleMapsUrl(userId, url, { language: languageOf(req) });
+    if (tripId === undefined) {
+      res.json({ status: 'success', data: place });
+      return;
+    }
+    const duplicateOf = await googleMapsImportService.findDuplicateOnTrip(userId, tripId, {
+      name: place.name,
+      googlePlaceId: place.googlePlaceId,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      address: place.displayName,
+    });
+    res.json({ status: 'success', data: { ...place, duplicateOf } });
   }),
 
   previewTakeout: asyncHandler(async (req: Request, res: Response) => {
@@ -134,7 +152,7 @@ export const googleMapsController = {
       userId,
       parsed.tripId,
       parsed.places,
-      { resolveMissingCoordinates: parsed.resolveMissingCoordinates }
+      { resolveMissingCoordinates: parsed.resolveMissingCoordinates, language: languageOf(req) }
     );
     res.status(201).json({ status: 'success', data: result });
   }),
