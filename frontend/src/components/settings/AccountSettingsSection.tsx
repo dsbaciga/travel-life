@@ -319,7 +319,6 @@ export default function AccountSettingsSection({
         <DietaryTagSelector
           selectedTags={dietaryPreferences}
           onChange={onDietaryPreferencesChange}
-          showLabels={true}
           showSelectAll={false}
           className="max-sm:[&_span.truncate]:whitespace-normal max-sm:[&_span.truncate]:break-words max-sm:[&_span.truncate]:min-w-0"
         />

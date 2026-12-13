@@ -1,18 +1,20 @@
-import type { IconName } from '../components/ui/Icon';
-
+/**
+ * Dietary needs, always shown in words. There is no icon on purpose: the icon set has nothing for
+ * nuts, soy, shellfish or sodium, and a picture of a food next to "-free" reads as "contains it".
+ */
 export const DIETARY_TAGS = [
-  { id: 'vegan', label: 'Vegan', icon: 'leaf' as IconName },
-  { id: 'vegetarian', label: 'Vegetarian', icon: 'nutrition' as IconName },
-  { id: 'halal', label: 'Halal', icon: 'mosque' as IconName },
-  { id: 'kosher', label: 'Kosher', icon: 'synagogue' as IconName },
-  { id: 'gluten_free', label: 'Gluten-Free', icon: 'grain' as IconName },
-  { id: 'nut_free', label: 'Nut-Free', icon: 'noFood' as IconName },
-  { id: 'dairy_free', label: 'Dairy-Free', icon: 'drink' as IconName },
-  { id: 'shellfish_free', label: 'Shellfish-Free', icon: 'seafood' as IconName },
-  { id: 'egg_free', label: 'Egg-Free', icon: 'egg' as IconName },
-  { id: 'soy_free', label: 'Soy-Free', icon: 'grass' as IconName },
-  { id: 'low_sodium', label: 'Low Sodium', icon: 'salt' as IconName },
-  { id: 'diabetic_friendly', label: 'Diabetic-Friendly', icon: 'vaccine' as IconName },
+  { id: 'vegan', label: 'Vegan' },
+  { id: 'vegetarian', label: 'Vegetarian' },
+  { id: 'halal', label: 'Halal' },
+  { id: 'kosher', label: 'Kosher' },
+  { id: 'gluten_free', label: 'Gluten-Free' },
+  { id: 'nut_free', label: 'Nut-Free' },
+  { id: 'dairy_free', label: 'Dairy-Free' },
+  { id: 'shellfish_free', label: 'Shellfish-Free' },
+  { id: 'egg_free', label: 'Egg-Free' },
+  { id: 'soy_free', label: 'Soy-Free' },
+  { id: 'low_sodium', label: 'Low Sodium' },
+  { id: 'diabetic_friendly', label: 'Diabetic-Friendly' },
 ] as const;
 
 export type DietaryTagId = typeof DIETARY_TAGS[number]['id'];

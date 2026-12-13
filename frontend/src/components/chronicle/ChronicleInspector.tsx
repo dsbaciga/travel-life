@@ -1310,7 +1310,7 @@ function InspectorBody({
               <DietaryBadges
                 tags={block.raw.dietaryTags}
                 userPreferences={userDietaryPreferences}
-                maxDisplay={6}
+                maxDisplay={block.raw.dietaryTags.length}
               />
             </div>
           )}
