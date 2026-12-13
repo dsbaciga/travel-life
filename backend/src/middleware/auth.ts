@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyAccessToken } from '../auth/jwt';
+import { verifyAccessToken, verifyRefreshToken } from '../auth/jwt';
 import { AppError } from './errorHandler';
 import { JwtPayload } from '../types/auth.types';
 import prisma from '../config/database';
@@ -136,6 +136,56 @@ export const authenticate = async (
 
     req.user = decoded;
 
+    next();
+  } catch (error) {
+    if (error instanceof AppError) {
+      next(error);
+    } else {
+      next(new AppError('Your session has expired. Sign in again to continue.', 401));
+    }
+  }
+};
+
+/**
+ * Authenticate browser media requests (such as Leaflet map tiles or Picker thumbnails
+ * loaded via `<img src>`) using either an `Authorization: Bearer` header or the
+ * httpOnly refresh-token cookie, with passwordVersion verification.
+ */
+export const authenticateMedia = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+) => {
+  try {
+    let payload: JwtPayload | null = null;
+    const authHeader = req.headers.authorization;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      if (isBlacklisted(token)) {
+        throw new AppError('You were signed out. Sign in again to continue.', 401);
+      }
+      payload = verifyAccessToken(token);
+    } else {
+      const refreshToken =
+        typeof req.cookies?.refreshToken === 'string' && req.cookies.refreshToken.length > 0
+          ? req.cookies.refreshToken
+          : null;
+      if (refreshToken && !isBlacklisted(refreshToken)) {
+        payload = verifyRefreshToken(refreshToken);
+      }
+    }
+
+    if (!payload) {
+      throw new AppError('Sign in to continue.', 401);
+    }
+
+    const dbVersion = await resolveCurrentPasswordVersion(payload.userId);
+    if (dbVersion === undefined || (payload.passwordVersion ?? 0) !== dbVersion) {
+      throw new AppError('You were signed out. Sign in again to continue.', 401);
+    }
+
+    req.user = payload;
     next();
   } catch (error) {
     if (error instanceof AppError) {

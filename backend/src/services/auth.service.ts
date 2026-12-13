@@ -25,7 +25,7 @@ const getRemainingTtlMs = (token: string): number | null => {
 type RefreshResult = {
   accessToken: string;
   refreshToken: string;
-  user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null };
+  user: AuthResponse['user'];
 };
 
 /**
@@ -108,6 +108,11 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: null, // a new user has no preference yet
+        useCustomMapStyle: true,
+        mapProvider: 'openstreetmap',
+        googleMapType: 'roadmap',
+        geocodingProvider: 'nominatim',
+        routingProvider: 'openrouteservice',
       },
       accessToken,
       refreshToken,
@@ -152,13 +157,18 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: prefs.measurementSystem,
+        useCustomMapStyle: prefs.useCustomMapStyle,
+        mapProvider: prefs.mapProvider,
+        googleMapType: prefs.googleMapType,
+        geocodingProvider: prefs.geocodingProvider,
+        routingProvider: prefs.routingProvider,
       },
       accessToken,
       refreshToken,
     };
   }
 
-  async refreshToken(token: string): Promise<{ accessToken: string; refreshToken: string; user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null } }> {
+  async refreshToken(token: string): Promise<RefreshResult> {
     try {
       // Verify refresh token
       const decoded = verifyRefreshToken(token);
@@ -263,6 +273,11 @@ export class AuthService {
           avatarUrl: user.avatarUrl,
           timezone: user.timezone,
           measurementSystem: prefs.measurementSystem,
+          useCustomMapStyle: prefs.useCustomMapStyle,
+          mapProvider: prefs.mapProvider,
+          googleMapType: prefs.googleMapType,
+          geocodingProvider: prefs.geocodingProvider,
+          routingProvider: prefs.routingProvider,
         }
       };
 
@@ -309,6 +324,11 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: prefs.measurementSystem,
+        useCustomMapStyle: prefs.useCustomMapStyle,
+        mapProvider: prefs.mapProvider,
+        googleMapType: prefs.googleMapType,
+        geocodingProvider: prefs.geocodingProvider,
+        routingProvider: prefs.routingProvider,
       },
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),
@@ -341,6 +361,11 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       timezone: user.timezone,
       measurementSystem: prefs.measurementSystem,
+      useCustomMapStyle: prefs.useCustomMapStyle,
+      mapProvider: prefs.mapProvider,
+      googleMapType: prefs.googleMapType,
+      geocodingProvider: prefs.geocodingProvider,
+      routingProvider: prefs.routingProvider,
       createdAt: user.createdAt,
     };
   }

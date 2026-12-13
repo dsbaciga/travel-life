@@ -233,12 +233,13 @@ describe('RoutingService', () => {
       expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            route_cache_coords_profile_unique: {
+            route_cache_coords_profile_provider_unique: {
               fromLat: fromCoords.latitude,
               fromLon: fromCoords.longitude,
               toLat: toCoords.latitude,
               toLon: toCoords.longitude,
               profile: 'driving-car',
+              provider: 'openrouteservice',
             },
           },
           create: expect.objectContaining({

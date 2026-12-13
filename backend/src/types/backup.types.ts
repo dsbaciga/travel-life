@@ -295,8 +295,9 @@ const BackupLocationSchema: z.ZodType<BackupLocation> = BackupLocationBaseSchema
 // Photo schema within a trip
 const BackupPhotoSchema = z.object({
   id: z.number().optional(), // For EntityLink and album mapping
-  source: z.string().optional(), // 'local' or 'immich'
+  source: z.string().optional(), // 'local', 'immich', or 'google_photos'
   immichAssetId: z.string().nullable().optional(),
+  googlePhotosId: z.string().nullable().optional(),
   localPath: StoredUploadPathSchema,
   thumbnailPath: StoredUploadPathSchema,
   caption: z.string().nullable().optional(),
@@ -728,6 +729,10 @@ export const BackupDataSchema = z.object({
     })).optional(),
     dietaryPreferences: z.array(z.string()).optional(),
     useCustomMapStyle: z.boolean().optional(),
+    mapProvider: z.enum(['openstreetmap', 'google']).optional(),
+    googleMapType: z.enum(['roadmap', 'satellite', 'terrain', 'hybrid']).optional(),
+    geocodingProvider: z.enum(['nominatim', 'google']).optional(),
+    routingProvider: z.enum(['openrouteservice', 'google']).optional(),
     baseCurrency: z.string().nullable().optional(),
     // Older backups omit it; restore then leaves the user's current value.
     measurementSystem: z.enum(['imperial', 'metric']).nullable().optional(),

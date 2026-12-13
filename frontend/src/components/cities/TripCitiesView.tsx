@@ -25,6 +25,7 @@ import EmptyState from '../EmptyState';
 import LoadingSpinner from '../LoadingSpinner';
 import Icon, { type IconName } from '../ui/Icon';
 import PlaceFormModal from './PlaceFormModal';
+import GoogleMapsImportModal from '../GoogleMapsImportModal';
 import PlacePhotoStrip from './PlacePhotoStrip';
 
 const TYPE_ICONS: Record<CityItemType, IconName> = {
@@ -219,6 +220,7 @@ export default function TripCitiesView({
   const { data: places = [], isLoading: placesLoading } = usePlaces(tripId);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [form, setForm] = useState<{ open: boolean; place: Location | null }>({ open: false, place: null });
+  const [showGoogleImport, setShowGoogleImport] = useState(false);
 
   const highlightParam = useUrlParams ? searchParams.get('highlight') : null;
   const highlightPlaceId =
@@ -353,14 +355,23 @@ export default function TripCitiesView({
         >
           Places
         </h2>
-        <button
-          type="button"
-          onClick={() => setForm({ open: true, place: null })}
-          className="btn btn-secondary btn-sm"
-        >
-          <Icon name="add" size={16} />
-          Saved place
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowGoogleImport(true)}
+            className="btn btn-secondary btn-sm"
+          >
+            Import from Google Maps
+          </button>
+          <button
+            type="button"
+            onClick={() => setForm({ open: true, place: null })}
+            className="btn btn-secondary btn-sm"
+          >
+            <Icon name="add" size={16} />
+            Saved place
+          </button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -389,6 +400,13 @@ export default function TripCitiesView({
         isOpen={form.open}
         place={form.place}
         onClose={() => setForm((prev) => ({ ...prev, open: false }))}
+      />
+
+      <GoogleMapsImportModal
+        tripId={tripId}
+        isOpen={showGoogleImport}
+        onClose={() => setShowGoogleImport(false)}
+        onImported={refreshAll}
       />
     </div>
   );

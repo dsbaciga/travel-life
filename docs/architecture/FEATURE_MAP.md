@@ -68,6 +68,8 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Auto-link photos to activities by capture time (review, then apply) | `photoAutoLink`, `services/_shared/photoActivityMatch`; all-trips backfill with no review: `src/scripts/backfillPhotoActivityLinks.ts` (run as `node dist/scripts/backfillPhotoActivityLinks.js [--dry-run]`) | `PhotoActivityAutoLinkModal` (opened from `trip-detail/TripPhotosTab`) |
 | Photo favorites and trip highlights | `photo` (`isFavorite`, `favoritesOnly`) | `FavoriteStarButton`, `trip-detail/TripHighlights`, `useTripEditAccess` |
 | Immich integration (filters, smart search, bulk link, album sync, export) | `immich`, `immichSync` | `ImmichBrowser`, `ImmichBulkImportDialog`, `ImmichAlbumPanel`, `ImmichSettings`, `useImmichThumbnail` |
+| Google Photos integration (per-user OAuth + PKCE, Picker API, local download import) | `googlePhotosAuth`, `googlePhotos`, `photo` (`importGooglePhotoFromFile`) | `GooglePhotosSettings`, `GooglePhotosBrowser`, `PhotoUpload` |
+| Google Maps integration (per-user API key, Map Tiles API proxy, Places/Geocoding, Routes API v2, Takeout & URL import) | `googleMapTiles`, `googleRoutes`, `geocoding`, `googleMapsImport`, `routing` | `GoogleMapsSettings`, `GoogleMapsImportModal`, `useMapTiles`, `AppTileLayer`, `TripCitiesView` |
 
 ## Sharing, people and accounts
 

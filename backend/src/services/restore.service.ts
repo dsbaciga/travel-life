@@ -343,6 +343,18 @@ export async function restoreFromBackup(
             ...(backupData.user.useCustomMapStyle !== undefined
               ? { useCustomMapStyle: backupData.user.useCustomMapStyle }
               : {}),
+            ...(backupData.user.mapProvider !== undefined
+              ? { mapProvider: backupData.user.mapProvider }
+              : {}),
+            ...(backupData.user.googleMapType !== undefined
+              ? { googleMapType: backupData.user.googleMapType }
+              : {}),
+            ...(backupData.user.geocodingProvider !== undefined
+              ? { geocodingProvider: backupData.user.geocodingProvider }
+              : {}),
+            ...(backupData.user.routingProvider !== undefined
+              ? { routingProvider: backupData.user.routingProvider }
+              : {}),
             ...(backupData.user.baseCurrency !== undefined
               ? { baseCurrency: backupData.user.baseCurrency }
               : {}),
@@ -723,6 +735,7 @@ export async function restoreFromBackup(
                   tripId: trip.id,
                   source: photoData.source,
                   immichAssetId: photoData.immichAssetId,
+                  googlePhotosId: photoData.googlePhotosId ?? null,
                   localPath: sanitizeStoredPath(
                     photoData.localPath,
                     userId,

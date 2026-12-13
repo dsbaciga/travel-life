@@ -44,6 +44,10 @@ function toProfile(
     tripTypes: prefs.tripTypes,
     dietaryPreferences: prefs.dietaryPreferences,
     useCustomMapStyle: prefs.useCustomMapStyle,
+    mapProvider: prefs.mapProvider,
+    googleMapType: prefs.googleMapType,
+    geocodingProvider: prefs.geocodingProvider,
+    routingProvider: prefs.routingProvider,
     baseCurrency: prefs.baseCurrency,
     measurementSystem: prefs.measurementSystem,
     createdAt: user.createdAt,
@@ -179,6 +183,66 @@ class UserService {
       // Return whether key is set, but not the actual key for security
       openrouteserviceApiKeySet: !!user.openrouteserviceApiKey,
     };
+  }
+
+  async getGoogleMapsSettings(userId: number) {
+    const [integrations, prefs] = await Promise.all([
+      getUserIntegrations(userId),
+      getUserPreferences(userId),
+    ]);
+
+    return {
+      apiKeySet: !!integrations.googleMapsApiKey,
+      mapProvider: prefs.mapProvider,
+      googleMapType: prefs.googleMapType,
+      geocodingProvider: prefs.geocodingProvider,
+      routingProvider: prefs.routingProvider,
+    };
+  }
+
+  async updateGoogleMapsSettings(
+    userId: number,
+    data: {
+      apiKey?: string | null;
+      mapProvider?: string;
+      googleMapType?: string;
+      geocodingProvider?: string;
+      routingProvider?: string;
+    }
+  ) {
+    const current = await getUserIntegrations(userId);
+    let keyWillExist = !!current.googleMapsApiKey;
+
+    if (data.apiKey !== undefined) {
+      const normalized = data.apiKey ? data.apiKey.trim() : null;
+      keyWillExist = !!normalized;
+      await updateUserIntegrations(userId, {
+        googleMapsApiKey: normalized ? encryptSecret(normalized) : null,
+      });
+    }
+
+    const prefUpdate: UserPreferencesInput = {};
+    if (!keyWillExist) {
+      // Reset providers to open-source defaults whenever the API key is removed
+      prefUpdate.mapProvider = 'openstreetmap';
+      prefUpdate.geocodingProvider = 'nominatim';
+      prefUpdate.routingProvider = 'openrouteservice';
+    } else {
+      if (data.mapProvider !== undefined) prefUpdate.mapProvider = data.mapProvider;
+      if (data.googleMapType !== undefined) prefUpdate.googleMapType = data.googleMapType;
+      if (data.geocodingProvider !== undefined) prefUpdate.geocodingProvider = data.geocodingProvider;
+      if (data.routingProvider !== undefined) prefUpdate.routingProvider = data.routingProvider;
+    }
+
+    if (Object.keys(prefUpdate).length > 0) {
+      await updateUserPreferences(userId, prefUpdate);
+    }
+
+    return this.getGoogleMapsSettings(userId);
+  }
+
+  async clearGoogleMapsKey(userId: number) {
+    return this.updateGoogleMapsSettings(userId, { apiKey: null });
   }
 
   async updateLlmSettings(

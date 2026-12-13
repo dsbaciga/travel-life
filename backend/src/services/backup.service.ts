@@ -281,6 +281,7 @@ interface BackupPhoto {
   id: number;
   source: string;
   immichAssetId: string | null;
+  googlePhotosId: string | null;
   localPath: string | null;
   thumbnailPath: string | null;
   caption: string | null;
@@ -305,6 +306,7 @@ async function fetchPhotosInBatches(tripId: number): Promise<BackupPhoto[]> {
         id: true, // Needed for EntityLink lookup and album photo mapping
         source: true,
         immichAssetId: true,
+        googlePhotosId: true,
         localPath: true,
         thumbnailPath: true,
         caption: true,
@@ -824,6 +826,26 @@ export async function createBackup(userId: number): Promise<BackupData> {
       tripTypes: preferences.tripTypes as BackupData['user']['tripTypes'],
       dietaryPreferences: (preferences.dietaryPreferences as string[]) ?? [],
       useCustomMapStyle: preferences.useCustomMapStyle,
+      mapProvider:
+        preferences.mapProvider === 'google' || preferences.mapProvider === 'openstreetmap'
+          ? preferences.mapProvider
+          : undefined,
+      googleMapType:
+        preferences.googleMapType === 'roadmap' ||
+        preferences.googleMapType === 'satellite' ||
+        preferences.googleMapType === 'terrain' ||
+        preferences.googleMapType === 'hybrid'
+          ? preferences.googleMapType
+          : undefined,
+      geocodingProvider:
+        preferences.geocodingProvider === 'google' || preferences.geocodingProvider === 'nominatim'
+          ? preferences.geocodingProvider
+          : undefined,
+      routingProvider:
+        preferences.routingProvider === 'google' ||
+        preferences.routingProvider === 'openrouteservice'
+          ? preferences.routingProvider
+          : undefined,
       baseCurrency: preferences.baseCurrency,
       measurementSystem:
         preferences.measurementSystem === 'imperial' || preferences.measurementSystem === 'metric'

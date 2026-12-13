@@ -5,6 +5,9 @@ import config from '../config';
 import { AppError } from '../errors/errors';
 import prisma from '../config/database';
 import { RouteStep, isAxiosError } from '../types/prisma-helpers';
+import { decryptSecret } from '../security/encryption';
+import { findUserIntegrations, findUserPreferences } from './_shared/userSettings';
+import { calculateGoogleRoute } from './googleRoutes.service';
 
 function toJsonValue(geometry: number[][] | undefined): Prisma.InputJsonValue | typeof Prisma.JsonNull {
   if (!geometry) return Prisma.JsonNull;
@@ -82,26 +85,64 @@ class RoutingService {
     return !!this.API_KEY && this.API_KEY.trim().length > 0;
   }
 
+  /** True when routing is configured either globally (ORS) or for this user (Google Routes or ORS). */
+  async hasRoutingConfiguredForUser(userId?: number): Promise<boolean> {
+    if (this.hasApiKey()) return true;
+    if (!userId) return false;
+    try {
+      const [prefs, integrations] = await Promise.all([
+        findUserPreferences(userId),
+        findUserIntegrations(userId),
+      ]);
+      if (prefs?.routingProvider === 'google' && decryptSecret(integrations?.googleMapsApiKey)) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
   /**
-   * Calculate route distance and duration between two points
-   * Falls back to Haversine formula if routing service is unavailable
+   * Calculate route distance and duration between two points.
+   * Uses Google Routes v2 when enabled for `userId`, otherwise OpenRouteService,
+   * and falls back to Haversine formula if routing services are unavailable.
    */
   async calculateRoute(
     from: RouteCoordinates,
     to: RouteCoordinates,
-    profile: 'driving-car' | 'cycling-regular' | 'foot-walking' = 'driving-car'
+    profile: 'driving-car' | 'cycling-regular' | 'foot-walking' = 'driving-car',
+    userId?: number
   ): Promise<RouteResult> {
     if (process.env.NODE_ENV === 'development') {
       console.log(`[Routing Service] calculateRoute called: profile=${profile}, from=(${from.latitude}, ${from.longitude}), to=(${to.latitude}, ${to.longitude})`);
     }
 
-    // Check cache first
-    const cached = await this.getCachedRoute(from, to, profile);
+    // Determine whether this user has opted into Google Routes
+    let googleApiKey: string | null = null;
+    if (userId) {
+      try {
+        const [prefs, integrations] = await Promise.all([
+          findUserPreferences(userId),
+          findUserIntegrations(userId),
+        ]);
+        if (prefs?.routingProvider === 'google') {
+          googleApiKey = decryptSecret(integrations?.googleMapsApiKey);
+        }
+      } catch {
+        // Non-fatal: continue with default OpenRouteService
+      }
+    }
+
+    const preferredProvider: 'google' | 'openrouteservice' = googleApiKey ? 'google' : 'openrouteservice';
+
+    // Check cache first for the active provider
+    const cached = await this.getCachedRoute(from, to, profile, preferredProvider);
     if (cached) {
       const geometry = cached.routeGeometry;
       const hasGeometry = geometry && Array.isArray(geometry) && geometry.length > 0;
       if (process.env.NODE_ENV === 'development') {
-        console.log(`[Routing Service] Using cached route (hasGeometry: ${hasGeometry}, points: ${hasGeometry ? geometry.length : 0})`);
+        console.log(`[Routing Service] Using cached route (provider=${preferredProvider}, hasGeometry: ${hasGeometry}, points: ${hasGeometry ? geometry.length : 0})`);
       }
       return {
         distance: cached.distance,
@@ -110,6 +151,25 @@ class RoutingService {
         source: 'route',
         geometry: cached.routeGeometry ?? undefined,
       };
+    }
+
+    // Try Google Routes API v2 first when enabled for this user
+    if (googleApiKey) {
+      try {
+        const routeData = await calculateGoogleRoute(googleApiKey, from, to, profile);
+        await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'google');
+        return {
+          distance: routeData.distance,
+          duration: routeData.duration,
+          haversineDistance: this.calculateHaversineDistance(from, to),
+          source: 'route',
+          geometry: routeData.geometry,
+        };
+      } catch (error: unknown) {
+        console.warn(
+          `[Routing Service] Google Routes API call failed: ${error instanceof Error ? error.message : String(error)}. Falling back to OpenRouteService/Haversine.`
+        );
+      }
     }
 
     // Try to fetch from OpenRouteService
@@ -126,7 +186,7 @@ class RoutingService {
         }
 
         // Cache the result
-        await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry);
+        await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'openrouteservice');
 
         return {
           distance: routeData.distance,
@@ -323,7 +383,8 @@ class RoutingService {
   private async getCachedRoute(
     from: RouteCoordinates,
     to: RouteCoordinates,
-    profile: string
+    profile: string,
+    provider: 'openrouteservice' | 'google' = 'openrouteservice'
   ): Promise<RouteCacheEntry | null> {
     // Find routes within a small tolerance (0.001 degrees ~ 100 meters)
     const tolerance = 0.001;
@@ -334,6 +395,7 @@ class RoutingService {
       const cached = await prisma.routeCache.findFirst({
         where: {
           profile,
+          provider,
           fromLat: {
             gte: from.latitude - tolerance,
             lte: from.latitude + tolerance,
@@ -391,17 +453,19 @@ class RoutingService {
     distance: number,
     duration: number,
     profile: string,
-    geometry?: number[][]
+    geometry?: number[][],
+    provider: 'openrouteservice' | 'google' = 'openrouteservice'
   ): Promise<void> {
     try {
       await prisma.routeCache.upsert({
         where: {
-          route_cache_coords_profile_unique: {
+          route_cache_coords_profile_provider_unique: {
             fromLat: from.latitude,
             fromLon: from.longitude,
             toLat: to.latitude,
             toLon: to.longitude,
             profile,
+            provider,
           },
         },
         update: {
@@ -417,6 +481,7 @@ class RoutingService {
           distance,
           duration,
           profile,
+          provider,
           routeGeometry: toJsonValue(geometry),
         },
       });

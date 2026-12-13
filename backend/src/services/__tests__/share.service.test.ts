@@ -695,7 +695,10 @@ describe('ShareService.getPublicTrip — sensitive field exclusion', () => {
     const args = mockPrismaClient.trip.findFirst.mock.calls[0][0] as {
       select: { photos: { where: Record<string, unknown> } };
     };
-    expect(args.select.photos.where).toEqual({ source: 'local', mediaType: 'image' });
+    expect(args.select.photos.where).toEqual({
+      source: { in: ['local', 'google_photos'] },
+      mediaType: 'image',
+    });
   });
 });
 
@@ -769,7 +772,7 @@ describe('ShareService.getPublicPhotoFilePath', () => {
     };
     expect(args.where).toEqual({
       id: 61,
-      source: 'local',
+      source: { in: ['local', 'google_photos'] },
       mediaType: 'image',
       trip: { shareToken: VALID_TOKEN, shareEnabled: true },
     });

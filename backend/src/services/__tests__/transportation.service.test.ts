@@ -752,7 +752,8 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.objectContaining({ latitude: 37.7749, longitude: -122.4194 }),
         expect.objectContaining({ latitude: 34.0522, longitude: -118.2437 }),
-        'driving-car'
+        'driving-car',
+        userId
       );
       expect(result[0].route).toBeDefined();
       expect(result[0].calculatedDistance).toBe(615.5);
@@ -804,7 +805,8 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(Object),
-        'cycling-regular'
+        'cycling-regular',
+        userId
       );
     });
 
@@ -853,7 +855,8 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(Object),
-        'foot-walking'
+        'foot-walking',
+        userId
       );
     });
   });

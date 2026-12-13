@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional Google Photos integration.** Connect your own Google Cloud OAuth credentials in Settings → Integrations, pick photos in the Google Photos Picker from any trip's photo uploader, and save permanent local copies (with EXIF metadata, thumbnails, and per-trip deduplication) so they stay available offline.
+- **Optional Google Maps integration.** Add your own Google Maps API key in Settings → Integrations (stored encrypted on the server and never sent to the browser) and independently enable Google Maps for interactive map tiles (Roadmap, Satellite, Terrain, Hybrid, plus dark mode), place search and geocoding (Places API New + Geocoding API), and driving/cycling/walking routes (Routes API v2) with automatic fallback to OpenStreetMap, Nominatim and OpenRouteService.
+- **Import places from Google Maps.** Upload Google Takeout `Saved Places.json` or saved list `.csv` files (with preview and duplicate detection) or paste a Google Maps / `maps.app.goo.gl` link directly from a trip's Places view.
+
 ### Changed
 
 - **Saving a place starts with the map search.** The name now sits below the map, and picking a search result or a spot on the map fills it in. You can still change it. Pressing Enter in the search box no longer tries to save the place.

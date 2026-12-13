@@ -15,10 +15,12 @@ const userOrIpKey = (req: Request): string => {
 };
 
 /**
- * Image bytes proxied from Immich (`GET /api/immich/assets/:id/thumbnail|original`). A photo grid
- * asks for one per photo, so a single page can make hundreds of these requests.
+ * Proxied image/tile bytes (Immich assets, Google Map tiles, Google Photos Picker previews).
+ * A photo grid or panning map asks for dozens of these in parallel, so they use the
+ * dedicated `mediaRateLimiter` instead of the general 100/min API limiter.
  */
-const MEDIA_PATH = /^\/api\/immich\/assets\/[^/]+\/(thumbnail|original)(\?|$)/;
+const MEDIA_PATH =
+  /^\/api\/(?:immich\/assets\/[^/]+\/(?:thumbnail|original)|google-maps\/tiles\/[^/]+\/[^/]+\/\d+\/\d+\/\d+|google-photos\/picker\/preview)(\?|$)/;
 
 export const isMediaRequest = (req: Pick<Request, 'method' | 'originalUrl'>): boolean =>
   (req.method === 'GET' || req.method === 'HEAD') && MEDIA_PATH.test(req.originalUrl);

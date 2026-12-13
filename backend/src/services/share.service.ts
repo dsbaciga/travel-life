@@ -377,7 +377,7 @@ class ShareService {
           orderBy: [{ date: 'asc' }, { id: 'asc' }],
         },
         photos: {
-          where: { source: 'local', mediaType: 'image' },
+          where: { source: { in: ['local', 'google_photos'] }, mediaType: 'image' },
           select: {
             id: true,
             caption: true,
@@ -547,7 +547,12 @@ class ShareService {
         endDate: true,
         coverPhoto: { select: { id: true, source: true, mediaType: true, localPath: true } },
         photos: {
-          where: { source: 'local', mediaType: 'image', isFavorite: true, localPath: { not: null } },
+          where: {
+            source: { in: ['local', 'google_photos'] },
+            mediaType: 'image',
+            isFavorite: true,
+            localPath: { not: null },
+          },
           select: { id: true },
           orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
           take: 1,
@@ -557,8 +562,9 @@ class ShareService {
     if (!trip) return null;
 
     const cover = trip.coverPhoto;
+    const isLocalStored = (source: string) => source === 'local' || source === 'google_photos';
     const coverId =
-      cover && cover.source === 'local' && cover.mediaType === 'image' && cover.localPath
+      cover && isLocalStored(cover.source) && cover.mediaType === 'image' && cover.localPath
         ? cover.id
         : (trip.photos[0]?.id ?? null);
     const origin = appOrigin();
@@ -573,9 +579,9 @@ class ShareService {
   }
 
   /**
-   * Resolve the absolute filesystem path for a LOCAL photo belonging to the
+   * Resolve the absolute filesystem path for a locally stored photo belonging to the
    * shared trip. 404s if the token is invalid/disabled, the photo does not
-   * belong to that trip, or the photo is not a local file. Path traversal is
+   * belong to that trip, or the photo is not stored locally. Path traversal is
    * prevented by confining the resolved path to the uploads directory.
    */
   async getPublicPhotoFilePath(
@@ -586,7 +592,7 @@ class ShareService {
     const photo = await prisma.photo.findFirst({
       where: {
         id: photoId,
-        source: 'local',
+        source: { in: ['local', 'google_photos'] },
         mediaType: 'image',
         trip: { shareToken: token, shareEnabled: true },
       },

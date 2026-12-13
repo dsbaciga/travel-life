@@ -441,6 +441,149 @@ class PhotoService {
     }
   }
 
+  /**
+   * Process a media file downloaded from Google Photos Picker and store it locally
+   * alongside user uploads so it remains permanently available offline and in backups.
+   */
+  async importGooglePhotoFromFile(
+    userId: number,
+    tempFilePath: string,
+    data: {
+      tripId: number;
+      googlePhotosId: string;
+      caption?: string | null;
+      locationId?: number | null;
+      takenAt?: string | null;
+    }
+  ) {
+    let movedFilepath: string | null = null;
+    let thumbnailPathUrl: string | null = null;
+    try {
+      await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
+
+      if (data.locationId) {
+        await verifyEntityInTrip('location', data.locationId, data.tripId);
+      }
+
+      const validation = await validateFileContent(tempFilePath);
+      if (!validation.valid) {
+        throw new AppError(
+          `Unsupported file format from Google Photos.${validation.mime ? ` Detected: ${validation.mime}` : ''}`,
+          400
+        );
+      }
+
+      await ensureUploadDirs();
+
+      const isVideo = validation.isVideo;
+      const mediaType = isVideo ? MediaType.VIDEO : MediaType.IMAGE;
+      const ext = `.${validation.ext}`;
+      const filename = `${crypto.randomUUID()}${ext}`;
+      const uploadDir = isVideo ? VIDEO_DIR : UPLOAD_DIR;
+      const filepath = path.join(uploadDir, filename);
+      const localPathUrl = isVideo ? `/uploads/videos/${filename}` : `/uploads/photos/${filename}`;
+
+      await fs.rename(tempFilePath, filepath);
+      movedFilepath = filepath;
+
+      let latitude: number | null = null;
+      let longitude: number | null = null;
+      let takenAt: Date | null = data.takenAt ? new Date(data.takenAt) : null;
+      if (takenAt && Number.isNaN(takenAt.getTime())) {
+        takenAt = null;
+      }
+      let videoDuration: number | null = null;
+
+      if (isVideo) {
+        videoDuration = await getVideoDuration(filepath);
+        if (videoDuration !== null && videoDuration > MAX_VIDEO_DURATION_SECONDS) {
+          throw new AppError(
+            `That video is ${Math.round(videoDuration / 60)} minutes long. The limit is 1 hour.`,
+            400
+          );
+        }
+
+        const thumbnailFilename = `thumb-${filename.replace(ext, '.jpg')}`;
+        const thumbnailPath = path.join(THUMBNAIL_DIR, thumbnailFilename);
+        const success = await generateVideoThumbnail(filepath, thumbnailPath);
+        if (success) {
+          thumbnailPathUrl = `/uploads/thumbnails/${thumbnailFilename}`;
+        }
+      } else {
+        // Extract EXIF GPS & capture time before thumbnailing
+        try {
+          const exifr = (await import('exifr')).default;
+          const exifData = await exifr.parse(filepath, {
+            pick: ['GPSLatitude', 'GPSLongitude', 'DateTimeOriginal', 'CreateDate'],
+          });
+          if (exifData) {
+            if (typeof exifData.latitude === 'number' && Number.isFinite(exifData.latitude)) {
+              latitude = exifData.latitude;
+            }
+            if (typeof exifData.longitude === 'number' && Number.isFinite(exifData.longitude)) {
+              longitude = exifData.longitude;
+            }
+            const exifDate = exifData.DateTimeOriginal || exifData.CreateDate;
+            if (exifDate) {
+              const parsed = new Date(exifDate);
+              if (!Number.isNaN(parsed.getTime())) {
+                takenAt = parsed;
+              }
+            }
+          }
+        } catch {
+          // Non-fatal: continue with Google's createTime fallback
+        }
+
+        const isDng = validation.mime === 'image/x-adobe-dng';
+        if (!isDng) {
+          const thumbnailFilename = `thumb-${filename.replace(ext, '.jpg')}`;
+          const thumbnailPath = path.join(THUMBNAIL_DIR, thumbnailFilename);
+          await sharp(filepath)
+            .rotate()
+            .resize(400, 400, { fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 80 })
+            .toFile(thumbnailPath);
+          thumbnailPathUrl = `/uploads/thumbnails/${thumbnailFilename}`;
+        }
+      }
+
+      const photo = await prisma.photo.create({
+        data: {
+          tripId: data.tripId,
+          source: PhotoSource.GOOGLE_PHOTOS,
+          mediaType,
+          googlePhotosId: data.googlePhotosId,
+          localPath: localPathUrl,
+          thumbnailPath: thumbnailPathUrl,
+          duration: videoDuration,
+          caption: data.caption || null,
+          takenAt,
+          latitude,
+          longitude,
+          locationId: data.locationId || null,
+        },
+        include: { location: { select: locationBriefSelect } },
+      });
+
+      return convertDecimals(photo);
+    } catch (error) {
+      if (movedFilepath) {
+        try {
+          await fs.unlink(movedFilepath);
+        } catch {
+          /* ignore cleanup errors */
+        }
+      } else {
+        await cleanupTempFile(tempFilePath);
+      }
+      if (thumbnailPathUrl) {
+        await unlinkStoredUpload(thumbnailPathUrl, 'thumbnail');
+      }
+      throw error;
+    }
+  }
+
   async linkImmichPhoto(userId: number, data: LinkImmichPhotoInput) {
     // Verify user has edit permission on the trip
     await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
@@ -1025,7 +1168,10 @@ class PhotoService {
 
     // Delete local files if they exist. Both paths are containment-checked
     // against the uploads root before unlinking.
-    if (verifiedPhoto.source === PhotoSource.LOCAL && verifiedPhoto.localPath) {
+    if (
+      (verifiedPhoto.source === PhotoSource.LOCAL || verifiedPhoto.source === PhotoSource.GOOGLE_PHOTOS) &&
+      verifiedPhoto.localPath
+    ) {
       await unlinkStoredUpload(verifiedPhoto.localPath, 'photo file');
 
       if (verifiedPhoto.thumbnailPath) {

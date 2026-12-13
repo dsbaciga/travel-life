@@ -214,7 +214,7 @@ class TransportationService {
     });
 
     // Calculate route distance asynchronously (don't block the response)
-    this.calculateAndStoreRouteDistance(transportation.id).catch(err =>
+    this.calculateAndStoreRouteDistance(transportation.id, userId).catch(err =>
       console.error('Background route calculation failed:', err)
     );
 
@@ -240,7 +240,7 @@ class TransportationService {
       orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'asc' }],
     });
 
-    return await this.enhanceTransportations(transportations);
+    return await this.enhanceTransportations(transportations, userId);
   }
 
   async getAllTransportation(
@@ -287,13 +287,16 @@ class TransportationService {
       prisma.transportation.count({ where: whereClause }),
     ]);
 
-    const data = await this.enhanceTransportations(transportations);
+    const data = await this.enhanceTransportations(transportations, userId);
     const totalPages = Math.ceil(total / limit);
 
     return { data, total, page, limit, totalPages };
   }
 
-  private async enhanceTransportations(transportations: TransportationWithRelations[]): Promise<TransportationFrontend[]> {
+  private async enhanceTransportations(
+    transportations: TransportationWithRelations[],
+    userId?: number
+  ): Promise<TransportationFrontend[]> {
     // Enhance with computed fields and map to frontend format
     const now = new Date();
     let enhancedTransportations: TransportationFrontend[];
@@ -346,7 +349,8 @@ class TransportationService {
                 latitude: Number(t.endLocation.latitude),
                 longitude: Number(t.endLocation.longitude),
               },
-              profile
+              profile,
+              userId
             );
 
             if (route.geometry) {
@@ -531,7 +535,7 @@ class TransportationService {
       data.fromLocationId !== undefined ||
       data.toLocationId !== undefined
     ) {
-      this.calculateAndStoreRouteDistance(transportationId).catch(err =>
+      this.calculateAndStoreRouteDistance(transportationId, userId).catch(err =>
         console.error('Background route calculation failed:', err)
       );
     }
@@ -544,7 +548,8 @@ class TransportationService {
    * Updates the database with the calculated values
    */
   private async calculateAndStoreRouteDistance(
-    transportationId: number
+    transportationId: number,
+    userId?: number
   ): Promise<void> {
     // Get the transportation with location data
     const transportation = await prisma.transportation.findUnique({
@@ -599,7 +604,7 @@ class TransportationService {
 
     try {
       // Calculate route (will fallback to Haversine if API unavailable)
-      const route = await routingService.calculateRoute(from, to, profile);
+      const route = await routingService.calculateRoute(from, to, profile, userId);
 
       // Update the transportation with calculated values
       await prisma.transportation.update({
@@ -636,7 +641,7 @@ class TransportationService {
 
     let count = 0;
     for (const t of transportations) {
-      await this.calculateAndStoreRouteDistance(t.id);
+      await this.calculateAndStoreRouteDistance(t.id, userId);
       count++;
     }
 

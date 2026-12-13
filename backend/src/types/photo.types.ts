@@ -11,6 +11,7 @@ import {
 export const PhotoSource = {
   LOCAL: 'local',
   IMMICH: 'immich',
+  GOOGLE_PHOTOS: 'google_photos',
 } as const;
 
 export type PhotoSourceType = typeof PhotoSource[keyof typeof PhotoSource];
@@ -28,6 +29,7 @@ export interface Photo {
   source: PhotoSourceType;
   mediaType: MediaTypeType;
   immichAssetId: string | null;
+  googlePhotosId: string | null;
   localPath: string | null;
   thumbnailPath: string | null;
   duration: number | null; // Video duration in seconds

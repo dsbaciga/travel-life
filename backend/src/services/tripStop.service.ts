@@ -130,7 +130,7 @@ class TripStopService {
       longitude: Number(r.longitude),
     }));
     const pairs = stops.slice(1).map((to, i) => ({ from: stops[i], to }));
-    const canRoute = routingService.hasApiKey();
+    const canRoute = await routingService.hasRoutingConfiguredForUser(userId);
 
     const legs = await mapWithConcurrency<{ from: StopPoint; to: StopPoint }, TripStopLeg>(
       pairs,
@@ -146,7 +146,7 @@ class TripStopService {
           return straightLineLeg(from, to, km);
         }
         try {
-          const route = await routingService.calculateRoute(from, to, profile);
+          const route = await routingService.calculateRoute(from, to, profile, userId);
           if (route.source !== 'route') return straightLineLeg(from, to, km);
           return {
             fromStopId: from.id,

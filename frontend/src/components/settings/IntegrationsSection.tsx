@@ -4,11 +4,13 @@ import LoadingSpinner from "../LoadingSpinner";
 import { SettingsPanelCollapsibleContext } from "./settingsPanelContext";
 
 const ImmichSettings = lazy(() => import("../ImmichSettings"));
+const GooglePhotosSettings = lazy(() => import("../GooglePhotosSettings"));
 const WeatherSettings = lazy(() => import("../WeatherSettings"));
 const AviationstackSettings = lazy(() => import("../AviationstackSettings"));
 const OpenRouteServiceSettings = lazy(
   () => import("../OpenRouteServiceSettings")
 );
+const GoogleMapsSettings = lazy(() => import("../GoogleMapsSettings"));
 const MapsAppSettings = lazy(() => import("../MapsAppSettings"));
 const LlmSettings = lazy(() => import("../LlmSettings"));
 const LinkIngestSettings = lazy(() => import("../LinkIngestSettings"));
@@ -36,6 +38,9 @@ export default function IntegrationsSection() {
           {/* Immich Integration */}
           <ImmichSettings />
 
+          {/* Google Photos Integration */}
+          <GooglePhotosSettings />
+
           {/* Weather Settings */}
           <WeatherSettings />
 
@@ -44,6 +49,9 @@ export default function IntegrationsSection() {
 
           {/* OpenRouteService Settings */}
           <OpenRouteServiceSettings />
+
+          {/* Google Maps Integration */}
+          <GoogleMapsSettings />
 
           {/* Directions & Maps (preferred external maps app) */}
           <MapsAppSettings />

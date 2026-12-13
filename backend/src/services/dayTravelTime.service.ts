@@ -61,7 +61,7 @@ function estimate(from: LatLng, to: LatLng, mode: 'walk' | 'drive', km: number):
   };
 }
 
-async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean): Promise<TravelTimeResult> {
+async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean, userId: number): Promise<TravelTimeResult> {
   const km = haversineMeters(from, to) / 1000;
   const mode = km <= WALK_MAX_KM ? 'walk' : 'drive';
   if (km < SAME_PLACE_KM) return { mode: 'walk', distanceKm: km, durationMinutes: 0, source: 'route' };
@@ -70,7 +70,7 @@ async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean): Promise
   if (!canRoute) return estimate(from, to, mode, km);
   try {
     const route = await withRoutingSlot(() =>
-      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car')
+      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car', userId)
     );
     if (route.source !== 'route') return estimate(from, to, mode, km);
     return { mode, distanceKm: route.distance, durationMinutes: route.duration, source: 'route' };
@@ -82,15 +82,15 @@ async function timeOnePair(from: LatLng, to: LatLng, canRoute: boolean): Promise
 class DayTravelTimeService {
   /**
    * Travel time for a small batch of coordinate pairs (view access). Routes come from the shared
-   * RoutingService, so its 30-day cache is used before any OpenRouteService call. A pair that
+   * RoutingService, so its 30-day cache is used before any OpenRouteService or Google Routes call. A pair that
    * cannot be routed falls back to a straight-line estimate (`source: 'estimate'`); one bad pair
    * never fails the batch.
    */
   async getTravelTimes(userId: number, tripId: number, body: TravelTimesBody): Promise<{ results: TravelTimeResult[] }> {
     await verifyTripAccessWithPermission(userId, tripId, 'view');
-    const canRoute = routingService.hasApiKey();
+    const canRoute = await routingService.hasRoutingConfiguredForUser(userId);
     const results = await mapWithConcurrency(body.pairs, CONCURRENCY, ({ from, to }) =>
-      timeOnePair(from, to, canRoute)
+      timeOnePair(from, to, canRoute, userId)
     );
     return { results };
   }

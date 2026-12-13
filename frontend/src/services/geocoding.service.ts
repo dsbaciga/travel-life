@@ -1,7 +1,10 @@
 import axios from 'axios';
+import apiAxios from '../lib/axios';
+import { getAccessToken } from '../lib/tokenManager';
+import type { NormalizedGeocodeResult } from '../types/googleMaps';
 
 export type GeocodingResult = {
-  place_id: number;
+  place_id: number | string;
   display_name: string;
   lat: string;
   lon: string;
@@ -46,6 +49,26 @@ export function cityFromGeocode(result: GeocodingResult | null | undefined): str
   return city || undefined;
 }
 
+function toLegacyResult(item: NormalizedGeocodeResult): GeocodingResult {
+  return {
+    place_id: item.placeId,
+    display_name: item.displayName,
+    lat: String(item.latitude),
+    lon: String(item.longitude),
+    address: item.address
+      ? {
+          road: item.address.road,
+          city: item.address.city,
+          state: item.address.state,
+          country: item.address.country,
+          country_code: item.address.countryCode?.toLowerCase(),
+          postcode: item.address.postcode,
+        }
+      : undefined,
+    type: item.categoryHint,
+  };
+}
+
 class GeocodingService {
   private baseUrl = 'https://nominatim.openstreetmap.org';
 
@@ -54,7 +77,24 @@ class GeocodingService {
       return [];
     }
 
-    const response = await axios.get(`${this.baseUrl}/search`, {
+    if (getAccessToken()) {
+      try {
+        const response = await apiAxios.get<{
+          results: NormalizedGeocodeResult[];
+          provider: 'nominatim' | 'google';
+          fallbackUsed: boolean;
+        }>('/geocoding/search', {
+          params: { q: query.trim(), limit: 5 },
+        });
+        if (Array.isArray(response.data?.results)) {
+          return response.data.results.map(toLegacyResult);
+        }
+      } catch {
+        // Fall back to direct public Nominatim
+      }
+    }
+
+    const response = await axios.get<GeocodingResult[]>(`${this.baseUrl}/search`, {
       params: {
         q: query,
         format: 'json',
@@ -67,8 +107,25 @@ class GeocodingService {
   }
 
   async reverseGeocode(lat: number, lon: number): Promise<GeocodingResult | null> {
+    if (getAccessToken()) {
+      try {
+        const response = await apiAxios.get<{
+          result: NormalizedGeocodeResult | null;
+          provider: 'nominatim' | 'google';
+          fallbackUsed: boolean;
+        }>('/geocoding/reverse', {
+          params: { lat, lon },
+        });
+        if (response.data?.result) {
+          return toLegacyResult(response.data.result);
+        }
+      } catch {
+        // Fall back to direct public Nominatim
+      }
+    }
+
     try {
-      const response = await axios.get(`${this.baseUrl}/reverse`, {
+      const response = await axios.get<GeocodingResult>(`${this.baseUrl}/reverse`, {
         params: {
           lat,
           lon,

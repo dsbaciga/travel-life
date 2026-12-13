@@ -53,6 +53,11 @@ export interface AuthResponse {
     timezone: string | null;
     /** 'imperial' | 'metric', or null when the user never chose (the client applies its default). */
     measurementSystem: string | null;
+    useCustomMapStyle?: boolean;
+    mapProvider?: string;
+    googleMapType?: string;
+    geocodingProvider?: string;
+    routingProvider?: string;
   };
   accessToken: string;
   refreshToken: string;
