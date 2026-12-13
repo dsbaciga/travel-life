@@ -56,7 +56,9 @@ import CurrencySelect from '../CurrencySelect';
 import PlacePicker from '../PlacePicker';
 import Icon from '../ui/Icon';
 import { OpeningHoursNote } from './ChronicleHoursChip';
+import { AfterSunsetNote } from './ChronicleDaylightLine';
 import type { ActivityOpeningCheck } from '../../types/openingCheck';
+import type { AfterSunsetWarning } from '../../utils/chronicleDaylight';
 import MarkdownRenderer from '../MarkdownRenderer';
 import StarRating from '../ui/StarRating';
 import EmptyState from '../EmptyState';
@@ -113,6 +115,7 @@ interface ChronicleInspectorProps {
   headingLevel?: 2 | 3 | 4;
   /** What the place's opening hours say about this visit, shown as a note while not editing. */
   openingCheck?: ActivityOpeningCheck | null;
+  afterSunsetWarning?: AfterSunsetWarning | null;
 }
 
 /** Validation messages by form field, shown next to the field. */
@@ -337,6 +340,7 @@ function InspectorBody({
   headingRef,
   headingLevel = 2,
   openingCheck,
+  afterSunsetWarning,
 }: Omit<ChronicleInspectorProps, 'block' | 'onDirtyChange' | 'onRevertSelection' | 'focusToken'> & {
   block: ChronicleBlock;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -890,6 +894,7 @@ function InspectorBody({
       </div>
 
       {!isEditing && <OpeningHoursNote check={openingCheck} />}
+      {!isEditing && <AfterSunsetNote warning={afterSunsetWarning} />}
 
       {block.entityType === 'transportation' && block.flightTracking && (
         <InspectorFlightStatus tripId={tripId} flightTracking={block.flightTracking} />

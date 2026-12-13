@@ -31,6 +31,13 @@ export const companionController = {
     res.json({ status: 'success', data: companion });
   }),
 
+  getCompanionDossier: asyncHandler(async (req: Request, res: Response) => {
+    const userId = requireUserId(req);
+    const companionId = parseId(req.params.id);
+    const dossier = await companionService.getCompanionDossier(userId, companionId);
+    res.json({ status: 'success', data: dossier });
+  }),
+
   updateCompanion: asyncHandler(async (req: Request, res: Response) => {
     const userId = requireUserId(req);
     const companionId = parseId(req.params.id);

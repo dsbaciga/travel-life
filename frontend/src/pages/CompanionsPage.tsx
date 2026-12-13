@@ -498,7 +498,12 @@ export default function CompanionsPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <h3 className="font-display font-semibold text-base text-charcoal dark:text-white break-words [overflow-wrap:anywhere] sm:truncate">
-                              {companion.name}
+                              <Link
+                                to={`/companions/${companion.id}`}
+                                className="focus-ring rounded hover:text-primary-600 hover:underline dark:hover:text-gold"
+                              >
+                                {companion.name}
+                              </Link>
                             </h3>
                             {companion.isMyself && (
                               <span className="text-xs bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold px-2 py-0.5 rounded-full flex-shrink-0">
@@ -601,6 +606,12 @@ export default function CompanionsPage() {
                         <Icon name="add" size={16} />
                         Add to trip
                       </button>
+                      <Link
+                        to={`/companions/${companion.id}`}
+                        className="btn btn-secondary btn-sm flex-1 justify-center"
+                      >
+                        View dossier
+                      </Link>
                       <button
                         onClick={() => startEdit(companion)}
                         aria-label={`Edit ${companion.name}`}

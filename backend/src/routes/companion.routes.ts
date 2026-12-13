@@ -72,6 +72,34 @@ router.get('/', companionController.getCompanionsByUser);
 
 /**
  * @openapi
+ * /api/companions/{id}/dossier:
+ *   get:
+ *     summary: Get the read-only travel dossier for a companion
+ *     description: Aggregates shared trips, mapped places, top-rated places, favorite meals, and recent photos with the specified companion.
+ *     tags: [Companions]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The companion ID
+ *     responses:
+ *       200:
+ *         description: Companion dossier details
+ *       400:
+ *         description: Invalid companion ID
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: Companion not found
+ */
+router.get('/:id/dossier', companionController.getCompanionDossier);
+
+/**
+ * @openapi
  * /api/companions/{id}:
  *   get:
  *     summary: Get a companion by ID

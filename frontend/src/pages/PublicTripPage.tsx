@@ -30,6 +30,8 @@ import { stayRowTitle, transportRowTitle, UNTITLED_JOURNAL_ENTRY } from '../util
 import { titleCase } from '../utils/agendaPoints';
 import { OTHER_CITY_LABEL } from '../utils/tripCities';
 import { countryNameFromCode } from '../utils/countryDisplay';
+import RouteReplayPlayer from '../components/map/RouteReplayPlayer';
+import { buildPublicReplayKeyframes } from '../utils/routeReplay';
 
 // ---------------------------------------------------------------------------
 // Date helpers.
@@ -382,12 +384,14 @@ function EventCard({ event }: { event: ItineraryEvent }) {
 }
 
 function TripMap({ trip }: { trip: PublicTrip }) {
+  const [replayOpen, setReplayOpen] = useState(false);
   const points = trip.locations.filter(
     (location) =>
       location.latitude !== null &&
       location.longitude !== null &&
       !location.excludeFromMap
   );
+  const replayKeyframes = useMemo(() => buildPublicReplayKeyframes(trip), [trip]);
 
   const bounds = useMemo(() => {
     if (points.length === 0) return null;
@@ -400,31 +404,58 @@ function TripMap({ trip }: { trip: PublicTrip }) {
 
   return (
     <section aria-label="Trip map" className="rounded-2xl overflow-hidden border border-primary-100 dark:border-dusk-700 shadow-sm">
-      <div className="h-[280px] sm:h-[360px] relative z-0">
-        <MapContainer
-          bounds={bounds}
-          scrollWheelZoom={false}
-          style={{ height: '100%', width: '100%' }}
-          className="z-0"
-        >
-          <AppTileLayer />
-          <MapUnmountGuard />
-          {points.map((location) => (
-            <Marker
-              key={location.id}
-              position={[location.latitude as number, location.longitude as number]}
-            >
-              <Popup>
-                <div className="text-sm">
-                  <strong>{location.name}</strong>
-                  {location.category && (
-                    <div className="text-xs text-gray-500">{location.category}</div>
-                  )}
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
+      {replayKeyframes.length >= 2 && (
+        <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-primary-100 dark:border-dusk-700 bg-white/90 dark:bg-navy-800/90">
+          <span className="text-xs font-medium text-slate dark:text-dusk-300">
+            {replayOpen
+              ? `Journey replay · ${replayKeyframes.length} stops`
+              : `${points.length} mapped ${points.length === 1 ? 'place' : 'places'}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setReplayOpen((open) => !open)}
+            className="btn-ghost-sm"
+          >
+            <Icon name={replayOpen ? 'map' : 'play'} size={15} />
+            {replayOpen ? 'Static map' : 'Replay journey'}
+          </button>
+        </div>
+      )}
+      <div className={`${replayOpen ? 'h-[340px] sm:h-[420px]' : 'h-[280px] sm:h-[360px]'} relative z-0`}>
+        {replayOpen && replayKeyframes.length >= 2 ? (
+          <RouteReplayPlayer
+            keyframes={replayKeyframes}
+            isPublic
+            autoPlay
+            heightClassName="h-full"
+            onClose={() => setReplayOpen(false)}
+          />
+        ) : (
+          <MapContainer
+            bounds={bounds}
+            scrollWheelZoom={false}
+            style={{ height: '100%', width: '100%' }}
+            className="z-0"
+          >
+            <AppTileLayer />
+            <MapUnmountGuard />
+            {points.map((location) => (
+              <Marker
+                key={location.id}
+                position={[location.latitude as number, location.longitude as number]}
+              >
+                <Popup>
+                  <div className="text-sm">
+                    <strong>{location.name}</strong>
+                    {location.category && (
+                      <div className="text-xs text-gray-500">{location.category}</div>
+                    )}
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+        )}
       </div>
     </section>
   );

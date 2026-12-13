@@ -11,6 +11,7 @@ import EmptyState from '../EmptyState';
 import Icon from '../ui/Icon';
 import ChronicleWeatherChip from './ChronicleWeatherChip';
 import type { WeatherDisplay } from '../../types/weather';
+import { checkAfterSunset } from '../../utils/chronicleDaylight';
 
 export interface ChronicleTripStreamProps {
   /** Every day of the trip, in order. */
@@ -191,6 +192,7 @@ function DaySection({
                 homeTimezone={homeTimezone}
                 overlapsWith={overlaps?.get(block.key)}
                 openingCheck={openingCheckFor?.(block)}
+                afterSunsetWarning={checkAfterSunset(block, weather, tripTimezone || block.timezone || 'UTC')}
                 onClick={() => onSelectBlock(day, block.key)}
                 inlineInspector={isSelectedDay && inlineInspectKey === block.key ? renderInspector(block) : undefined}
                 onCloseInline={onCloseInline}
