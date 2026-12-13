@@ -690,6 +690,49 @@ describe('RoutingService', () => {
       expect(String(mockAxios.post.mock.calls[2][0])).toContain('googleapis');
     });
 
+    it.each([
+      ['API_KEY_INVALID detail', { error: { status: 'INVALID_ARGUMENT', message: 'bad', details: [{ reason: 'API_KEY_INVALID' }] } }],
+      ['API_KEY_EXPIRED detail', { error: { status: 'INVALID_ARGUMENT', message: 'bad', details: [{ reason: 'API_KEY_EXPIRED' }] } }],
+      ['message only', { error: { message: 'API key not valid. Please pass a valid API key.' } }],
+    ])('treats a 400 with %s as key-wide and pauses Google', async (_name, body) => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) {
+          throw Object.assign(new Error('Request failed with status code 400'), {
+            isAxiosError: true,
+            response: { status: 400, data: body },
+          });
+        }
+        return orsOk;
+      }) as never);
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+
+      const googleCalls = mockAxios.post.mock.calls.filter((call) => String(call[0]).includes('googleapis'));
+      expect(googleCalls).toHaveLength(1);
+    });
+
+    it('keeps another 400 per-pair even with a JSON body', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      let googleCalls = 0;
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) {
+          googleCalls++;
+          throw Object.assign(new Error('Request failed with status code 400'), {
+            isAxiosError: true,
+            response: { status: 400, data: { error: { status: 'INVALID_ARGUMENT', message: 'Invalid location', details: [{ reason: 'OTHER' }] } } },
+          });
+        }
+        return orsOk;
+      }) as never);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+      expect(googleCalls).toBe(2);
+    });
+
     it('never logs the key', async () => {
       cacheRows({});
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);

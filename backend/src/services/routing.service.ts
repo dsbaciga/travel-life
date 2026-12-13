@@ -102,12 +102,29 @@ type RouteProvider = 'openrouteservice' | 'google';
 const GOOGLE_FAILURE_TTL_MS = 5 * 60 * 1000;
 const GOOGLE_FAILURE_MAX_ENTRIES = 500;
 
+const googleErrorBodySchema = z.object({
+  error: z.object({
+    message: z.string().optional(),
+    details: z.array(z.object({ reason: z.string().optional() }).passthrough()).optional(),
+  }).passthrough().optional(),
+}).passthrough();
+
+/** Google answers a bad or expired API key with HTTP 400, not 401 or 403. */
+function isGoogleKeyRejection(body: unknown): boolean {
+  const parsed = googleErrorBodySchema.safeParse(body);
+  if (!parsed.success) return false;
+  const error = parsed.data.error;
+  if (error?.details?.some((d) => d.reason === 'API_KEY_INVALID' || d.reason === 'API_KEY_EXPIRED')) return true;
+  return /api key (not valid|expired)/i.test(error?.message ?? '');
+}
+
 /** HTTP statuses that mean "this key or quota is broken", not "this pair can't be routed". */
 function isKeyWideGoogleFailure(error: unknown): boolean {
   if (error instanceof GoogleNoRouteError) return false;
   if (isAxiosError(error)) {
     const status = error.response?.status;
     if (status === undefined) return true; // timeout or network error
+    if (status === 400) return isGoogleKeyRejection(error.response?.data);
     return status === 401 || status === 403 || status === 429 || status >= 500;
   }
   return false;
