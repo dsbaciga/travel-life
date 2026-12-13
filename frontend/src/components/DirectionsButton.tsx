@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   buildMapsAppLinks,
   describeRoute,
@@ -25,6 +25,20 @@ interface DirectionsButtonProps {
   className?: string;
 }
 
+const VIEWPORT_MARGIN = 8;
+const MENU_GAP = 4;
+/** Height of the sticky top bar, which would cover a menu opened upward behind it. */
+const TOP_BAR_RESERVE = 72;
+/** Height of the fixed bottom tab bar plus a little breathing room; it is only shown below md. */
+const BOTTOM_TAB_BAR_RESERVE = 72;
+const MD_BREAKPOINT = 768;
+
+interface MenuPlacement {
+  /** Offset from the button's left edge, in px. */
+  left: number;
+  openUpward: boolean;
+}
+
 function NavigationIcon({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <Icon name="navigate" className={className} />
@@ -48,7 +62,10 @@ export default function DirectionsButton({
 }: DirectionsButtonProps) {
   const { preferredApp, platform } = useMapsPreferences();
   const [isOpen, setIsOpen] = useState(false);
+  const [placement, setPlacement] = useState<MenuPlacement>({ left: 0, openUpward: false });
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
   // Only treat the origin as real if it can actually be turned into a route
@@ -70,6 +87,35 @@ export default function DirectionsButton({
     if (resolved === null) return null;
     return resolved.kind === 'coords' ? resolved.label : resolved.query;
   }, [usableOrigin]);
+
+  // The button can sit anywhere along a row, so line the menu up with its left edge and then shift
+  // it to stay on screen. Measured before paint, and again if the screen turns or resizes.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+
+    const place = () => {
+      const container = containerRef.current;
+      const button = buttonRef.current;
+      const menu = menuRef.current;
+      if (!container || !button || !menu) return;
+
+      const containerLeft = container.getBoundingClientRect().left;
+      const anchor = button.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const maxLeft = viewportWidth - menu.offsetWidth - VIEWPORT_MARGIN;
+      const left = Math.max(VIEWPORT_MARGIN, Math.min(anchor.left, maxLeft));
+
+      const bottomReserve = window.innerWidth < MD_BREAKPOINT ? BOTTOM_TAB_BAR_RESERVE : VIEWPORT_MARGIN;
+      const needed = menu.offsetHeight + MENU_GAP;
+      const fitsBelow = anchor.bottom + needed <= window.innerHeight - bottomReserve;
+      const fitsAbove = anchor.top - needed >= TOP_BAR_RESERVE;
+      setPlacement({ left: left - containerLeft, openUpward: !fitsBelow && fitsAbove });
+    };
+
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [isOpen, links.length]);
 
   // Close on outside click and on Escape.
   useEffect(() => {
@@ -101,6 +147,7 @@ export default function DirectionsButton({
   return (
     <div ref={containerRef} className={`relative print:hidden ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -121,10 +168,14 @@ export default function DirectionsButton({
 
       {isOpen && (
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label="Open directions in"
-          className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-dusk-800 shadow-lg py-1 animate-scale-in"
+          style={{ left: placement.left }}
+          className={`absolute z-30 w-64 max-w-[calc(100vw-1rem)] ${
+            placement.openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+          } rounded-lg border border-gray-200 dark:border-dusk-700 bg-white dark:bg-dusk-800 shadow-lg py-1 animate-scale-in`}
         >
           <div className="px-3 py-2 border-b border-gray-100 dark:border-dusk-700">
             <p className="eyebrow text-gray-500 dark:text-dusk-400">
