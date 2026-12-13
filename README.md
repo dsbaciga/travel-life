@@ -1,586 +1,240 @@
-# Travel Life
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/logo/png/travel-life-logo-horizontal-on-dark.png">
+    <img src="branding/logo/png/travel-life-logo-horizontal.png" alt="Travel Life" width="420">
+  </picture>
+</p>
 
-A comprehensive travel documentation application for tracking trips, locations, photos, transportation, lodging, and journal entries.
+<p align="center">
+  Plan your trips, use the plan while you're away, and keep the story afterwards. Self-hosted, with an Android companion app.
+</p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/dsbaciga/travel-life/releases/latest"><img src="https://img.shields.io/github/v/release/dsbaciga/travel-life?label=latest%20release" alt="Latest release"></a>
+</p>
 
-### Trip planning and records
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#set-up-integrations">Integrations</a> ·
+  <a href="#check-your-version">Check your version</a> ·
+  <a href="#android-companion-app">Android app</a> ·
+  <a href="docs/user-guide/README.md">User guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-- **Trip Management**: Create and manage trips with multiple destinations and statuses (Dream, Planning, Planned, In Progress, Completed, Cancelled), with automatic status transitions based on dates
-- **Trip Series**: Group related trips into a series with a combined overview
-- **Trip Chronicle**: The trip page. One day at a time with a Details panel, an Add to Day composer, a map, and a Places view; plan, go and relive phases; day-by-day or whole-trip printing; shareable addresses for a day or an item. Every other view (Photos, Budget, Timeline and more) opens from the Chronicle.
-- **Places**: Add points of interest with custom categories and notes, grouped by city, and pick one on each activity, stay or transport leg
-- **Activities**: Track planned and completed activities with user-defined categories and costs
-- **Transportation**: Flights, trains, buses, ferries, car rentals and more, with booking details, dual timezones, route maps, and flight tracking (gate, terminal, baggage claim)
-- **Lodging**: Accommodations with check-in/out times, confirmation details, and multi-day timeline display
-- **Journal Entries**: Trip-level or daily journals with mood and weather tracking
-- **Checklists**: Reusable packing and prep checklists with auto-population
-- **Travel Documents**: Passports, visas, and document expiry tracking
-- **Expenses**: Per-trip budget and expense tracking
-- **Timeline and Day-by-Day views**: Chronological views spanning every entity type, built from the same day model as the Chronicle
+## What it does
 
-### Media and maps
+Travel Life keeps everything about a trip in one place on a server you run. The data and photos stay with you.
 
-- **Photo Management**: Upload photos or connect a self-hosted Immich instance, organize into albums, EXIF parsing and geotagging
-- **Places Visited Map**: Visualize all locations from completed trips on a global map
-- **Weather Integration**: Historical and forecast weather data
+- **Plan.** Build the trip day by day with activities, flights and other transport, stays, places, checklists and a budget. Drag plans between days, or import a booking from a PDF.
+- **Go.** See today's plan, get directions, track flights and log expenses. The web app installs to your home screen, and the Android app works without a signal.
+- **Relive.** Add photos and albums, keep a journal, replay the route on a map, and look back with Memories and Year in Review.
+- **Share.** Invite people to a trip, publish a read-only page, print the itinerary, or subscribe to your trips from your calendar app.
 
-### Collaboration and sharing
+The [User Guide](docs/user-guide/README.md) covers every feature.
 
-- **Travel Companions**: Track who you travelled with
-- **Trip Collaboration**: Invite other users to a trip by email
-- **Public Trip Sharing**: Publish a read-only trip page via a share link
-- **iCal Feed**: Subscribe to trip dates from your calendar app
+## Install
 
-### Automation and integrations
+You need:
 
-- **PDF + AI Import**: Extract bookings and itineraries from PDF documents
-- **AI Suggestions**: Packing suggestions, activity ideas, and language phrases
-- **Saved Links**: Save links for later, including an optional forward-to-inbox email ingest
-- **Push Notifications**: Web Push reminders (PWA, works offline)
-- **Android Companion App**: A signed APK is attached to each GitHub Release (source in `mobile/`)
-- **Single Sign-On**: OIDC/OAuth login with any provider, with optional SSO-only mode
+- A computer or server with [Docker](https://docs.docker.com/get-docker/), Docker Compose and Git
+- A domain name with HTTPS, unless you only use it on the same computer
 
-### Data management
+> **Why HTTPS?** The production build keeps you signed in with secure cookies, and browsers only accept those over HTTPS or on `localhost`. Over plain `http://` from another computer, your sign-in won't stick. The released Android app needs HTTPS too.
 
-- **Backup and Restore**: In-app JSON backup and restore
-- **Import/Export**: Export trips to XML and print-friendly reports
-- **Global Search**: Search across every entity type with advanced filtering
-- **Memories and Year in Review**: Automatic retrospectives from your trip history
+On TrueNAS, or if you'd rather run the prebuilt images, follow [TrueNAS Deployment](DEPLOYMENT.md#truenas-deployment) instead.
 
-## Tech Stack
+### 1. Get the code
 
-### Backend
-
-- Node.js + Express + TypeScript
-- PostgreSQL with PostGIS
-- Prisma ORM
-- JWT Authentication
-
-### Frontend
-
-- React + TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- TanStack Query (React Query)
-- Zustand (State Management)
-- Leaflet (OpenStreetMap)
-- TipTap (Rich Text Editor)
-- PWA with offline support and Web Push
-
-### Infrastructure
-
-- Docker Compose (nginx serves the frontend and proxies `/api` and `/uploads`)
-- Self-hosted Nominatim (Geocoding)
-
-### Optional external services
-
-All of these are optional — the related feature simply stays off when unconfigured.
-
-| Service | Powers |
-| ------- | ------ |
-| OpenRouteService | Accurate road distances (car, bicycle, walking) |
-| OpenWeatherMap | Historical and forecast weather |
-| AviationStack | Flight status, gate, terminal, baggage claim |
-| Immich | Photo library integration |
-| Any OpenAI-compatible LLM | PDF import and AI suggestions |
-| Any OIDC provider | Single sign-on |
-| SMTP server | Collaboration invitation emails |
-| IMAP mailbox | Saved-link email ingest |
-
-## Prerequisites
-
-- Docker and Docker Compose
-- Node.js 26 LTS (for local development)
-- npm or yarn
-
-## Quick Start
-
-### 1. Clone the Repository
+This downloads the app and switches to the latest release:
 
 ```bash
-git clone <repository-url>
-cd "Travel-Life"
+git clone https://github.com/dsbaciga/travel-life.git
+cd travel-life
+git checkout $(git describe --tags --abbrev=0)
 ```
 
-### 2. Set Up Environment Variables
-
-#### Backend
+### 2. Create your settings file
 
 ```bash
-cd backend
-cp .env.example .env
+cp .env.production.example .env.production
 ```
 
-Edit `backend/.env`. `JWT_SECRET` and `JWT_REFRESH_SECRET` are **required** — the
-backend refuses to start without them. Generate each with:
+Open `.env.production` and set these:
+
+| Variable | What to enter |
+| -------- | ------------- |
+| `DB_PASSWORD` | A password for the database. Use letters and numbers only, for example from `openssl rand -hex 24` |
+| `JWT_SECRET` | The output of `openssl rand -base64 48` |
+| `JWT_REFRESH_SECRET` | The same command run again. It must differ from `JWT_SECRET` |
+| `BASE_URL` | The address you'll open the app at, such as `https://travel.example.com` |
+| `FRONTEND_URL` | The same address |
+| `TRUST_PROXY` | `2` if an HTTPS proxy or tunnel sits in front of the app, which is the usual setup |
+
+Trying it on your own computer? Use `http://localhost` for both addresses and leave `TRUST_PROXY` alone.
+
+### 3. Start it
 
 ```bash
-openssl rand -base64 48
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build db backend frontend
 ```
 
-Everything else is optional. See [Configuration](#configuration) for the full list.
+The first build takes a few minutes. The database is set up automatically when the backend starts.
 
-#### Frontend
+This leaves out the optional Nominatim container. It only fills in opening hours when you save a place, and its first start imports a large US map file that can take 1 to 2 hours. To include it, run the same command without `db backend frontend` at the end. You can [pick another region](DEPLOYMENT.md#geocoding-nominatim) first.
 
-```bash
-cd frontend
-cp .env.example .env
+### 4. Put HTTPS in front
+
+The app listens on port 80, or whatever you set as `FRONTEND_PORT`. Point your reverse proxy or tunnel at that one port. With Caddy on the same server, set `FRONTEND_PORT=8081` so Caddy can use port 80, then:
+
+```caddyfile
+travel.example.com {
+    reverse_proxy localhost:8081
+}
 ```
 
-The frontend `.env` defaults should work with Docker Compose.
+See the [HTTPS guide](docs/guides/HTTPS_SETUP.md) for nginx and other options.
 
-### 3. Start with Docker Compose
+### 5. Create your account
 
-The development compose file reads `JWT_SECRET` and `JWT_REFRESH_SECRET` from
-your shell or from a root `.env` file, and fails fast if they are unset:
+1. Open your address and register.
+2. If other people can reach the server, set `DISABLE_REGISTRATION=true` in `.env.production` and run the command from step 3 again. You can still invite people.
+
+### Update to a new version
+
+Back up first. See [Backup and Recovery](DEPLOYMENT.md#backup-and-recovery), and read the upgrade notes in the [changelog](CHANGELOG.md) for each version you're passing.
 
 ```bash
-docker-compose up -d
+git fetch --tags
+git checkout vX.Y.Z
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build db backend frontend
 ```
 
-This will start:
+Replace `vX.Y.Z` with a version from the [releases page](https://github.com/dsbaciga/travel-life/releases). Database changes are applied when the backend starts.
 
-- PostgreSQL database with PostGIS (port 5432)
-- Backend API (port 5000)
-- Frontend (port 3000)
-- Nominatim geocoding service (port 8080)
+If something doesn't start, check `docker logs travel-life-backend` and the [troubleshooting section](DEPLOYMENT.md#troubleshooting).
 
-**Note**: Nominatim may take 1-2 hours to fully initialize on first run as it downloads and processes map data.
+## Set up integrations
 
-### 4. Run Database Migrations
+Every integration is optional. The app works without them, and you can add them later. There are two places to set them up:
+
+- **In the app**, under **Settings > Integrations**. These apply to your account only.
+- **On the server**, in `.env.production`. These apply to everyone. Run the command from [step 3](#3-start-it) again after a change.
+
+When you can use both, your own setting wins over the server's.
+
+| Integration | What it adds | In the app | On the server |
+| ----------- | ------------ | ---------- | ------------- |
+| [Immich](https://immich.app/) | Add photos from your Immich library without uploading them again | **Immich** | Not available |
+| [OpenWeatherMap](https://openweathermap.org/api) | Forecasts. Past weather works without a key | **Weather** | `OPENWEATHERMAP_API_KEY` |
+| [Aviationstack](https://aviationstack.com/) | Flight status, gate, terminal and baggage claim | **Aviationstack** | `AVIATIONSTACK_API_KEY` |
+| [OpenRouteService](https://openrouteservice.org/dev/#/signup) | Road distances for driving, cycling and walking. Without it you get straight-line distances | **OpenRouteService** | `OPENROUTESERVICE_API_KEY` |
+| AI | PDF booking import, suggestions and journal summaries | **AI (LLM)** | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` |
+| Email (SMTP) | Sends trip invitations. Without it you share the link yourself | **Email (SMTP)** | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` |
+| Calendar feed | Your trips in Google Calendar, Apple Calendar or Outlook | **Calendar feed** | Nothing to set |
+| Link ingest | Forward an email with a link and it lands in your Inbox | **Link ingest**, for trusted senders | `IMAP_USER`, `IMAP_PASSWORD` |
+| Push notifications | Trip reminders and flight changes in your browser | **Push notifications**, on each device | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
+| Single sign-on | Sign in with Google, Authentik, Keycloak, Pocket ID or another OIDC provider | Not available | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |
+| [CARTO](https://carto.com/basemaps/apikey) | Light and dark map styles instead of the standard OpenStreetMap one | Not available | `VITE_CARTO_API_KEY` |
+
+### Notes for setup
+
+- **Immich.** Create an API key in Immich under Account Settings > API Keys. Enter the address with `/api` on the end, like `https://immich.example.com/api`.
+- **Immich, AI or email servers on your home network.** Private addresses are blocked by default. Set `ALLOW_PRIVATE_INTEGRATION_URLS=true` on the server, then use an IP address or a `.local` name. Other names that point to a private address are still refused.
+- **AI.** Any OpenAI-compatible service works, including OpenAI, OpenRouter and Ollama. The address must end in `/v1`. If you set up Ollama on the server, give `LLM_API_KEY` any value, because an empty key counts as not set up. Set `AI_ENABLED=false` to turn AI off for everyone.
+- **Link ingest.** Gmail needs an [App Password](https://myaccount.google.com/apppasswords), not your normal password.
+- **Push notifications.** Create the keys with `npx web-push generate-vapid-keys`. `VAPID_SUBJECT` is a contact address like `mailto:you@example.com`.
+- **Single sign-on.** Register `<BASE_URL>/api/auth/oidc/callback` as the redirect address with your provider. Leave out the secret for a public client.
+- **TrueNAS.** The TrueNAS compose files don't pass on the AI, SMTP, push, single sign-on or `ALLOW_PRIVATE_INTEGRATION_URLS` variables. Add the ones you need to the backend's `environment:` block.
+
+[Environment Configuration](DEPLOYMENT.md#environment-configuration) lists every server setting with its default.
+
+## Check your version
+
+**Website and server.** Open **Settings** and scroll to the bottom of any tab. You'll see a line like:
+
+```text
+Frontend 9.1.2 · Backend 9.1.2
+```
+
+The two numbers should match. If they don't, reload the page, since your browser may still have the old version. If they still differ, one of the containers wasn't updated.
+
+You can also ask the server without signing in, at `https://travel.example.com/api/version`.
+
+**Android app.** On your phone, open Android's **Settings > Apps > Travel Life**. The version is usually at the bottom of that page.
+
+**Is it the latest?** Compare it with the [latest release](https://github.com/dsbaciga/travel-life/releases/latest). The [changelog](CHANGELOG.md) says what changed in each one.
+
+If you build from `main` instead of a release, the app shows the last release number even though it has newer code. Run `git describe --tags` in the project folder to see exactly where you are.
+
+## Android companion app
+
+The companion app keeps your trips on your phone, so you can check and edit the plan with no signal. Changes sync when you're back online. It also has a Next Up widget, receipt scanning, route recording, nearby food search and a parking reminder.
+
+It connects to your own Travel Life server, so set that up first. There is no iPhone app, but you can add the website to your home screen from Safari.
+
+### Install the app
+
+You need Android 7 or newer, and a server your phone can reach over HTTPS.
+
+1. On your phone, open the [latest release](https://github.com/dsbaciga/travel-life/releases/latest).
+2. Under **Assets**, download `travel-life-X.Y.Z.apk`.
+3. Open the file. If Android asks, allow your browser to install apps.
+
+To update, install the newer APK over the old one. You stay signed in. Keep the app and the server on the same version where you can.
+
+### Link it to your server
+
+The quickest way is to scan a code:
+
+1. On your computer, sign in to Travel Life and go to **Settings > Integrations > Mobile app**.
+2. Click **Pair mobile app** to show a QR code.
+3. On your phone, open Travel Life, tap **Scan QR code** and allow the camera.
+4. Point it at the code. This sets the server address and signs you in.
+
+The code works once and expires after 5 minutes. Treat it like a password, because anyone who scans it is signed in as you.
+
+To connect without scanning, enter your server address in the app (like `travel.example.com`) and tap **Connect**. Then sign in with your email and password, or with single sign-on if your server uses it.
+
+### If it won't connect
+
+- **Check the address under the QR code.** It comes from `BASE_URL`, so your phone has to be able to open it. `localhost` won't work from a phone.
+- **Open that address in your phone's browser.** If it doesn't load there, the app can't reach it either. Check your Wi-Fi, VPN and certificate.
+- **Use `https://`.** The released app can't use a plain `http://` address, even on your home network.
+- **Code expired?** Click **Generate new code** and scan again.
+
+To switch servers, sign out in the app's settings and link it again. Sync first, because signing out removes any changes that haven't uploaded.
+
+To build the app yourself, see [mobile/README.md](mobile/README.md).
+
+## Development
+
+Travel Life uses React, Vite and Tailwind on the front, Express, Prisma and PostgreSQL with PostGIS on the back, and Expo for the Android app. You need Docker and Node.js 26.
+
+Put a `JWT_SECRET` and a `JWT_REFRESH_SECRET` in a `.env` file in the project folder (32 characters or more, and different from each other), then run:
 
 ```bash
-cd backend
+docker compose up -d db backend frontend
 docker exec -it travel-life-backend npx prisma migrate dev
 ```
 
-### 5. Access the Application
+The website is at <http://localhost:3000> and the API is at <http://localhost:5000>.
 
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:5000
-- **API Health Check**: http://localhost:5000/health
+| Topic | Document |
+| ----- | -------- |
+| All documentation | [docs/README.md](docs/README.md) |
+| Everyday tasks | [Development Workflows](docs/guides/DEVELOPMENT_WORKFLOWS.md) |
+| Code style and patterns | [Code Conventions](docs/architecture/CODE_CONVENTIONS.md) |
+| Tests | [Testing Guide](docs/guides/TESTING_GUIDE.md) |
+| API | [API Reference](docs/api/README.md) |
+| Publishing a release | [Build and Push](docs/guides/BUILD_AND_PUSH.md) |
 
-## Local Development (Without Docker)
+To contribute, create a branch, make and test your change, and open a pull request.
 
-### Backend
+## Help
 
-1. Install dependencies:
-
-```bash
-cd backend
-npm install
-```
-
-2. Set up PostgreSQL with PostGIS locally and update `DATABASE_URL` in `.env`
-
-3. Run migrations:
-
-```bash
-npm run prisma:migrate
-```
-
-4. Generate Prisma Client:
-
-```bash
-npm run prisma:generate
-```
-
-5. Start development server:
-
-```bash
-npm run dev
-```
-
-Backend will run on http://localhost:5000
-
-### Frontend
-
-1. Install dependencies:
-
-```bash
-cd frontend
-npm install
-```
-
-2. Start development server:
-
-```bash
-npm run dev
-```
-
-Frontend will run on http://localhost:5173 (Vite default for local development)
-
-## Project Structure
-
-```text
-Travel-Life/
-├── backend/
-│   ├── prisma/
-│   │   └── schema.prisma          # Database schema
-│   ├── src/
-│   │   ├── auth/                  # Authentication helpers
-│   │   ├── config/                # Configuration files
-│   │   ├── constants/             # Shared constants
-│   │   ├── controllers/           # Route controllers
-│   │   ├── data/                  # Seed and reference data
-│   │   ├── errors/                # AppError and error utilities
-│   │   ├── http/                  # HTTP helpers
-│   │   ├── middleware/            # Express middleware
-│   │   ├── prisma/                # Prisma client
-│   │   ├── routes/                # API routes
-│   │   ├── security/              # Security utilities
-│   │   ├── services/              # Business logic
-│   │   ├── types/                 # TypeScript types
-│   │   └── validation/            # Zod validation schemas
-│   ├── Dockerfile
-│   └── package.json
-├── frontend/
-│   ├── src/
-│   │   ├── components/            # React components
-│   │   ├── pages/                 # Page components
-│   │   ├── hooks/                 # Custom React hooks
-│   │   ├── services/              # API services
-│   │   ├── store/                 # State management
-│   │   ├── types/                 # TypeScript types
-│   │   └── utils/                 # Utility functions
-│   ├── nginx.conf                 # Serves the SPA, proxies /api and /uploads
-│   ├── Dockerfile
-│   ├── Dockerfile.prod
-│   └── package.json
-├── mobile/                        # Android companion app
-├── docker-compose.yml             # Development
-├── docker-compose.prod.yml        # Production
-├── docker-compose.truenas*.yml    # TrueNAS (pinned APP_VERSION images)
-├── .env.production.example        # Production env template
-├── docs/                          # Project documentation (see docs/README.md)
-└── README.md
-```
-
-## Available Scripts
-
-### Backend
-
-- `npm run dev` - Start development server with hot reload
-- `npm run build` - Build for production (relaxed type-checking)
-- `npm run build:strict` - Build with full strict type-checking
-- `npm start` - Start production server
-- `npm run prisma:generate` - Generate Prisma Client
-- `npm run prisma:migrate` - Run database migrations
-- `npm run prisma:studio` - Open Prisma Studio (database GUI)
-- `npm test` - Run tests
-
-### Frontend
-
-- `npm run dev` - Start development server
-- `npm run build` - Build for production (TypeScript errors are non-blocking)
-- `npm run build:strict` - Build with strict type-checking (errors fail the build)
-- `npm run preview` - Preview production build
-- `npm run lint` - Lint code
-- `npm test` - Run tests (`test:ui`, `test:coverage` also available)
-- `npm run analyze` - Build with the bundle analyzer (`analyze:win` on Windows)
-
-## API Documentation
-
-See the [API Reference](docs/api/README.md) for every endpoint, request/response
-shape, and the shared `{ status, data }` envelope.
-
-## Database Management
-
-### Prisma Studio
-
-To manage your database visually:
-
-```bash
-cd backend
-npm run prisma:studio
-```
-
-This opens a web interface at http://localhost:5555
-
-### Create a New Migration
-
-```bash
-cd backend
-npx prisma migrate dev --name <migration_name>
-```
-
-### Reset Database
-
-**Warning**: This will delete all data!
-
-```bash
-cd backend
-npx prisma migrate reset
-```
-
-## Configuration
-
-For local development, variables go in `backend/.env` and `frontend/.env`.
-
-For a Docker Compose deployment, variables go in a single env file that you pass
-to compose — `docker-compose.prod.yml` reads every value below from it:
-
-```bash
-cp .env.production.example .env.production
-# edit .env.production
-docker-compose -f docker-compose.prod.yml --env-file .env.production up -d
-```
-
-`.env.production.example` is the authoritative template and contains all of these
-with inline notes.
-
-### Required
-
-The stack refuses to start if any of these are missing.
-
-| Variable | Description |
-| -------- | ----------- |
-| `DB_PASSWORD` | PostgreSQL password |
-| `JWT_SECRET` | Access token secret — generate with `openssl rand -base64 48` |
-| `JWT_REFRESH_SECRET` | Refresh token secret — must differ from `JWT_SECRET` |
-
-`DB_USER` (`travel_life_user`) and `DB_NAME` (`travel_life`) default sensibly.
-The database is not published to the host; only the backend container reaches it.
-
-### URLs and ports
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `FRONTEND_PORT` | `80` | Host port for the frontend — point your reverse proxy here |
-| `BACKEND_PORT` | `5000` | Host port for the API. Published on `INTERNAL_BIND_ADDRESS` only |
-| `INTERNAL_BIND_ADDRESS` | `127.0.0.1` | Host interface the API, database and Nominatim ports are published on. The frontend proxies `/api` and `/uploads` over the compose network, so nothing needs these ports from outside the host. Set to `0.0.0.0` only if another machine must reach them, and firewall them |
-| `BASE_URL` | `http://localhost:5000` | Public URL of the backend. Used to build OIDC redirect URLs — must be externally reachable |
-| `FRONTEND_URL` | `http://localhost:3000` | Public URL of the app. Used for invitation links and post-SSO redirects |
-| `CORS_ORIGIN` | localhost origins | Comma-separated allowed browser origins. Only needed when the frontend is served from a different origin than the API |
-| `VITE_API_URL` | `/api` | **Build-time only** — see below |
-| `VITE_UPLOAD_URL` | `/uploads` | **Build-time only** — see below |
-| `VITE_CARTO_API_KEY` | _(empty)_ | **Build-time only.** Free [CARTO basemaps key](https://carto.com/basemaps/apikey) for the light/dark map styles. Without it the app falls back to OpenStreetMap tiles. In CI, set it as a repository **variable** |
-
-**`VITE_*` variables are baked into the frontend bundle at image build time.**
-Changing them requires `docker-compose -f docker-compose.prod.yml build frontend`,
-not a restart. The bundled nginx already proxies `/api` and `/uploads` to the
-backend, so the relative defaults work behind any domain and avoid CORS entirely.
-
-### Geocoding (Nominatim)
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `NOMINATIM_URL` | `http://nominatim:8080` | Where the backend reaches Nominatim |
-| `NOMINATIM_PORT` | `8080` | Host port for the Nominatim container |
-| `NOMINATIM_PBF_URL` | US extract | OSM extract to import |
-| `NOMINATIM_REPLICATION_URL` | US updates | Matching update feed |
-
-The default setup downloads US map data. To use another region, point both URLs
-at a different [Geofabrik](https://download.geofabrik.de/) extract:
-
-```bash
-NOMINATIM_PBF_URL=https://download.geofabrik.de/europe/germany-latest.osm.pbf
-NOMINATIM_REPLICATION_URL=https://download.geofabrik.de/europe/germany-updates/
-```
-
-First startup takes 1-2 hours to import the data.
-
-### Optional integrations
-
-Each of these is inert until configured — the feature is simply unavailable.
-
-| Variable | Description |
-| -------- | ----------- |
-| `OPENROUTESERVICE_API_KEY` | **Recommended.** Road distances for car/bicycle/walking. Free key at [openrouteservice.org](https://openrouteservice.org/dev/#/signup) (2,000 requests/day). Without it those distances fall back to straight-line math. See [ROUTING_SETUP.md](docs/guides/ROUTING_SETUP.md) |
-| `OPENROUTESERVICE_URL` | Only for a self-hosted ORS instance |
-| `OPENWEATHERMAP_API_KEY` | Weather data — [openweathermap.org](https://openweathermap.org/) |
-| `AVIATIONSTACK_API_KEY` | Flight status, gate, terminal, baggage — [aviationstack.com](https://aviationstack.com/) |
-| `IMMICH_API_URL`, `IMMICH_API_KEY` | Immich photo library. Generate the key in Immich settings |
-
-### AI features
-
-Powers PDF import and packing/activity suggestions. Users can also supply their
-own key in Settings; these are the instance-wide defaults.
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `AI_ENABLED` | enabled | Set to `false` to turn the AI features off entirely |
-| `LLM_API_KEY` | — | API key for the LLM provider |
-| `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
-| `LLM_MODEL` | `gpt-4o-mini` | Model name |
-| `LLM_MAX_TOKENS` | `2048` | Max tokens per request |
-
-### Single sign-on (OIDC)
-
-SSO turns on when `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` are both set. Works with
-Google, Authentik, Keycloak, Pocket ID, or any OIDC provider. PKCE (S256) is
-always used. Register `<BASE_URL>/api/auth/oidc/callback` with your provider.
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `OIDC_ISSUER_URL` | — | Provider issuer URL |
-| `OIDC_CLIENT_ID` | — | Client ID |
-| `OIDC_CLIENT_SECRET` | — | Omit for public clients (PKCE only) |
-| `OIDC_REDIRECT_URL` | `<BASE_URL>/api/auth/oidc/callback` | Override the callback URL |
-| `OIDC_SCOPES` | `openid profile email` | Scopes to request |
-| `OIDC_BUTTON_TEXT` | `Sign in with SSO` | Login page button label |
-| `OIDC_AUTO_PROVISION` | enabled | `false` requires the account to already exist |
-| `OIDC_TRUST_EMAIL` | `false` | `true` links by email when the IdP omits `email_verified` entirely. An explicit `email_verified: false` is still rejected — only enable if you control the IdP |
-| `DISABLE_PASSWORD_LOGIN` | `false` | `true` enables SSO-only mode. Ignored unless OIDC is enabled, so a stray value cannot lock you out |
-| `TRUST_PROXY` | `1` | Number of reverse proxies between the internet and the backend, used to find the real client address for rate limiting. `1` is the bundled nginx alone; use `2` when a TLS proxy or tunnel sits in front of it. Do not set it higher than the real number of proxies |
-| `DISABLE_REGISTRATION` | `false` | `true` closes self-service sign-up, so new accounts come only from invitations (and from SSO, if `OIDC_AUTO_PROVISION` allows it). Recommended for any server reachable from the internet |
-
-### Push notifications
-
-Web Push is disabled gracefully when unset. Generate a key pair with
-`npx web-push generate-vapid-keys`.
-
-| Variable | Description |
-| -------- | ----------- |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | VAPID key pair |
-| `VAPID_SUBJECT` | Contact URI, e.g. `mailto:admin@your-domain.com` |
-
-### Saved-link email ingest (IMAP)
-
-Forward a link to the ingest mailbox and it lands in your saved-links inbox.
-Entirely inert unless `IMAP_USER` and `IMAP_PASSWORD` are both set.
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `IMAP_USER` | — | The ingest mailbox address |
-| `IMAP_PASSWORD` | — | Gmail requires an [App Password](https://myaccount.google.com/apppasswords), not the account password |
-| `IMAP_HOST` | `imap.gmail.com` | IMAP server |
-| `IMAP_PORT` | `993` | IMAP port (TLS) |
-| `IMAP_ARCHIVE_FOLDER` | `[Gmail]/All Mail` | Processed mail is **moved** here, not deleted |
-| `IMAP_POLL_CRON` | `*/5 * * * *` | Poll schedule |
-| `IMAP_MAX_LINKS` | `20` | Max links captured per message |
-
-A message is only accepted when its `From` matches a user's account email or one
-of their trusted addresses (Settings → Link Ingest). A `From` header is
-forgeable, so treat the mailbox address itself as a secret.
-
-### Outbound email (SMTP)
-
-Instance-wide fallback for collaboration invitations; users can override it
-per-account in Settings. Invitations still work when unset — the inviter just
-shares the accept link manually.
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | — | All three required to enable email |
-| `SMTP_PORT` | `587` | SMTP port |
-| `SMTP_SECURE` | `false` | `true` for port 465 |
-| `SMTP_FROM` | `Travel Life <noreply@example.com>` | From header |
-
-### Tuning
-
-| Variable | Default | Description |
-| -------- | ------- | ----------- |
-| `JWT_EXPIRES_IN` | `15m` | Access token lifetime |
-| `JWT_REFRESH_EXPIRES_IN` | `7d` | Refresh token lifetime |
-| `COOKIE_SAME_SITE` | `strict` | `strict`, `lax`, or `none`. Use `lax`/`none` only when the frontend and API are on different domains; `none` also requires HTTPS |
-| `COOKIE_DOMAIN` | — | e.g. `.example.com` to share the refresh cookie across subdomains |
-| `MAX_FILE_SIZE` | `52428800` | Max upload size in bytes (50MB). The bundled nginx caps request bodies at 100M, so going past that needs an `nginx.conf` change too |
-| `AI_RATE_LIMIT_MAX` / `AI_RATE_LIMIT_WINDOW_MS` | `20` / `3600000` | Per-user AI request limit |
-| `BACKUP_RATE_LIMIT_MAX` / `BACKUP_RATE_LIMIT_WINDOW_MS` | `5` / `3600000` | Per-user backup request limit |
-
-## Troubleshooting
-
-### Database Connection Issues
-
-Ensure PostgreSQL container is healthy:
-
-```bash
-docker ps
-```
-
-Check logs:
-
-```bash
-docker logs travel-life-db
-```
-
-### Prisma Client Not Generated
-
-```bash
-cd backend
-npx prisma generate
-```
-
-### Port Already in Use
-
-In production, change the host ports via env vars (the TrueNAS compose files default to
-30600-30603 instead):
-
-```bash
-BACKEND_PORT=5001
-FRONTEND_PORT=8080
-NOMINATIM_PORT=8081
-```
-
-In development, edit the `ports:` mappings in `docker-compose.yml` directly.
-
-### Nominatim Not Responding
-
-Nominatim takes time to initialize. Check progress:
-
-```bash
-docker logs travel-life-nominatim
-```
-
-## Production Deployment
-
-### Quick version
-
-```bash
-# 1. Create the environment file
-cp .env.production.example .env.production
-# edit .env.production - at minimum DB_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET,
-# BASE_URL, and FRONTEND_URL
-
-# 2. Build and start
-docker-compose -f docker-compose.prod.yml --env-file .env.production build
-docker-compose -f docker-compose.prod.yml --env-file .env.production up -d
-
-# 3. Apply migrations
-docker exec travel-life-backend npx prisma migrate deploy
-```
-
-The frontend container listens on plain HTTP and expects a TLS-terminating
-reverse proxy (Caddy, Traefik, nginx-proxy-manager, Cloudflare Tunnel) in front
-of it. It proxies `/api` and `/uploads` to the backend, so a single hostname is
-all you need.
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for reverse proxy configs, TrueNAS setup,
-backups, and updates, or [QUICK_START_PRODUCTION.md](QUICK_START_PRODUCTION.md)
-for the fast path.
-
-### Security Checklist
-
-- [ ] Strong, unique `DB_PASSWORD`
-- [ ] Distinct 48+ byte `JWT_SECRET` and `JWT_REFRESH_SECRET`
-- [ ] HTTPS terminated at the reverse proxy
-- [ ] `BASE_URL` and `FRONTEND_URL` set to the real public URLs
-- [ ] `CORS_ORIGIN` set if the frontend and API are on different origins
-- [ ] Firewall exposes only 80/443, and `INTERNAL_BIND_ADDRESS` is left at `127.0.0.1`
-- [ ] `TRUST_PROXY` matches the number of proxies in front of the backend (`2` behind a TLS proxy or tunnel)
-- [ ] `DISABLE_REGISTRATION=true` once your own account exists, if the server is internet-facing
-- [ ] Database backups scheduled (see [DEPLOYMENT.md](DEPLOYMENT.md#backup-and-recovery))
-- [ ] Upload volume included in backups
-- [ ] Rate limits reviewed (`AI_RATE_LIMIT_*`, `BACKUP_RATE_LIMIT_*`)
-- [ ] Log rotation and monitoring in place
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
+Found a bug or want a feature? Open an [issue](https://github.com/dsbaciga/travel-life/issues) and include your version number.
 
 ## License
 
-MIT
-
-## Support
-
-For detailed planning and architecture documentation, see the [Documentation Index](docs/README.md).
-
-For issues and feature requests, please use the GitHub issue tracker.
+[MIT](LICENSE)
