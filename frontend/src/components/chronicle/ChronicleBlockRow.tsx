@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
-import { formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
-import { homeTimeFor, type HomeTime } from '../../utils/chronicleHomeTime';
+import { rowTime } from '../../utils/chronicleRowTime';
 import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
 import formatCurrency from '../../utils/formatCurrency';
 import MarkdownRenderer from '../MarkdownRenderer';
@@ -46,21 +45,6 @@ export interface ChronicleBlockRowProps {
   /** Narrow screens have no side Details panel: when set, it shows under the row. */
   inlineInspector?: ReactNode;
   onCloseInline?: () => void;
-}
-
-/** Time of day on one line, plus the zone when it is not the trip's, plus the home time when asked for. */
-function rowTime(
-  block: ChronicleBlock,
-  tripTimezone?: string,
-  homeTimezone?: string | null
-): { time: string; zone: string | null; home: HomeTime | null } | null {
-  if (!block.time) return null;
-  const time = formatTimeInTimezone(block.time, block.timezone, null, false);
-  const zone =
-    tripTimezone && block.timezone && block.timezone !== tripTimezone
-      ? getTimezoneAbbreviation(block.timezone, new Date(block.time))
-      : null;
-  return { time, zone, home: homeTimeFor(block.time, block.timezone, homeTimezone) };
 }
 
 /**

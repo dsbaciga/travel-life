@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { ReactNode } from 'react';
-import ChronicleBoardView from '../ChronicleBoardView';
+import ChronicleBoardView, { type ChronicleBoardViewProps } from '../ChronicleBoardView';
 import ChronicleViewModeToggle from '../ChronicleViewModeToggle';
 import type { ChronicleBlock } from '../../../utils/dayChronicle';
 import type { DayRailSummary } from '../../../utils/chronicleDaySummary';
@@ -48,7 +48,7 @@ describe('ChronicleBoardView', () => {
   const day1 = '2026-10-14';
   const day2 = '2026-10-15';
   const block1 = makeBlock({
-    key: 'activity:1',
+    key: 'activity-1',
     entityId: 1,
     title: 'Fushimi Inari Walk',
     cost: 15,
@@ -56,11 +56,12 @@ describe('ChronicleBoardView', () => {
     place: { id: 1, name: 'Fushimi Inari', city: 'Kyoto' },
   });
   const unscheduled = makeBlock({
-    key: 'activity:2',
+    key: 'activity-2',
     entityId: 2,
     title: 'Nishiki Market',
     time: null,
     unscheduled: true,
+    allDay: true,
     raw: { name: 'Nishiki Market', notes: null, cost: null, currency: null, start: null },
   });
 
@@ -116,7 +117,7 @@ describe('ChronicleBoardView', () => {
           days={[day1, day2]}
           blocksByDay={new Map([[day1, [block1]], [day2, []]])}
           allBlocksByDay={new Map([[day1, [block1]], [day2, []]])}
-          overlapsByDay={new Map([[day1, new Map([['activity:1', ['Other']], ['activity:9', ['Fushimi Inari Walk']]])]])}
+          overlapsByDay={new Map([[day1, new Map([['activity-1', ['Other']], ['activity-9', ['Fushimi Inari Walk']]])]])}
           unscheduled={[unscheduled]}
           totalUnscheduledCount={1}
           summaries={summaries}
@@ -127,6 +128,7 @@ describe('ChronicleBoardView', () => {
           canEdit
           dragEnabled
           getDayLabel={(d) => (d === day1 ? 'Day 1' : 'Day 2')}
+          getDayAddLabel={(d) => `Add to ${d === day1 ? 'Day 1' : 'Day 2'}`}
           onInspectBlock={onInspectBlock}
           onOpenDay={onOpenDay}
           onAddToDay={onAddToDay}
@@ -155,7 +157,7 @@ describe('ChronicleBoardView', () => {
     await user.click(screen.getByRole('button', { name: /Add to Day 2/i }));
     expect(onAddToDay).toHaveBeenCalledWith(day2);
 
-    await user.click(screen.getByRole('button', { name: /Add idea/i }));
+    await user.click(screen.getByRole('button', { name: /Add item with no day/i }));
     expect(onAddNoDay).toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: /Day 1 ·/i }));
@@ -178,6 +180,7 @@ describe('ChronicleBoardView', () => {
           canEdit={false}
           dragEnabled={false}
           getDayLabel={() => 'Day 1'}
+          getDayAddLabel={() => 'Add to Day 1'}
           onInspectBlock={vi.fn()}
           onOpenDay={vi.fn()}
           onAddToDay={vi.fn()}
@@ -189,7 +192,7 @@ describe('ChronicleBoardView', () => {
     expect(screen.getByTestId('board-column-triage')).toBeInTheDocument();
     expect(screen.queryByText(/drag onto a day/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add to Day 1/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add idea/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add item with no day/i })).not.toBeInTheDocument();
   });
 
   it('shows empty-state message when the trip has no days', () => {
@@ -208,6 +211,7 @@ describe('ChronicleBoardView', () => {
           canEdit
           dragEnabled
           getDayLabel={() => ''}
+          getDayAddLabel={() => ''}
           onInspectBlock={vi.fn()}
           onOpenDay={vi.fn()}
           onAddToDay={vi.fn()}
@@ -237,6 +241,7 @@ describe('ChronicleBoardView', () => {
           canEdit
           dragEnabled
           getDayLabel={() => 'Day 1'}
+          getDayAddLabel={() => 'Add to Day 1'}
           onInspectBlock={vi.fn()}
           onOpenDay={vi.fn()}
           onAddToDay={vi.fn()}
@@ -245,9 +250,150 @@ describe('ChronicleBoardView', () => {
       </TestDndHost>
     );
 
-    expect(screen.getByText('2 ideas hidden by current filter.')).toBeInTheDocument();
+    expect(screen.getByText('2 items hidden by current filter.')).toBeInTheDocument();
     expect(screen.getByText('Nothing matches this filter.')).toBeInTheDocument();
     expect(screen.getByText('Relaxed')).toBeInTheDocument();
+  });
+});
+
+describe('ChronicleBoardView details', () => {
+  const day1 = '2026-10-14';
+  const timed = makeBlock({
+    key: 'activity-1',
+    title: 'Museum',
+    time: '2026-10-14T01:00:00Z',
+    timezone: 'Asia/Tokyo',
+    allDay: false,
+  });
+  const noDay = makeBlock({
+    key: 'activity-2',
+    entityId: 2,
+    title: 'Nishiki Market',
+    time: null,
+    unscheduled: true,
+    allDay: true,
+  });
+
+  const base = (overrides: Partial<ChronicleBoardViewProps> = {}): ChronicleBoardViewProps => ({
+    days: [day1],
+    blocksByDay: new Map([[day1, [timed]]]),
+    overlapsByDay: new Map(),
+    unscheduled: [],
+    summaries: new Map(),
+    weatherByDay: {},
+    todayKey: null,
+    selectedBlock: null,
+    displayCurrency: 'USD',
+    canEdit: true,
+    dragEnabled: true,
+    getDayLabel: () => 'Day 1',
+    getDayAddLabel: () => 'Add to Day 1',
+    onInspectBlock: vi.fn(),
+    onOpenDay: vi.fn(),
+    onAddToDay: vi.fn(),
+    onAddNoDay: vi.fn(),
+    ...overrides,
+  });
+
+  const renderBoard = (overrides: Partial<ChronicleBoardViewProps> = {}) =>
+    render(
+      <TestDndHost>
+        <ChronicleBoardView {...base(overrides)} />
+      </TestDndHost>
+    );
+
+  it('shows the zone when the item is not in the trip zone, and the home time when asked', () => {
+    renderBoard({ tripTimezone: 'Europe/Paris', homeTimezone: 'America/Los_Angeles' });
+    const column = screen.getByTestId(`board-column-${day1}`);
+    expect(within(column).getByText('10:00 AM')).toBeInTheDocument();
+    expect(within(column).getByText(/^(JST|GMT\+9)$/)).toBeInTheDocument();
+    expect(within(column).getByTestId('home-time')).toHaveTextContent('Home time: 6:00 PM PDT');
+  });
+
+  it('shows no zone or home time when they match or are off', () => {
+    renderBoard({ tripTimezone: 'Asia/Tokyo', homeTimezone: null });
+    const column = screen.getByTestId(`board-column-${day1}`);
+    expect(within(column).queryByText(/^(JST|GMT\+9)$/)).toBeNull();
+    expect(within(column).queryByTestId('home-time')).toBeNull();
+  });
+
+  it('shows All day on a dated all-day card and the type label on an undated one', () => {
+    const allDay = makeBlock({ key: 'activity-3', entityId: 3, title: 'Wander', allDay: true });
+    renderBoard({ blocksByDay: new Map([[day1, [allDay]]]), unscheduled: [noDay], totalUnscheduledCount: 1 });
+    expect(within(screen.getByTestId(`board-column-${day1}`)).getByText('All day')).toBeInTheDocument();
+    const triage = screen.getByTestId('board-column-triage');
+    expect(within(triage).queryByText('All day')).toBeNull();
+    expect(within(triage).getByText('Activity')).toBeInTheDocument();
+  });
+
+  it('uses the footer label it is given', () => {
+    renderBoard({ getDayAddLabel: () => 'Add to Dec 3' });
+    expect(screen.getByRole('button', { name: /Add to Dec 3/i })).toBeInTheDocument();
+  });
+
+  it('marks every day column and clears the sticky Triage column when scrolled to', () => {
+    renderBoard();
+    const column = screen.getByTestId(`board-column-${day1}`);
+    expect(column).toHaveAttribute('data-board-day', day1);
+    expect(column.style.scrollMarginInlineStart).not.toBe('');
+    expect(screen.getByTestId('chronicle-board-view')).toHaveAttribute('data-board-scroller');
+  });
+
+  it('says nothing is planned or in Triage once loading is done', () => {
+    renderBoard({ blocksByDay: new Map([[day1, []]]) });
+    expect(screen.getByText('Nothing planned yet.')).toBeInTheDocument();
+    expect(screen.getByText(/^0 items/)).toBeInTheDocument();
+    expect(screen.getByText(/Drop an item here/)).toBeInTheDocument();
+  });
+
+  it('makes no empty claims while the trip is still loading or failed', () => {
+    renderBoard({ blocksByDay: new Map([[day1, []]]), dataPending: true });
+    expect(screen.queryByText('Nothing planned yet.')).toBeNull();
+    expect(screen.queryByText(/0 items/)).toBeNull();
+    expect(screen.queryByText(/Drop an item here/)).toBeNull();
+    expect(screen.queryByText(/Nothing with no day yet/)).toBeNull();
+  });
+
+  it('calls Triage contents items, not ideas', () => {
+    renderBoard({ unscheduled: [noDay], totalUnscheduledCount: 1 });
+    expect(screen.getByText(/1 item\b/)).toBeInTheDocument();
+    expect(screen.queryByText(/idea/i)).toBeNull();
+  });
+
+  it('announces the overlap dot as text', () => {
+    renderBoard({ overlapsByDay: new Map([[day1, new Map([['activity-1', ['Other']]])]]) });
+    expect(screen.getByText('Overlaps with another item')).toHaveClass('sr-only');
+  });
+
+  it('uses the summary pacing level and its stop count', () => {
+    renderBoard({
+      summaries: new Map([
+        [
+          day1,
+          { primaryCity: null, weatherIcon: null, pacingLevel: 'packed', itemCount: 7, hasWarning: false },
+        ],
+      ]),
+    });
+    expect(screen.getByText('Packed')).toBeInTheDocument();
+    expect(screen.getByTitle('Packed (7 stops)')).toBeInTheDocument();
+  });
+
+  it('keeps the scheduled time in the pacing tooltip, from unfiltered blocks even with a lens active', () => {
+    const long = makeBlock({
+      key: 'activity-5',
+      entityId: 5,
+      title: 'Hike',
+      time: '2026-10-14T08:00:00Z',
+      raw: { endTime: '2026-10-14T11:30:00Z' } as ChronicleBlock['raw'],
+    });
+    renderBoard({
+      blocksByDay: new Map([[day1, []]]),
+      allBlocksByDay: new Map([[day1, [long]]]),
+      summaries: new Map([
+        [day1, { primaryCity: null, weatherIcon: null, pacingLevel: 'balanced', itemCount: 1, hasWarning: false }],
+      ]),
+    });
+    expect(screen.getByTitle(/^Balanced \(1 stop, 3 h 30 min\)$/)).toBeInTheDocument();
   });
 });
 

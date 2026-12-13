@@ -51,10 +51,10 @@ export function shiftInstantByDays(
 }
 
 export type BulkMovePatch =
-  | { kind: 'activity'; id: number; data: { startTime?: string; endTime?: string | null } }
-  | { kind: 'transportation'; id: number; data: { departureTime?: string; arrivalTime?: string | null } }
+  | { kind: 'activity'; id: number; data: { startTime?: string | null; endTime?: string | null; allDay?: boolean } }
+  | { kind: 'transportation'; id: number; data: { departureTime?: string | null; arrivalTime?: string | null } }
   | { kind: 'lodging'; id: number; data: { checkInDate?: string; checkOutDate?: string | null } }
-  | { kind: 'custom'; id: number; data: { startTime?: string; endTime?: string | null } }
+  | { kind: 'custom'; id: number; data: { startTime?: string | null; endTime?: string | null; allDay?: boolean } }
   | { kind: 'journal'; id: number; data: { entryDate: string } }
   | { kind: 'expense'; id: number; data: { date: string } }
   | { kind: 'food'; id: number; data: { date: string } };
