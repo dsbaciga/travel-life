@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import { LatLng } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -67,12 +67,13 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodingResult[]>([]);
   const [searching, setSearching] = useState(false);
+  // The trimmed query whose search finished successfully; null until then and after any edit.
+  const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<{ lat: number; lng: number } | null>(
     initialPosition || null
   );
   const [selectedName, setSelectedName] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
-  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tileConfig = useMapTiles();
 
   // On touch devices the map is locked until tapped, so scrolling the form past
@@ -85,32 +86,40 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
   const mapCenter = selectedPosition || initialPosition || defaultCenter;
 
   useEffect(() => {
-    if (searchQuery.trim().length < 3) {
+    const trimmed = searchQuery.trim();
+
+    // Any change to the query invalidates the previous search: it stops being
+    // "in flight" and no longer vouches for what the box now says.
+    setSearching(false);
+    setSearchedQuery(null);
+
+    if (trimmed.length < 3) {
       setSearchResults([]);
       return;
     }
 
-    // Debounce search
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-
-    searchTimeoutRef.current = setTimeout(async () => {
+    // Ignore a response (or error) that arrives after the query changed.
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const results = await geocodingService.searchPlaces(searchQuery);
+        const results = await geocodingService.searchPlaces(trimmed);
+        if (cancelled) return;
         setSearchResults(results);
+        setSearchedQuery(trimmed);
       } catch (error) {
         console.error('Search error:', error);
+        if (cancelled) return;
+        setSearchResults([]);
+        toast.error("Couldn't search for that place. Try again.");
       } finally {
-        setSearching(false);
+        if (!cancelled) setSearching(false);
       }
     }, 500);
 
     return () => {
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-      }
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [searchQuery]);
 
@@ -196,6 +205,14 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
               </button>
             ))}
           </div>
+        )}
+
+        {/* The search ran and found nothing: say so, instead of leaving the
+          dropdown area blank and letting the user wonder. */}
+        {!searching && searchedQuery !== null && searchedQuery === searchQuery.trim() && searchResults.length === 0 && (
+          <p className="mt-1 text-sm text-gray-600 dark:text-dusk-400">
+            No places match “{searchQuery.trim()}”. Try a city, a landmark, or a shorter name.
+          </p>
         )}
       </div>
 

@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Trip time and home time each get their own line in the Android app.** On Home, the two clocks no longer run together and wrap mid-phrase. The Trips button and the settings icon beside them now line up.
 
+### Fixed
+
+- **Place search says when it fails.** When a search could not run, the map search, route stops and place picker showed nothing or a misleading "No places match". Now you see a short message asking you to try again, and "No places match" only appears after a search that really found nothing.
+- **Adding photos to an album no longer claims the photos are all in it when they could not load.** The dialog shows the error with a Try again button.
+- **Dismissing a photo suggestion tells you when it did not stick.** If the browser could not save the dismissal, the suggestion stays on screen with a message instead of coming back later.
+- **Deleting the last album on a page no longer leaves an empty page.** When a list of albums or photos shrinks and the page you were on is gone, you see the last page that still has something on it.
+
 ## [9.1.1] - 2026-12-12
 
 ### Added

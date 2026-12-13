@@ -1245,6 +1245,8 @@ export default function EntityManager({ tripId, onUpdate }: EntityManagerProps) 
   - `onError`: Custom error handler
   - `scrollToTop`: Whether to scroll to top when changing pages (default: true)
 
+**Behaviour**: `loadPage` keeps its identity across page changes, so with a stable `loadFunction` and `onError`, `loadInitial` is stable and safe in `useEffect(() => { loadInitial(); }, [loadInitial])`; an inline function for either gives a new identity every render. A requested page past the end of a non-empty collection loads the last populated page instead.
+
 **Returns**: Object with state and pagination controls (`items`, `total`, `currentPage`, `totalPages`, `loading`, `error`, `hasNextPage`, `hasPreviousPage`, `loadInitial`, `loadPage`, `nextPage`, `previousPage`, `goToPage`, `reset`, `clear`, `pageNumbers`, `isEmpty`, `isLoadingInitial`, `rangeStart`, `rangeEnd`)
 
 **Pages Using This Pattern**:
