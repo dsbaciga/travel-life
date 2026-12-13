@@ -89,18 +89,15 @@ describe('TripCompactHeader', () => {
     localStorage.setItem(TRIP_DETAILS_OPEN_KEY, '1');
     renderCompact();
     expect(await screen.findByText('Temples and tea houses.')).toBeInTheDocument();
-    expect(screen.queryByTestId('trip-cover-thumbnail')).not.toBeInTheDocument();
     expect(screen.queryByTestId('trip-cover-background')).not.toBeInTheDocument();
     expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
   });
 
-  it('CHD-002: shows the cover as a decorative thumbnail beside the title, and not in full while closed', async () => {
+  it('CHD-002: shows the cover only once, behind the header, while the details are closed', async () => {
     coverMock.resolve.mockResolvedValue({ url: 'https://img.test/kyoto.jpg', blobUrl: null });
     renderCompact();
-    const thumb = await screen.findByTestId('trip-cover-thumbnail');
-    expect(thumb).toHaveAttribute('src', 'https://img.test/kyoto.jpg');
-    expect(thumb).toHaveAttribute('alt', '');
-    expect(screen.queryByTestId('trip-cover-full')).not.toBeInTheDocument();
+    const background = await screen.findByTestId('trip-cover-background');
+    expect(Array.from(document.querySelectorAll('img'))).toEqual([background]);
   });
 
   it('CHD-004: puts the cover behind the header, hidden from assistive tech', async () => {
@@ -115,7 +112,7 @@ describe('TripCompactHeader', () => {
     const user = userEvent.setup();
     coverMock.resolve.mockResolvedValue({ url: 'https://img.test/kyoto.jpg', blobUrl: null });
     renderCompact({ ...trip, description: null });
-    await screen.findByTestId('trip-cover-thumbnail');
+    await screen.findByTestId('trip-cover-background');
     await user.click(screen.getByRole('button', { name: 'Trip details' }));
     const full = await screen.findByTestId('trip-cover-full');
     expect(full).toHaveAttribute('src', 'https://img.test/kyoto.jpg');

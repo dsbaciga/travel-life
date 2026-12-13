@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
+
 ## [9.1.2] - 2026-12-13
 
 ### Added

@@ -750,7 +750,7 @@ side-panel tab's Quick access list links to the
 views and filters that have no other way in (Journal, Food log, Custom, Photo timeline, Deadlines,
 Links, Companions, Emergency, Local norms).
 
-The trip header is `components/trip-detail/TripCompactHeader.tsx` (a cover photo thumbnail, title, status,
+The trip header is `components/trip-detail/TripCompactHeader.tsx` (the cover photo as a background, title, status,
 dates, a "Trip details" disclosure and a "More trip actions" menu).
 
 **Chronicle URL contract.** The Chronicle keeps its state in the query string, so a link or the back
