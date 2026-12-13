@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Android app connects to a server on your home network without https.** The released app could not reach any `http://` address, even a local one like `http://192.168.1.5:5000`. It now can, and it still refuses plain http to a server on the internet. Needs the new APK.
 - **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
 - **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
 
