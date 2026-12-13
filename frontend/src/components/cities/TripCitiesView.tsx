@@ -53,6 +53,10 @@ export interface TripCitiesViewProps {
   className?: string;
 }
 
+function placeCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'place' : 'places'}`;
+}
+
 function itemCountLabel(count: number): string {
   return `${count} ${count === 1 ? 'item' : 'items'}`;
 }
@@ -318,7 +322,9 @@ export default function TripCitiesView({
           </h3>
           <p className="text-sm text-slate dark:text-dusk-400">
             {[
-              itemCountLabel(group.itemCount),
+              placeCountLabel(group.places.length),
+              // Items are the plans at those places, so a city with only saved places has none to count.
+              group.itemCount > 0 ? itemCountLabel(group.itemCount) : null,
               group.photoCount > 0 ? photoCountLabel(group.photoCount) : null,
               firstDay ? `from ${firstDay}` : null,
             ]
