@@ -151,6 +151,14 @@ describe('apiClient', () => {
     ]);
   });
 
+  it('API-003b: a refresh hands on the user, so settings changed on the web reach the phone', async () => {
+    const user = { id: 1, username: 'a', email: 'a@example.com', avatarUrl: null, timezone: 'UTC', baseCurrency: 'GBP' };
+    handler = () =>
+      json(200, { status: 'success', data: { accessToken: 'access-2', refreshToken: 'refresh-2', user } });
+    await make().refreshTokens();
+    expect(saveTokens).toHaveBeenCalledWith({ accessToken: 'access-2', refreshToken: 'refresh-2', user });
+  });
+
   it('API-004: concurrent 401s share a single refresh', async () => {
     let refreshCalls = 0;
     handler = async (call) => {

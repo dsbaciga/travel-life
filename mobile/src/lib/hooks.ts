@@ -76,6 +76,9 @@ export function useActiveTrip() {
   const userTimezone = useUserTimezone();
   return useQuery({
     queryKey: ['active-trip', chosen, version],
+    // A sync bumps `version`. Keep showing the same trip while it is read again, or every screen
+    // built on it unmounts for a moment and loses what was open in it.
+    placeholderData: (previous, query) => (query?.queryKey[1] === chosen ? previous : undefined),
     queryFn: async (): Promise<TripDto | null> => {
       const db = await getDb();
       const stored = chosen ?? (await kvGet<number>(db, 'activeTripId'));
@@ -102,6 +105,9 @@ export function useEntity<K extends SyncEntityKind>(kind: K, id: EntityId | unde
   const version = useSync((state) => state.dataVersion);
   return useQuery({
     queryKey: ['entity', kind, id, version],
+    // As above: an open edit form must not blink out when a sync finishes.
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === kind && query.queryKey[2] === id ? previous : undefined,
     enabled: id !== undefined,
     queryFn: async (): Promise<SyncEntityMap[K] | null> => getEntity(await getDb(), kind, id as EntityId),
   });

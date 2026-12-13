@@ -5,6 +5,7 @@ import {
   CURRENCIES,
   currencyLabel,
   currencyToSave,
+  editsForChange,
   likelyCurrencies,
   searchCurrencies,
   withStartingCurrency,
@@ -35,9 +36,18 @@ describe('searchCurrencies', () => {
   });
 
   it('offers a three-letter code that is not in the list', () => {
-    expect(searchCurrencies('mad')).toContain('MAD');
+    expect(searchCurrencies('mad')).toEqual(['MAD']);
     expect(searchCurrencies('zzzz')).toEqual([]);
     expect(currencyLabel('mad')).toBe('MAD');
+  });
+
+  it('does not invent a code from a word that names a listed currency', () => {
+    expect(searchCurrencies('yen')).toEqual(['JPY']);
+    expect(searchCurrencies('won')).toEqual(['KRW']);
+  });
+
+  it('lists a current choice from outside the built-in list', () => {
+    expect(searchCurrencies('', ['EUR', 'MAD']).slice(0, 2)).toEqual(['EUR', 'MAD']);
   });
 });
 
@@ -56,6 +66,14 @@ describe('starting and saving a currency', () => {
       amount: 5,
       currency: null,
     });
+  });
+
+  it('fixes the currency on screen as soon as a cost is typed', () => {
+    expect(editsForChange('amount', 40, { currency: 'EUR' })).toEqual({ amount: 40, currency: 'EUR' });
+    expect(editsForChange('cost', 40, { currency: 'EUR' })).toEqual({ cost: 40, currency: 'EUR' });
+    expect(editsForChange('name', 'Tour', { currency: 'EUR' })).toEqual({ name: 'Tour' });
+    expect(editsForChange('cost', 40, { currency: null })).toEqual({ cost: 40 });
+    expect(editsForChange('currency', 'USD', { currency: 'EUR' })).toEqual({ currency: 'USD' });
   });
 
   it('does not store the suggestion on an item with no cost', () => {

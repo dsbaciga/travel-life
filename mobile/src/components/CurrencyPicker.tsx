@@ -29,7 +29,8 @@ export default function CurrencyPicker({ label, value, error, onChange }: Curren
   const [query, setQuery] = useState('');
 
   const likely = useMemo(() => likelyCurrencies(trip, homeCurrency), [trip, homeCurrency]);
-  const codes = useMemo(() => searchCurrencies(query, likely), [query, likely]);
+  // The current choice is always listed, even when it is a code outside the built-in list.
+  const codes = useMemo(() => searchCurrencies(query, value ? [...likely, value] : likely), [query, likely, value]);
   const display = value ? currencyLabel(value) : 'No currency';
 
   const close = () => {

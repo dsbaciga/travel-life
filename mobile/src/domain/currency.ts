@@ -72,8 +72,9 @@ export function currencyLabel(code: string): string {
 }
 
 /**
- * The picker's rows for a search: the likely currencies first, then the rest. A three-letter code
- * that is not in the list is offered as itself, so a dirham or a dong can still be recorded.
+ * The picker's rows for a search: the likely currencies first, then the rest. When nothing matches, a
+ * three-letter code is offered as itself, so a dirham or a dong can still be recorded (but searching
+ * "yen" finds JPY, not a made-up YEN).
  */
 export function searchCurrencies(query: string, likely: readonly string[] = []): string[] {
   const text = query.trim().toLowerCase();
@@ -81,7 +82,7 @@ export function searchCurrencies(query: string, likely: readonly string[] = []):
   if (!text) return codes;
   const matches = codes.filter((code) => currencyLabel(code).toLowerCase().includes(text));
   const typed = normalize(query);
-  return typed && !codes.includes(typed) ? [...matches, typed] : matches;
+  return typed && matches.length === 0 ? [typed] : matches;
 }
 
 type Values = Readonly<Record<string, unknown>>;
@@ -100,6 +101,15 @@ export function withStartingCurrency<T extends Values>(
   const entering = options.isExpense ? options.isNew : hasNoCost(values);
   if (!entering || values.currency || !options.currency) return values;
   return { ...values, currency: options.currency };
+}
+
+/**
+ * The edits to make when a field changes. Typing a cost also fixes the currency shown beside it: the
+ * suggestion follows the trip, and a sync must not turn 40 EUR into 40 JPY.
+ */
+export function editsForChange(key: string, value: unknown, shown: Values): Record<string, unknown> {
+  const isCost = key === 'cost' || key === 'amount';
+  return isCost && value !== null && shown.currency ? { currency: shown.currency, [key]: value } : { [key]: value };
 }
 
 /** An item saved with no cost keeps the currency it had: the one the form suggested means nothing alone. */

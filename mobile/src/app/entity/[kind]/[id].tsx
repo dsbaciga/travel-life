@@ -25,7 +25,7 @@ import PhotoAttachments, { type PickedPhoto } from '@/components/PhotoAttachment
 import { SkeletonForm } from '@/components/Skeleton';
 import { AppText, Banner, Button, Card, Chip, EmptyState, IconButton, Row, Screen } from '@/components/ui';
 import { parseIdKey } from '@/db/repository';
-import { currencyToSave, likelyCurrencies, withStartingCurrency } from '@/domain/currency';
+import { currencyToSave, editsForChange, likelyCurrencies, withStartingCurrency } from '@/domain/currency';
 import {
   createEntity,
   deleteEntity,
@@ -372,7 +372,7 @@ export default function EntityScreen() {
           fallbackTimezone={tripZone}
           locations={locations}
           tripId={tripId}
-          onChange={(key, value) => setEdits((prev) => ({ ...prev, [key]: value }))}
+          onChange={(key, value) => setEdits((prev) => ({ ...prev, ...editsForChange(key, value, values) }))}
         />
 
         {kind === 'FOOD_LOG' ? <PhotoAttachments photos={photos} onChange={setPhotos} /> : null}
