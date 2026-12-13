@@ -33,6 +33,8 @@ export default function AddPhotosToAlbumModal({
 }: AddPhotosToAlbumModalProps) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<number>>(
     new Set()
   );
@@ -54,6 +56,7 @@ export default function AddPhotosToAlbumModal({
     const loadPhotos = async () => {
       try {
         setLoading(true);
+        setLoadError(false);
         // Load all photos at once for this modal
         const result = await photoService.getPhotosByTrip(tripId, {
           skip: 0,
@@ -67,13 +70,14 @@ export default function AddPhotosToAlbumModal({
         setPhotos(availablePhotos);
       } catch (error) {
         console.error("Failed to load photos:", error);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
 
     loadPhotos();
-  }, [tripId, existingPhotoIds]);
+  }, [tripId, existingPhotoIds, reloadKey]);
 
   // Load thumbnails for Immich photos
   useEffect(() => {
@@ -278,6 +282,19 @@ export default function AddPhotosToAlbumModal({
         <div>
           {loading ? (
             <LoadingSpinner.FullPage message="Loading photos…" />
+          ) : loadError ? (
+            <div className="py-12 text-center" role="alert">
+              <p className="mb-3 text-red-600 dark:text-red-400">
+                Couldn&apos;t load your photos. Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="btn btn-secondary"
+              >
+                Try again
+              </button>
+            </div>
           ) : photos.length === 0 ? (
             <EmptyState
               icon="photo"

@@ -181,8 +181,8 @@ export function useTripPhotosWorkspace({ tripId, enabled, loadImmichAssetIds }: 
       albumPhotosPagination.loadInitial();
     }
     // The three pagination objects are intentionally omitted because their
-    // loadFunction is an inline arrow and loadPage depends on currentPage, so
-    // loadInitial gets a new identity every render.
+    // loadFunction is an inline arrow, so loadInitial gets a new identity every
+    // render and listing it would refetch in a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, selectedAlbumId, tripId]);
 
