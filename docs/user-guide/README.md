@@ -501,7 +501,8 @@ Track dates you must not miss, such as the end of free cancellation.
 4. Set the due date and time, an optional **Title** and **Note**, and optionally attach it
    to a lodging, transportation or activity booking (a deadline can also stand alone)
 
-Deadlines that are due soon, including overdue ones, appear on **Today**.
+Deadlines that are due soon, including overdue ones, appear on **Today**. On the trip page, **Plan** lists the next
+three, and **Go** shows one only when it is due within two days.
 
 ---
 

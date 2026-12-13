@@ -20,7 +20,7 @@ import type { SavedLink } from '../../types/savedLink';
 import type { BookingDeadline } from '../../types/bookingDeadline';
 import type { EssentialsSection } from '../../utils/chronicleUrlState';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
-import { deadlineLabel, upcomingDeadlines } from '../../utils/chronicleDeadlines';
+import { deadlineLabel, deadlinesDueSoon, upcomingDeadlines } from '../../utils/chronicleDeadlines';
 import { formatDateOnly, formatDateTimeInTimezone } from '../../utils/timezone';
 import ChroniclePlaceChip from './ChroniclePlaceChip';
 import type { Lodging } from '../../types/lodging';
@@ -103,17 +103,25 @@ const rowClass =
   'p-2.5 rounded-xl border border-gray-200 dark:border-dusk-700 bg-cream dark:bg-navy-900 flex items-center justify-between gap-2';
 const pillButtonClass = 'btn-ghost-sm shrink-0';
 
-/** Booking deadlines still ahead, soonest first, with a way into the Deadlines section. */
+/** Plan: the booking deadlines still ahead in their own card, since this is when you act on them. */
+function DeadlinesCard({ deadlines, tripTimezone, onOpenView }: ChroniclePhasePanelProps) {
+  return (
+    <div className={cardClass}>
+      <DeadlinesList deadlines={upcomingDeadlines(deadlines)} tripTimezone={tripTimezone} onOpenView={onOpenView} />
+    </div>
+  );
+}
+
+/** Booking deadlines, soonest first, with a way into the Deadlines section. */
 function DeadlinesList({
   deadlines,
   tripTimezone,
   onOpenView,
 }: Pick<ChroniclePhasePanelProps, 'deadlines' | 'tripTimezone' | 'onOpenView'>) {
-  const upcoming = upcomingDeadlines(deadlines);
   return (
-    <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 space-y-1.5 text-sm" data-testid="chronicle-deadlines">
+    <div className="space-y-1.5 text-sm" data-testid="chronicle-deadlines">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="eyebrow text-slate dark:text-dusk-400">Booking deadlines</h4>
+        <h3 className="eyebrow text-primary-700 dark:text-gold">Booking deadlines</h3>
         <button
           type="button"
           onClick={() => onOpenView('deadlines')}
@@ -123,11 +131,11 @@ function DeadlinesList({
           <Icon name="chevronRight" size={16} />
         </button>
       </div>
-      {upcoming.length === 0 ? (
+      {deadlines.length === 0 ? (
         <p className="text-slate dark:text-dusk-400">Nothing coming up.</p>
       ) : (
         <ul className="space-y-1">
-          {upcoming.map((deadline) => (
+          {deadlines.map((deadline) => (
             <li key={deadline.id} className="flex items-baseline justify-between gap-2">
               <span className="min-w-0 truncate text-charcoal dark:text-warm-gray">{deadlineLabel(deadline)}</span>
               <span className="shrink-0 tabular-nums text-slate dark:text-dusk-400">
@@ -341,13 +349,6 @@ function TriageTray(props: ChroniclePhasePanelProps) {
         )}
       </div>
       <NoDayItems {...props} withSavedLinks />
-      <div>
-        <DeadlinesList
-          deadlines={props.deadlines}
-          tripTimezone={props.tripTimezone}
-          onOpenView={props.onOpenView}
-        />
-      </div>
     </div>
   );
 }
@@ -489,6 +490,7 @@ function PocketFlight({
 
 function PocketReference(props: ChroniclePhasePanelProps) {
   const { tripTimezone, onOpenView } = props;
+  const dueSoon = deadlinesDueSoon(props.deadlines);
   return (
     <div className={`${cardClass} space-y-2 text-sm`}>
       <h3 className="eyebrow text-primary-700 dark:text-gold">Pocket reference</h3>
@@ -505,7 +507,11 @@ function PocketReference(props: ChroniclePhasePanelProps) {
       {props.nextFlight && (
         <PocketFlight tripId={props.tripId} flight={props.nextFlight} tripTimezone={tripTimezone} />
       )}
-      <DeadlinesList deadlines={props.deadlines} tripTimezone={tripTimezone} onOpenView={onOpenView} />
+      {dueSoon.length > 0 && (
+        <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
+          <DeadlinesList deadlines={dueSoon} tripTimezone={tripTimezone} onOpenView={onOpenView} />
+        </div>
+      )}
       <div className="pt-2 flex flex-col gap-1.5">
         <button
           type="button"
@@ -568,7 +574,7 @@ function PlanTripSummary(props: ChroniclePhasePanelProps) {
 }
 
 /**
- * The phase's side card: the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive).
+ * The phase's side card: booking deadlines and the Triage tray (Plan), Pocket reference (Go) or Trip memories (Relive).
  * Go and Relive also list the items with no day yet, in a disclosure that is left out when there are none.
  */
 export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
@@ -577,6 +583,7 @@ export default function ChroniclePhasePanel(props: ChroniclePhasePanelProps) {
       <div className="space-y-3">
         {props.attention}
         <PlanTripSummary {...props} />
+        <DeadlinesCard {...props} />
         <TriageTray {...props} />
       </div>
     );

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Saving a place starts with the map search.** The name now sits below the map, and picking a search result or a spot on the map fills it in. You can still change it. Pressing Enter in the search box no longer tries to save the place.
+- **Booking deadlines have their own card in Plan.** They were at the bottom of the Triage tray. Go now shows a deadline only when it is due within two days, such as online check-in for your flight home.
 - **The "Map to" button in the Android app now says "Directions".** It matches the website and the rest of the app. On a journey it says "Directions to destination".
 - **Dietary needs and allergies are shown in words.** The icons did not match what they stood for, and on a phone nothing said what they meant. Trip items, companions and settings now say "Nut-Free", "Vegan" and so on, and an item's details list all of them.
 - **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
