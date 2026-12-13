@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Trips have their own currency.** Set "Trip currency" when you add or edit a trip, and new costs on it start in that currency. Totals stay in your home currency, and your budget keeps the currency you entered it in. The Budget page shows the currency and links to the setting.
+
 ### Changed
 
 - **Saving a place starts with the map search.** The name now sits below the map, and picking a search result or a spot on the map fills it in. You can still change it. Pressing Enter in the search box no longer tries to save the place.
@@ -29,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your home currency is remembered after a page reload.** Quick entry went back to US dollars until you saved the setting again.
 - **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
 - **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
 

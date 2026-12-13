@@ -439,6 +439,8 @@ export default function TripChronicleView({
   const tripTimezone = resolveTz(trip.timezone);
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
   const displayCurrency = budgetData?.currency || baseCurrency;
+  // What a new cost starts in. Totals, and costs saved with no currency, stay in displayCurrency.
+  const entryCurrency = trip.defaultCurrency || displayCurrency;
   // "Home" is the viewer's own zone (their setting, then their browser's), as the countdown reads it.
   const homeTimezone = resolveTz();
   const userId = useAuthStore((state) => state.user?.id);
@@ -2174,6 +2176,7 @@ export default function TripChronicleView({
       block={block}
       dayKey={selectedDay}
       defaultCurrency={displayCurrency}
+      entryCurrency={entryCurrency}
       tripTimezone={tripTimezone}
       openingCheck={block ? openingCheckFor(block) : undefined}
       afterSunsetWarning={block ? afterSunsetFor(block, selectedDay) : undefined}
@@ -3108,6 +3111,7 @@ export default function TripChronicleView({
             block={boardInspected.block}
             dayKey={boardInspected.day ?? selectedDay}
             defaultCurrency={displayCurrency}
+            entryCurrency={entryCurrency}
             tripTimezone={tripTimezone}
             openingCheck={openingCheckFor(boardInspected.block)}
             afterSunsetWarning={boardInspected.day === null ? undefined : afterSunsetFor(boardInspected.block, boardInspected.day)}
@@ -3158,7 +3162,7 @@ export default function TripChronicleView({
         initialTime={composerTime}
         initialTransportType={composerTransportType}
         initialNoDay={composerNoDay}
-        defaultCurrency={displayCurrency}
+        defaultCurrency={entryCurrency}
       />
 
       {/* Fullscreen Map Modal */}

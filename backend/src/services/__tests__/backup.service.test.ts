@@ -666,6 +666,7 @@ describe('BackupService', () => {
         seriesOrder: null,
         budget: 5000,
         budgetCurrency: 'USD',
+        defaultCurrency: 'EUR',
         countryCode: 'JP',
         locations: [],
         photos: [],
@@ -803,7 +804,7 @@ describe('BackupService', () => {
 
       const result = await createBackup(1);
 
-      expect(result.version).toBe('1.11.0');
+      expect(result.version).toBe('1.12.0');
       expect(result.user.dietaryPreferences).toEqual(['gluten-free']);
       expect(result.user.useCustomMapStyle).toBe(false);
       expect(result.user.baseCurrency).toBe('USD');
@@ -818,6 +819,7 @@ describe('BackupService', () => {
       expect(trip.excludeFromAutoShare).toBe(true);
       expect(trip.budget).toBe(5000);
       expect(trip.budgetCurrency).toBe('USD');
+      expect(trip.defaultCurrency).toBe('EUR');
       expect(trip.countryCode).toBe('JP');
       expect(trip.activities![0].locationId).toBe(7);
       expect(trip.lodging![0].locationId).toBe(8);

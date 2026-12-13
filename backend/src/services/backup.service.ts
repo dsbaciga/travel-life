@@ -75,6 +75,7 @@ function transformTripToBackupFormat(trip: Record<string, unknown>): BackupTrip 
     seriesOrder: trip.seriesOrder as number | null,
     budget: trip.budget as number | null,
     budgetCurrency: trip.budgetCurrency as string | null,
+    defaultCurrency: trip.defaultCurrency as string | null,
     countryCode: trip.countryCode as string | null,
 
     // Related entities
