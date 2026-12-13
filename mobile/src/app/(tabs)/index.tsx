@@ -126,11 +126,15 @@ function DualClock({ trip, now }: { trip: TripDto; now: Date }) {
   const diffHours = (timezoneOffsetMinutes(tripZone, now) - timezoneOffsetMinutes(homeZone, now)) / 60;
   const sign = diffHours >= 0 ? '+' : '−';
   return (
-    <AppText muted style={styles.tabular}>
-      Here {formatTimeInTimezone(now, tripZone)} {getTimezoneAbbreviation(tripZone, now)} · Home{' '}
-      {formatTimeInTimezone(now, homeZone)} ({sign}
-      {Math.abs(diffHours)}h)
-    </AppText>
+    <>
+      <AppText muted style={styles.tabular}>
+        Here {formatTimeInTimezone(now, tripZone)} {getTimezoneAbbreviation(tripZone, now)}
+      </AppText>
+      <AppText muted style={styles.tabular}>
+        Home {formatTimeInTimezone(now, homeZone)} ({sign}
+        {Math.abs(diffHours)}h)
+      </AppText>
+    </>
   );
 }
 

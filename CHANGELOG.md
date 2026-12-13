@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Trip time and home time each get their own line in the Android app.** On Home, the two clocks no longer run together and wrap mid-phrase.
+
 ## [9.1.1] - 2026-12-12
 
 ### Added
