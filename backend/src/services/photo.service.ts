@@ -273,19 +273,48 @@ function buildPhotoOrderBy(sortBy?: string, sortOrder?: string) {
 }
 
 /**
- * Every exifr call goes through these two helpers, and they hand exifr a Buffer, never a
- * path. On Node 26, exifr's file-path reader throws ("options" argument must be of type
- * object) and leaves a FileHandle open that crashes the process when it is garbage
- * collected. Buffers work on every Node version.
+ * EXIF lives in the first part of a file. 16 MB covers camera and phone JPEGs, HEIC and
+ * DNG headers with room to spare, and keeps a few parallel uploads of 500 MB files from
+ * exhausting memory. Metadata placed beyond it is simply not found, like a missing tag.
  */
-async function exifGps(filepath: string) {
-  const exifr = (await import('exifr')).default;
-  return exifr.gps(await fs.readFile(filepath));
+const EXIF_READ_LIMIT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Reads at most the first EXIF_READ_LIMIT_BYTES of a file into a Buffer trimmed to the
+ * bytes actually read. Never allocates more than the file's size, loops because a read
+ * can return fewer bytes than asked, and always closes the handle.
+ *
+ * Every exifr call is given a Buffer from here, never a path. On Node 26, exifr's
+ * file-path reader throws ("options" argument must be of type object) and leaves a
+ * FileHandle open that crashes the process when it is garbage collected. Buffers work on
+ * every Node version.
+ */
+async function readExifPrefix(filepath: string): Promise<Buffer> {
+  const handle = await fs.open(filepath, 'r');
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, EXIF_READ_LIMIT_BYTES);
+    const buffer = Buffer.alloc(length);
+    let offset = 0;
+    while (offset < length) {
+      const { bytesRead } = await handle.read(buffer, offset, length - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset);
+  } finally {
+    await handle.close();
+  }
 }
 
-async function exifParse(filepath: string, options: Record<string, unknown>) {
+async function exifGps(input: Buffer) {
   const exifr = (await import('exifr')).default;
-  return exifr.parse(await fs.readFile(filepath), options);
+  return exifr.gps(input);
+}
+
+async function exifParse(input: Buffer, options: Record<string, unknown>) {
+  const exifr = (await import('exifr')).default;
+  return exifr.parse(input, options);
 }
 
 /** Zone to read an EXIF wall-clock time in: trip, then the user's, then UTC. */
@@ -404,7 +433,7 @@ class PhotoService {
           console.log('[PhotoService] DNG file detected - using exifr for metadata extraction');
 
           try {
-            const exifData = await exifParse(filepath, {
+            const exifData = await exifParse(await readExifPrefix(filepath), {
               pick: ['GPSLatitude', 'GPSLongitude', 'DateTimeOriginal', 'CreateDate'],
             });
 
@@ -550,7 +579,8 @@ class PhotoService {
         try {
           // exifr.gps() applies the N/S and E/W reference tags, so west and south
           // come back negative.
-          const gps = await exifGps(filepath);
+          const exifBuffer = await readExifPrefix(filepath);
+          const gps = await exifGps(exifBuffer);
           if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
             latitude = gps.latitude;
             longitude = gps.longitude;
@@ -559,7 +589,7 @@ class PhotoService {
           if (!takenAt) {
             // EXIF dates carry no zone. Read them as raw text, not as a Date, which
             // exifr would build in the server's zone.
-            const exifTimes = await exifParse(filepath, {
+            const exifTimes = await exifParse(exifBuffer, {
               pick: ['DateTimeOriginal', 'CreateDate'],
               reviveValues: false,
             });

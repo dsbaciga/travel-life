@@ -193,6 +193,80 @@ describe('photoService.importGooglePhotoFromFile', () => {
     }
   });
 
+  it('still finds date and location in a file far larger than the read limit, passing exifr a bounded Buffer', async () => {
+    const LIMIT = 16 * 1024 * 1024;
+    const file = await makeJpeg('padded.jpg', {
+      date: '2026:07:01 23:30:00',
+      gps: { latRef: 'S', lat: '33/1 51/1 0/1', lonRef: 'W', lon: '73/1 58/1 48/1' },
+    });
+    // Trailing bytes after the image end; the metadata stays at the start
+    fsSync.appendFileSync(file, Buffer.alloc(LIMIT + 4 * 1024 * 1024));
+    exifr.default.gps.mockClear();
+    exifr.default.parse.mockClear();
+
+    const photo = (await photoService.importGooglePhotoFromFile(1, file, {
+      tripId: 5,
+      googlePhotosId: 'gp-big',
+    })) as unknown as { takenAt: Date; latitude: number; longitude: number };
+
+    expect(photo.takenAt.toISOString()).toBe('2026-07-01T14:30:00.000Z');
+    expect(Number(photo.latitude)).toBeCloseTo(-33.85, 4);
+    expect(Number(photo.longitude)).toBeCloseTo(-73.98, 4);
+    const inputs = [...exifr.default.gps.mock.calls, ...exifr.default.parse.mock.calls].map((c) => c[0] as Buffer);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      expect(Buffer.isBuffer(input)).toBe(true);
+      expect(input.length).toBeLessThanOrEqual(LIMIT);
+    }
+    // One read shared by gps and parse
+    expect(exifr.default.gps.mock.calls[0][0]).toBe(exifr.default.parse.mock.calls[0][0]);
+  });
+
+  it('does not fail the import when exifr cannot make sense of the bytes', async () => {
+    const file = await makeJpeg('garbage-exif.jpg', {});
+    exifr.default.gps.mockRejectedValueOnce(new Error('Unknown file format'));
+
+    const photo = (await photoService.importGooglePhotoFromFile(1, file, {
+      tripId: 5,
+      googlePhotosId: 'gp-garbage',
+    })) as unknown as { latitude: number | null; takenAt: Date | null };
+
+    expect(photo.latitude).toBeNull();
+    expect(photo.takenAt).toBeNull();
+  });
+
+  it('closes the file handle when reading fails, and the import still succeeds', async () => {
+    const file = await makeJpeg('read-fails.jpg', { date: '2026:07:01 23:30:00' });
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fsp = require('fs/promises') as typeof import('fs/promises');
+    const realOpen = fsp.open.bind(fsp);
+    let closed = 0;
+    const spy = jest.spyOn(fsp, 'open').mockImplementation((async (...args: Parameters<typeof fsp.open>) => {
+      const real = await realOpen(...args);
+      return {
+        stat: () => real.stat(),
+        read: async () => {
+          throw new Error('disk error');
+        },
+        close: async () => {
+          closed += 1;
+          await real.close();
+        },
+      };
+    }) as unknown as typeof fsp.open);
+
+    try {
+      const photo = (await photoService.importGooglePhotoFromFile(1, file, {
+        tripId: 5,
+        googlePhotosId: 'gp-readfail',
+      })) as unknown as { takenAt: Date | null };
+      expect(photo.takenAt).toBeNull();
+      expect(closed).toBeGreaterThanOrEqual(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('removes the stored files and rethrows when the insert fails', async () => {
     const file = await makeJpeg('dup.jpg', {});
     const duplicate = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
@@ -206,8 +280,8 @@ describe('photoService.importGooglePhotoFromFile', () => {
       ? fsSync.readdirSync(path.join(uploadRoot, 'photos'))
       : [];
     expect(stored.filter((f) => f.endsWith('.jpg')).length).toBe(
-      // earlier tests in this file stored 7 photos; the failed one must add none
-      7
+      // earlier tests in this file stored 10 photos; the failed one must add none
+      10
     );
   });
 });

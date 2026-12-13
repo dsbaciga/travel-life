@@ -101,7 +101,7 @@ const mockFs = {
   mkdir: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
-  readFile: jest.fn().mockResolvedValue(Buffer.from('fake-dng-bytes')),
+  open: jest.fn(),
 };
 
 jest.mock('fs/promises', () => mockFs);
@@ -170,6 +170,19 @@ import { AppError } from '../../errors/errors';
 import axios from 'axios';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const exifr = require('exifr').default as { parse: jest.Mock };
+
+// A minimal FileHandle over a Buffer; `failRead` makes read() reject.
+function fakeHandle(content: Buffer, failRead = false) {
+  return {
+    stat: jest.fn().mockResolvedValue({ size: content.length }),
+    read: jest.fn(async (buf: Buffer, offset: number, length: number, position: number) => {
+      if (failRead) throw new Error('disk error');
+      const bytesRead = content.copy(buf, offset, position, position + length);
+      return { bytesRead, buffer: buf };
+    }),
+    close: jest.fn().mockResolvedValue(undefined),
+  };
+}
 
 describe('PhotoService', () => {
   // Test data fixtures
@@ -311,6 +324,7 @@ describe('PhotoService', () => {
 
     it('reads DNG metadata from a Buffer, never a path (exifr cannot open paths on Node 26)', async () => {
       mockFileTypeFromFile.mockResolvedValue({ mime: 'image/x-adobe-dng', ext: 'dng' });
+      mockFs.open.mockResolvedValue(fakeHandle(Buffer.from('fake-dng-bytes')));
       exifr.parse.mockResolvedValue({
         GPSLatitude: 12.5,
         GPSLongitude: 45.25,
@@ -327,6 +341,20 @@ describe('PhotoService', () => {
       const createCall = mockPrisma.photo.create.mock.calls[0][0];
       expect(createCall.data.latitude).toBe(12.5);
       expect(createCall.data.longitude).toBe(45.25);
+    });
+
+    it('closes the file handle and still stores the DNG when reading metadata fails', async () => {
+      mockFileTypeFromFile.mockResolvedValue({ mime: 'image/x-adobe-dng', ext: 'dng' });
+      const handle = fakeHandle(Buffer.from('x'), true);
+      mockFs.open.mockResolvedValue(handle);
+      mockPrisma.photo.create.mockResolvedValue(mockPhoto);
+
+      await expect(
+        photoService.uploadPhoto(mockUserId, mockMulterFile, { tripId: mockTripId })
+      ).resolves.toBeDefined();
+
+      expect(handle.close).toHaveBeenCalledTimes(1);
+      expect(exifr.parse).not.toHaveBeenCalled();
     });
 
     it('should use provided coordinates over EXIF data', async () => {
