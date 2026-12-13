@@ -32,6 +32,7 @@ import {
 import { locationBriefSelect } from '../prisma/prismaIncludes';
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { resolveTimezone, getUserTimezone } from '../services/_shared/timezoneResolution';
+import { fromZonedTime } from 'date-fns-tz';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
 import { findUserIntegrations } from './_shared/userSettings';
 
@@ -271,6 +272,25 @@ function buildPhotoOrderBy(sortBy?: string, sortOrder?: string) {
   }
 }
 
+/** Zone to read an EXIF wall-clock time in: trip, then the user's, then UTC. */
+async function resolveTripLocalZone(userId: number, tripId: number): Promise<string> {
+  const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { timezone: true } });
+  return resolveTimezone(trip?.timezone, await getUserTimezone(userId));
+}
+
+/** Turns a raw EXIF "YYYY:MM:DD HH:MM:SS" string into an instant, reading it in `zone`. */
+export function parseExifLocalTime(raw: string, zone: string): Date | null {
+  const match = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(raw.trim());
+  if (!match) return null;
+  const [, y, mo, d, h, mi, sec] = match;
+  try {
+    const instant = fromZonedTime(`${y}-${mo}-${d}T${h}:${mi}:${sec}`, zone);
+    return Number.isNaN(instant.getTime()) ? null : instant;
+  } catch {
+    return null;
+  }
+}
+
 class PhotoService {
   async uploadPhoto(
     userId: number,
@@ -488,6 +508,7 @@ class PhotoService {
 
       let latitude: number | null = null;
       let longitude: number | null = null;
+      // Google's createTime is a true UTC instant, so it wins when it is valid.
       let takenAt: Date | null = data.takenAt ? new Date(data.takenAt) : null;
       if (takenAt && Number.isNaN(takenAt.getTime())) {
         takenAt = null;
@@ -513,26 +534,29 @@ class PhotoService {
         // Extract EXIF GPS & capture time before thumbnailing
         try {
           const exifr = (await import('exifr')).default;
-          const exifData = await exifr.parse(filepath, {
-            pick: ['GPSLatitude', 'GPSLongitude', 'DateTimeOriginal', 'CreateDate'],
-          });
-          if (exifData) {
-            if (typeof exifData.latitude === 'number' && Number.isFinite(exifData.latitude)) {
-              latitude = exifData.latitude;
-            }
-            if (typeof exifData.longitude === 'number' && Number.isFinite(exifData.longitude)) {
-              longitude = exifData.longitude;
-            }
-            const exifDate = exifData.DateTimeOriginal || exifData.CreateDate;
-            if (exifDate) {
-              const parsed = new Date(exifDate);
-              if (!Number.isNaN(parsed.getTime())) {
-                takenAt = parsed;
-              }
+          // exifr.gps() applies the N/S and E/W reference tags, so west and south
+          // come back negative.
+          const gps = await exifr.gps(filepath);
+          if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+            latitude = gps.latitude;
+            longitude = gps.longitude;
+          }
+
+          if (!takenAt) {
+            // EXIF dates carry no zone. Read them as raw text, not as a Date, which
+            // exifr would build in the server's zone.
+            const exifTimes = await exifr.parse(filepath, {
+              pick: ['DateTimeOriginal', 'CreateDate'],
+              reviveValues: false,
+            });
+            const rawExifDate = exifTimes?.DateTimeOriginal ?? exifTimes?.CreateDate;
+            if (typeof rawExifDate === 'string') {
+              const zone = await resolveTripLocalZone(userId, data.tripId);
+              takenAt = parseExifLocalTime(rawExifDate, zone);
             }
           }
         } catch {
-          // Non-fatal: continue with Google's createTime fallback
+          // Non-fatal: continue without EXIF metadata
         }
 
         const isDng = validation.mime === 'image/x-adobe-dng';
@@ -551,7 +575,7 @@ class PhotoService {
       const photo = await prisma.photo.create({
         data: {
           tripId: data.tripId,
-          source: PhotoSource.GOOGLE_PHOTOS,
+          source: PhotoSource.LOCAL,
           mediaType,
           googlePhotosId: data.googlePhotosId,
           localPath: localPathUrl,
@@ -875,6 +899,18 @@ class PhotoService {
     return photos.map((p) => p.immichAssetId).filter((id): id is string => id !== null);
   }
 
+  async getGooglePhotosIdsByTrip(userId: number, tripId: number): Promise<string[]> {
+    await verifyTripAccessWithPermission(userId, tripId, 'view');
+
+    const photos = await prisma.photo.findMany({
+      where: { tripId, googlePhotosId: { not: null } },
+      select: { googlePhotosId: true },
+      take: 10000,
+    });
+
+    return photos.map((p) => p.googlePhotosId).filter((id): id is string => id !== null);
+  }
+
   async getUnsortedPhotosByTrip(
     userId: number,
     tripId: number,
@@ -1169,7 +1205,7 @@ class PhotoService {
     // Delete local files if they exist. Both paths are containment-checked
     // against the uploads root before unlinking.
     if (
-      (verifiedPhoto.source === PhotoSource.LOCAL || verifiedPhoto.source === PhotoSource.GOOGLE_PHOTOS) &&
+      verifiedPhoto.source === PhotoSource.LOCAL &&
       verifiedPhoto.localPath
     ) {
       await unlinkStoredUpload(verifiedPhoto.localPath, 'photo file');

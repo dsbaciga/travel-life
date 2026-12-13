@@ -29,10 +29,13 @@ jest.mock('../photo.service', () => ({
 import axios from 'axios';
 import prisma from '../../config/database';
 import googlePhotosAuthService from '../googlePhotosAuth.service';
+import photoService from '../photo.service';
 import googlePhotosService, { isAllowedGoogleMediaUrl } from '../googlePhotos.service';
+import { AppError } from '../../errors/errors';
 
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 const mockedAuth = googlePhotosAuthService as jest.Mocked<typeof googlePhotosAuthService>;
+const mockedPhotoService = photoService as unknown as { importGooglePhotoFromFile: jest.Mock };
 const mockedPrisma = prisma as unknown as { photo: { findMany: jest.Mock } };
 
 describe('googlePhotosService', () => {
@@ -83,7 +86,6 @@ describe('googlePhotosService', () => {
         ],
       },
     } as never);
-    mockedAxios.delete.mockResolvedValueOnce({ data: {} } as never);
     mockedPrisma.photo.findMany.mockResolvedValueOnce([{ googlePhotosId: 'gp-existing' }] as never);
 
     const result = await googlePhotosService.importPickedPhotosToTrip(1, {
@@ -94,5 +96,78 @@ describe('googlePhotosService', () => {
     expect(result.imported).toEqual([]);
     expect(result.skippedDuplicates).toBe(1);
     expect(result.failed).toEqual([]);
+  });
+  describe('import batches', () => {
+    const pickedItem = (id: string) => ({
+      id,
+      type: 'PHOTO',
+      createTime: '2026-07-01T12:00:00Z',
+      mediaFile: {
+        baseUrl: `https://lh3.googleusercontent.com/${id}`,
+        mimeType: 'image/jpeg',
+        filename: `${id}.jpg`,
+      },
+    });
+
+    beforeEach(() => {
+      mockedAxios.get.mockImplementation(async (url: string) => {
+        if (url.includes('/mediaItems')) {
+          return { data: { mediaItems: [pickedItem('a'), pickedItem('b')] } };
+        }
+        // Media download: a stream that ends immediately
+        const { Readable } = await import('stream');
+        return { status: 200, headers: {}, data: Readable.from([Buffer.from('x')]) };
+      });
+      mockedPrisma.photo.findMany.mockResolvedValue([] as never);
+    });
+
+    it('does not end the picker session, so later batches can still use it', async () => {
+      mockedPhotoService.importGooglePhotoFromFile.mockResolvedValue({ id: 1 });
+
+      const result = await googlePhotosService.importPickedPhotosToTrip(1, {
+        tripId: 42,
+        sessionId: 'session-1',
+        mediaItemIds: ['a', 'b'],
+      });
+
+      expect(result.imported).toHaveLength(2);
+      expect(result.failed).toEqual([]);
+      expect(mockedAxios.delete).not.toHaveBeenCalled();
+    });
+
+    it('counts a unique-constraint error as a skipped duplicate, not a failure', async () => {
+      mockedPhotoService.importGooglePhotoFromFile
+        .mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }))
+        .mockResolvedValueOnce({ id: 2 });
+
+      const result = await googlePhotosService.importPickedPhotosToTrip(1, {
+        tripId: 42,
+        sessionId: 'session-1',
+        mediaItemIds: ['a', 'b'],
+      });
+
+      expect(result.skippedDuplicates).toBe(1);
+      expect(result.imported).toHaveLength(1);
+      expect(result.failed).toEqual([]);
+    });
+
+    it('returns a fixed reason for unexpected errors and keeps AppError messages', async () => {
+      mockedPhotoService.importGooglePhotoFromFile
+        .mockRejectedValueOnce(new Error('ENOENT: /srv/uploads/secret/path'))
+        .mockRejectedValueOnce(new AppError('Unsupported file format from Google Photos.', 400));
+
+      const result = await googlePhotosService.importPickedPhotosToTrip(1, {
+        tripId: 42,
+        sessionId: 'session-1',
+        mediaItemIds: ['a', 'b'],
+      });
+
+      const reasons = result.failed.map((f) => f.reason).sort();
+      expect(reasons).toEqual([
+        "Couldn't import this photo. Try again.",
+        'Unsupported file format from Google Photos.',
+      ]);
+      expect(JSON.stringify(result)).not.toContain('/srv/uploads');
+    });
   });
 });

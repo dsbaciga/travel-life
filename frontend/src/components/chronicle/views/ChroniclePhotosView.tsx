@@ -43,6 +43,7 @@ export default function ChroniclePhotosView({ trip, totalPhotosCount }: Chronicl
         initialSortBy={workspace.sortBy}
         initialSortOrder={workspace.sortOrder}
         existingImmichAssetIds={workspace.existingImmichAssetIds}
+        existingGooglePhotosIds={workspace.existingGooglePhotosIds}
         onRefreshImmichAssetIds={workspace.refreshImmichAssetIds}
         confirm={confirm}
         openPhotoId={workspace.openPhotoId}

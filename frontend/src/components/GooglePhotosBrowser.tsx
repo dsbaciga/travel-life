@@ -16,6 +16,9 @@ interface GooglePhotosBrowserProps {
 }
 
 const MAX_POLL_DURATION_MS = 15 * 60 * 1000; // 15 minutes safety cap
+// Each request downloads its photos one by one on the server, so keep requests small
+// enough to finish well inside the 120 s axios and proxy timeouts.
+const IMPORT_BATCH_SIZE = 10;
 
 function parsePollIntervalMs(pollInterval?: string): number {
   if (!pollInterval) return 4000;
@@ -38,6 +41,9 @@ export default function GooglePhotosBrowser({
   const [items, setItems] = useState<GooglePickedMediaItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  // Items imported by this dialog, so they show as "Already in trip" before the parent refreshes
+  const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
 
   const pollTimerRef = useRef<number | null>(null);
   const pollGenRef = useRef(0);
@@ -190,54 +196,82 @@ export default function GooglePhotosBrowser({
   const handleImport = async () => {
     if (!session || selectedIds.size === 0 || isImportingRef.current) return;
     isImportingRef.current = true;
+    const sessionId = session.id;
+    const ids = Array.from(selectedIds);
     setStep('importing');
     setError(null);
-    try {
-      const result = await googlePhotosService.importPhotos({
-        tripId,
-        sessionId: session.id,
-        mediaItemIds: Array.from(selectedIds),
-        locationId,
-        caption: caption.trim() || null,
-      });
+    setProgress({ done: 0, total: ids.length });
 
-      if (result.failed.length === 0) {
-        activeSessionIdRef.current = null;
-      }
+    let importedCount = 0;
+    let skippedCount = 0;
+    const importedNow = new Set<string>();
+    const failedReasons = new Map<string, string>();
+    let stoppedEarly: string | null = null;
+    let processed = 0;
 
-      const importedCount = result.imported.length;
-      const parts: string[] = [];
-      if (importedCount > 0) {
-        parts.push(`Imported ${importedCount} ${importedCount === 1 ? 'photo' : 'photos'}`);
+    // Sequential batches: one request per batch keeps each under the request timeout
+    for (let i = 0; i < ids.length; i += IMPORT_BATCH_SIZE) {
+      const batchIds = ids.slice(i, i + IMPORT_BATCH_SIZE);
+      try {
+        const result = await googlePhotosService.importPhotos({
+          tripId,
+          sessionId,
+          mediaItemIds: batchIds,
+          locationId,
+          caption: caption.trim() || null,
+        });
+        importedCount += result.imported.length;
+        skippedCount += result.skippedDuplicates;
+        const failedInBatch = new Set(result.failed.map((f) => f.id));
+        result.failed.forEach((f) => failedReasons.set(f.id, f.reason));
+        batchIds.forEach((id) => {
+          if (!failedInBatch.has(id)) importedNow.add(id);
+        });
+        processed += batchIds.length;
+        if (mountedRef.current) setProgress({ done: processed, total: ids.length });
+      } catch (err: unknown) {
+        stoppedEarly =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          "Couldn't reach Google Photos to import the rest. Try again.";
+        break;
       }
-      if (result.skippedDuplicates > 0) {
-        parts.push(`${result.skippedDuplicates} already in this trip`);
-      }
-      if (result.failed.length > 0) {
-        parts.push(`${result.failed.length} couldn't be downloaded`);
-      }
-
-      if (importedCount > 0) {
-        toast.success(parts.join(' · '));
-        onImported();
-        onClose();
-      } else if (result.skippedDuplicates > 0) {
-        toast('All selected photos are already in this trip');
-        onClose();
-      } else {
-        setError(result.failed[0]?.reason || "Couldn't import the selected photos.");
-        setStep('preview');
-      }
-    } catch (err: unknown) {
-      if (!mountedRef.current) return;
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        "Couldn't import photos from Google Photos. Try again.";
-      setError(msg);
-      setStep('preview');
-    } finally {
-      isImportingRef.current = false;
     }
+
+    isImportingRef.current = false;
+
+    // Photos that did arrive must show up even when a later batch failed
+    if (importedCount > 0) onImported();
+
+    // Whatever was not imported or already in the trip stays selected for a retry
+    const remaining = ids.filter((id) => !importedNow.has(id));
+
+    if (remaining.length === 0) {
+      activeSessionIdRef.current = null;
+      void googlePhotosService.deletePickerSession(sessionId).catch(() => {});
+      if (importedCount > 0) {
+        const parts = [`Imported ${importedCount} ${importedCount === 1 ? 'photo' : 'photos'}`];
+        if (skippedCount > 0) parts.push(`${skippedCount} already in this trip`);
+        toast.success(parts.join(' · '));
+      } else {
+        toast('All selected photos are already in this trip');
+      }
+      onClose();
+      return;
+    }
+
+    if (!mountedRef.current) return;
+
+    if (importedCount > 0) {
+      toast.success(`Imported ${importedCount} ${importedCount === 1 ? 'photo' : 'photos'}`);
+    }
+    setImportedIds((prev) => new Set([...prev, ...importedNow]));
+    setSelectedIds(new Set(remaining));
+    const firstReason = stoppedEarly ?? failedReasons.values().next().value ?? null;
+    setError(
+      `${remaining.length} ${remaining.length === 1 ? 'photo' : 'photos'} couldn't be imported. ` +
+        `${firstReason ? `${firstReason} ` : ''}Import again to retry just those.`
+    );
+    setStep('preview');
   };
 
   const isImporting = step === 'importing';
@@ -342,7 +376,7 @@ export default function GooglePhotosBrowser({
             ) : (
               <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
                 {items.map((item) => {
-                  const isDup = existingGooglePhotosIds?.has(item.id) ?? false;
+                  const isDup = (existingGooglePhotosIds?.has(item.id) ?? false) || importedIds.has(item.id);
                   const isChecked = selectedIds.has(item.id);
                   const filename = item.mediaFile.filename || 'Google Photo';
                   return (
@@ -409,8 +443,21 @@ export default function GooglePhotosBrowser({
         {step === 'importing' && (
           <div className="py-8 text-center">
             <LoadingSpinner
-              label={`Downloading ${selectedIds.size} ${selectedIds.size === 1 ? 'photo' : 'photos'} into your trip…`}
+              label={`Importing ${progress.done} of ${progress.total} ${progress.total === 1 ? 'photo' : 'photos'}…`}
             />
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.done}
+              aria-label="Importing photos"
+              className="mx-auto mt-4 h-2 w-full max-w-xs overflow-hidden rounded bg-gray-200 dark:bg-dusk-700"
+            >
+              <div
+                className="h-full bg-primary-600 transition-all"
+                style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
+              />
+            </div>
           </div>
         )}
       </div>

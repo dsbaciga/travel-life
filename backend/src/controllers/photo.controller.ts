@@ -127,6 +127,12 @@ export const photoController = {
     res.json({ status: 'success', data: { assetIds } });
   }),
 
+  getGooglePhotosIdsByTrip: asyncHandler(async (req: Request, res: Response) => {
+    const tripId = parseId(req.params.tripId, 'tripId');
+    const googlePhotosIds = await photoService.getGooglePhotosIdsByTrip(requireUserId(req), tripId);
+    res.json({ status: 'success', data: { googlePhotosIds } });
+  }),
+
   getUnsortedPhotosByTrip: asyncHandler(async (req: Request, res: Response) => {
     const tripId = parseId(req.params.tripId, 'tripId');
     const { skip, take, sortBy, sortOrder, favoritesOnly } = photoQuerySchema.parse(req.query);

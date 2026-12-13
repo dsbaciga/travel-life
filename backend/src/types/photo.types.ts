@@ -11,7 +11,6 @@ import {
 export const PhotoSource = {
   LOCAL: 'local',
   IMMICH: 'immich',
-  GOOGLE_PHOTOS: 'google_photos',
 } as const;
 
 export type PhotoSourceType = typeof PhotoSource[keyof typeof PhotoSource];

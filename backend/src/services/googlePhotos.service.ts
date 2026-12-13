@@ -78,6 +78,14 @@ function handlePickerApiError(error: unknown, fallbackMessage: string): never {
   throw new AppError(fallbackMessage, 502);
 }
 
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === 'P2002'
+  );
+}
+
 class GooglePhotosService {
   async createPickerSession(userId: number): Promise<GooglePickerSession> {
     const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
@@ -341,6 +349,7 @@ class GooglePhotosService {
     }
 
     const imported: unknown[] = [];
+    let duplicatesFoundOnImport = 0;
     const failed: Array<{ id: string; filename: string; reason: string }> = [];
 
     // Process in bounded batches to avoid overwhelming memory/CPU
@@ -367,22 +376,32 @@ class GooglePhotosService {
             });
             imported.push(photo);
           } catch (error) {
-            const reason = error instanceof Error ? error.message : 'Import failed';
-            logger.warn(`[GooglePhotos] Failed to import item ${item.id}: ${reason}`);
+            // A concurrent request imported the same item between the check above and the
+            // insert; importGooglePhotoFromFile has already removed this attempt's files.
+            if (isUniqueConstraintError(error)) {
+              duplicatesFoundOnImport += 1;
+              return;
+            }
+            // Only our own friendly messages go to the client; anything else may carry
+            // paths, SQL or upstream detail.
+            const reason =
+              error instanceof AppError ? error.message : "Couldn't import this photo. Try again.";
+            logger.warn(
+              `[GooglePhotos] Failed to import item ${item.id}: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
             failed.push({ id: item.id, filename, reason });
           }
         })
       );
     }
 
-    // Only delete the Picker session if everything succeeded so users can retry failed items
-    if (failed.length === 0) {
-      await this.deletePickerSession(userId, input.sessionId);
-    }
-
+    // The Picker session is left open: the client imports in several requests and ends
+    // the session itself once every batch is done, so failed items can be retried.
     return {
       imported,
-      skippedDuplicates,
+      skippedDuplicates: skippedDuplicates + duplicatesFoundOnImport,
       failed,
     };
   }

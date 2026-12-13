@@ -733,7 +733,8 @@ export async function restoreFromBackup(
               const photo = await tx.photo.create({
                 data: {
                   tripId: trip.id,
-                  source: photoData.source,
+                  // Backups from an unreleased build used 'google_photos'; those files are local.
+                  source: photoData.source === 'google_photos' ? 'local' : photoData.source,
                   immichAssetId: photoData.immichAssetId,
                   googlePhotosId: photoData.googlePhotosId ?? null,
                   localPath: sanitizeStoredPath(
