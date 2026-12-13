@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
 
+### Fixed
+
+- **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
+
 ## [9.1.2] - 2026-12-13
 
 ### Added
