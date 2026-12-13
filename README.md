@@ -40,7 +40,7 @@ You need:
 - A computer or server with [Docker](https://docs.docker.com/get-docker/), Docker Compose and Git
 - A domain name with HTTPS, unless you only use it on the same computer
 
-> **Why HTTPS?** The production build keeps you signed in with secure cookies, and browsers only accept those over HTTPS or on `localhost`. Over plain `http://` from another computer, your sign-in won't stick. The released Android app needs HTTPS too.
+> **Why HTTPS?** The production build keeps you signed in with secure cookies, and browsers only accept those over HTTPS or on `localhost`. Over plain `http://` from another computer, your sign-in won't stick. The Android app can use plain `http://`, but only to a server on your own network.
 
 On TrueNAS, or if you'd rather run the prebuilt images, follow [TrueNAS Deployment](DEPLOYMENT.md#truenas-deployment) instead.
 
@@ -175,7 +175,7 @@ It connects to your own Travel Life server, so set that up first. There is no iP
 
 ### Install the app
 
-You need Android 7 or newer, and a server your phone can reach over HTTPS.
+You need Android 7 or newer, and a server your phone can reach.
 
 1. On your phone, open the [latest release](https://github.com/dsbaciga/travel-life/releases/latest).
 2. Under **Assets**, download `travel-life-X.Y.Z.apk`.
@@ -200,7 +200,7 @@ To connect without scanning, enter your server address in the app (like `travel.
 
 - **Check the address under the QR code.** It comes from `BASE_URL`, so your phone has to be able to open it. `localhost` won't work from a phone.
 - **Open that address in your phone's browser.** If it doesn't load there, the app can't reach it either. Check your Wi-Fi, VPN and certificate.
-- **Use `https://`.** The released app can't use a plain `http://` address, even on your home network.
+- **No HTTPS?** The app accepts `http://` only for a server on your own network, like `http://192.168.1.5:5000`. Type the `http://`, or the app assumes `https://`. This needs an app version after 9.1.2.
 - **Code expired?** Click **Generate new code** and scan again.
 
 To switch servers, sign out in the app's settings and link it again. Sync first, because signing out removes any changes that haven't uploaded.
