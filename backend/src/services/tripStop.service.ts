@@ -130,7 +130,7 @@ class TripStopService {
       longitude: Number(r.longitude),
     }));
     const pairs = stops.slice(1).map((to, i) => ({ from: stops[i], to }));
-    const canRoute = routingService.hasApiKey();
+    const apiKey = await routingService.getApiKeyForTrip(tripId);
 
     const legs = await mapWithConcurrency<{ from: StopPoint; to: StopPoint }, TripStopLeg>(
       pairs,
@@ -142,11 +142,11 @@ class TripStopService {
           return { fromStopId: from.id, toStopId: to.id, mode: 'drive', distanceKm: 0, durationMinutes: 0, routed: true };
         }
         // A flight leg is never routed (no ORS call) and carries no time estimate.
-        if (km >= FLIGHT_LEG_THRESHOLD_KM || !canRoute || km > MAX_ROUTED_LEG_KM) {
+        if (km >= FLIGHT_LEG_THRESHOLD_KM || !apiKey || km > MAX_ROUTED_LEG_KM) {
           return straightLineLeg(from, to, km);
         }
         try {
-          const route = await routingService.calculateRoute(from, to, profile);
+          const route = await routingService.calculateRoute(from, to, profile, apiKey);
           if (route.source !== 'route') return straightLineLeg(from, to, km);
           return {
             fromStopId: from.id,

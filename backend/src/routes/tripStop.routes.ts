@@ -38,7 +38,7 @@ import { tripStopController } from '../controllers/tripStop.controller';
  *     summary: Road distance and time between each pair of consecutive stops
  *     description: >
  *       Uses OpenRouteService through the shared routing cache. A leg that cannot be routed
- *       (no OPENROUTESERVICE_API_KEY, a routing error or rate limit, or a leg over 2500 km
+ *       (no OpenRouteService key, a routing error or rate limit, or a leg over 2500 km
  *       straight-line) is returned as a straight-line figure with routed false; one failed
  *       leg never fails the response. A leg of 600 km or more straight-line is a flight: it
  *       is never routed (no OpenRouteService call), with mode flight, routed false and a

@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The Directions menu stays on screen.** On a phone, opening directions between two items could push the menu off the left edge. It now stays inside the screen and opens upward when there is no room above the bottom tabs.
 - **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
+- **Your own OpenRouteService key is used.** A key saved in Settings > Integrations was stored but never read, so road distances only worked with a key set on the server. Trips you own now use your key first, then the server's.
+- **Road distances older than 30 days are looked up once, not every time.** A refreshed route kept its old date, so each visit to the trip asked OpenRouteService again and used up the daily limit.
+
+### Removed
+
+- **The `IMMICH_API_URL` and `IMMICH_API_KEY` server settings.** They never did anything. Immich is set up per person in Settings > Integrations, so nobody's photos are shared with every account. You can delete both from your env file.
 
 ## [9.1.2] - 2026-12-13
 

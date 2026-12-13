@@ -86,8 +86,6 @@ services:
       # NOMINATIM_URL: https://photon.komoot.io  # Photon geocoder (faster, fewer features)
 
       # Optional Integrations
-      IMMICH_API_URL: ${IMMICH_API_URL:-}
-      IMMICH_API_KEY: ${IMMICH_API_KEY:-}
       OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY:-}
       AVIATIONSTACK_API_KEY: ${AVIATIONSTACK_API_KEY:-}
       OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
