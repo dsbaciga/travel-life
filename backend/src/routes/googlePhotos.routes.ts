@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import googlePhotosController from '../controllers/googlePhotos.controller';
 import { authenticate, authenticateMedia } from '../middleware/auth';
-import { externalApiLimiter } from '../middleware/rateLimit';
+import { importBatchLimiter } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -28,6 +28,6 @@ router.delete('/picker/session/:sessionId', googlePhotosController.deletePickerS
 router.get('/picker/session/:sessionId/items', googlePhotosController.listPickedItems);
 
 // Local download import into a trip
-router.post('/import', externalApiLimiter, googlePhotosController.importPhotos);
+router.post('/import', importBatchLimiter, googlePhotosController.importPhotos);
 
 export default router;

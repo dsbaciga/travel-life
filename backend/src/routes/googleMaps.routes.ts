@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import googleMapsController from '../controllers/googleMaps.controller';
 import { authenticate, authenticateMedia } from '../middleware/auth';
-import { externalApiLimiter } from '../middleware/rateLimit';
+import { externalApiLimiter, importBatchLimiter } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -25,6 +25,6 @@ router.post('/settings/test', externalApiLimiter, googleMapsController.testConne
 
 // Takeout saved places import (preview + commit)
 router.post('/import/takeout/preview', externalApiLimiter, takeoutUpload.single('file'), googleMapsController.previewTakeout);
-router.post('/import/takeout/commit', externalApiLimiter, googleMapsController.commitTakeout);
+router.post('/import/takeout/commit', importBatchLimiter, googleMapsController.commitTakeout);
 
 export default router;

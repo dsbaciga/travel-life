@@ -172,6 +172,34 @@ export const externalApiLimiter = rateLimit({
 });
 
 /**
+ * Import batches: the Google Maps places import (25 places per request) and the Google Photos
+ * import (10 items per request). A big file or selection is dozens of requests in a row, so
+ * these get their own, larger allowance and do not use up the weather and flight refreshes that
+ * share `externalApiLimiter`.
+ *
+ * Per-user (with IP fallback). MUST be applied AFTER `authenticate`.
+ *
+ * Defaults: 300 requests per hour. Override via env vars:
+ *   - IMPORT_BATCH_RATE_LIMIT_MAX        (integer, default 300)
+ *   - IMPORT_BATCH_RATE_LIMIT_WINDOW_MS  (integer ms, default 3_600_000)
+ */
+const importBatchMax = Number(process.env.IMPORT_BATCH_RATE_LIMIT_MAX) || 300;
+const importBatchWindowMs =
+  Number(process.env.IMPORT_BATCH_RATE_LIMIT_WINDOW_MS) || 60 * 60 * 1000;
+
+export const importBatchLimiter = rateLimit({
+  windowMs: importBatchWindowMs,
+  max: importBatchMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+  message: {
+    status: 'error',
+    message: `You've imported a lot in the last hour (the limit is ${importBatchMax} batches). Wait a while, then import the rest.`,
+  },
+});
+
+/**
  * Nearby food search. Each search that misses the cache is a request to the public
  * Overpass service, so this is per user: 30 searches a minute is plenty for someone
  * flipping diet chips (those are served from the cache) and walking between searches.
