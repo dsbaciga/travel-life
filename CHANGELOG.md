@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.1.1] - 2026-12-12
+
 ### Added
 
 - **Travel cards show when you arrive.** Each leg in the Chronicle shows its arrival time on the local clock, and the date when it runs past midnight. Details and printouts show the same.
@@ -27,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Add button in the whole-trip view no longer names the last day you looked at.** It says "Add to trip", and the form starts on today during the trip, or on the first day otherwise. You can change the day in the form.
 - **"Add to day 3" and "Go to day 3" in search open the right day.** When a trip had something dated before it starts, search counted that day as Day 1. "Add to today" now opens Day 1 when today is outside the trip.
 - **Buttons in Details stay inside the card on a phone.** Edit, Directions and Links wrap onto a second line when they do not fit.
+
+### Upgrade notes
+
+- **Check "Custom map style" in Settings.** On v9.0.4 to v9.1.0, taps on a touch screen may have switched it without you noticing.
+- **No migrations and no new settings since v9.1.0.** Coming from an older version, follow the 9.1.0 upgrade notes first.
 
 ## [9.1.0] - 2026-12-12
 
