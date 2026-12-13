@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The "Map to" button in the Android app now says "Directions".** It matches the website and the rest of the app. On a journey it says "Directions to destination".
 - **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
+- **Maps in the printed trip fill the width of the page.** The coordinates and the "Open in Maps" link under each map are gone, since neither helps on paper.
 
 ### Fixed
 

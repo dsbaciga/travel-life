@@ -1,5 +1,5 @@
 /**
- * PrintMiniMap - Static maps for the printable itinerary (Chronicle).
+ * PrintMiniMap - Static map for the printable itinerary (Chronicle), as wide as the page.
  *
  * The map is drawn here from ordinary map tiles (the CARTO light basemap the rest of the app uses)
  * with the pins laid over them, so printing depends on no third-party "static map" service. Tiles
@@ -12,17 +12,19 @@ export interface PrintMapPoint {
   longitude: number;
 }
 
-interface PrintMapPin extends PrintMapPoint {
-  color: string;
-}
-
-const MAP_WIDTH = 300;
-const MAP_HEIGHT = 150;
+/**
+ * The map's own size, about the printable width of a Letter or A4 page in CSS pixels. Everything is
+ * placed as a percentage of it, so the map stretches to whatever width the page really has.
+ */
+const MAP_WIDTH = 640;
+const MAP_HEIGHT = 300;
 const TILE_SIZE = 256;
 /** Double-density tiles, drawn at 256px, so the map stays sharp on paper. */
 const TILE_URL = STILL_MAP_TILES.url;
 const PIN_RED = '#dc2626';
-const PIN_GREEN = '#16a34a';
+
+const acrossPercent = (px: number) => `${(px / MAP_WIDTH) * 100}%`;
+const downPercent = (px: number) => `${(px / MAP_HEIGHT) * 100}%`;
 
 /** Web Mercator: a coordinate's position in pixels on the whole-world map at a zoom level. */
 function worldPixel(point: PrintMapPoint, zoom: number): { x: number; y: number } {
@@ -37,12 +39,12 @@ function worldPixel(point: PrintMapPoint, zoom: number): { x: number; y: number 
 interface StaticTileMapProps {
   center: PrintMapPoint;
   zoom: number;
-  pins: PrintMapPin[];
+  pins: PrintMapPoint[];
   label: string;
   loading: 'lazy' | 'eager';
 }
 
-/** A fixed-size map: the tiles that cover the box around `center`, with a pin per point. */
+/** A full-width map: the tiles that cover the box around `center`, with a pin per point. */
 function StaticTileMap({ center, zoom, pins, label, loading }: StaticTileMapProps) {
   const centerPx = worldPixel(center, zoom);
   const left = centerPx.x - MAP_WIDTH / 2;
@@ -72,9 +74,8 @@ function StaticTileMap({ center, zoom, pins, label, loading }: StaticTileMapProp
       style={{
         position: 'relative',
         overflow: 'hidden',
-        flex: 'none',
-        width: `${MAP_WIDTH}px`,
-        height: `${MAP_HEIGHT}px`,
+        width: '100%',
+        aspectRatio: `${MAP_WIDTH} / ${MAP_HEIGHT}`,
         borderRadius: '4px',
         border: '1px solid #e5e7eb',
         background: '#f3f4f6',
@@ -89,10 +90,11 @@ function StaticTileMap({ center, zoom, pins, label, loading }: StaticTileMapProp
           loading={loading}
           style={{
             position: 'absolute',
-            left: `${tile.x}px`,
-            top: `${tile.y}px`,
-            width: `${TILE_SIZE}px`,
-            height: `${TILE_SIZE}px`,
+            left: acrossPercent(tile.x),
+            top: downPercent(tile.y),
+            // A hair over a full tile, so rounding never leaves a white line between two.
+            width: `calc(${acrossPercent(TILE_SIZE)} + 0.5px)`,
+            height: `calc(${downPercent(TILE_SIZE)} + 0.5px)`,
             maxWidth: 'none',
           }}
         />
@@ -108,11 +110,18 @@ function StaticTileMap({ center, zoom, pins, label, loading }: StaticTileMapProp
             height="20"
             viewBox="0 0 14 20"
             aria-hidden="true"
-            style={{ position: 'absolute', left: `${px.x - left - 7}px`, top: `${px.y - top - 20}px` }}
+            // The tip of the pin, at its bottom centre, sits on the point.
+            style={{
+              position: 'absolute',
+              left: acrossPercent(px.x - left),
+              top: downPercent(px.y - top),
+              marginLeft: '-7px',
+              marginTop: '-20px',
+            }}
           >
             <path
               d="M7 0C3.1 0 0 3.1 0 7c0 5 7 13 7 13s7-8 7-13c0-3.9-3.1-7-7-7z"
-              fill={pin.color}
+              fill={PIN_RED}
               stroke="#ffffff"
               strokeWidth="1"
             />
@@ -190,77 +199,15 @@ export default function PrintMiniMap({
 }: PrintMiniMapProps) {
   const points: PrintMapPoint[] = [{ latitude, longitude }, ...extraPoints];
 
-  // Google Maps link for the location (useful if printed and user wants to navigate)
-  const googleMapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-
   return (
     <div className="print-mini-map">
       <StaticTileMap
         center={centerOf(points)}
         zoom={points.length > 1 ? zoomToFit(points) : zoom}
-        pins={points.map((p) => ({ ...p, color: PIN_RED }))}
+        pins={points}
         label={label ? `Map of ${label}` : 'Place map'}
         loading={loading}
       />
-      <div className="print-mini-map-coords" style={{ fontSize: '9px', color: '#6b7280', marginTop: '2px' }}>
-        {latitude.toFixed(5)}, {longitude.toFixed(5)}
-        <span style={{ marginLeft: '8px', color: '#3b82f6' }}>
-          <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
-            Open in Maps
-          </a>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * PrintRouteMap - Static map showing the two ends of a route (for transportation)
- */
-interface PrintRouteMapProps {
-  fromLatitude: number;
-  fromLongitude: number;
-  toLatitude: number;
-  toLongitude: number;
-  fromLabel?: string;
-  toLabel?: string;
-}
-
-export function PrintRouteMap({
-  fromLatitude,
-  fromLongitude,
-  toLatitude,
-  toLongitude,
-  fromLabel,
-  toLabel,
-}: PrintRouteMapProps) {
-  const from: PrintMapPoint = { latitude: fromLatitude, longitude: fromLongitude };
-  const to: PrintMapPoint = { latitude: toLatitude, longitude: toLongitude };
-
-  // Google Maps directions link
-  const googleMapsUrl = `https://www.google.com/maps/dir/${fromLatitude},${fromLongitude}/${toLatitude},${toLongitude}`;
-
-  return (
-    <div className="print-mini-map print-route-map">
-      <StaticTileMap
-        center={centerOf([from, to])}
-        zoom={zoomToFit([from, to])}
-        pins={[
-          { ...from, color: PIN_GREEN },
-          { ...to, color: PIN_RED },
-        ]}
-        label={`Route from ${fromLabel || 'start'} to ${toLabel || 'end'}`}
-        loading="lazy"
-      />
-      <div className="print-mini-map-legend" style={{ fontSize: '9px', color: '#6b7280', marginTop: '2px', display: 'flex', gap: '12px' }}>
-        <span><span style={{ color: PIN_GREEN }}>●</span> From</span>
-        <span><span style={{ color: PIN_RED }}>●</span> To</span>
-        <span style={{ marginLeft: 'auto', color: '#3b82f6' }}>
-          <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
-            Get directions
-          </a>
-        </span>
-      </div>
     </div>
   );
 }

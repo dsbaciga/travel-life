@@ -27,7 +27,7 @@ export interface ChroniclePrintableProps {
   unscheduled?: ChronicleBlock[];
   /** Currency for a cost that has none of its own. */
   defaultCurrency: string;
-  /** Print a small map under each day's heading, with a pin for each of its mapped items. */
+  /** Print a full-width map under each day's heading, with a pin for each of its mapped items. */
   showMaps?: boolean;
 }
 

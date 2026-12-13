@@ -10,6 +10,7 @@
  * - CPM-006: A map that fails to load does not block printing
  * - CPM-007: Printing with no maps opens the dialog at once
  * - CPM-008: A single pin sits in the middle of its map
+ * - CPM-009: The map fills the page width, with no coordinates or links under it
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor, act, within } from '@testing-library/react';
@@ -82,23 +83,31 @@ describe('ChroniclePrintable maps', () => {
       expect(tile.getAttribute('loading')).toBe('eager');
     }
     expect(container.querySelectorAll('.print-mini-map-image')).toHaveLength(1);
-    // Tokyo to Osaka is a wide spread: every pin must still land inside the 300 x 150 map, whole.
+    // Tokyo to Osaka is a wide spread: every pin must still land inside the map, whole. Positions
+    // are percentages of a 640 x 300 map; the pin's tip is on the point.
     for (const pin of within(map).getAllByTestId('print-map-pin')) {
-      const left = parseFloat(pin.style.left);
-      const top = parseFloat(pin.style.top);
-      expect(left).toBeGreaterThanOrEqual(0);
-      expect(left + 14).toBeLessThanOrEqual(300);
-      expect(top).toBeGreaterThanOrEqual(0);
-      expect(top + 20).toBeLessThanOrEqual(150);
+      const x = (parseFloat(pin.style.left) / 100) * 640;
+      const y = (parseFloat(pin.style.top) / 100) * 300;
+      expect(x - 7).toBeGreaterThanOrEqual(0);
+      expect(x + 7).toBeLessThanOrEqual(640);
+      expect(y - 20).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(300);
     }
   });
 
   it('CPM-008: puts a single pin in the middle of its map', () => {
     render(printable(true, [museum]));
     const pin = screen.getByTestId('print-map-pin');
-    // The pin is 14 x 20 with its tip at the bottom centre; the map is 300 x 150.
-    expect(parseFloat(pin.style.left)).toBeCloseTo(150 - 7, 3);
-    expect(parseFloat(pin.style.top)).toBeCloseTo(75 - 20, 3);
+    expect(parseFloat(pin.style.left)).toBeCloseTo(50, 3);
+    expect(parseFloat(pin.style.top)).toBeCloseTo(50, 3);
+  });
+
+  it('CPM-009: fills the page width, with no coordinates or links', () => {
+    render(printable(true, [museum]));
+    const wrapper = screen.getByTestId('print-day-map');
+    expect(within(wrapper).getByRole('img', { name: 'Map of Day 1' })).toHaveStyle({ width: '100%' });
+    expect(within(wrapper).queryByRole('link')).toBeNull();
+    expect(wrapper).not.toHaveTextContent('35.01');
   });
 
   it('CPM-004: no map without mapped items, or with maps off', () => {
