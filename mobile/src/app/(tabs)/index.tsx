@@ -126,11 +126,15 @@ function DualClock({ trip, now }: { trip: TripDto; now: Date }) {
   const diffHours = (timezoneOffsetMinutes(tripZone, now) - timezoneOffsetMinutes(homeZone, now)) / 60;
   const sign = diffHours >= 0 ? '+' : '−';
   return (
-    <AppText muted style={styles.tabular}>
-      Here {formatTimeInTimezone(now, tripZone)} {getTimezoneAbbreviation(tripZone, now)} · Home{' '}
-      {formatTimeInTimezone(now, homeZone)} ({sign}
-      {Math.abs(diffHours)}h)
-    </AppText>
+    <>
+      <AppText muted style={styles.tabular}>
+        Here {formatTimeInTimezone(now, tripZone)} {getTimezoneAbbreviation(tripZone, now)}
+      </AppText>
+      <AppText muted style={styles.tabular}>
+        Home {formatTimeInTimezone(now, homeZone)} ({sign}
+        {Math.abs(diffHours)}h)
+      </AppText>
+    </>
   );
 }
 
@@ -565,7 +569,8 @@ const styles = StyleSheet.create({
   unscheduled: { padding: spacing.lg, gap: spacing.sm },
   unscheduledItem: { gap: spacing.xs },
   header: { padding: spacing.lg, gap: spacing.md },
-  titleRow: { flexWrap: 'nowrap' },
+  // Compact buttons pin themselves to the top of a row; pin the settings icon there too so the two line up.
+  titleRow: { flexWrap: 'nowrap', alignItems: 'flex-start' },
   rowWrap: { paddingHorizontal: spacing.lg },
   list: { paddingBottom: FAB_CLEARANCE },
 });
