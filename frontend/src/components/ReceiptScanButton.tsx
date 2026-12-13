@@ -14,7 +14,7 @@ function errorMessage(error: unknown): string {
     const message = (error as { response?: { data?: { message?: unknown } } }).response?.data?.message;
     if (typeof message === "string" && message) return message;
   }
-  return "Couldn't scan the receipt. You can enter the expense by hand.";
+  return "Couldn't read the receipt. You can enter the expense by hand.";
 }
 
 /** Small marker shown beside a form field whose value was read from a receipt. */
@@ -30,9 +30,9 @@ export function ScanBadge({ detail }: { detail?: string }) {
 }
 
 /**
- * "Scan receipt": opens the camera on a phone (capture="environment") and the
- * file picker on desktop, sends the photo for extraction, and hands the
- * result to `onScanned`. It never saves anything itself.
+ * "Upload receipt": opens the file picker (on a phone, the photo chooser; no
+ * `capture`, which would allow only a new photo on some phones), sends the photo
+ * for extraction, and hands the result to `onScanned`. It never saves anything itself.
  */
 export default function ReceiptScanButton({ tripId, disabled, onScanned }: ReceiptScanButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -65,7 +65,6 @@ export default function ReceiptScanButton({ tripId, disabled, onScanned }: Recei
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         data-testid="receipt-scan-input"
         aria-label="Receipt photo"
@@ -78,7 +77,7 @@ export default function ReceiptScanButton({ tripId, disabled, onScanned }: Recei
         aria-busy={isScanning}
         onClick={() => inputRef.current?.click()}
       >
-        {isScanning ? "Reading receipt…" : "Scan Receipt"}
+        {isScanning ? "Reading receipt…" : "Upload receipt"}
       </button>
     </>
   );

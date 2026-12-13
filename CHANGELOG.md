@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The trip header shows the cover photo once.** The photo already fills the background, so the small copy beside the title is gone and the title has more room.
 - **Maps in the printed trip fill the width of the page.** The coordinates and the "Open in Maps" link under each map are gone, since neither helps on paper.
 - **Refresh weather sits next to the weather.** It is now a small button beside the day's forecast, instead of on the Essentials page and the Checklists panel, where no weather was shown.
+- **"Scan Receipt" is now "Upload receipt".** It opens your files, not the camera. On phones where it went straight to the camera, you can now also pick a photo you already have.
 
 ### Fixed
 
