@@ -14,6 +14,9 @@
  * - RTE-010: cleanupCache removes old cache entries
  * - RTE-011: Route cache includes geometry data
  * - RTE-012: calculateRoute uses different profiles (driving, cycling, walking)
+ * - RTE-013: getApiKeyForTrip uses the trip owner's key, then the server key, then null
+ * - RTE-014: calculateRoute sends the key it was given, and calls nothing without one
+ * - RTE-015: The route cache does not depend on the key, and a refreshed entry restarts its age
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -42,6 +45,9 @@ const mockPrisma = {
     upsert: jest.fn(),
     deleteMany: jest.fn(),
   },
+  trip: { findUnique: jest.fn() },
+  user: { findUnique: jest.fn() },
+  userIntegrations: { findUnique: jest.fn(), upsert: jest.fn() },
 };
 
 jest.mock('../../config/database', () => ({
@@ -50,15 +56,17 @@ jest.mock('../../config/database', () => ({
 }));
 
 // Mock config
-jest.mock('../../config', () => ({
-  __esModule: true,
-  default: {
+const SERVER_KEY = 'test-ors-api-key';
+jest.mock('../../config', () => {
+  const config = {
     openRouteService: {
       apiKey: 'test-ors-api-key',
       url: 'https://api.openrouteservice.org',
     },
-  },
-}));
+    jwt: { secret: 'test-jwt-secret' },
+  };
+  return { __esModule: true, default: config, config };
+});
 
 // Mock axios
 jest.mock('axios');
@@ -67,6 +75,11 @@ const mockAxios = axios as jest.Mocked<typeof axios>;
 
 // Import the service after all mocks
 import routingService from '../routing.service';
+import config from '../../config';
+import { encryptSecret } from '../../security/encryption';
+
+const OWNER_ID = 7;
+const TRIP_ID = 100;
 
 describe('RoutingService', () => {
   const fromCoords = { latitude: 40.7580, longitude: -73.9855 }; // Times Square, NYC
@@ -116,7 +129,7 @@ describe('RoutingService', () => {
         },
       });
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
 
       expect(result.source).toBe('route');
       expect(result.distance).toBeCloseTo(1.2, 1); // 1200m = 1.2km
@@ -141,7 +154,7 @@ describe('RoutingService', () => {
         updatedAt: new Date(),
       });
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
 
       expect(result.source).toBe('route');
       expect(result.distance).toBe(1.5);
@@ -163,7 +176,7 @@ describe('RoutingService', () => {
       error.response = { status: 500, statusText: 'Internal Server Error', data: {} };
       mockAxios.post.mockRejectedValue(error);
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
 
       expect(result.source).toBe('haversine');
       expect(result.distance).toBeGreaterThan(0);
@@ -178,7 +191,7 @@ describe('RoutingService', () => {
       // API fails to force haversine
       mockAxios.post.mockRejectedValue(new Error('unavailable'));
 
-      const result = await routingService.calculateRoute(newYork, losAngeles);
+      const result = await routingService.calculateRoute(newYork, losAngeles, 'driving-car', SERVER_KEY);
 
       // NYC to LA is approximately 3944 km straight line
       expect(result.source).toBe('haversine');
@@ -191,10 +204,10 @@ describe('RoutingService', () => {
       mockAxios.post.mockRejectedValue(new Error('unavailable'));
 
       const carResult = await routingService.calculateRoute(
-        newYork, losAngeles, 'driving-car'
+        newYork, losAngeles, 'driving-car', SERVER_KEY
       );
       const walkResult = await routingService.calculateRoute(
-        newYork, losAngeles, 'foot-walking'
+        newYork, losAngeles, 'foot-walking', SERVER_KEY
       );
 
       // Walking should take much longer than driving
@@ -225,7 +238,7 @@ describe('RoutingService', () => {
         },
       });
 
-      await routingService.calculateRoute(fromCoords, toCoords);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
 
       // Cache writes go through upsert (not create) so concurrent identical
       // route requests cannot trip the unique constraint.
@@ -268,7 +281,7 @@ describe('RoutingService', () => {
       mockAxios.post.mockRejectedValue(identicalError);
 
       // Should fall back to haversine (distance ~ 0)
-      const result = await routingService.calculateRoute(fromCoords, fromCoords);
+      const result = await routingService.calculateRoute(fromCoords, fromCoords, 'driving-car', SERVER_KEY);
 
       expect(result.source).toBe('haversine');
       expect(result.distance).toBeLessThan(0.001); // Essentially 0
@@ -296,7 +309,7 @@ describe('RoutingService', () => {
         },
       });
 
-      await routingService.calculateRoute(fromCoords, toCoords, 'cycling-regular');
+      await routingService.calculateRoute(fromCoords, toCoords, 'cycling-regular', SERVER_KEY);
 
       expect(mockAxios.post).toHaveBeenCalledWith(
         'https://api.openrouteservice.org/v2/directions/cycling-regular/geojson',
@@ -327,9 +340,130 @@ describe('RoutingService', () => {
       });
 
       // Should fall back to haversine when API returns empty features
-      const result = await routingService.calculateRoute(fromCoords, toCoords);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
 
       expect(result.source).toBe('haversine');
+    });
+  });
+
+  describe('RTE-013: getApiKeyForTrip', () => {
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mockPrisma.trip.findUnique.mockResolvedValue({ userId: OWNER_ID });
+    });
+
+    /** A fresh service whose server key is `apiKey` (the key is read once at construction). */
+    function serviceWithServerKey(apiKey: string | undefined): typeof routingService {
+      const mockedConfig = config as { openRouteService: { apiKey: string | undefined } };
+      mockedConfig.openRouteService.apiKey = apiKey;
+      let svc!: typeof routingService;
+      try {
+        jest.isolateModules(() => {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          svc = require('../routing.service').default as typeof routingService;
+        });
+      } finally {
+        mockedConfig.openRouteService.apiKey = SERVER_KEY;
+      }
+      return svc;
+    }
+
+    it("uses the trip owner's decrypted key before the server key", async () => {
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+        userId: OWNER_ID,
+        openrouteserviceApiKey: encryptSecret('owner-key'),
+      });
+
+      expect(await routingService.getApiKeyForTrip(TRIP_ID)).toBe('owner-key');
+      expect(mockPrisma.trip.findUnique).toHaveBeenCalledWith({
+        where: { id: TRIP_ID },
+        select: { userId: true },
+      });
+      expect(mockPrisma.userIntegrations.findUnique).toHaveBeenCalledWith({ where: { userId: OWNER_ID } });
+    });
+
+    it.each([null, '   '])('falls back to the server key when the owner has none (%p)', async (stored) => {
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: stored });
+      expect(await routingService.getApiKeyForTrip(TRIP_ID)).toBe(SERVER_KEY);
+    });
+
+    it('works with only an owner key and no server key', async () => {
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+        openrouteserviceApiKey: encryptSecret('owner-key'),
+      });
+      expect(await serviceWithServerKey(undefined).getApiKeyForTrip(TRIP_ID)).toBe('owner-key');
+    });
+
+    it.each([undefined, '', '  '])('is null when neither has a key (server key %p)', async (serverKey) => {
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: null });
+      expect(await serviceWithServerKey(serverKey).getApiKeyForTrip(TRIP_ID)).toBeNull();
+    });
+
+    it('falls back to the server key when the stored key cannot be decrypted', async () => {
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: 'enc:v1:broken' });
+      expect(await routingService.getApiKeyForTrip(TRIP_ID)).toBe(SERVER_KEY);
+    });
+  });
+
+  describe('API key use', () => {
+    const orsResponse = {
+      status: 200,
+      data: {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { summary: { distance: 1200, duration: 480 }, segments: [] },
+          geometry: { type: 'LineString', coordinates: [[-73.9855, 40.7580], [-73.9857, 40.7484]] },
+        }],
+      },
+    };
+
+    it('RTE-014: sends the key it was given', async () => {
+      mockPrisma.routeCache.findFirst.mockResolvedValue(null);
+      mockAxios.post.mockResolvedValue(orsResponse);
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', 'owner-key');
+
+      expect(mockAxios.post).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(Object),
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'owner-key' }) })
+      );
+    });
+
+    it('RTE-014: without a key it estimates, calls nothing and caches nothing', async () => {
+      mockPrisma.routeCache.findFirst.mockResolvedValue(null);
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', null);
+
+      expect(result.source).toBe('haversine');
+      expect(mockAxios.post).not.toHaveBeenCalled();
+      expect(mockPrisma.routeCache.upsert).not.toHaveBeenCalled();
+    });
+
+    it('RTE-015: a cached route is served whatever the key', async () => {
+      mockPrisma.routeCache.findFirst.mockResolvedValue({
+        id: 1, fromLat: 40.7580, fromLon: -73.9855, toLat: 40.7484, toLon: -73.9857,
+        distance: 1.5, duration: 10, profile: 'driving-car', routeGeometry: null,
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+
+      for (const key of ['owner-key', SERVER_KEY, null]) {
+        const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', key);
+        expect(result).toMatchObject({ source: 'route', distance: 1.5 });
+      }
+      expect(mockAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('RTE-015: refreshing an expired cache entry restarts its age', async () => {
+      mockPrisma.routeCache.findFirst.mockResolvedValue(null);
+      mockAxios.post.mockResolvedValue(orsResponse);
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+
+      expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ update: expect.objectContaining({ createdAt: expect.any(Date) }) })
+      );
     });
   });
 

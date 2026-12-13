@@ -103,6 +103,7 @@ jest.mock('../../config/database', () => ({
 // Mock the routing service
 const mockRoutingService = {
   calculateRoute: jest.fn(),
+  getApiKeyForTrip: jest.fn(),
 };
 
 jest.mock('../routing.service', () => ({
@@ -126,6 +127,7 @@ describe('TransportationService', () => {
       haversineDistance: 90,
       source: 'route',
     });
+    mockRoutingService.getApiKeyForTrip.mockImplementation(async (tripId: number) => `key-${tripId}`);
     // Default: trip access granted for userId=1, tripId=100
     mockPrisma.trip.findFirst.mockResolvedValue(createMockTrip(100, 1));
     mockPrisma.trip.findUnique.mockResolvedValue({ userId: 1, timezone: null, user: { timezone: null } });
@@ -752,7 +754,8 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.objectContaining({ latitude: 37.7749, longitude: -122.4194 }),
         expect.objectContaining({ latitude: 34.0522, longitude: -118.2437 }),
-        'driving-car'
+        'driving-car',
+        'key-100'
       );
       expect(result[0].route).toBeDefined();
       expect(result[0].calculatedDistance).toBe(615.5);
@@ -804,7 +807,8 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(Object),
-        'cycling-regular'
+        'cycling-regular',
+        'key-100'
       );
     });
 
@@ -853,7 +857,73 @@ describe('TransportationService', () => {
       expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(Object),
-        'foot-walking'
+        'foot-walking',
+        'key-100'
+      );
+    });
+
+    it("should use each trip's own key, looked up once per trip, when listing across trips", async () => {
+      const leg = (id: number, tripId: number) => ({
+        id,
+        tripId,
+        type: 'car',
+        startLocationId: 1,
+        endLocationId: 2,
+        startLocationText: null,
+        endLocationText: null,
+        scheduledStart: null,
+        scheduledEnd: null,
+        startTimezone: null,
+        endTimezone: null,
+        company: null,
+        referenceNumber: null,
+        bookingReference: null,
+        cost: null,
+        currency: null,
+        notes: null,
+        connectionGroupId: null,
+        calculatedDistance: null,
+        calculatedDuration: null,
+        distanceSource: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        startLocation: createMockLocation(1, 'Start', 40.7128, -74.006),
+        endLocation: createMockLocation(2, 'End', 40.758, -73.9855),
+        flightTracking: null,
+      });
+      mockPrisma.trip.findMany.mockResolvedValue([{ id: 100 }, { id: 200 }]);
+      mockPrisma.transportation.findMany.mockResolvedValue(
+        withCost([leg(20, 100), leg(21, 100), leg(22, 200)])
+      );
+      mockPrisma.transportation.count.mockResolvedValue(3);
+
+      await transportationService.getAllTransportation(1);
+
+      expect(mockRoutingService.getApiKeyForTrip.mock.calls).toEqual([[100], [200]]);
+      expect(mockRoutingService.calculateRoute.mock.calls.map((call) => call[3])).toEqual([
+        'key-100',
+        'key-100',
+        'key-200',
+      ]);
+    });
+
+    it("should route with the trip's key when recalculating stored distances", async () => {
+      mockPrisma.transportation.findMany.mockResolvedValue([{ id: 30 }]);
+      mockPrisma.transportation.findUnique.mockResolvedValue({
+        id: 30,
+        tripId: 100,
+        type: 'car',
+        startLocation: { latitude: 40.7128, longitude: -74.006 },
+        endLocation: { latitude: 40.758, longitude: -73.9855 },
+      });
+
+      await transportationService.recalculateDistancesForTrip(1, 100);
+
+      expect(mockRoutingService.calculateRoute).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        'driving-car',
+        'key-100'
       );
     });
   });

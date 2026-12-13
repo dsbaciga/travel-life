@@ -1135,7 +1135,7 @@ export const config = {
   upload: { dir, maxFileSize },  // 50MB default
 
   // External services
-  immich, openWeatherMap, aviationStack, nominatim, overpass, placeSearch,
+  openWeatherMap, aviationStack, nominatim, overpass, placeSearch,
   openRouteService,
   email,                         // SMTP
   frontendUrl,
@@ -1168,8 +1168,6 @@ NOMINATIM_URL=http://localhost:8080
 ```env
 PORT=5000
 NODE_ENV=production
-IMMICH_API_URL=https://immich.example.com/api
-IMMICH_API_KEY=immich-api-key
 OPENWEATHERMAP_API_KEY=weather-api-key
 OPENROUTESERVICE_API_KEY=ors-api-key
 AVIATIONSTACK_API_KEY=aviationstack-key
