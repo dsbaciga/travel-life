@@ -569,7 +569,8 @@ const styles = StyleSheet.create({
   unscheduled: { padding: spacing.lg, gap: spacing.sm },
   unscheduledItem: { gap: spacing.xs },
   header: { padding: spacing.lg, gap: spacing.md },
-  titleRow: { flexWrap: 'nowrap' },
+  // Compact buttons pin themselves to the top of a row; pin the settings icon there too so the two line up.
+  titleRow: { flexWrap: 'nowrap', alignItems: 'flex-start' },
   rowWrap: { paddingHorizontal: spacing.lg },
   list: { paddingBottom: FAB_CLEARANCE },
 });
