@@ -45,8 +45,8 @@ interface TripCompactHeaderProps {
  * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. The cover photo shows as a small thumbnail beside the title, washed out behind the header,
- * and in full at the top of the disclosure.
+ * the page. The cover photo shows washed out behind the header, and in full at
+ * the top of the disclosure.
  */
 export default function TripCompactHeader({
   trip,
@@ -101,14 +101,6 @@ export default function TripCompactHeader({
         )}
 
         <div className="relative flex items-center gap-3">
-          {coverPhotoUrl && (
-            <img
-              src={coverPhotoUrl}
-              alt=""
-              data-testid="trip-cover-thumbnail"
-              className="h-10 w-10 flex-none rounded-lg object-cover sm:h-12 sm:w-12"
-            />
-          )}
           <h1
             title={trip.title}
             className="min-w-0 flex-1 font-display font-semibold tracking-tight text-xl sm:text-2xl leading-tight text-charcoal dark:text-warm-gray line-clamp-2"

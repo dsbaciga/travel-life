@@ -219,7 +219,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | A static map for print (one pin or many) and a route map, drawn from CARTO tiles with SVG pins; no static-map service | `PrintMiniMap`, `PrintRouteMap` | `components/chronicle/PrintMiniMap.tsx` (used by the Chronicle's print; the print host waits for `img.print-mini-map-tile`) |
 | Trip countdown maths (time remaining, "about 2 months", a date-only start as an instant on the home clock) | `calculateTimeRemaining`, `formatApproximateDuration`, `tripDateToInstant` | `utils/tripCountdown.ts` |
 | Clock helpers for two zones (time, short zone name, hours apart, "different day" weekday) | `formatClockTime`, `zoneAbbreviation`, `hoursBetweenZones`, `formatHourDifference`, `dayIndicatorFromHome` | `utils/localTime.ts` |
-| The trip header (cover photo thumbnail, title, status, dates, a "Trip details" disclosure with the full cover photo, a "More trip actions" menu) | `TripCompactHeader` | `components/trip-detail/TripCompactHeader.tsx` |
+| The trip header (cover photo background, title, status, dates, a "Trip details" disclosure with the full cover photo, a "More trip actions" menu) | `TripCompactHeader` | `components/trip-detail/TripCompactHeader.tsx` |
 | Maps-app deep links | `lib/mapsDeepLinks`, `useMapsPreferences` | `lib/`, `hooks/` |
 | A "Directions" button (opens the user's maps app, origin pre-filled) and the Chronicle rules for where an item's directions go | `DirectionsButton`, `chronicleDirectionsDestination`, `chronicleDirectionsOrigin` | `components/DirectionsButton.tsx`, `components/chronicle/chronicleDirections.ts` |
 | Loading / empty states | `LoadingSpinner`, `Skeleton`, `SkeletonLoader`, `EmptyState` | `components/` |
