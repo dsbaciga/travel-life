@@ -115,6 +115,7 @@ import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
+import ChronicleBoardView, { BOARD_TRIAGE_TARGET } from './ChronicleBoardView';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
@@ -434,6 +435,7 @@ export default function TripChronicleView({
   // The row to bring into view once it is on screen.
   const [scrollTarget, setScrollTarget] = useState<{ day: string; key: string } | null>(null);
   const [viewMode, setViewMode] = useState<ChronicleViewMode>('day');
+  const [boardInspector, setBoardInspector] = useState<{ day: string | null; key: string } | null>(null);
   const [printRequest, setPrintRequest] = useState<{
     scope: ChroniclePrintScope;
     id: number;
@@ -479,7 +481,8 @@ export default function TripChronicleView({
   // Details can be on screen twice (the side panel and, under a row, inline), so each reports for itself.
   const [sideDirty, setSideDirty] = useState(false);
   const [inlineDirty, setInlineDirty] = useState(false);
-  const inspectorDirty = sideDirty || inlineDirty;
+  const [boardDirty, setBoardDirty] = useState(false);
+  const inspectorDirty = sideDirty || inlineDirty || boardDirty;
   const [composerDirty, setComposerDirty] = useState(false);
   const hasUnsavedDayDraft = useHasUnsavedDayDraft(trip.id);
   useChronicleLeaveGuard(inspectorDirty, composerDirty, confirm, {
@@ -487,6 +490,15 @@ export default function TripChronicleView({
     // Leaving on purpose drops the drafts, so they don't ask again or linger.
     onDiscard: () => useDayDraftStore.getState().clearTripDrafts(trip.id),
   });
+
+  // Reset Board mode cleanly if the viewport narrows below desktop so mobile Day controls stay intact.
+  useEffect(() => {
+    if (!isDesktop && viewMode === 'board') {
+      setViewMode('day');
+      setBoardInspector(null);
+      setBoardDirty(false);
+    }
+  }, [isDesktop, viewMode]);
 
   // Bulk select state in Plan mode
   const [selectMode, setSelectMode] = useState(false);
@@ -769,8 +781,10 @@ export default function TripChronicleView({
   // once per data change (one pass per day), and only when one of those needs them.
   // An `?item=` link with no day needs every day's blocks to find the item's day.
   const itemNeedsDay = urlState.item !== null && (urlState.day === null || !days.includes(urlState.day));
+  const isBoardView = isDaysView && viewMode === 'board' && isDesktop;
   const needAllDays =
     viewMode === 'trip' ||
+    viewMode === 'board' ||
     phase === 'plan' ||
     printRequest !== null ||
     itemNeedsDay ||
@@ -813,16 +827,16 @@ export default function TripChronicleView({
   ]);
   const tripVisibleByDay = useMemo(() => {
     const byDay = new Map<string, ChronicleBlock[]>();
-    if (viewMode !== 'trip') return byDay;
+    if (viewMode !== 'trip' && viewMode !== 'board') return byDay;
     allDayBlocks.forEach((blocks, day) => byDay.set(day, filterChronicleBlocks(blocks, lens)));
     return byDay;
   }, [viewMode, allDayBlocks, lens]);
   const tripOverlapsByDay = useMemo(() => {
     const byDay = new Map<string, Map<string, string[]>>();
-    if (viewMode !== 'trip') return byDay;
+    if (viewMode !== 'trip' && viewMode !== 'board' && !(isDesktop && !isFullWidthView)) return byDay;
     allDayBlocks.forEach((blocks, day) => byDay.set(day, findOverlappingBlocks(blocks)));
     return byDay;
-  }, [viewMode, allDayBlocks]);
+  }, [viewMode, allDayBlocks, isDesktop, isFullWidthView]);
   const allBlocksFlat = useMemo(() => Array.from(allDayBlocks.values()).flat(), [allDayBlocks]);
   // Which day a block sits on (a stay's repeating blocks map to the first day they appear).
   const blockDayByKey = useMemo(() => {
@@ -1051,7 +1065,7 @@ export default function TripChronicleView({
       dayChosen?: boolean;
     }
   ) => {
-    setComposerForTrip(viewMode === 'trip' && !prefill?.dayChosen);
+    setComposerForTrip((viewMode === 'trip' || isBoardView) && !prefill?.dayChosen);
     setComposerType(type);
     setComposerNoDay(prefill?.noDay ?? false);
     setComposerTitle(prefill?.title ?? '');
@@ -1302,24 +1316,41 @@ export default function TripChronicleView({
       key: 'Escape',
       description: 'Close Details',
       category: 'Trip',
-      when: () => detailsOpen,
+      when: () => detailsOpen && !isBoardView,
       action: () => {
         void closeDetails();
       },
     },
   ]);
 
+  const closeBoardInspector = async () => {
+    if (boardDirty) {
+      const discard = await confirm({
+        title: 'Discard unsaved changes?',
+        message: 'Your edits to this item will be lost.',
+        confirmLabel: 'Discard changes',
+        cancelLabel: 'Keep editing',
+        variant: 'warning',
+      });
+      if (!discard) return;
+      setBoardDirty(false);
+    }
+    setBoardInspector(null);
+  };
+
   const handleChangeViewMode = (mode: ChronicleViewMode) => {
     if (mode === viewMode) return;
     void guardDetailsEdits(
       () => {
         setViewMode(mode);
-        if (mode === 'trip') {
+        setBoardInspector(null);
+        setBoardDirty(false);
+        if (mode !== 'day') {
           setSelectMode(false);
           setSelectedBulkKeys(new Set());
         }
       },
-      { closeInline: true }
+      { closeInline: true, sidePanel: mode === 'board' }
     );
   };
 
@@ -1424,16 +1455,20 @@ export default function TripChronicleView({
       await invalidateTripItems(queryClient, trip.id);
       if (plan.needsTime) {
         // The item now sits on the day: open it so its time can be set.
-        if (day === selectedDay) selectKey(block.key);
-        else jumpTo(day, block.key);
-        setRightTab('inspector');
+        if (isBoardView) {
+          setBoardInspector({ day, key: block.key });
+        } else {
+          if (day === selectedDay) selectKey(block.key);
+          else jumpTo(day, block.key);
+          setRightTab('inspector');
+        }
         toast.success(`Scheduled "${title}" on ${dayShortLabel}. Set its time in Details.`);
       } else {
         toast.success(`Scheduled "${title}" on ${dayShortLabel} as all-day.`);
       }
       setMobileInspectKey(null);
-      // The Schedule button left the tray with the item.
-      focusStreamHeading();
+      // The Schedule button left the tray with the item; avoid popping sr-only heading on Board.
+      if (!isBoardView) focusStreamHeading();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't schedule that item. Try again."));
     }
@@ -1501,8 +1536,8 @@ export default function TripChronicleView({
     }
   };
 
-  // Drag-to-day (desktop Plan phase) + per-day Day Rail telemetry
-  const dragToDayEnabled = canEditTrip && isDesktop && phase === 'plan' && !selectMode && !inspectorDirty;
+  // Drag-to-day (desktop Plan phase or Board view) + per-day Day Rail telemetry
+  const dragToDayEnabled = canEditTrip && isDesktop && (phase === 'plan' || isBoardView) && !selectMode && !inspectorDirty;
   const [activeDrag, setActiveDrag] = useState<ChronicleDragData | null>(null);
   const dndSensors = useSensors(
     useSensor(PointerSensor, {
@@ -1543,7 +1578,9 @@ export default function TripChronicleView({
       (active.data.current as ChronicleDragData | undefined)?.block.title || 'Item';
     const dayOf = (over: { data: { current?: unknown } } | null) => {
       const day = (over?.data.current as { targetDay?: string } | undefined)?.targetDay;
-      return day ? getDayLabel(day) : null;
+      if (!day) return null;
+      if (day === BOARD_TRIAGE_TARGET) return 'No day yet';
+      return getDayLabel(day);
     };
     return {
       onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
@@ -1572,11 +1609,36 @@ export default function TripChronicleView({
       if (!dragData || !targetDay) return;
 
       if (dragData.source === 'triage') {
+        if (targetDay === BOARD_TRIAGE_TARGET) return;
         await handleScheduleOnDay(dragData.block, targetDay);
         return;
       }
 
       const { block, fromDay } = dragData;
+      if (targetDay === BOARD_TRIAGE_TARGET) {
+        if (block.entityType === 'activity') {
+          try {
+            await activityService.updateActivity(block.entityId, { startTime: null, endTime: null });
+            await invalidateTripItems(queryClient, trip.id);
+            toast.success(`Moved ${block.title} to No day yet.`);
+          } catch (err) {
+            toast.error(getApiErrorMessage(err, "Couldn't unschedule that activity."));
+          }
+          return;
+        }
+        if (block.entityType === 'custom') {
+          try {
+            await customItemService.updateCustomItem(block.entityId, { startTime: null, endTime: null });
+            await invalidateTripItems(queryClient, trip.id);
+            toast.success(`Moved ${block.title} to No day yet.`);
+          } catch (err) {
+            toast.error(getApiErrorMessage(err, "Couldn't unschedule that item."));
+          }
+          return;
+        }
+        toast.error('Only activities and custom items can be dragged back to No day yet.');
+        return;
+      }
       if (!fromDay || fromDay === targetDay) return;
 
       const entities = { activities, transportation, lodging, foodLogs, customItems };
@@ -1648,6 +1710,8 @@ export default function TripChronicleView({
       applyBulkMovePatches,
       handleScheduleOnDay,
       getDayLabel,
+      queryClient,
+      trip.id,
     ]
   );
 
@@ -2019,8 +2083,13 @@ export default function TripChronicleView({
     />
   );
 
-  // The whole-trip view shows every day, so its button names none of them.
-  const addLabel = viewMode === 'trip' ? 'Add to trip' : selectedDay ? tripDayAddLabel(activeDayInfo) : 'Add item';
+  // The whole-trip and board views show every day, so their button names none of them.
+  const addLabel =
+    viewMode === 'trip' || viewMode === 'board'
+      ? 'Add to trip'
+      : selectedDay
+        ? tripDayAddLabel(activeDayInfo)
+        : 'Add item';
   // The day the form starts on when it was opened for the whole trip: today during the trip, else its first day.
   const wholeTripAddDay =
     (todayInTrip ? todayKey : days.find((d) => dayInfo(d).position === 'in-trip')) ?? selectedDay;
@@ -2038,7 +2107,7 @@ export default function TripChronicleView({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: the page's view switch (desktop), phase, Day / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
+      {/* Toolbar: the page's view switch (desktop), phase, Day / Board / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
       <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3">
         {/* A phone has its own switch below, with the phase panel and the map in it */}
         <div className="hidden lg:block">
@@ -2058,7 +2127,7 @@ export default function TripChronicleView({
         />
         {isDaysView && (
           <div className="hidden lg:block">
-            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} />
+            <ChronicleViewModeToggle value={viewMode} onChange={handleChangeViewMode} showBoard />
           </div>
         )}
 
@@ -2260,8 +2329,8 @@ export default function TripChronicleView({
         onDragEnd={handleChronicleDragEnd}
       >
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* LEFT PANE: the day list + the phase's card (desktop). Days and Places only: the other views use the full width. */}
-        {!isFullWidthView && (
+        {/* LEFT PANE: the day list + the phase's card (desktop). Hidden in full-width and Board views. */}
+        {!isFullWidthView && !isBoardView && (
           <aside
             aria-label="Days and trip essentials"
             className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
@@ -2359,11 +2428,13 @@ export default function TripChronicleView({
           </section>
         )}
 
-        {/* CENTER PANE: the stream */}
+        {/* CENTER PANE: the stream or full-width Board */}
         {isDaysView && (
           <section
             aria-labelledby="chronicle-stream-heading"
-            className={`min-w-0 space-y-3.5 lg:col-span-5 ${mobileSurface !== 'stream' ? 'hidden lg:block' : ''}`}
+            className={`min-w-0 space-y-3.5 ${isBoardView ? 'lg:col-span-12' : 'lg:col-span-5'} ${
+              mobileSurface !== 'stream' ? 'hidden lg:block' : ''
+            }`}
           >
             <h2
               id="chronicle-stream-heading"
@@ -2371,7 +2442,11 @@ export default function TripChronicleView({
               tabIndex={-1}
               className="sr-only focus:not-sr-only focus:text-sm focus:font-semibold focus:outline-none"
             >
-              {viewMode === 'trip' ? 'Whole trip' : `${activeDayLabel}, ${formatDateOnly(selectedDay)}`}
+              {isBoardView
+                ? 'Trip board'
+                : viewMode === 'trip'
+                  ? 'Whole trip'
+                  : `${activeDayLabel}, ${formatDateOnly(selectedDay)}`}
             </h2>
             {/* Phase hero */}
             {viewMode === 'day' && phase === 'go' && (
@@ -2451,7 +2526,13 @@ export default function TripChronicleView({
 
             {/* Lens filter */}
             <ChronicleLensFilter
-              blocks={viewMode === 'trip' ? allBlocksFlat : dayBlocks}
+              blocks={
+                isBoardView
+                  ? [...allBlocksFlat, ...unscheduledBlocks]
+                  : viewMode === 'trip'
+                    ? allBlocksFlat
+                    : dayBlocks
+              }
               activeLens={lens}
               onChange={handleChangeLens}
             />
@@ -2470,8 +2551,35 @@ export default function TripChronicleView({
               </div>
             )}
 
-            {/* Stream */}
-            {viewMode === 'trip' ? (
+            {/* Stream / Board */}
+            {isBoardView ? (
+              <ChronicleBoardView
+                days={days}
+                blocksByDay={tripVisibleByDay}
+                allBlocksByDay={allDayBlocks}
+                overlapsByDay={tripOverlapsByDay}
+                unscheduled={filterChronicleBlocks(unscheduledBlocks, lens)}
+                totalUnscheduledCount={unscheduledBlocks.length}
+                summaries={dayRailSummaries}
+                weatherByDay={weatherByDay}
+                todayKey={todayKey}
+                selectedBlock={boardInspector}
+                displayCurrency={displayCurrency}
+                canEdit={canEditTrip}
+                dragEnabled={dragToDayEnabled}
+                getDayLabel={getDayLabel}
+                onInspectBlock={(day, block) => setBoardInspector({ day, key: block.key })}
+                onOpenDay={(day) => {
+                  setViewMode('day');
+                  requestDay(day);
+                }}
+                onAddToDay={(day) => {
+                  setSelectedDay(day);
+                  openComposer('activity', { dayChosen: true });
+                }}
+                onAddNoDay={() => openComposer('activity', { noDay: true, dayChosen: true })}
+              />
+            ) : viewMode === 'trip' ? (
               <ChronicleTripStream
                 days={days}
                 blocksByDay={tripVisibleByDay}
@@ -2555,7 +2663,7 @@ export default function TripChronicleView({
         )}
 
         {/* RIGHT PANE: the side panel (desktop) and the phone's map surface */}
-        {isDaysView && (
+        {isDaysView && !isBoardView && (
           <aside
             aria-label="Details, map, spend and checklists"
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
@@ -2613,6 +2721,52 @@ export default function TripChronicleView({
         )}
       </DragOverlay>
       </DndContext>
+
+      {/* Board view in-place item inspector */}
+      {(() => {
+        if (!boardInspector || !isBoardView) return null;
+        let resolvedDay: string | null = boardInspector.day;
+        let block =
+          boardInspector.day === null
+            ? unscheduledBlocks.find((b) => b.key === boardInspector.key) ?? null
+            : (allDayBlocks.get(boardInspector.day) ?? []).find((b) => b.key === boardInspector.key) ?? null;
+        // If an edit moved the item to another day or into/out of Triage, keep following it.
+        if (!block) {
+          const movedDay = blockDayByKey.get(boardInspector.key) ?? null;
+          if (movedDay) {
+            block = (allDayBlocks.get(movedDay) ?? []).find((b) => b.key === boardInspector.key) ?? null;
+            resolvedDay = movedDay;
+          } else {
+            block = unscheduledBlocks.find((b) => b.key === boardInspector.key) ?? null;
+            resolvedDay = null;
+          }
+        }
+        if (!block) return null;
+        return (
+          <Modal
+            isOpen
+            onClose={() => void closeBoardInspector()}
+            title={resolvedDay === null ? unscheduledTitle(block) : block.title}
+            icon={CHRONICLE_TYPES[block.entityType].icon}
+            maxWidth="lg"
+          >
+            <ChronicleInspector
+              tripId={trip.id}
+              block={block}
+              dayKey={resolvedDay ?? selectedDay}
+              defaultCurrency={displayCurrency}
+              tripTimezone={tripTimezone}
+              openingCheck={openingCheckFor(block)}
+              onDirtyChange={setBoardDirty}
+              headingLevel={3}
+              onDeleted={() => {
+                setBoardDirty(false);
+                setBoardInspector(null);
+              }}
+            />
+          </Modal>
+        );
+      })()}
 
       {/* Tells screen readers which item Details now shows */}
       <div aria-live="polite" className="sr-only">
