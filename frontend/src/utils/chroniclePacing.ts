@@ -13,6 +13,31 @@ export interface DayPacingSummary {
   intraDayDistanceKm: number;
 }
 
+/** How each pacing level is drawn: filled bars out of three, their colours and the plain-words label. */
+export const PACING_DISPLAY: Record<
+  Exclude<DayPacingLevel, 'empty'>,
+  { count: number; barColor: string; textColor: string; label: string }
+> = {
+  light: {
+    count: 1,
+    barColor: 'bg-emerald-500 dark:bg-emerald-400',
+    textColor: 'text-emerald-700 dark:text-emerald-300',
+    label: 'Relaxed',
+  },
+  balanced: {
+    count: 2,
+    barColor: 'bg-primary-500 dark:bg-gold',
+    textColor: 'text-primary-700 dark:text-gold',
+    label: 'Balanced',
+  },
+  packed: {
+    count: 3,
+    barColor: 'bg-amber-500 dark:bg-amber-400',
+    textColor: 'text-amber-700 dark:text-amber-300',
+    label: 'Packed',
+  },
+};
+
 const INTER_CITY_LEG_KM = 80;
 
 function blockDurationMinutes(block: ChronicleBlock): number {

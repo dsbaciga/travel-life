@@ -17,12 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A Board view for the trip, on a wide screen.** The trip page offers **Day | Board | Whole trip**. The Board lays the days out side by side, each with its date, city, weather, overlap count and how full it is, and a **No day yet** column stays pinned on the left. People who can edit the trip drag items to another day, or onto **No day yet** to take them off their day, with Undo. Activities, custom items and travel can go there; stays, meals, journal entries and expenses cannot. Moving a booking can offer to shift the later items, as in the Day view. Click a card to open its details over the board. Cards show the time zone when it differs from the trip's, and home time when that is on. The day shortcuts and "Go to day" scroll the board, and Print from the Board prints the whole trip.
+
 ### Changed
 
 - **Trip time and home time each get their own line in the Android app.** On Home, the two clocks no longer run together and wrap mid-phrase. The Trips button and the settings icon beside them now line up.
 
 ### Fixed
 
+- **The day list in the Day view shows overlap dots.** A day with items that overlap gets the same dot it has in the Board.
+- **Escape in the Links panel closes only that panel.** It no longer also closes the details behind it.
 - **Place search says when it fails.** When a search could not run, the map search, route stops and place picker showed nothing or a misleading "No places match". Now you see a short message asking you to try again, and "No places match" only appears after a search that really found nothing.
 - **Adding photos to an album no longer claims the photos are all in it when they could not load.** The dialog shows the error with a Try again button.
 - **Dismissing a photo suggestion tells you when it did not stick.** If the browser could not save the dismissal, the suggestion stays on screen with a message instead of coming back later.
