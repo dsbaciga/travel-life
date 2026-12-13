@@ -5,7 +5,7 @@
  */
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   type SyncEntityMap,
   EXPENSE_CATEGORIES,
@@ -18,12 +18,14 @@ import {
   type SplitMode,
 } from '@travel-life/shared';
 
+import CurrencyPicker from '@/components/CurrencyPicker';
 import { AppText, Banner, Button, Card, Chip, EmptyState, Field, Row, Screen } from '@/components/ui';
+import { likelyCurrencies } from '@/domain/currency';
 import { createEntity, updateEntity } from '@/domain/mutations';
 import { getDb } from '@/lib/db';
 import { completeEntity } from '@/lib/entityForms';
 import { emergencyKey, type EmergencyCard } from '@/lib/extras';
-import { useActiveTrip, useEntities, useKv, useUserTimezone } from '@/lib/hooks';
+import { useActiveTrip, useEntities, useHomeCurrency, useKv, useUserTimezone } from '@/lib/hooks';
 import { api } from '@/lib/session';
 import { notifyLocalChange, syncNow } from '@/lib/sync';
 
@@ -50,12 +52,15 @@ const toDraft = (parsed: ParsedReceipt, today: string, source: Draft['source']):
 export default function ReceiptScreen() {
   const userTimezone = useUserTimezone();
   const { data: trip } = useActiveTrip();
+  const homeCurrency = useHomeCurrency();
   const { data: card } = useKv<EmergencyCard>(trip ? emergencyKey(trip.id) : 'emergency:none');
   const { data: activities = [] } = useEntities(trip?.id, 'ACTIVITY');
   const { data: lodging = [] } = useEntities(trip?.id, 'LODGING');
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [rawText, setRawText] = useState('');
+  // Set once the traveller picks a currency, so the refined reading that arrives later keeps it.
+  const currencyChosen = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [splitMode, setSplitMode] = useState<SplitMode | 'none'>('none');
@@ -75,18 +80,26 @@ export default function ReceiptScreen() {
   const today = dayKeyInTimezone(new Date(), tripZone);
   const people = (card?.companions ?? []).map((companion) => companion.name);
 
+  // What a receipt that names no currency is in. The picker can change it.
+  const startingCurrency = likelyCurrencies(trip, homeCurrency)[0] ?? null;
+  const blankDraft = () => toDraft({ ...parseReceiptText(''), currency: startingCurrency }, today, 'on-device');
+
   const analyse = async (text: string) => {
+    currencyChosen.current = false;
     // On-device parse first: instant, private, and works with no signal.
-    const local = parseReceiptText(text, { defaultCurrency: trip.budgetCurrency });
+    const local = parseReceiptText(text, { defaultCurrency: startingCurrency });
     setDraft(toDraft(local, today, 'on-device'));
     try {
       // Then let the server refine it (LLM, if the user has one configured).
       const refined = await api.request<ParsedReceipt & { source: string }>(
         `/trips/${trip.id}/expenses/parse-receipt`,
-        { method: 'POST', body: { text } }
+        { method: 'POST', body: { text, defaultCurrency: startingCurrency } }
       );
       if (refined && refined.confidence >= local.confidence) {
-        setDraft(toDraft(refined, today, 'server'));
+        setDraft((current) => {
+          const next = toDraft(refined, today, 'server');
+          return currencyChosen.current && current ? { ...next, currency: current.currency } : next;
+        });
       }
     } catch {
       // Offline or unavailable: the on-device result stands.
@@ -119,14 +132,14 @@ export default function ReceiptScreen() {
       const text = recognised.text?.trim() ?? '';
       if (!text) {
         setError('No text could be read from that photo. Try again with the receipt flat and well lit, or enter it by hand.');
-        setDraft(toDraft(parseReceiptText(''), today, 'on-device'));
+        setDraft(blankDraft());
         return;
       }
       setRawText(text);
       await analyse(text);
     } catch {
       setError('Text recognition is unavailable on this device. Enter the expense by hand.');
-      setDraft(toDraft(parseReceiptText(''), today, 'on-device'));
+      setDraft(blankDraft());
     } finally {
       setBusy(false);
     }
@@ -165,10 +178,6 @@ export default function ReceiptScreen() {
       setError('Enter the amount paid.');
       return;
     }
-    if (draft.currency && !/^[A-Za-z]{3}$/.test(draft.currency)) {
-      setError('Currency must be a three-letter code such as EUR.');
-      return;
-    }
     setBusy(true);
     try {
       const db = await getDb();
@@ -193,7 +202,7 @@ export default function ReceiptScreen() {
           description: draft.description.trim(),
           category: draft.category,
           amount,
-          currency: draft.currency ? draft.currency.toUpperCase() : null,
+          currency: draft.currency || null,
           date: draft.date,
           notes: splitNote || null,
         }) as Omit<SyncEntityMap['EXPENSE'], 'id' | 'tripId'>
@@ -201,7 +210,7 @@ export default function ReceiptScreen() {
 
       if (attachTo) {
         const [kind, id] = attachTo.split(':');
-        const cost = { cost: amount, currency: draft.currency ? draft.currency.toUpperCase() : null };
+        const cost = { cost: amount, currency: draft.currency || null };
         const target = /^\d+$/.test(id) ? Number(id) : (id as `local_${string}`);
         if (kind === 'ACTIVITY') await updateEntity(db, 'ACTIVITY', target, cost);
         if (kind === 'LODGING') await updateEntity(db, 'LODGING', target, cost);
@@ -228,7 +237,7 @@ export default function ReceiptScreen() {
           <Button
             label="Enter by hand"
             variant="ghost"
-            onPress={() => setDraft(toDraft(parseReceiptText(''), today, 'on-device'))}
+            onPress={() => setDraft(blankDraft())}
           />
         </>
       ) : (
@@ -238,7 +247,14 @@ export default function ReceiptScreen() {
           ) : null}
           <Field label="Merchant / description" value={draft.description} onChangeText={(description) => setDraft({ ...draft, description })} />
           <Field label="Amount" keyboardType="decimal-pad" value={draft.amount} onChangeText={(value) => setDraft({ ...draft, amount: value })} />
-          <Field label="Currency" autoCapitalize="characters" maxLength={3} value={draft.currency} onChangeText={(currency) => setDraft({ ...draft, currency })} />
+          <CurrencyPicker
+            label="Currency"
+            value={draft.currency}
+            onChange={(code) => {
+              currencyChosen.current = true;
+              setDraft({ ...draft, currency: code ?? '' });
+            }}
+          />
           <Field label="Date (YYYY-MM-DD)" value={draft.date} onChangeText={(date) => setDraft({ ...draft, date })} />
           <AppText variant="label" muted>
             Category

@@ -67,6 +67,8 @@ export interface TripDto extends Timestamps {
   countryCode: string | null;
   budget: number | null;
   budgetCurrency: string | null;
+  /** Currency new costs on this trip start in. Absent on a trip synced before it existed. */
+  defaultCurrency?: string | null;
   /** Dominant colour of the trip's cover image (`#rrggbb`), null when none. Feed to `tripTint`. */
   coverColor?: string | null;
   /** The caller's effective permission on this trip. */
@@ -400,6 +402,8 @@ export interface MobileAuthResponse {
     email: string;
     avatarUrl: string | null;
     timezone: string | null;
+    /** Home currency (ISO 4217). Absent in a session saved before the server sent it. */
+    baseCurrency?: string | null;
   };
   accessToken: string;
   refreshToken: string;

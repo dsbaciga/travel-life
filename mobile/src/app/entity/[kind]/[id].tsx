@@ -25,6 +25,7 @@ import PhotoAttachments, { type PickedPhoto } from '@/components/PhotoAttachment
 import { SkeletonForm } from '@/components/Skeleton';
 import { AppText, Banner, Button, Card, Chip, EmptyState, IconButton, Row, Screen } from '@/components/ui';
 import { parseIdKey } from '@/db/repository';
+import { currencyToSave, likelyCurrencies, withStartingCurrency } from '@/domain/currency';
 import {
   createEntity,
   deleteEntity,
@@ -37,7 +38,7 @@ import { suggestLinks, type LinkSuggestion } from '@/domain/smart';
 import { getDb } from '@/lib/db';
 import { successFeedback, warningFeedback } from '@/lib/feedback';
 import { ENTITY_FORMS, completeEntity, isFormKind, validationErrors } from '@/lib/entityForms';
-import { useActiveTrip, useEntities, useEntity, useUserTimezone } from '@/lib/hooks';
+import { useActiveTrip, useEntities, useEntity, useHomeCurrency, useUserTimezone } from '@/lib/hooks';
 import { notifyLocalChange, syncNow } from '@/lib/sync';
 import { usePalette } from '@/lib/theme';
 import { showToast } from '@/lib/toast';
@@ -105,6 +106,8 @@ export default function EntityScreen() {
   const { data: activeTrip } = useActiveTrip();
   const tripId = params.tripId ? Number(params.tripId) : activeTrip?.id;
   const tripZone = resolveTimezone(activeTrip?.timezone, userTimezone);
+  const homeCurrency = useHomeCurrency();
+  const startingCurrency = likelyCurrencies(activeTrip, homeCurrency)[0];
 
   const { data: existing, isLoading } = useEntity((kind ?? 'ACTIVITY') as SyncEntityKind, entityId);
   const { data: locations = [] } = useEntities(tripId, 'LOCATION');
@@ -130,7 +133,11 @@ export default function EntityScreen() {
 
   const base = useMemo<Values | null>(() => {
     if (!kind) return null;
-    if (!isNew) return existing ? { ...(existing as unknown as Values) } : null;
+    const startCurrency = (from: Values): Values =>
+      ENTITY_FORMS[kind].fields.some((field) => field.type === 'currency')
+        ? withStartingCurrency(from, { isNew, isExpense: kind === 'EXPENSE', currency: startingCurrency })
+        : from;
+    if (!isNew) return existing ? startCurrency({ ...(existing as unknown as Values) }) : null;
     const seed: Values = { ...ENTITY_FORMS[kind].defaults, ...parsePreset(params.preset) };
     if (kind === 'LOCATION' && presetLatitude !== null && presetLongitude !== null) {
       seed.latitude = presetLatitude;
@@ -147,8 +154,8 @@ export default function EntityScreen() {
       // A meal belongs to the day it is eaten, which is what puts it in the right city on the right day.
       seed.date = seed.date ?? `${dayKeyInTimezone(openedAt, tripZone)}T00:00:00.000Z`;
     }
-    return seed;
-  }, [kind, isNew, existing, params.preset, params.dayKey, presetLatitude, presetLongitude, tripZone, openedAt]);
+    return startCurrency(seed);
+  }, [startingCurrency, kind, isNew, existing, params.preset, params.dayKey, presetLatitude, presetLongitude, tripZone, openedAt]);
 
   const values = useMemo<Values | null>(() => (base ? { ...base, ...edits } : null), [base, edits]);
 
@@ -224,6 +231,10 @@ export default function EntityScreen() {
       const submitted: Record<string, unknown> = { ...checked.data };
       if (kind === 'LOCATION' && !submitted.city) {
         submitted.city = deriveCityFromAddress(typeof submitted.address === 'string' ? submitted.address : null);
+      }
+      if (definition.fields.some((field) => field.type === 'currency')) {
+        const stored = (existing as unknown as Values | undefined)?.currency;
+        submitted.currency = currencyToSave(submitted, kind === 'EXPENSE', stored);
       }
       if (isNew) {
         const links: LinkSpec[] = suggestions

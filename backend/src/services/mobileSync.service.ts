@@ -68,6 +68,7 @@ class MobileSyncService {
         countryCode: true,
         budget: true,
         budgetCurrency: true,
+        defaultCurrency: true,
         coverColor: true,
         createdAt: true,
         updatedAt: true,

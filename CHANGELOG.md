@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Trips have their own currency.** Set "Trip currency" when you add or edit a trip, and new costs on it start in that currency. Totals stay in your home currency, and your budget keeps the currency you entered it in. The Budget page shows the currency and links to the setting.
+- **The Android app uses the trip currency, with a picker to change it.** Receipts and new costs start in the trip's currency, even offline. Tap the currency to choose another: the likely ones come first, then the full list with a search. Needs the new APK.
 
 ### Changed
 

@@ -37,6 +37,11 @@ export function useUserTimezone(): string {
   return resolveTimezone(timezone, getDeviceTimezone());
 }
 
+/** The signed-in user's home currency, when the session carries one. */
+export function useHomeCurrency(): string | null {
+  return useSession((state) => state.session?.user.baseCurrency) ?? null;
+}
+
 /** Resolver matching the web app's `useTimezoneResolver`: entity -> trip -> user -> device. */
 export function useTimezoneResolver(): (...candidates: (string | null | undefined)[]) => string {
   const userTimezone = useUserTimezone();
