@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.1.2] - 2026-12-13
+
 ### Added
 
 - **Sunrise, golden hour and sunset in the Chronicle.** Each day with weather shows them in order among your plans, in the local time of the place. Outdoor stops that start around sunset or run on after it are marked "After sunset".
@@ -37,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Adding photos to an album no longer claims the photos are all in it when they could not load.** The dialog shows the error with a Try again button.
 - **Dismissing a photo suggestion tells you when it did not stick.** If the browser could not save the dismissal, the suggestion stays on screen with a message instead of coming back later.
 - **Deleting the last album on a page no longer leaves an empty page.** When a list of albums or photos shrinks and the page you were on is gone, you see the last page that still has something on it.
+
+### Upgrade notes
+
+- **No migrations and no new settings since v9.1.1.** Coming from an older version, follow the upgrade notes for each version in between first.
 
 ## [9.1.1] - 2026-12-12
 
