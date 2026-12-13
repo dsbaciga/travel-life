@@ -67,6 +67,9 @@ export const googleMapsController = {
     );
 
     res.setHeader('Content-Type', contentType);
+    // Private image served with the sign-in cookie: same-site (not helmet's cross-origin) keeps
+    // other sites from embedding it, while localhost:3000/5173 -> :5000 still loads.
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.send(data);
   }),

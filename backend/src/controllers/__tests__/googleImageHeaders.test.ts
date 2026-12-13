@@ -1,7 +1,7 @@
 /**
  * The Google tile and photo preview endpoints serve images to a frontend that may be on another
- * origin (ports 3000/5173 vs 5000). helmet already sets Cross-Origin-Resource-Policy: cross-origin
- * for the whole app, so these handlers must not override it with same-origin.
+ * origin (ports 3000/5173 vs 5000). these private images load with the sign-in cookie, so they use same-site
+ * (not same-origin, which blocks the dev ports, and not helmet's cross-origin).
  */
 import { jest, describe, it, expect } from '@jest/globals';
 import type { Request, Response } from 'express';
@@ -44,21 +44,21 @@ const run = async (
 };
 
 describe('Google image response headers', () => {
-  it('does not set Cross-Origin-Resource-Policy on map tiles', async () => {
+  it('sets same-site Cross-Origin-Resource-Policy on map tiles', async () => {
     mockGetTile.mockResolvedValue({ data: Buffer.from('x'), contentType: 'image/png' });
     const headers = await run(googleMapsController.getTile, {
       params: { mapType: 'roadmap', theme: 'light', z: '1', x: '0', y: '0' },
     } as never);
     expect(headers['content-type']).toBe('image/png');
-    expect(headers['cross-origin-resource-policy']).toBeUndefined();
+    expect(headers['cross-origin-resource-policy']).toBe('same-site');
   });
 
-  it('does not set Cross-Origin-Resource-Policy on photo previews', async () => {
+  it('sets same-site Cross-Origin-Resource-Policy on photo previews', async () => {
     mockGetPreview.mockResolvedValue({ data: Buffer.from('x'), contentType: 'image/jpeg' });
     const headers = await run(googlePhotosController.getPreviewThumbnail, {
       query: { baseUrl: 'https://lh3.googleusercontent.com/abc' },
     } as never);
     expect(headers['content-type']).toBe('image/jpeg');
-    expect(headers['cross-origin-resource-policy']).toBeUndefined();
+    expect(headers['cross-origin-resource-policy']).toBe('same-site');
   });
 });
