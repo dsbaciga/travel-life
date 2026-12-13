@@ -139,7 +139,6 @@ export const googlePhotosController = {
     }
     const { data, contentType } = await googlePhotosService.getPreviewThumbnail(userId, baseUrl);
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.send(data);
   }),

@@ -67,7 +67,6 @@ export const googleMapsController = {
     );
 
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.send(data);
   }),

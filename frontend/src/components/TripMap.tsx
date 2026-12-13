@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import Icon from './ui/Icon';
 import { useMemo } from "react";
-import { MapContainer, TileLayer, Polyline, Marker, Popup, Tooltip } from "react-leaflet";
+import { MapContainer, Polyline, Marker, Popup, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Transportation, TransportationType } from "../types/transportation";
-import { useMapTiles } from "../hooks/useMapTiles";
+import AppTileLayer from "./AppTileLayer";
 import MapUnmountGuard from "./map/MapUnmountGuard";
 import { useUnits } from "../hooks/useUnits";
 
@@ -79,7 +79,6 @@ const calculateBounds = (
 };
 
 export default function TripMap({ transportations, height = "500px", children }: TripMapProps) {
-  const tileConfig = useMapTiles();
   const { formatDistance } = useUnits();
 
   // Filter to only ground/sea transportation with valid routes
@@ -157,12 +156,7 @@ export default function TripMap({ transportations, height = "500px", children }:
           zoomControl={true}
         >
           <MapUnmountGuard />
-          <TileLayer
-            key={tileConfig.url}
-            url={tileConfig.url}
-            attribution={tileConfig.attribution}
-            maxZoom={tileConfig.maxZoom}
-          />
+          <AppTileLayer />
 
           {groundTransportations.map((transportation) => {
             if (!transportation.route) return null;
