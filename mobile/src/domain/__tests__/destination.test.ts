@@ -88,7 +88,7 @@ describe('buildNavTargets', () => {
     expect(targets.get(navKey('LOCATION', 2))?.place).toMatchObject({ address: 'Laugavegur 5, Reykjavik', latitude: null });
     expect(targets.get(navKey('LOCATION', 3))?.place).toEqual({ name: 'Hallgrimskirkja' });
     expect(targets.has(navKey('LOCATION', 4))).toBe(false);
-    expect(targets.get(navKey('LOCATION', 1))).toMatchObject({ mode: 'driving', label: 'Map to' });
+    expect(targets.get(navKey('LOCATION', 1))).toMatchObject({ mode: 'driving', label: 'Directions' });
   });
 
   it('DEST-009: locationId wins over links, and a missing location falls back to links', () => {
@@ -177,7 +177,7 @@ describe('buildNavTargets', () => {
     const train = targets.get(navKey('TRANSPORTATION', 1));
     // The destination, not the start.
     expect(train?.place).toMatchObject({ name: 'Santa Lucia', latitude: 45.44 });
-    expect(train).toMatchObject({ mode: 'transit', label: 'Map to destination' });
+    expect(train).toMatchObject({ mode: 'transit', label: 'Directions to destination' });
     expect(targets.get(navKey('TRANSPORTATION', 2))?.mode).toBe('driving');
     expect(targets.get(navKey('TRANSPORTATION', 3))?.mode).toBe('walking');
     expect(targets.get(navKey('TRANSPORTATION', 4))?.mode).toBe('bicycling');
