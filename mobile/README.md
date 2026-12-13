@@ -57,6 +57,18 @@ cloud.
 To sign in, open the web app → **Settings → Integrations → Mobile App → Pair Mobile App** and
 scan the QR code, or enter the server address and sign in with a password or SSO.
 
+### Servers without https
+
+The app connects over plain `http://` only to a server on your own network: private IPv4
+addresses, `.local` names, names with no dot, and the 100.64.0.0/10 range VPNs such as Tailscale
+use. Type the `http://`, because an address without a scheme is taken as https.
+
+Android blocks plain http in release builds unless the app opts in, and debug builds always
+allow it. `expo-build-properties` sets `usesCleartextTraffic` in `app.json.example` to opt in.
+Android cannot limit that to private addresses, so `assertSecureServerUrl`
+([`lib/apiClient.ts`](src/lib/apiClient.ts)) is what refuses http to a public host. Every way to
+sign in must call it before its first request; `session.test.ts` checks that they do.
+
 ### Trying it on an emulator with a local backend
 
 ```bash

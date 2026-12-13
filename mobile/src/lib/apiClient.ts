@@ -53,7 +53,7 @@ export function normalizeServerUrl(input: string): string {
  */
 export function isLocalNetworkHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
-  if (host === 'localhost' || host === '::1' || host.endsWith('.local')) return true;
+  if (host === '::1' || /^[a-z0-9_.-]+\.local$/.test(host)) return true;
   const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (octets) {
     const [a, b] = [Number(octets[1]), Number(octets[2])];
@@ -65,8 +65,9 @@ export function isLocalNetworkHost(hostname: string): boolean {
       (a === 100 && b >= 64 && b <= 127)
     );
   }
-  // A single-label name can only resolve on the local network.
-  return !host.includes('.') && !host.includes(':');
+  // A single-label name can only resolve on the local network, unless it is an
+  // IPv4 address written as one number (`134744072` is 8.8.8.8).
+  return /^[a-z0-9_-]+$/.test(host) && !/^(\d+|0x[0-9a-f]*)$/.test(host);
 }
 
 /**
@@ -74,11 +75,19 @@ export function isLocalNetworkHost(hostname: string): boolean {
  * network. The password, the pairing token and every later request's bearer
  * token would otherwise cross the internet readable by anyone on the path.
  *
+ * This is the only thing that stops it: the Android build allows plain http to
+ * every host (`usesCleartextTraffic` in `app.json.example`), because Android
+ * cannot express "private addresses only". Call it before the first request to
+ * any address the user typed or scanned.
+ *
  * @param serverUrl - A URL already passed through `normalizeServerUrl`
  * @throws {Error} with a message fit to show the user
  */
 export function assertSecureServerUrl(serverUrl: string): void {
-  const match = /^(https?):\/\/(\[[^\]]+\]|[^/:?#]+)/i.exec(serverUrl);
+  // The host must run up to the port, the path or the end. Anything else
+  // (`http://localhost:x@example.com`) could connect somewhere other than the
+  // host checked here.
+  const match = /^(https?):\/\/(\[[^\]]+\]|[^/:?#@\\\s]+)(?::\d*)?(?:[/?#]|$)/i.exec(serverUrl);
   if (!match) throw new Error('That server address is not valid.');
   if (match[1].toLowerCase() === 'https') return;
   if (!isLocalNetworkHost(match[2])) {

@@ -115,6 +115,14 @@ describe('apiClient', () => {
       'http://100.128.0.1/api',
       'http://192.168.1.5.example.com/api',
       'ftp://192.168.1.5/api',
+      // Addresses that only look local.
+      'http://localhost:x@example.com/api',
+      'http://localhost:5000@example.com/api',
+      'http://localhost\\@example.com/api',
+      'http://nas%2eexample%2ecom/api',
+      'http://example。com/api',
+      'http://134744072/api',
+      'http://0x08080808/api',
     ]) {
       expect(() => assertSecureServerUrl(url), url).toThrow();
     }
