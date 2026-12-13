@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Trips have their own currency.** Set "Trip currency" when you add or edit a trip, and new costs on it start in that currency. Totals stay in your home currency, and your budget keeps the currency you entered it in. The Budget page shows the currency and links to the setting.
+- **The Android app uses the trip currency, with a picker to change it.** Receipts and new costs start in the trip's currency, even offline. Tap the currency to choose another: the likely ones come first, then the full list with a search. Needs the new APK.
 
 ### Changed
 
@@ -34,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Corrections to a scanned receipt stay put in the Android app.** A better reading from the server, a few seconds later, could overwrite an amount or description you had already fixed. Needs the new APK.
+- **The Android app picks up a changed timezone or home currency by itself.** It used to keep the ones from when you signed in.
 - **The Android app connects to a server on your home network without https.** The released app could not reach any `http://` address, even a local one like `http://192.168.1.5:5000`. It now can, and it still refuses plain http to a server on the internet. Needs the new APK.
 - **Cities count their places.** In Places, a city with only saved places said "0 items" above the list. It now says how many places it has, then how many items and photos when there are any.
 - **Your home currency is remembered after a page reload.** Quick entry went back to US dollars until you saved the setting again.

@@ -25,8 +25,8 @@ export interface Session {
 export interface ApiClientDeps {
   fetch: typeof fetch;
   getSession(): Session | null;
-  /** Persist a rotated token pair. */
-  saveTokens(tokens: { accessToken: string; refreshToken: string }): Promise<void>;
+  /** Persist a rotated token pair, and the user's current settings when the server sent them. */
+  saveTokens(tokens: Pick<MobileAuthResponse, 'accessToken' | 'refreshToken'> & Partial<Pick<MobileAuthResponse, 'user'>>): Promise<void>;
   /** The refresh token was rejected: the session is over. */
   onSessionExpired(): Promise<void> | void;
   /** Milliseconds before a request is abandoned (default 30 s). */
@@ -208,7 +208,12 @@ export function createApiClient(deps: ApiClientDeps) {
       if (!data?.accessToken || !data.refreshToken) {
         throw new ApiError('Token refresh returned no tokens', 502);
       }
-      await deps.saveTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+      await deps.saveTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        // Carries the timezone and home currency, which may have changed on the web since sign-in.
+        ...(data.user ? { user: data.user } : {}),
+      });
       return true;
     })().finally(() => {
       refreshing = null;
