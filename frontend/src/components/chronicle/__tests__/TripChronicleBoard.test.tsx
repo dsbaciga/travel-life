@@ -687,6 +687,26 @@ describe('Trip Board: dropping on a day', () => {
   });
 });
 
+describe('Trip Board: dragging a stay card', () => {
+  const stayFixtures = { ...baseFixtures, lodging: [ryokan] };
+
+  it('moves only the check-out when the check-out card is dropped on another day', async () => {
+    await openBoard({ lodging: [ryokan] });
+    await dropOn(fromDay('2027-03-03', 'lodging-20-check-out', stayFixtures), DAY2);
+    expect(mocks.updateLodging).toHaveBeenCalledTimes(1);
+    // Same 10:00 Tokyo wall-clock time, one day earlier; the check-in is not sent.
+    expect(mocks.updateLodging).toHaveBeenCalledWith(20, { checkOutDate: '2027-03-02T01:00:00.000Z' });
+  });
+
+  it('saves nothing and says why when the check-out would not be after the check-in', async () => {
+    await openBoard({ lodging: [ryokan] });
+    // 10:00 on Day 1 is before the 15:00 check-in on Day 1.
+    await dropOn(fromDay('2027-03-03', 'lodging-20-check-out', stayFixtures), DAY1);
+    noRequest();
+    await waitFor(() => expect(toastText()).toContain('Check-out has to come after check-in.'));
+  });
+});
+
 describe('Trip Board: where dragging is enabled', () => {
   const boardCard = (title: RegExp) =>
     within(screen.getByTestId(`board-column-${DAY1}`)).getByRole('button', { name: title }).closest('.cursor-grab');

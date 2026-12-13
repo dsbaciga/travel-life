@@ -6,6 +6,7 @@
  * - GS-003: on a Chronicle trip page the palette offers "Add to today" and posts a compose command
  * - GS-004: typing a day number offers "Add to day N" / "Go to day N"
  * - GS-005: no trip actions off a trip page
+ * - GS-006: "today" and "tomorrow" in a typed capture mean the open trip's day, not the UTC date
  * - GS-007: falls back to IndexedDB offline search when network/offline error occurs
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -36,6 +37,7 @@ vi.mock('../../services/offlineSearch.service', () => ({
 
 import GlobalSearch from '../GlobalSearch';
 import { useTripCommandStore } from '../../store/tripCommandStore';
+import { getQueryClient } from '../../lib/queryClientSetup';
 
 const RESULTS: SearchResult[] = [
   { id: 1, type: 'photo', title: 'Sunset', subtitle: 'Mar 3, 2026', tripId: 5, tripTitle: 'Japan', url: '/trips/5?view=photos&photo=1' },
@@ -124,6 +126,22 @@ describe('GlobalSearch', () => {
   it('GS-005: no trip actions off a trip page', async () => {
     renderPalette('/trips');
     expect(screen.queryByText('Add to today')).not.toBeInTheDocument();
+  });
+
+  it("GS-006: a typed capture's \"tomorrow\" follows the open trip's zone, not UTC", async () => {
+    // 20:00 UTC on 1 March is 09:00 on 2 March in Auckland, so tomorrow there is the 3rd (UTC says the 2nd).
+    vi.useFakeTimers({ now: new Date('2027-03-01T20:00:00Z'), toFake: ['Date'] });
+    try {
+      getQueryClient().setQueryData(['trip', 5], { id: 5, timezone: 'Pacific/Auckland' });
+      renderPalette();
+      await search('lunch tomorrow 12:30');
+      fireEvent.click(await screen.findByText(/lunch.*2027-03-03/i));
+      const pending = useTripCommandStore.getState().pending;
+      expect(pending).toMatchObject({ kind: 'compose', tripId: 5, prefill: { dayKey: '2027-03-03' } });
+    } finally {
+      getQueryClient().removeQueries({ queryKey: ['trip', 5] });
+      vi.useRealTimers();
+    }
   });
 
   it('GS-007: falls back to IndexedDB offline search when online search fails with a network error', async () => {
