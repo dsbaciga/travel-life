@@ -161,6 +161,17 @@ DATABASE_URL=postgresql://... node scripts/refresh-migration-checksums.js --appl
   It rewrites only the `checksum` column of `_prisma_migrations` for the edited migrations
   (a fixed list inside the script). It runs no migration SQL and touches no table.
 
+## Migrations added 2026-12-13 (back up first)
+
+Released in 9.2.0. Mostly additive. The last one moves the Google Photos sign-in columns added by the
+one before it to shared names and drops the old columns. The backend image applies them when it starts; no network calls.
+
+| Migration | What it does |
+| --- | --- |
+| `20261213000000_add_trip_default_currency` | Adds `trips.default_currency` (`VARCHAR(3)`), the currency new costs on a trip start in. `NULL` means not chosen. |
+| `20261213010000_add_google_integrations` | Adds the Google Photos sign-in and Google Maps key columns, the map, geocoding and routing provider preferences, `locations.google_place_id` and `photos.google_photos_id`. Adds `provider` to `route_cache` and to its unique index, so the 9.1.2 server does not match this schema. |
+| `20261213020000_add_google_drive_backups` | Moves the `google_photos_*` sign-in columns of `user_integrations` to `google_oauth_*`, drops the old ones, and adds the Google Drive backup schedule and status columns with CHECK constraints. |
+
 ## Migrations added 2026-12-11 (safe on a populated database)
 
 Released in 9.1.0. Additive: one nullable column, nothing existing is changed. Apply with

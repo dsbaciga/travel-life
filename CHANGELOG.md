@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-14
+
 ### Added
 
 - **Back up to your own Google Drive.** Connect Google Drive in Settings → Backup and restore, then save a backup whenever you like or have one made every day or week at an hour you choose. The newest 10 automatic backups are kept (you can change the number), and backups you make yourself are never deleted for you. Download, delete or restore them from the same page. If Google access runs out, you get a notification and a reminder to reconnect. Backups are not encrypted and do not include photo files.
@@ -60,6 +62,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **The `IMMICH_API_URL` and `IMMICH_API_KEY` server settings.** They never did anything. Immich is set up per person in Settings > Integrations, so nobody's photos are shared with every account. You can delete both from your env file.
+
+### Upgrade notes
+
+- **Back up the database before deploying.** This release adds three migrations: `20261213000000_add_trip_default_currency`, `20261213010000_add_google_integrations` and `20261213020000_add_google_drive_backups`. The backend applies them as soon as the new image starts. To go back to v9.1.2 afterwards, restore that backup.
+- **Deploy both images.** Google Drive backups and restores can take several minutes, and the new frontend image has the nginx settings that allow it.
+- **Google features are off until you set them up.** For Google Photos and Google Drive, add `<BASE_URL>/api/google-auth/callback` as a redirect URI on your Google Cloud OAuth client. The setup steps are in Settings → Integrations → Google account.
+- **Install the new Android APK** from this release for the trip currency picker, the receipt fix and http on your home network.
+- **One new optional setting:** `IMPORT_BATCH_RATE_LIMIT_MAX`, with `IMPORT_BATCH_RATE_LIMIT_WINDOW_MS`, limits place and photo imports. Both have defaults. `IMMICH_API_URL` and `IMMICH_API_KEY` are gone and can be deleted.
 
 ## [9.1.2] - 2026-12-13
 
