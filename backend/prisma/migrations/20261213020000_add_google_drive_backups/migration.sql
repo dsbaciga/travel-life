@@ -28,7 +28,7 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'user_integrations' AND column_name = 'google_photos_client_id'
+    WHERE table_schema = current_schema() AND table_name = 'user_integrations' AND column_name = 'google_photos_client_id'
   ) THEN
     UPDATE "user_integrations"
     SET

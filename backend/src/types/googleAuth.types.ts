@@ -42,11 +42,13 @@ export interface GoogleAuthSettings {
   };
 }
 
-/** Why the OAuth callback sent the user back with an error (or a partial connection). */
+/** Why the OAuth callback sent the user back with an error, or what is missing from the new connection. */
 export type GoogleAuthCallbackReason =
   | 'access_denied'
   | 'auth_failed'
   | 'missing_params'
   | 'server_error'
   | 'scope_not_granted'
-  | 'scope_partial';
+  | 'scope_partial'
+  | 'drive_dropped'
+  | 'photos_dropped';

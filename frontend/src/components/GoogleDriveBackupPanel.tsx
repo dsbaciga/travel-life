@@ -68,14 +68,15 @@ const LINK_CLASSES = 'focus-ring font-semibold text-primary-700 underline dark:t
 
 export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPanelProps) {
   const resolveTz = useTimezoneResolver();
-  const { feedback, dismiss } = useGoogleAuthCallback();
+  const { feedback, dismiss } = useGoogleAuthCallback('backup');
   const { isSubmitting: isWorking, run } = useSubmitLock();
   const [settings, setSettings] = useState<GoogleDriveSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<ScheduleForm | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
-  const [redirecting, setRedirecting] = useState(false);
+  // Set once the page is about to go away (Google sign-in, or the reload after a restore).
+  const [leaving, setLeaving] = useState<'google' | 'reload' | null>(null);
   const [restoreOptions, setRestoreOptions] = useState<RestoreOptions>({
     clearExistingData: true,
     importPhotos: true,
@@ -86,7 +87,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
   const [listState, setListState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [loadingMore, setLoadingMore] = useState(false);
 
-  const busy = isWorking || redirecting;
+  const busy = isWorking || leaving !== null;
   const connected = settings?.connected ?? false;
 
   const formatTime = useCallback(
@@ -154,7 +155,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
       dismiss();
       try {
         const { url } = await googleAuthService.getAuthUrl(['drive'], 'backup');
-        setRedirecting(true);
+        setLeaving('google');
         window.location.href = url;
       } catch (error) {
         toast.error(getApiErrorMessage(error, "Couldn't start Google sign-in. Try again."));
@@ -216,6 +217,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
       try {
         const result = await googleDriveService.restoreBackup(backup.id, restoreOptions);
         toast.success(formatRestoreSuccess(result.stats));
+        setLeaving('reload');
         reloadAfterRestore();
       } catch (error) {
         toast.error(getApiErrorMessage(error, "Couldn't restore from Google Drive. Try again."));
@@ -275,7 +277,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
 
   const renderConnectButton = (label: string, className: string) => (
     <button type="button" onClick={() => void handleConnect()} disabled={busy} className={className}>
-      {redirecting ? 'Redirecting…' : label}
+      {leaving === 'google' ? 'Redirecting…' : label}
     </button>
   );
 

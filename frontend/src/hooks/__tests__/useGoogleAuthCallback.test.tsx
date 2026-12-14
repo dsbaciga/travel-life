@@ -25,6 +25,8 @@ describe('describeGoogleAuthResult', () => {
       expect(describeGoogleAuthResult('error', reason)?.tone).toBe('error');
     }
     expect(describeGoogleAuthResult('connected', 'scope_partial')?.tone).toBe('warning');
+    expect(describeGoogleAuthResult('connected', 'drive_dropped')?.text).toContain('automatic backups are off');
+    expect(describeGoogleAuthResult('connected', 'photos_dropped')?.tone).toBe('warning');
     expect(describeGoogleAuthResult('connected', null)?.tone).toBe('success');
     expect(describeGoogleAuthResult('error', 'new_reason')?.text).toContain('Try again');
     expect(describeGoogleAuthResult('setup', null)).toBeNull();
@@ -34,12 +36,21 @@ describe('describeGoogleAuthResult', () => {
 describe('useGoogleAuthCallback', () => {
   it('toasts once under StrictMode and strips the params but not tab', async () => {
     const { result } = renderHook(
-      () => ({ cb: useGoogleAuthCallback(), search: useLocation().search }),
+      () => ({ cb: useGoogleAuthCallback('backup'), search: useLocation().search }),
       { wrapper: wrapper('/settings?tab=backup&google_auth=error&reason=access_denied') }
     );
     await waitFor(() => expect(result.current.search).toBe('?tab=backup'));
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(result.current.cb.feedback?.text).toBe('Google sign-in was cancelled.');
     expect(result.current.cb.cameBack).toBe(true);
+  });
+
+  it('leaves params meant for the other tab alone', async () => {
+    const { result } = renderHook(
+      () => ({ cb: useGoogleAuthCallback('backup'), search: useLocation().search }),
+      { wrapper: wrapper('/settings?tab=integrations&google_auth=setup') }
+    );
+    expect(result.current.search).toBe('?tab=integrations&google_auth=setup');
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

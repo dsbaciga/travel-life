@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import toast from 'react-hot-toast';
+import type { GoogleAuthReturnTo } from '../types/googleAuth';
 
 export interface GoogleAuthFeedback {
   tone: 'success' | 'warning' | 'error';
@@ -28,6 +29,18 @@ export function describeGoogleAuthResult(
   reason: string | null
 ): GoogleAuthFeedback | null {
   if (status === 'connected') {
+    if (reason === 'drive_dropped') {
+      return {
+        tone: 'warning',
+        text: "Google account connected, but it doesn't include Google Drive, so automatic backups are off. Connect Google Drive again to resume them.",
+      };
+    }
+    if (reason === 'photos_dropped') {
+      return {
+        tone: 'warning',
+        text: "Google account connected, but it doesn't include Google Photos. Connect Google Photos again to keep importing from it.",
+      };
+    }
     if (reason === 'scope_partial') {
       return {
         tone: 'warning',
@@ -46,10 +59,11 @@ export function describeGoogleAuthResult(
  * Handles `?google_auth=connected|error|setup&reason=...` on the Integrations and Backup tabs.
  *
  * Shows a toast once, keeps the message for an inline notice, and strips both params while
- * keeping `tab`. The ref guards the double effect run in React StrictMode, which would
+ * keeping `tab`. `tab` is the tab the caller is on: following a link to the other tab changes the URL
+ * before this one unmounts, and its params must be left for the panel there. The ref guards the double effect run in React StrictMode, which would
  * otherwise toast twice because the URL has not updated yet.
  */
-export function useGoogleAuthCallback() {
+export function useGoogleAuthCallback(tab: GoogleAuthReturnTo) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [cameBack] = useState(() => searchParams.has('google_auth'));
   const [feedback, setFeedback] = useState<GoogleAuthFeedback | null>(null);
@@ -57,6 +71,7 @@ export function useGoogleAuthCallback() {
 
   useEffect(() => {
     const status = searchParams.get('google_auth');
+    if (searchParams.get('tab') !== tab) return;
     if (!status) {
       handledRef.current = null;
       return;
@@ -77,7 +92,7 @@ export function useGoogleAuthCallback() {
     nextParams.delete('google_auth');
     nextParams.delete('reason');
     setSearchParams(nextParams, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, tab]);
 
   const dismiss = useCallback(() => setFeedback(null), []);
 

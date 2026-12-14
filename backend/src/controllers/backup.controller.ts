@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import backupService from '../services/backup.service';
 import { signBackup, verifyAndParseBackup } from '../services/backupIntegrity.service';
 import restoreService from '../services/restore.service';
+import { withBackupLock } from '../services/_shared/backupLock';
 import { RestoreOptionsSchema } from '../types/backup.types';
 import { asyncHandler } from '../http/asyncHandler';
 import { requireUserId } from '../auth/controllerHelpers';
@@ -43,7 +44,9 @@ export const restoreFromBackup = asyncHandler(async (req: Request, res: Response
   const options = RestoreOptionsSchema.parse(req.body.options || {});
 
   // Restore data
-  const result = await restoreService.restoreFromBackup(userId, backupData, options);
+  const result = await withBackupLock(userId, () =>
+    restoreService.restoreFromBackup(userId, backupData, options)
+  );
 
   res.json({
     status: 'success',

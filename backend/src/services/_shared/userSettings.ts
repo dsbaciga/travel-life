@@ -1,6 +1,7 @@
 import { Prisma, type UserIntegrations, type UserPreferences } from '@prisma/client';
 import prisma from '../../config/database';
 import { AppError } from '../../errors/errors';
+import { GOOGLE_SCOPES } from '../../types/googleAuth.types';
 
 /**
  * The single place that reads and writes `user_integrations` and `user_preferences`
@@ -196,10 +197,14 @@ export interface GoogleDriveAutoBackupUser {
   timezone: string | null;
 }
 
-/** Users with automatic Google Drive backups on and a Google connection to run them with. */
+/** Users with automatic Google Drive backups on and Drive connected to run them with. */
 export async function findGoogleDriveAutoBackupUsers(db: Db = prisma): Promise<GoogleDriveAutoBackupUser[]> {
   const rows = await db.userIntegrations.findMany({
-    where: { googleDriveAutoBackupEnabled: true, googleOAuthRefreshToken: { not: null } },
+    where: {
+      googleDriveAutoBackupEnabled: true,
+      googleOAuthRefreshToken: { not: null },
+      googleOAuthGrantedScopes: { contains: GOOGLE_SCOPES.drive },
+    },
     select: {
       userId: true,
       googleDriveBackupFrequency: true,

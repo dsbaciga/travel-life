@@ -98,6 +98,8 @@ export const googleAuthController = {
         res.redirect(buildSettingsRedirect('error', returnTo, 'scope_not_granted'));
       } else if (outcome === 'partial') {
         res.redirect(buildSettingsRedirect('connected', returnTo, 'scope_partial'));
+      } else if (outcome === 'drive_dropped' || outcome === 'photos_dropped') {
+        res.redirect(buildSettingsRedirect('connected', returnTo, outcome));
       } else {
         res.redirect(buildSettingsRedirect('connected', returnTo));
       }

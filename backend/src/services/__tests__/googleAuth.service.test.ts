@@ -175,6 +175,24 @@ describe('googleAuthService', () => {
     expect((mockedUpdate.mock.calls[0][1] as Record<string, unknown>).googleOAuthGrantedScopes).toBe(GOOGLE_SCOPES.photos);
   });
 
+  it('GAU-005b: another Google account without Drive turns automatic backups off and says so', async () => {
+    mockedGet.mockResolvedValue(connected({ googleDriveAutoBackupEnabled: true }) as never);
+    const { state } = await googleAuthService.getAuthorizationUrl(1, { features: ['photos'], returnTo: 'integrations' });
+    const pending = googleAuthService.consumeState(state, state)!;
+    mockedAxios.post.mockResolvedValue({
+      data: { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: GOOGLE_SCOPES.photos },
+    });
+    const result = await googleAuthService.handleCallback(pending, 'code');
+    expect(result.outcome).toBe('drive_dropped');
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({ googleDriveAutoBackupEnabled: false });
+  });
+
+  it('GAU-005c: after an expiry, reconnecting one feature asks for all that were connected', async () => {
+    mockedGet.mockResolvedValue(connected({ googleOAuthRefreshToken: null }) as never);
+    const { url } = await googleAuthService.getAuthorizationUrl(1, { features: ['drive'], returnTo: 'backup' });
+    expect(new URL(url).searchParams.get('scope')).toBe(`${GOOGLE_SCOPES.photos} ${GOOGLE_SCOPES.drive}`);
+  });
+
   it('GAU-006: answers 409 for a missing connection or scope, and reuses a fresh token', async () => {
     mockedGet.mockResolvedValue(integrations() as never);
     await expect(googleAuthService.getValidAccessToken(1, 'drive')).rejects.toMatchObject({ statusCode: 409 });

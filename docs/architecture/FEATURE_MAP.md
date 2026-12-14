@@ -84,7 +84,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | First-run checklist on Home | none (reads trips, imports and links) | `home/GettingStartedCard`, `utils/gettingStarted` |
 | Calendar feed (iCal subscription) | `calendarFeed`, `calendar.routes` | `CalendarFeedSettings`, `TripCalendarPage` |
 | Backup / restore (signed, scheduled) | `backup`, `backupIntegrity` (`signBackup`, `verifyAndParseBackup`), `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
-| Google Drive backups (manual, per-user schedule, retention, restore) | `googleDrive`, `googleDriveScheduledBackup` | `GoogleDriveBackupPanel` |
+| Google Drive backups (manual, per-user schedule, retention, restore) | `googleDrive`, `googleDriveScheduledBackup`, `_shared/backupLock` (one backup or restore per user) | `GoogleDriveBackupPanel` |
 
 ## AI and automation
 

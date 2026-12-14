@@ -516,13 +516,17 @@ describe('googleDriveService', () => {
       expect(mockedUpdate.mock.calls[0][1]).toEqual({ googleDriveFolderName: 'Other', googleDriveFolderId: null });
     });
 
-    it('GDD-012d: no folder id, or Drive not connected, means the rename is only saved', async () => {
+    it('GDD-012d: with no folder yet the name is only saved; an existing folder cannot be renamed offline', async () => {
       mockedGet.mockResolvedValue(integrations({ googleDriveFolderId: null }) as never);
       await googleDriveService.updateSettings(1, { folderName: 'Plain' });
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
+
       mockedGet.mockResolvedValue(integrations({ googleOAuthRefreshToken: null }) as never);
-      await googleDriveService.updateSettings(1, { folderName: 'Plain 2' });
+      await expect(googleDriveService.updateSettings(1, { folderName: 'Plain 2' })).rejects.toMatchObject({
+        statusCode: 409,
+      });
       expect(mockedRequest).not.toHaveBeenCalled();
-      expect(mockedUpdate).toHaveBeenCalledTimes(2);
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
     });
 
     it('GDD-012e: settings report the schedule timezone and a folder link built without calling Drive', async () => {

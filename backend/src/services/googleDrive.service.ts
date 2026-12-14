@@ -9,6 +9,7 @@ import backupService from './backup.service';
 import { signBackup, verifyAndParseBackup } from './backupIntegrity.service';
 import googleAuthService, { hasScope } from './googleAuth.service';
 import restoreService from './restore.service';
+import { isBackupLocked, withBackupLock } from './_shared/backupLock';
 import { isValidTimezone } from './_shared/bulkImportRows';
 import { describeGoogleError, formatGoogleError, type GoogleErrorInfo } from './_shared/googleApiError';
 import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
@@ -39,14 +40,10 @@ const FILE_ID_PATTERN = /^[A-Za-z0-9_-]{10,128}$/;
 const SAFE_DOWNLOAD_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/;
 const MAX_PRUNE_PAGES = 20;
 
-const BUSY_MESSAGE = 'A backup or restore is already running. Wait for it to finish and try again.';
 const GENERIC_FAILURE = "Couldn't back up to Google Drive. Try again in a moment.";
 const BACKUP_NOT_FOUND = "We couldn't find that backup in Google Drive. It may have been deleted.";
 
 const RATE_LIMIT_REASONS = ['userRateLimitExceeded', 'rateLimitExceeded', 'dailyLimitExceeded'];
-
-/** One backup or restore per user at a time, whether it was started by hand or by the schedule. */
-const inFlightBackups = new Set<number>();
 
 interface DriveFile {
   id: string;
@@ -210,7 +207,7 @@ function isConnected(integrations: { googleOAuthRefreshToken: string | null; goo
 
 class GoogleDriveService {
   isBusy(userId: number): boolean {
-    return inFlightBackups.has(userId);
+    return isBackupLocked(userId);
   }
 
   // ---------------------------------------------------------------------------
@@ -248,7 +245,11 @@ class GoogleDriveService {
 
     if (input.folderName !== undefined && input.folderName !== current.googleDriveFolderName) {
       // Rename the real folder too, when there is one to rename. Saving other settings never needs Drive.
-      if (current.googleDriveFolderId && isConnected(current)) {
+      if (current.googleDriveFolderId) {
+        // Saving only the name here would leave the real folder with the old one for good.
+        if (!isConnected(current)) {
+          throw new AppError('Connect Google Drive before renaming the backup folder.', 409);
+        }
         try {
           await driveRequest(
             userId,
@@ -413,11 +414,7 @@ class GoogleDriveService {
    * integration row, but a bookkeeping problem after a good upload never turns it into one.
    */
   async runBackup(userId: number, kind: GoogleDriveBackupKind): Promise<GoogleDriveBackup> {
-    if (inFlightBackups.has(userId)) {
-      throw new AppError(BUSY_MESSAGE, 409);
-    }
-    inFlightBackups.add(userId);
-    try {
+    return withBackupLock(userId, async () => {
       let file: DriveFile;
       let retentionCount: number;
       try {
@@ -474,9 +471,7 @@ class GoogleDriveService {
         await this.pruneScheduledBackups(userId, retentionCount, file.id);
       }
       return toBackup(file);
-    } finally {
-      inFlightBackups.delete(userId);
-    }
+    });
   }
 
   private async recordFailure(userId: number, message: string): Promise<void> {
@@ -630,11 +625,7 @@ class GoogleDriveService {
     options: Partial<RestoreOptions> = {}
   ): Promise<{ message: string; stats: Awaited<ReturnType<typeof restoreService.restoreFromBackup>>['stats'] }> {
     const parsedOptions = RestoreOptionsSchema.parse(options);
-    if (inFlightBackups.has(userId)) {
-      throw new AppError(BUSY_MESSAGE, 409);
-    }
-    inFlightBackups.add(userId);
-    try {
+    return withBackupLock(userId, async () => {
       const { stream } = await this.openBackupStream(userId, fileId);
       const chunks: Buffer[] = [];
       try {
@@ -663,9 +654,7 @@ class GoogleDriveService {
       const backupData = verifyAndParseBackup(raw, userId);
       const result = await restoreService.restoreFromBackup(userId, backupData, parsedOptions);
       return { message: result.message, stats: result.stats };
-    } finally {
-      inFlightBackups.delete(userId);
-    }
+    });
   }
 
   /** Moves the backup to Drive's Trash, where it stays recoverable for 30 days. */

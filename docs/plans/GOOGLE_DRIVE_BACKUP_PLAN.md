@@ -19,6 +19,9 @@ What the review changed in the original design, and why:
 | A callback without a refresh token is an error | Keeping the old refresh token could pair it with another Google account |
 | Partial consent keeps what was granted | Asking for Photos and Drive and getting one should connect that one |
 | Google connection problems answer 409, and Drive rate limits 503 | The web client treats 401 as an expired Travel Life session, and repeats any request answered 429 up to four times, including a backup |
+| A connection that loses Drive or Photos says so (`reason=drive_dropped` or `photos_dropped`), and losing Drive turns automatic backups off | Signing in with another Google account replaces the old grant; the schedule would have failed every hour with no explanation |
+| The granted scopes stay on record after an expiry | Reconnecting one feature then asks for everything that was connected |
+| A restore from a file takes the same per-user lock as Drive backups (`_shared/backupLock.ts`) | A backup running during a restore could leave trips out and still count as a success |
 | Every upload is resumable; no multipart path | Google supports it for small files at the cost of one request, and it removes a second code path |
 | The backup list is not limited to the saved folder id | A rebuilt server has no folder id, and that is when the list matters most |
 | Download uses `externalApiLimiter` | The backup limiter allows 5 an hour in total, shared with local backups and restores |
@@ -143,7 +146,7 @@ With `drive.file`, Travel Life can only access the folder and backup files it cr
 1. **Unified setup guide clarity**: Clearly distinguish:
    - **Photos & manual Drive backups**: *External → Testing* mode (with yourself as a Test User) works immediately, with 7-day refresh token expiry.
    - **Scheduled automatic Drive backups**: Publish the OAuth consent screen to **In production** (personal Gmail; `drive.file` is a non-sensitive scope, so no security assessment is required. Google may show an unverified-app warning, which the owner can click past) or use **Internal** (Google Workspace).
-2. **Explicit auth-expiry tracking & alerts**: When a token refresh returns `invalid_grant`, `googleAuthService` clears the shared OAuth tokens and granted scopes. If Drive was one of the granted scopes it also marks `googleDriveLastBackupStatus = 'auth_expired'`, displays a persistent warning banner in both **Settings → Backup and restore** and **Settings → Integrations**, and when automatic backups are on, sends a one-time alert via `pushNotificationService.sendToUser()` (`backend/src/services/pushNotification.service.ts`) if the user has Web Push or mobile push registered.
+2. **Explicit auth-expiry tracking & alerts**: When a token refresh returns `invalid_grant`, `googleAuthService` clears the shared OAuth tokens. If Drive was one of the granted scopes it also marks `googleDriveLastBackupStatus = 'auth_expired'`, displays a persistent warning banner in both **Settings → Backup and restore** and **Settings → Integrations**, and when automatic backups are on, sends a one-time alert via `pushNotificationService.sendToUser()` (`backend/src/services/pushNotification.service.ts`) if the user has Web Push or mobile push registered.
 
 ### 3.4 Backup Format, Upload Strategy & Integrity
 
@@ -272,7 +275,7 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'user_integrations' AND column_name = 'google_photos_client_id'
+    WHERE table_schema = current_schema() AND table_name = 'user_integrations' AND column_name = 'google_photos_client_id'
   ) THEN
     UPDATE "user_integrations"
     SET
@@ -375,7 +378,7 @@ export type GoogleOAuthFeature = keyof typeof GOOGLE_SCOPES;
 - **`getValidAccessToken(userId, feature: GoogleOAuthFeature)`**:
   - Checks `googleOAuthRefreshToken` and `hasScope(integrations.googleOAuthGrantedScopes, GOOGLE_SCOPES[feature])`.
   - Returns cached access token if `> 5 min` before expiry, else calls deduplicated `refreshAccessToken(userId)` (one `inFlightRefreshes` entry per `userId`).
-  - On `invalid_grant` only, and only if the stored refresh token is still the one that failed: clears `googleOAuth*` tokens/scopes. If Drive had been granted, sets `googleDriveLastBackupStatus = 'auth_expired'`, and with automatic backups on sends one push alert. Any other refresh failure leaves the connection alone.
+  - On `invalid_grant` only, and only if the stored refresh token is still the one that failed: clears the `googleOAuth*` tokens and email (the scopes stay, for reconnecting). If Drive had been granted, sets `googleDriveLastBackupStatus = 'auth_expired'`, and with automatic backups on sends one push alert. Any other refresh failure leaves the connection alone.
   - Not connected, missing scope and expired access are `AppError(..., 409)`, never 401 (the web client would try to renew the Travel Life session).
 - **`disconnect(userId)`**: Best-effort revoke at `https://oauth2.googleapis.com/revoke`, clears tokens/scopes/email, sets `googleDriveAutoBackupEnabled = false`, clears an `auth_expired` status (keeps Client ID & Secret).
 

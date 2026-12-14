@@ -32,12 +32,13 @@ function FeatureBadge({ label, tone }: { label: string; tone: 'on' | 'off' | 'wa
 
 export default function GoogleAccountSettings() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const { feedback, dismiss, cameBack } = useGoogleAuthCallback();
+  const { feedback, dismiss, cameBack } = useGoogleAuthCallback('integrations');
   const { isSubmitting, run } = useSubmitLock();
   const [settings, setSettings] = useState<GoogleAuthSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [showSecret, setShowSecret] = useState(false);
@@ -105,6 +106,7 @@ export default function GoogleAccountSettings() {
       }
 
       setMessage(null);
+      setIsSaving(true);
       try {
         const updated = await googleAuthService.updateSettings({
           clientId: clientId.trim(),
@@ -116,6 +118,8 @@ export default function GoogleAccountSettings() {
         toast.success('Google credentials saved');
       } catch (err) {
         showError(err, "Couldn't save your Google credentials. Try again.");
+      } finally {
+        setIsSaving(false);
       }
     });
 
@@ -138,7 +142,7 @@ export default function GoogleAccountSettings() {
         title: 'Disconnect Google account?',
         message: `Google access is revoked for ${joinNames(activeFeatures)}. ${
           photosConnected ? 'Imported photos stay. ' : ''
-        }${driveConnected ? 'Existing backups in Google Drive stay.' : ''}`.trim(),
+        }${driveConnected ? 'Existing backups in Google Drive stay, and automatic backups are turned off.' : ''}`.trim(),
         confirmLabel: 'Disconnect',
         variant: 'danger',
       });
@@ -320,7 +324,7 @@ export default function GoogleAccountSettings() {
                   disabled={busy}
                   className="btn btn-primary"
                 >
-                  {isSubmitting ? 'Saving…' : 'Save credentials'}
+                  {isSaving ? 'Saving…' : 'Save credentials'}
                 </button>
 
                 {(settings?.clientId || settings?.clientSecretSet) && (

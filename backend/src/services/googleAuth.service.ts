@@ -12,6 +12,7 @@ import {
 import { describeGoogleError, formatGoogleError } from './_shared/googleApiError';
 import pushNotificationService from './pushNotification.service';
 import {
+  GOOGLE_OAUTH_FEATURES,
   GOOGLE_SCOPES,
   type GoogleAuthReturnTab,
   type GoogleAuthSettings,
@@ -42,7 +43,13 @@ export interface PendingOAuthState {
   expiresAt: number;
 }
 
-export type GoogleCallbackOutcome = 'connected' | 'partial' | 'not_granted';
+/** `*_dropped`: that feature worked before, but the Google account just chosen does not include it. */
+export type GoogleCallbackOutcome =
+  | 'connected'
+  | 'partial'
+  | 'not_granted'
+  | 'drive_dropped'
+  | 'photos_dropped';
 
 const pendingStates = new Map<string, PendingOAuthState>();
 const inFlightRefreshes = new Map<number, Promise<string>>();
@@ -142,6 +149,7 @@ class GoogleAuthService {
 
     // Tokens and the schedule belong to the old client, so they go with it.
     if (credentialsChanged) {
+      await this.revokeAtGoogle(current);
       Object.assign(updateData, {
         googleOAuthAccessToken: null,
         googleOAuthRefreshToken: null,
@@ -186,6 +194,15 @@ class GoogleAuthService {
       if (oldestKey !== undefined) pendingStates.delete(oldestKey);
     }
 
+    // After an expiry the old scopes are still on record: ask for all of them, so that reconnecting
+    // one feature brings the others back too.
+    const features = GOOGLE_OAUTH_FEATURES.filter(
+      (feature) =>
+        input.features.includes(feature) ||
+        (!integrations.googleOAuthRefreshToken &&
+          hasScope(integrations.googleOAuthGrantedScopes, GOOGLE_SCOPES[feature]))
+    );
+
     const state = base64UrlEncode(crypto.randomBytes(32));
     const codeVerifier = base64UrlEncode(crypto.randomBytes(32));
     const codeChallenge = createCodeChallenge(codeVerifier);
@@ -193,7 +210,7 @@ class GoogleAuthService {
     pendingStates.set(state, {
       userId,
       codeVerifier,
-      requestedFeatures: [...input.features],
+      requestedFeatures: features,
       returnTo: input.returnTo,
       expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
     });
@@ -202,7 +219,7 @@ class GoogleAuthService {
       client_id: clientId,
       redirect_uri: getGoogleOAuthRedirectUri(),
       response_type: 'code',
-      scope: input.features.map((feature) => GOOGLE_SCOPES[feature]).join(' '),
+      scope: features.map((feature) => GOOGLE_SCOPES[feature]).join(' '),
       include_granted_scopes: 'true',
       access_type: 'offline',
       prompt: 'consent',
@@ -290,6 +307,12 @@ class GoogleAuthService {
     }
 
     const driveGranted = grantedScopes.includes(GOOGLE_SCOPES.drive);
+    const dropped = (feature: GoogleOAuthFeature) =>
+      Boolean(integrations.googleOAuthRefreshToken) &&
+      hasScope(integrations.googleOAuthGrantedScopes, GOOGLE_SCOPES[feature]) &&
+      !grantedScopes.includes(GOOGLE_SCOPES[feature]);
+    const driveDropped = dropped('drive');
+    const photosDropped = dropped('photos');
     const accountEmail = driveGranted ? await this.fetchAccountEmail(tokenData.access_token) : null;
 
     const expiresInSec = typeof tokenData.expires_in === 'number' ? tokenData.expires_in : 3600;
@@ -303,12 +326,15 @@ class GoogleAuthService {
       ...(driveGranted && integrations.googleDriveLastBackupStatus === 'auth_expired'
         ? { googleDriveLastBackupStatus: null, googleDriveLastBackupError: null }
         : {}),
+      // As with a disconnect: a schedule that can no longer reach Drive is switched off.
+      ...(driveDropped ? { googleDriveAutoBackupEnabled: false } : {}),
     });
 
-    return {
-      outcome: grantedRequested.length === requestedScopes.length ? 'connected' : 'partial',
-      returnTo,
-    };
+    let outcome: GoogleCallbackOutcome = 'connected';
+    if (driveDropped) outcome = 'drive_dropped';
+    else if (photosDropped) outcome = 'photos_dropped';
+    else if (grantedRequested.length < requestedScopes.length) outcome = 'partial';
+    return { outcome, returnTo };
   }
 
   private async fetchAccountEmail(accessToken: string): Promise<string | null> {
@@ -428,7 +454,7 @@ class GoogleAuthService {
   }
 
   /**
-   * Google says the grant is gone. Clear it, but only if the stored refresh token is still the one
+   * Google says the grant is gone. Clear the tokens (the scopes stay, so reconnecting can ask for the same ones), but only if the stored refresh token is still the one
    * that failed; the same statement tells us whether this call was the one that did it, so the
    * alert goes out once.
    */
@@ -445,7 +471,6 @@ class GoogleAuthService {
         googleOAuthAccessToken: null,
         googleOAuthRefreshToken: null,
         googleOAuthTokenExpiry: null,
-        googleOAuthGrantedScopes: null,
         googleOAuthAccountEmail: null,
         ...(driveGranted
           ? {
@@ -475,8 +500,8 @@ class GoogleAuthService {
     }
   }
 
-  async disconnect(userId: number): Promise<void> {
-    const integrations = await getUserIntegrations(userId);
+  /** Best-effort: callers clear the local tokens whatever Google answers. */
+  private async revokeAtGoogle(integrations: Awaited<ReturnType<typeof getUserIntegrations>>): Promise<void> {
     const tokenToRevoke =
       decryptSecret(integrations.googleOAuthRefreshToken) ||
       decryptSecret(integrations.googleOAuthAccessToken);
@@ -493,14 +518,18 @@ class GoogleAuthService {
           }
         );
       } catch (error) {
-        // Best-effort: always clear local tokens, even when Google rejects an already-expired token.
         logger.debug(
-          `[GoogleAuth] Token revoke request failed (continuing disconnect): ${formatGoogleError(
+          `[GoogleAuth] Token revoke request failed (continuing): ${formatGoogleError(
             await describeGoogleError(error)
           )}`
         );
       }
     }
+  }
+
+  async disconnect(userId: number): Promise<void> {
+    const integrations = await getUserIntegrations(userId);
+    await this.revokeAtGoogle(integrations);
 
     await updateUserIntegrations(userId, {
       googleOAuthAccessToken: null,
