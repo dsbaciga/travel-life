@@ -9,6 +9,7 @@ import {
   addDaysToDayKey,
   dayDelta,
   planBulkMove,
+  planCheckOutMove,
   shiftInstantByDays,
 } from '../chronicleBulkMove';
 
@@ -224,5 +225,59 @@ describe('planBulkMove custom items', () => {
     );
     expect(plan.patches).toEqual([]);
     expect(plan.skipped).toHaveLength(1);
+  });
+});
+
+describe('planCheckOutMove', () => {
+  // Check-in 15:00 Tokyo on 2026-03-01, check-out 11:00 Tokyo on 2026-03-04.
+  const stay = {
+    id: 4,
+    checkInDate: '2026-03-01T06:00:00.000Z',
+    checkOutDate: '2026-03-04T02:00:00.000Z',
+    timezone: 'Asia/Tokyo',
+  } as unknown as Lodging;
+
+  it('extends the stay by moving only the check-out, keeping its wall-clock time', () => {
+    expect(planCheckOutMove(4, [stay], '2026-03-04', '2026-03-06', resolve)).toEqual({
+      ok: true,
+      patch: { kind: 'lodging', id: 4, data: { checkOutDate: '2026-03-06T02:00:00.000Z' } },
+    });
+  });
+
+  it('shortens the stay while the check-out stays after the check-in', () => {
+    expect(planCheckOutMove(4, [stay], '2026-03-04', '2026-03-02', resolve)).toEqual({
+      ok: true,
+      patch: { kind: 'lodging', id: 4, data: { checkOutDate: '2026-03-02T02:00:00.000Z' } },
+    });
+  });
+
+  it.each([
+    ['before the check-in day', '2026-02-27'],
+    ['on the check-in day, earlier than the check-in time', '2026-03-01'],
+  ])('refuses a check-out %s', (_label, toDay) => {
+    expect(planCheckOutMove(4, [stay], '2026-03-04', toDay, resolve)).toEqual({ ok: false, reason: 'not-after-check-in' });
+  });
+
+  it('is unavailable for an unknown stay or one without a check-out', () => {
+    expect(planCheckOutMove(9, [stay], '2026-03-04', '2026-03-05', resolve)).toEqual({ ok: false, reason: 'unavailable' });
+    const open = { ...stay, checkOutDate: null } as unknown as Lodging;
+    expect(planCheckOutMove(4, [open], '2026-03-04', '2026-03-05', resolve)).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  it('leaves planBulkMove moving check-in and check-out together, whatever block is dragged', () => {
+    const { patches } = planBulkMove(
+      [block({ entityType: 'lodging', entityId: 4, stayRole: 'check-out' })],
+      { activities: [], transportation: [], lodging: [stay] },
+      '2026-03-04',
+      '2026-03-05',
+      resolve
+    );
+    expect(patches).toEqual([
+      {
+        kind: 'lodging',
+        id: 4,
+        data: { checkInDate: '2026-03-02T06:00:00.000Z', checkOutDate: '2026-03-05T02:00:00.000Z' },
+      },
+    ]);
   });
 });

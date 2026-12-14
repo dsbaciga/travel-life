@@ -83,7 +83,7 @@ import { chronicleDirectionsDestination, chronicleDirectionsOrigin } from './chr
 import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
-import { planBulkMove, type BulkMovePatch } from '../../utils/chronicleBulkMove';
+import { planBulkMove, planCheckOutMove, type BulkMovePatch } from '../../utils/chronicleBulkMove';
 import { canUnschedule, planScheduleOnDay, planUnschedule } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
@@ -1967,7 +1967,18 @@ export default function TripChronicleView({
         if (!fromDay || fromDay === targetDay) return;
 
         const entities = { activities, transportation, lodging, foodLogs, customItems };
-        const { patches } = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz);
+        let patches: BulkMovePatch[];
+        if (block.entityType === 'lodging' && block.stayRole === 'check-out') {
+          // A check-out card moves only the check-out; the check-in card moves the whole stay.
+          const plan = planCheckOutMove(block.entityId, lodging, fromDay, targetDay, resolveEntityTz);
+          if (!plan.ok && plan.reason === 'not-after-check-in') {
+            toast.error('Check-out has to come after check-in. Drop it on a later day, or move the check-in first.');
+            return;
+          }
+          patches = plan.ok ? [plan.patch] : [];
+        } else {
+          patches = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz).patches;
+        }
         if (patches.length === 0) {
           toast.error("Couldn't move that item to another day.");
           return;

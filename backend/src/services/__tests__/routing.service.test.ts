@@ -17,6 +17,7 @@
  * - RTE-013: getApiKeyForTrip uses the trip owner's key, then the server key, then null
  * - RTE-014: calculateRoute sends the key it was given, and calls nothing without one
  * - RTE-015: The route cache does not depend on the key, and a refreshed entry restarts its age
+ * - RTE-018: A refused OpenRouteService key (401/403/429) is retried once with the server key before the estimate
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -740,6 +741,133 @@ describe('RoutingService', () => {
       const context = freshGoogle();
       await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
       expect(JSON.stringify(warn.mock.calls)).not.toContain(context.googleApiKey as string);
+    });
+  });
+
+  describe('RTE-018: retrying with the server key', () => {
+    const ownerKey: RoutingContext = { googleApiKey: null, openRouteServiceKey: 'owner-key' };
+    const orsOk = {
+      status: 200,
+      data: {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { summary: { distance: 1200, duration: 480 }, segments: [] },
+          geometry: { type: 'LineString', coordinates: [[-73.9855, 40.7580], [-73.9857, 40.7484]] },
+        }],
+      },
+    };
+
+    function httpError(status: number): Error & { isAxiosError: boolean; response: { status: number } } {
+      return Object.assign(new Error(`Request failed with status code ${status}`), {
+        isAxiosError: true,
+        response: { status },
+      });
+    }
+
+    function authorizationsSent(): string[] {
+      return mockAxios.post.mock.calls.map((call) => (call[2] as { headers: { Authorization: string } }).headers.Authorization);
+    }
+
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockPrisma.routeCache.findFirst.mockResolvedValue(null);
+    });
+
+    /** A fresh service whose server key is `apiKey` (the key is read once at construction). */
+    function serviceWithServerKey(apiKey: string | undefined): typeof routingService {
+      const mockedConfig = config as { openRouteService: { apiKey: string | undefined } };
+      mockedConfig.openRouteService.apiKey = apiKey;
+      let svc!: typeof routingService;
+      try {
+        jest.isolateModules(() => {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          svc = require('../routing.service').default as typeof routingService;
+        });
+      } finally {
+        mockedConfig.openRouteService.apiKey = SERVER_KEY;
+      }
+      return svc;
+    }
+
+    it.each([401, 403, 429])('retries once with the server key when the owner key gets a %i', async (status) => {
+      mockAxios.post.mockRejectedValueOnce(httpError(status)).mockResolvedValueOnce(orsOk);
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ownerKey);
+
+      expect(result.source).toBe('route');
+      expect(authorizationsSent()).toEqual(['owner-key', SERVER_KEY]);
+      expect(mockPrisma.routeCache.upsert).toHaveBeenCalledTimes(1);
+      const warnings = (console.warn as jest.Mock).mock.calls.flat().join(' ');
+      expect(warnings).not.toContain('owner-key');
+      expect(warnings).not.toContain(SERVER_KEY);
+    });
+
+    it('does not retry a 500', async () => {
+      mockAxios.post.mockRejectedValue(httpError(500));
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ownerKey);
+
+      expect(result.source).toBe('haversine');
+      expect(mockAxios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry when there is no server key', async () => {
+      mockAxios.post.mockRejectedValue(httpError(401));
+
+      const result = await serviceWithServerKey(undefined).calculateRoute(fromCoords, toCoords, 'driving-car', ownerKey);
+
+      expect(result.source).toBe('haversine');
+      expect(mockAxios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry when the key used is the server key', async () => {
+      mockAxios.post.mockRejectedValue(httpError(429));
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', {
+        googleApiKey: null,
+        openRouteServiceKey: SERVER_KEY,
+      });
+
+      expect(result.source).toBe('haversine');
+      expect(mockAxios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to haversine when both keys are refused, after a single retry', async () => {
+      mockAxios.post.mockRejectedValue(httpError(401));
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ownerKey);
+
+      expect(result.source).toBe('haversine');
+      expect(authorizationsSent()).toEqual(['owner-key', SERVER_KEY]);
+      expect(mockPrisma.routeCache.upsert).not.toHaveBeenCalled();
+    });
+
+    it('still retries with the server key after Google has failed', async () => {
+      mockAxios.post
+        .mockRejectedValueOnce(httpError(500)) // Google
+        .mockRejectedValueOnce(httpError(401)) // the owner's OpenRouteService key
+        .mockResolvedValueOnce(orsOk);
+
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', {
+        googleApiKey: 'google-then-ors-key',
+        openRouteServiceKey: 'owner-key',
+      });
+
+      expect(result.source).toBe('route');
+      expect(authorizationsSent().slice(1)).toEqual(['owner-key', SERVER_KEY]);
+      expect(mockPrisma.routeCache.upsert).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: expect.objectContaining({ provider: 'openrouteservice' }) })
+      );
+    });
+
+    it('makes no call at all without a key, even with a server key set', async () => {
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', NO_ROUTING);
+
+      expect(result.source).toBe('haversine');
+      expect(mockAxios.post).not.toHaveBeenCalled();
     });
   });
 
