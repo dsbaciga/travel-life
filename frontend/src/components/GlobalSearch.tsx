@@ -25,6 +25,8 @@ import { isAxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
+import { dayKeyInTimezone } from '../utils/timezone';
 import { useOfflineSearch, type UnifiedSearchResult } from '../hooks/useOfflineSearch';
 import searchService, { type SearchResult } from '../services/search.service';
 import savedLinkService from '../services/savedLink.service';
@@ -136,6 +138,13 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     (openTripId !== null
       ? getQueryClient().getQueryData<{ defaultCurrency?: string | null }>(['trip', openTripId])?.defaultCurrency
       : null) || baseCurrency;
+  // "Today" and "tomorrow" in a typed capture mean the day where the user is: the open trip's zone, else theirs.
+  const resolveTz = useTimezoneResolver();
+  const tripTimezone = resolveTz(
+    openTripId !== null
+      ? getQueryClient().getQueryData<{ timezone?: string | null }>(['trip', openTripId])?.timezone
+      : null
+  );
 
   useEffect(() => {
     if (embedded) {
@@ -276,7 +285,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
       : actions;
 
     // Natural-language quick capture (instant offline parser + optional LLM fallback)
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = dayKeyInTimezone(new Date().toISOString(), tripTimezone) ?? new Date().toISOString().slice(0, 10);
     const parsedCapture = parseQuickCapture(query, { todayKey, defaultCurrency: entryCurrency });
     const captureActions: QuickAction[] = [];
 
@@ -394,6 +403,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     postTripCommand,
     openAddAnything,
     entryCurrency,
+    tripTimezone,
     isOnline,
   ]);
 

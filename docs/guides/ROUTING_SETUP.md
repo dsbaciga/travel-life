@@ -36,7 +36,7 @@ Travel Life uses OpenRouteService to calculate accurate road distances for car, 
 There are two places for the key:
 
 - **Your own key:** paste it in **Settings > Integrations > OpenRouteService**. It is used for every trip you own, including when a collaborator opens it, and needs no restart.
-- **The server's key:** set `OPENROUTESERVICE_API_KEY` as described below. It is used for trips whose owner has not saved a key.
+- **The server's key:** set `OPENROUTESERVICE_API_KEY` as described below. It is used for trips whose owner has not saved a key, and as a backup when the owner's key is refused (invalid, expired or out of quota: HTTP 401, 403 or 429); the route is then retried once with the server's key before falling back to a straight-line estimate.
 
 #### For Development (docker-compose.yml)
 

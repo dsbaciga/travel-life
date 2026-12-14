@@ -150,3 +150,30 @@ export function planBulkMove(
 
   return { patches, skipped };
 }
+
+export type CheckOutMovePlan =
+  | { ok: true; patch: Extract<BulkMovePatch, { kind: 'lodging' }> }
+  /** `not-after-check-in`: the new check-out would not come after the check-in. `unavailable`: the stay or its check-out is missing. */
+  | { ok: false; reason: 'not-after-check-in' | 'unavailable' };
+
+/**
+ * Plan for dragging a stay's check-out card to another day: only `checkOutDate` moves, keeping its
+ * wall-clock time in the stay's zone. (Dragging the check-in card moves the whole stay with
+ * {@link planBulkMove}.) Fails when the new check-out would not be after the check-in.
+ */
+export function planCheckOutMove(
+  stayId: number,
+  lodging: Lodging[],
+  fromDay: string,
+  toDay: string,
+  resolveEntityTz: (entityTz: string | null | undefined) => string
+): CheckOutMovePlan {
+  const stay = lodging.find((x) => x.id === stayId);
+  if (!stay) return { ok: false, reason: 'unavailable' };
+  const checkOut = shiftInstantByDays(stay.checkOutDate, dayDelta(fromDay, toDay), resolveEntityTz(stay.timezone));
+  if (!checkOut) return { ok: false, reason: 'unavailable' };
+  if (stay.checkInDate && new Date(checkOut).getTime() <= new Date(stay.checkInDate).getTime()) {
+    return { ok: false, reason: 'not-after-check-in' };
+  }
+  return { ok: true, patch: { kind: 'lodging', id: stay.id, data: { checkOutDate: checkOut } } };
+}

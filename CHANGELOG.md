@@ -50,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Details of an imported file open.** Clicking a PDF import under "Linked items" showed an error. It now shows the file name, when it was imported and its size, with a button to open the original.
 - **Your own OpenRouteService key is used.** A key saved in Settings > Integrations was stored but never read, so road distances only worked with a key set on the server. Trips you own now use your key first, then the server's.
 - **Road distances older than 30 days are looked up once, not every time.** A refreshed route kept its old date, so each visit to the trip asked OpenRouteService again and used up the daily limit.
+- **A past day's weather keeps its real high and low.** When the weather history had nothing yet, a stored forecast could be replaced by a single reading, which showed the same high and low. The forecast now stays until the history catches up.
+- **A day that just ended no longer shows the next day's weather.** In places ahead of UTC, such as Tokyo just after midnight, the new day's forecast could replace the weather of the day before. That day now uses the weather history, or keeps what was saved.
+- **Sunrise and sunset stay for Samoa, Tonga and the Line Islands.** Saved times there were wrongly discarded when the weather refreshed.
+- **Road distances use the server key when your own key is refused.** If the OpenRouteService key in Settings is invalid, expired or out of requests, routes are looked up once more with the server's key before falling back to straight lines.
+- **Dragging a check-out card changes only the check-out.** The stay used to move whole, check-in included. Drop it on an earlier day to shorten the stay or a later day to extend it. If that would put check-out before check-in, nothing is saved and you see why.
+- **Typed quick entry means your today.** "Today" and "tomorrow" in the search box now use the open trip's timezone, or yours, instead of the UTC date.
 
 ### Removed
 

@@ -121,32 +121,56 @@ function dayNumber(dateString: string): number {
  * response's UTC offset (or, without one, rendered in its IANA zone). Falls back to UTC only when
  * the response says nothing about the place.
  */
-function forecastEntryDate(dt: number, response: { timezone?: string; timezone_offset?: number }): string {
-  if (typeof response.timezone_offset === 'number') {
-    return utcDateString(new Date((dt + response.timezone_offset) * 1000));
+function forecastEntryDate(dt: number, response: PlaceZone): string {
+  return dateInPlaceZone(dt, response) ?? utcDateString(new Date(dt * 1000));
+}
+
+/** What a weather response says about the place's zone. */
+interface PlaceZone {
+  /** IANA zone of the coordinates, e.g. "Asia/Tokyo". */
+  timezone?: string;
+  /** Seconds the place is ahead of UTC right now. */
+  timezone_offset?: number;
+}
+
+/** What a fetch returns: the weather plus the zone the response gave (never written to the database). */
+type FetchedWeather = WeatherDataInput & { placeZone?: PlaceZone };
+
+/** The calendar date (YYYY-MM-DD) of a Unix time in the place's zone, or null when the response gave no usable zone. */
+function dateInPlaceZone(unixSeconds: number, zone: PlaceZone): string | null {
+  if (typeof zone.timezone_offset === 'number') {
+    return utcDateString(new Date((unixSeconds + zone.timezone_offset) * 1000));
   }
-  if (response.timezone) {
+  if (zone.timezone) {
     try {
       return new Intl.DateTimeFormat('en-CA', {
-        timeZone: response.timezone,
+        timeZone: zone.timezone,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
-      }).format(new Date(dt * 1000));
+      }).format(new Date(unixSeconds * 1000));
     } catch {
-      // Unknown zone name: fall through.
+      // Unknown zone name: no usable zone.
     }
   }
-  return utcDateString(new Date(dt * 1000));
+  return null;
 }
 
 /**
- * True when a sunrise/sunset instant belongs to the target calendar day at a place with this
- * longitude. Sun times sit hours away from local midnight, so mean solar time (longitude / 15 hours)
- * gives the local date without knowing the zone.
+ * True when a sunrise/sunset instant belongs to the target calendar day at the place. With the zone
+ * from the weather response that is exact. Without one, mean solar time (longitude / 15 hours)
+ * gives the local date, which is a day off where the zone is far from the longitude (Samoa, Tonga,
+ * the Line Islands) and cannot be loosened by longitude alone.
  */
-function sunTimeIsOnDate(instant: Date | null | undefined, lon: number, dateString: string): boolean {
+function sunTimeIsOnDate(
+  instant: Date | null | undefined,
+  lon: number,
+  dateString: string,
+  zone?: PlaceZone
+): boolean {
   if (!instant) return false;
+  const zoned = zone ? dateInPlaceZone(instant.getTime() / 1000, zone) : null;
+  if (zoned !== null) return zoned === dateString;
   const solar = new Date(instant.getTime() + (lon / 15) * 60 * 60 * 1000);
   return utcDateString(solar) === dateString;
 }
@@ -276,13 +300,14 @@ class WeatherService {
       },
     });
 
-    // Determine if we should use the cache
+    // Determine if we should use the cache. An entry exists only after a refresh found nothing, or
+    // failed for a day that is over, so honouring it for any date never suppresses a fresh forecast.
     const emptyKey = `${tripId}:${dateString}`;
     const lastEmpty = this.emptyPastRefreshAt.get(emptyKey);
     const retryTooSoon =
       lastEmpty !== undefined && Date.now() - lastEmpty < this.CACHE_HOURS * 60 * 60 * 1000;
 
-    if (cached && (!this.shouldRefreshWeather(cached, date) || (this.isPastDate(date) && retryTooSoon))) {
+    if (cached && (!this.shouldRefreshWeather(cached, date) || retryTooSoon)) {
       // Return with locationName added
       return {
         ...cached,
@@ -292,15 +317,16 @@ class WeatherService {
 
     // Fetch fresh weather data from API
     try {
-      const weatherData = await this.fetchWeatherFromAPI(
+      const fetched = await this.fetchWeatherFromAPI(
         coordinates.lat,
         coordinates.lon,
         date,
-        apiKey
+        apiKey,
+        Boolean(cached)
       );
 
       // If API returned null (e.g., historical data unavailable), return cached or null
-      if (!weatherData) {
+      if (!fetched) {
         console.warn(`Weather data not available for date ${dateString}`);
         if (cached) {
           this.emptyPastRefreshAt.set(emptyKey, Date.now());
@@ -311,13 +337,16 @@ class WeatherService {
         }
         return null;
       }
+      this.emptyPastRefreshAt.delete(emptyKey);
+      // The zone is only for the sun time check below; the database write names its fields.
+      const { placeZone, ...weatherData } = fetched;
 
       // A refresh without sun times (no forecast entry for the day, or the archive fallback) must not
       // erase stored ones, but only keep those that fall on this day at this place.
       if (cached) {
         const sameLocation = (cached.locationId ?? null) === (coordinates.locationId ?? null);
         const keepStored = (stored: Date | null | undefined) =>
-          sameLocation && sunTimeIsOnDate(stored, coordinates.lon, dateString) ? stored : null;
+          sameLocation && sunTimeIsOnDate(stored, coordinates.lon, dateString, placeZone) ? stored : null;
         if (!weatherData.sunrise) {
           const kept = keepStored(cached.sunrise);
           weatherData.sunrise = kept ? kept.toISOString() : null;
@@ -401,7 +430,8 @@ class WeatherService {
       console.error('Failed to fetch weather from API:', error);
       // Return cached data if available, even if stale
       if (cached) {
-        this.emptyPastRefreshAt.set(emptyKey, Date.now());
+        // Only a day that is over is throttled after an error: a failed forecast is retried next time.
+        if (this.isPastDate(date)) this.emptyPastRefreshAt.set(emptyKey, Date.now());
         return {
           ...cached,
           locationName: cached.location?.name || coordinates.locationName || null,
@@ -415,31 +445,41 @@ class WeatherService {
    * Fetch a day's weather.
    *
    * - Today and the future: OpenWeatherMap One Call API 3.0, /data/3.0/onecall (8-day daily
-   *   forecast). It needs a key with the One Call subscription (1,000 free calls a day).
-   * - Past days: Open-Meteo's archive first (no key, real daily highs and lows), then
-   *   OpenWeatherMap's /data/3.0/onecall/timemachine when Open-Meteo has nothing and there is a key.
+   *   forecast). It needs a key with the One Call subscription (1,000 free calls a day). When the
+   *   forecast starts after the target date (it is still that date in UTC but already the next day
+   *   at the place) the day is over there, and is handled like a past day.
+   * - Past days: Open-Meteo's archive first (no key, real daily highs and lows). If it has nothing and
+   *   there is a key, OpenWeatherMap's /data/3.0/onecall/timemachine, but only without a cached
+   *   row: timemachine returns a single record for one timestamp, so its high and low are the same
+   *   number and must not overwrite a cached row (a real forecast).
    *
-   * Returns null when no source has the day.
+   * Returns null when no source has the day; the caller then keeps any cached row.
+   *
+   * @param hasCached - whether a stored row exists for the day
    */
   private async fetchWeatherFromAPI(
     lat: number,
     lon: number,
     targetDate: Date,
-    apiKey: string | null
-  ): Promise<WeatherDataInput | null> {
+    apiKey: string | null,
+    hasCached: boolean
+  ): Promise<FetchedWeather | null> {
     // A day is past once its calendar date is before today's (UTC, like the noon-UTC trip days).
     const targetDay = utcDateString(targetDate);
-    if (targetDay < utcDateString(new Date())) {
-      const archived = await this.fetchOpenMeteoHistoricalWeather(lat, lon, targetDate);
-      if (archived) return archived;
-      // Open-Meteo's archive runs a few days behind; OpenWeatherMap can cover the gap.
-      return apiKey ? await this.fetchHistoricalWeather(lat, lon, targetDate, apiKey) : null;
+    if (targetDay >= utcDateString(new Date())) {
+      // Today and the future: forecasts need a key
+      if (!apiKey) return null;
+      const forecast = await this.fetchForecastWeather(lat, lon, targetDate, apiKey);
+      if (forecast) return forecast;
+      // The forecast starts after the target date: the day is already over at the place.
     }
 
-    // Today and the future: forecasts need a key
-    if (!apiKey) return null;
-
-    return await this.fetchForecastWeather(lat, lon, targetDate, apiKey);
+    const archived = await this.fetchOpenMeteoHistoricalWeather(lat, lon, targetDate);
+    if (archived) return archived;
+    // Open-Meteo's archive runs a few days behind. OpenWeatherMap's timemachine can cover the gap,
+    // but only when there is nothing cached to protect.
+    if (hasCached) return null;
+    return apiKey ? await this.fetchHistoricalWeather(lat, lon, targetDate, apiKey) : null;
   }
 
   /**
@@ -450,7 +490,7 @@ class WeatherService {
     lon: number,
     targetDate: Date,
     apiKey: string
-  ): Promise<WeatherDataInput> {
+  ): Promise<FetchedWeather | null> {
     const url = 'https://api.openweathermap.org/data/3.0/onecall';
 
     try {
@@ -473,6 +513,8 @@ class WeatherService {
       // Pick the entry by its calendar date at the place, not by position: the first entry is the
       // place's current day, which can be a different date from the target's.
       const targetNumber = dayNumber(utcDateString(targetDate));
+      // Before the first entry the day is over at the place: the later day's weather is not its own.
+      if (targetNumber < dayNumber(forecastEntryDate(data.daily[0].dt, data))) return null;
       let dayIndex = 0;
       let bestGap = Infinity;
       data.daily.forEach((entry, index) => {
@@ -483,7 +525,7 @@ class WeatherService {
         }
       });
       const dayData = data.daily[dayIndex];
-      // Beyond the forecast (or before its first day) the nearest entry stands in for temperature and
+      // Beyond the forecast the last entry stands in for temperature and
       // conditions, but its sun times belong to another day and are never stored.
       const isTargetDay = bestGap === 0;
 
@@ -537,6 +579,7 @@ class WeatherService {
         windSpeed: Math.round(dayData.wind_speed * 10) / 10, // Round to 1 decimal
         sunrise: sunriseDate,
         sunset: sunsetDate,
+        placeZone: { timezone: data.timezone, timezone_offset: data.timezone_offset },
       };
     } catch (error: unknown) {
       if (isAxiosError(error) && error.response?.status === 401) {
@@ -610,7 +653,8 @@ class WeatherService {
 
   /**
    * Fetch historical weather data from OpenWeatherMap Timemachine API
-   * This uses the One Call API 3.0 Timemachine endpoint
+   * This uses the One Call API 3.0 Timemachine endpoint, which returns one record for the requested
+   * timestamp, not the day's hourly data, so the high and low it gives are the same reading.
    *
    * Note: Returns null gracefully if historical data is unavailable (403 error for paid subscription)
    */
@@ -641,8 +685,8 @@ class WeatherService {
         throw new AppError("There's no historical weather for that date.", 404);
       }
 
-      // The API returns hourly data for the requested day
-      // We need to aggregate it to get min/max temperatures
+      // The API returns a single record for the requested timestamp (normally one entry), so these
+      // aggregates are that one reading; they are only a rough stand-in when nothing better exists.
       const hourlyData = data.data;
       const temps = hourlyData.map(h => h.temp);
       const humidities = hourlyData.map(h => h.humidity);

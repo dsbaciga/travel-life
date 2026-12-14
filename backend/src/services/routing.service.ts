@@ -246,6 +246,10 @@ class RoutingService {
    * The route cache is shared by all users: it holds only road data for a pair of points, which
    * does not depend on whose key fetched it.
    *
+   * If OpenRouteService refuses the context's key (401, 403 or 429, for example an owner key that
+   * is invalid, expired or out of quota), the call is retried once with the server's key when that
+   * exists and is a different key. Other errors are not retried.
+   *
    * @param context - from {@link getRoutingContextForTrip}; {@link NO_ROUTING} makes no live call
    */
   async calculateRoute(
@@ -307,35 +311,49 @@ class RoutingService {
       if (process.env.NODE_ENV === 'development') {
         console.log(`[Routing Service] API key configured, fetching from OpenRouteService...`);
       }
-      try {
-        const routeData = await this.fetchRouteFromAPI(from, to, profile, apiKey);
-        const hasGeometry = routeData.geometry && routeData.geometry.length > 0;
-        if (process.env.NODE_ENV === 'development') {
-          console.log(`[Routing Service] API response received: distance=${routeData.distance.toFixed(2)}km, hasGeometry=${hasGeometry}, points=${hasGeometry ? routeData.geometry!.length : 0}`);
-        }
+      const serverKey = this.API_KEY?.trim() || null;
+      let keyInUse = apiKey;
+      let retriedWithServerKey = false;
+      for (;;) {
+        try {
+          const routeData = await this.fetchRouteFromAPI(from, to, profile, keyInUse);
+          const hasGeometry = routeData.geometry && routeData.geometry.length > 0;
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`[Routing Service] API response received: distance=${routeData.distance.toFixed(2)}km, hasGeometry=${hasGeometry}, points=${hasGeometry ? routeData.geometry!.length : 0}`);
+          }
 
-        // Cache the result
-        await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'openrouteservice');
+          // Cache the result
+          await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'openrouteservice');
 
-        return {
-          distance: routeData.distance,
-          duration: routeData.duration,
-          haversineDistance: this.calculateHaversineDistance(from, to),
-          source: 'route',
-          geometry: routeData.geometry,
-        };
-      } catch (error: unknown) {
-        if (isAxiosError(error)) {
-          const parsed = routeErrorSchema.safeParse(error.response?.data);
-          const errorMsg = (parsed.success ? parsed.data.error?.message : undefined) ?? error.message;
-          const statusCode = error.response?.status ?? 'N/A';
-          console.warn(`[Routing Service] API call failed (status: ${statusCode}): ${errorMsg}`);
-        } else if (error instanceof Error) {
-          console.warn(`[Routing Service] API call failed: ${error.message}`);
-        } else {
-          console.warn('[Routing Service] API call failed: Unknown error');
+          return {
+            distance: routeData.distance,
+            duration: routeData.duration,
+            haversineDistance: this.calculateHaversineDistance(from, to),
+            source: 'route',
+            geometry: routeData.geometry,
+          };
+        } catch (error: unknown) {
+          const status = this.keyRejectionStatus(error);
+          if (status !== null && !retriedWithServerKey && serverKey && serverKey !== keyInUse) {
+            // The trip owner's key is invalid, expired or out of quota: the server's may still work.
+            console.warn(`[Routing Service] The key for this trip was refused (status: ${status}), retrying with the server key`);
+            keyInUse = serverKey;
+            retriedWithServerKey = true;
+            continue;
+          }
+          if (isAxiosError(error)) {
+            const parsed = routeErrorSchema.safeParse(error.response?.data);
+            const errorMsg = (parsed.success ? parsed.data.error?.message : undefined) ?? error.message;
+            const statusCode = error.response?.status ?? 'N/A';
+            console.warn(`[Routing Service] API call failed (status: ${statusCode}): ${errorMsg}`);
+          } else if (error instanceof Error) {
+            console.warn(`[Routing Service] API call failed: ${error.message}`);
+          } else {
+            console.warn('[Routing Service] API call failed: Unknown error');
+          }
+          console.warn('[Routing Service] Falling back to Haversine formula');
+          break;
         }
-        console.warn('[Routing Service] Falling back to Haversine formula');
       }
     } else {
       console.warn('[Routing Service] No API key configured (in the trip owner\'s settings or OPENROUTESERVICE_API_KEY), using Haversine formula');
@@ -349,6 +367,15 @@ class RoutingService {
       haversineDistance,
       source: 'haversine',
     };
+  }
+
+  /**
+   * The HTTP status when an error means OpenRouteService refused the key (401, 403 or 429), else
+   * null. `fetchRouteFromAPI` folds 401 and 403 into an AppError 401 and keeps 429 as an AppError 429.
+   */
+  private keyRejectionStatus(error: unknown): number | null {
+    const status = error instanceof AppError ? error.statusCode : isAxiosError(error) ? error.response?.status : undefined;
+    return status === 401 || status === 403 || status === 429 ? status : null;
   }
 
   /**
