@@ -1,9 +1,30 @@
 # Google Drive Backup Integration Plan
 
-**Base branch:** `feat/google-photos-and-maps` (PR #311)
-**Status:** Design ready for implementation (Shared Google OAuth + 10-Backup Default Retention)
+**Base branch:** `main` (PR #311 is merged)
+**Status:** Reviewed against the code and the Google documentation on 2026-12-13; see [Review changes](#review-changes-2026-12-13)
 
 This document designs an optional, per-user **Google Drive backup integration** for Travel Life—supporting manual backups, automatic per-user scheduled backups with retention, and one-click restore from Google Drive—while generalizing PR #311's Google Photos OAuth 2.0 + PKCE flow into a **single shared Google OAuth integration** with incremental authorization for both Google Photos and Google Drive.
+
+## Review changes (2026-12-13)
+
+What the review changed in the original design, and why:
+
+| Change | Why |
+| ------ | --- |
+| Automatic backups carry an `owner` tag and retention only deletes files with this user's tag | `appProperties` are visible to everything that uses the same OAuth client. Two Travel Life accounts (or a dev and a production server) on one Google account would have permanently deleted each other's backups |
+| The "access expired" push is sent by `googleAuth.service.ts`, not the scheduler | The refresh clears the tokens and sets `auth_expired` first, so the scheduler never saw a transition. If a Photos request found the expired grant, the cron query skipped the user and nobody was told |
+| "Due" means "the latest scheduled time has passed and was not handled yet" | Comparing hours and calendar days skipped a day when the server was down around a late backup hour, and needed a separate weekly catch-up rule |
+| `googleDriveLastScheduledAt` moves only on success, or when automatic backups are switched on | A temporary failure is retried the next hour, and switching the schedule on does not start an immediate backup |
+| Only `invalid_grant` disconnects, and only if the stored refresh token is still the one that failed | Any HTTP 400 used to clear the tokens, and a late failure could wipe a connection the user had just renewed |
+| A callback without a refresh token is an error | Keeping the old refresh token could pair it with another Google account |
+| Partial consent keeps what was granted | Asking for Photos and Drive and getting one should connect that one |
+| Google connection problems answer 409, and Drive rate limits 503 | The web client treats 401 as an expired Travel Life session, and repeats any request answered 429 up to four times, including a backup |
+| Every upload is resumable; no multipart path | Google supports it for small files at the cost of one request, and it removes a second code path |
+| The backup list is not limited to the saved folder id | A rebuilt server has no folder id, and that is when the list matters most |
+| Download uses `externalApiLimiter` | The backup limiter allows 5 an hour in total, shared with local backups and restores |
+| Dropped the partial index | `user_integrations` has one row per user; Prisma cannot model partial indexes and would report drift |
+| Axios errors from Google are never logged or stored whole | They contain the bearer token |
+| Added a clear message for a Google Drive API that is not enabled | It is the most likely setup mistake |
 
 ---
 
@@ -77,6 +98,7 @@ flowchart TD
     GDSvc --> GDRIVE
     CRON --> GDSched
     GDSched --> GDSvc
+    GAS --> PUSH
     GDSched --> PUSH
 ```
 
@@ -97,7 +119,7 @@ Instead of duplicating OAuth credentials, redirect URIs, and token rows per Goog
   - Connecting **both** (or adding the second feature later) passes `include_granted_scopes=true` on the authorization URL so Google merges the new scope onto the same user grant without dropping the existing one.
 - **Authoritative scope tracking**:
   - On every OAuth callback, Travel Life persists the exact space-delimited `scope` returned by Google's token endpoint into `user_integrations.google_oauth_granted_scopes` (overwriting—never blindly unioning with—the previous value).
-  - If the user unchecks the requested permission on Google's granular consent screen, the callback detects that the requested scope is missing and redirects with `google_auth=error&reason=scope_not_granted`.
+  - If the user unchecks the requested permission on Google's granular consent screen, the callback saves whatever was granted. If nothing requested was granted it saves nothing and redirects with `google_auth=error&reason=scope_not_granted`; if only part was, it redirects with `google_auth=connected&reason=scope_partial`.
   - If the user signs in with a *different* Google account during incremental consent, storing Google's authoritative `tokenData.scope` guarantees Travel Life accurately reflects only what the newly connected account actually authorized (and refreshes `googleOAuthAccountEmail` when `drive.file` is granted).
 - **Single token refresh path**: `googleAuthService.getValidAccessToken(userId, requiredScope)` verifies that a refresh token exists *and* `googleOAuthGrantedScopes` contains `requiredScope`, with a single per-user `inFlightRefreshes` deduplication map shared across Photos and Drive.
 - **Disconnect semantics**: Because Google's `/revoke` endpoint revokes the entire refresh token for the OAuth client, disconnecting revokes the shared Google account connection for all connected OAuth features. The confirmation dialog explicitly names every active feature (e.g., *"Google access is revoked for Google Photos and Google Drive backups. Imported photos and existing backups in Google Drive stay."*). Users who only want to pause Drive backups without disconnecting Photos simply toggle **Automatic backups** off.
@@ -120,8 +142,8 @@ With `drive.file`, Travel Life can only access the folder and backup files it cr
 
 1. **Unified setup guide clarity**: Clearly distinguish:
    - **Photos & manual Drive backups**: *External → Testing* mode (with yourself as a Test User) works immediately, with 7-day refresh token expiry.
-   - **Scheduled automatic Drive backups**: Publish the OAuth consent screen to **In production** (personal Gmail—both `photospicker.mediaitems.readonly` and `drive.file` are non-sensitive scopes, so no security assessment is required; the owner clicks past the one-time unverified-app warning once to obtain a long-lived refresh token) or use **Internal** (Google Workspace).
-2. **Explicit auth-expiry tracking & alerts**: When a token refresh returns `invalid_grant`, `googleAuthService` clears the shared OAuth tokens and granted scopes; if `googleDriveAutoBackupEnabled` is true, it also marks `googleDriveLastBackupStatus = 'auth_expired'`, displays a persistent warning banner in both **Settings → Backup and restore** and **Settings → Integrations**, and sends a one-time alert via `pushNotificationService.sendToUser()` (`backend/src/services/pushNotification.service.ts`) if the user has Web Push or mobile push registered.
+   - **Scheduled automatic Drive backups**: Publish the OAuth consent screen to **In production** (personal Gmail; `drive.file` is a non-sensitive scope, so no security assessment is required. Google may show an unverified-app warning, which the owner can click past) or use **Internal** (Google Workspace).
+2. **Explicit auth-expiry tracking & alerts**: When a token refresh returns `invalid_grant`, `googleAuthService` clears the shared OAuth tokens and granted scopes. If Drive was one of the granted scopes it also marks `googleDriveLastBackupStatus = 'auth_expired'`, displays a persistent warning banner in both **Settings → Backup and restore** and **Settings → Integrations**, and when automatic backups are on, sends a one-time alert via `pushNotificationService.sendToUser()` (`backend/src/services/pushNotification.service.ts`) if the user has Web Push or mobile push registered.
 
 ### 3.4 Backup Format, Upload Strategy & Integrity
 
@@ -133,9 +155,8 @@ With `drive.file`, Travel Life can only access the folder and backup files it cr
     - `backupKind: 'manual' | 'scheduled'`
     - `exportedAt: '<ISO-8601>'`
     - `tripCount: '<number>'`
-- **Upload protocol**:
-  - Payloads `<= 4 MB`: Single-request multipart upload (`POST https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`).
-  - Payloads `> 4 MB` (up to `100 MB` cap): Two-step Google Drive **resumable upload** (`POST ...?uploadType=resumable`, then `PUT` to the returned Google upload URI—strictly validated against `https://www.googleapis.com/` before sending bytes).
+    - `owner: '<32 hex characters>'` — an HMAC of the user id keyed with `JWT_SECRET`, so retention never touches another account's or another server's files
+- **Upload protocol**: Google Drive **resumable upload** for every size: `POST ...?uploadType=resumable`, then one `PUT` of the whole file to the returned session URI. The URI must start with `https://www.googleapis.com/`, and redirects are never followed. Backups over `100 MB` are refused, because restore could not read them back.
 - **Restore integrity & disaster recovery**:
   - Extract the HMAC verification block from `backend/src/controllers/backup.controller.ts` into `verifyAndParseBackup()` in `backend/src/services/backupIntegrity.service.ts`.
   - Both local uploads (`POST /api/backup/restore`) and Drive restores (`POST /api/google-drive/backups/:fileId/restore`) call `verifyAndParseBackup()` + `BackupDataSchema.parse()` + `restoreService.restoreFromBackup()`.
@@ -146,17 +167,19 @@ With `drive.file`, Travel Life can only access the folder and backup files it cr
 
 Travel Life's existing `backend/src/services/scheduledBackup.service.ts` is server-wide (operator env vars `BACKUP_SCHEDULE_ENABLED`, `BACKUP_CRON`, `BACKUP_DIR`). Google Drive backups are **per-user**:
 
-- Register an always-on **hourly cron job** (`10 * * * *`, offset from existing `:00`, `:15`, `:30` jobs in `backend/src/config/cron.ts`) that queries only users with `googleDriveAutoBackupEnabled = true AND googleOAuthRefreshToken IS NOT NULL` via a partial index.
+- Register an always-on **hourly cron job** (`10 * * * *`, offset from existing `:00`, `:15`, `:30` jobs in `backend/src/config/cron.ts`) that queries only users with `googleDriveAutoBackupEnabled = true AND googleOAuthRefreshToken IS NOT NULL`, through an accessor in `_shared/userSettings.ts`.
 - Each user's schedule is evaluated in **their own timezone** using `resolveTimezone(user.timezone)` (`backend/src/services/_shared/timezoneResolution.ts`) and `date-fns-tz`:
-  - **Daily**: Due when current local hour `>= googleDriveBackupHour` and `googleDriveLastScheduledAt` is null or on an earlier local calendar day.
-  - **Weekly**: Due on `googleDriveBackupDayOfWeek` (`0=Sun..6=Sat`, default `0`) once current local hour `>= googleDriveBackupHour` and `googleDriveLastScheduledAt` is null or on an earlier local calendar day (plus catch-up if `>= 7` days elapsed after server downtime).
+  - Work out the most recent scheduled moment at or before now: today or yesterday at the chosen hour (daily), or the last chosen weekday at that hour (weekly).
+  - The backup is due when `googleDriveLastScheduledAt` is null or earlier than that moment. Missed times are caught up once, however long the server was down.
+  - `googleDriveLastScheduledAt` is set when a scheduled backup succeeds, and when the user switches automatic backups on. A failed backup is retried every hour.
+  - An unknown timezone name falls back to UTC instead of never being due.
 - **Retention (keep last 10 automatic backups by default)**:
   - Default `googleDriveRetentionCount = 10` (user-configurable `1–100`).
-  - Only files tagged `appProperties.backupKind === 'scheduled'` are eligible for automatic pruning; **manual backups are never auto-deleted**.
-  - Automatic retention pruning calls `DELETE /drive/v3/files/{fileId}` (permanent delete) so pruned backups free Drive storage quota immediately rather than sitting in Trash for 30 days.
+  - Only files tagged `appProperties.backupKind === 'scheduled'` **and** with this user's `owner` tag are eligible for automatic pruning; **manual backups are never auto-deleted**.
+  - Automatic retention pruning calls `DELETE /drive/v3/files/{fileId}` (permanent delete) so pruned backups free Drive storage quota immediately rather than sitting in Trash for 30 days. It reads every page of the list, never deletes the file just uploaded, and a failure to prune does not fail the backup.
   - User-triggered deletes from the UI call `PATCH /drive/v3/files/{fileId}` `{ trashed: true }` (move to Google Drive Trash) for a 30-day safety net.
 - **Concurrency & isolation**:
-  - In-memory `inFlightBackups = new Set<number>()` prevents overlapping manual and scheduled backups for the same user (manual calls while in flight return `409 Conflict`).
+  - In-memory `inFlightBackups = new Set<number>()` prevents overlapping manual and scheduled backups for the same user (manual calls while in flight return `409 Conflict`). A restore from Drive takes the same lock. A second cron tick does nothing while the first is still running.
   - Users run sequentially during the cron tick so one user's failure never blocks another and memory stays bounded.
 
 ---
@@ -214,7 +237,7 @@ model UserIntegrations {
 }
 ```
 
-### 5.2 Migration SQL (`backend/prisma/migrations/<timestamp>_add_google_drive_backups/migration.sql`)
+### 5.2 Migration SQL (`backend/prisma/migrations/20261213020000_add_google_drive_backups/migration.sql`)
 
 Cleanly upgrades databases that already ran PR #311's `20261213010000_add_google_integrations` migration—preserving any existing Google Photos OAuth credentials and active connections without data loss:
 
@@ -276,12 +299,7 @@ BEGIN
 END
 $$;
 
--- 3. Partial index so the hourly Drive backup cron scan is O(active subscribers)
-CREATE INDEX IF NOT EXISTS "user_integrations_google_drive_auto_idx"
-  ON "user_integrations" ("user_id")
-  WHERE "google_drive_auto_backup_enabled" = true AND "google_oauth_refresh_token" IS NOT NULL;
-
--- 4. Vocabulary & range CHECK constraints
+-- 3. Vocabulary & range CHECK constraints
 ALTER TABLE "user_integrations"
   DROP CONSTRAINT IF EXISTS "user_integrations_google_drive_backup_frequency_check",
   ADD CONSTRAINT "user_integrations_google_drive_backup_frequency_check"
@@ -342,7 +360,7 @@ export type GoogleOAuthFeature = keyof typeof GOOGLE_SCOPES;
 ```
 
 - **`getSettings(userId)`**: Returns `{ clientId, clientSecretSet, configured, redirectUri, accountEmail, features: { photos: { connected }, drive: { connected, authExpired } } }` (never returns secrets or tokens).
-- **`updateSettings(userId, { clientId, clientSecret })`**: Encrypts `clientSecret` with `encryptSecret()`. If credentials change or are cleared, clears all `googleOAuth*` tokens/scopes/email and disables `googleDriveAutoBackupEnabled`.
+- **`updateSettings(userId, { clientId, clientSecret })`**: Encrypts `clientSecret` with `encryptSecret()`. If credentials change or are cleared, clears all `googleOAuth*` tokens/scopes/email and disables `googleDriveAutoBackupEnabled`. Sending the stored Client ID again is not a change.
 - **`getAuthorizationUrl(userId, { features, returnTo })`**:
   - Validates `features` is non-empty (`['photos']`, `['drive']`, or `['photos', 'drive']`).
   - Generates 32-byte `state` + PKCE `S256` `codeVerifier`, stored in bounded TTL map (`10 min`, max `1000` entries) alongside `{ userId, codeVerifier, requestedFeatures, returnTo, expiresAt }`.
@@ -350,14 +368,16 @@ export type GoogleOAuthFeature = keyof typeof GOOGLE_SCOPES;
 - **`handleCallback(code, state, cookieState)`**:
   - Timing-safe verification against `google_oauth_state` `httpOnly` `SameSite=Lax` cookie (`path: '/api/google-auth'`), consumes single-use state.
   - Exchanges `code` + `code_verifier` at `https://oauth2.googleapis.com/token`.
-  - Parses authoritative granted scopes from `tokenData.scope` (falling back to requested scopes only if omitted). If any requested feature's scope is absent from `grantedScopes`, rejects with `AppError(..., 400)` → redirects with `reason=scope_not_granted`.
+  - Parses authoritative granted scopes from `tokenData.scope` (falling back to requested scopes only if omitted). If none of the requested scopes were granted, saves nothing and redirects with `reason=scope_not_granted`; if only some were, saves and redirects with `reason=scope_partial`.
+  - Requires a refresh token in the response; never falls back to the stored one, which may belong to another Google account.
   - If `GOOGLE_SCOPES.drive` is present in `grantedScopes`, performs a best-effort `GET https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)` to store `googleOAuthAccountEmail` (clears stale `googleDriveLastBackupStatus = 'auth_expired'` on reconnect).
   - Encrypts and stores access/refresh tokens, expiry, and `googleOAuthGrantedScopes`; returns `{ userId, returnTo }`.
 - **`getValidAccessToken(userId, feature: GoogleOAuthFeature)`**:
   - Checks `googleOAuthRefreshToken` and `hasScope(integrations.googleOAuthGrantedScopes, GOOGLE_SCOPES[feature])`.
   - Returns cached access token if `> 5 min` before expiry, else calls deduplicated `refreshAccessToken(userId)` (one `inFlightRefreshes` entry per `userId`).
-  - On `invalid_grant`: clears `googleOAuth*` tokens/scopes, and if `googleDriveAutoBackupEnabled` is true, sets `googleDriveLastBackupStatus = 'auth_expired'` and `googleDriveLastBackupError`.
-- **`disconnect(userId)`**: Best-effort revoke at `https://oauth2.googleapis.com/revoke`, clears tokens/scopes/email, sets `googleDriveAutoBackupEnabled = false` (keeps Client ID & Secret).
+  - On `invalid_grant` only, and only if the stored refresh token is still the one that failed: clears `googleOAuth*` tokens/scopes. If Drive had been granted, sets `googleDriveLastBackupStatus = 'auth_expired'`, and with automatic backups on sends one push alert. Any other refresh failure leaves the connection alone.
+  - Not connected, missing scope and expired access are `AppError(..., 409)`, never 401 (the web client would try to renew the Travel Life session).
+- **`disconnect(userId)`**: Best-effort revoke at `https://oauth2.googleapis.com/revoke`, clears tokens/scopes/email, sets `googleDriveAutoBackupEnabled = false`, clears an `auth_expired` status (keeps Client ID & Secret).
 
 ### 6.2 Shared Backup Verification (`backend/src/services/backupIntegrity.service.ts`)
 
@@ -418,15 +438,11 @@ sequenceDiagram
     GDSvc->>GAS: getValidAccessToken(userId, 'drive')
     GDSvc->>BKP: createBackup(userId) → signBackup(data)
     GDSvc->>Drive: Ensure folder (GET folderId or search appProperties, else POST folder)
-    alt Payload <= 4 MB
-        GDSvc->>Drive: POST /upload/drive/v3/files?uploadType=multipart
-    else Payload > 4 MB
-        GDSvc->>Drive: POST /upload/drive/v3/files?uploadType=resumable
-        GDSvc->>Drive: PUT <validated googleapis.com session URI> (JSON bytes)
-    end
+    GDSvc->>Drive: POST /upload/drive/v3/files?uploadType=resumable
+    GDSvc->>Drive: PUT <validated googleapis.com session URI> (JSON bytes)
     Drive-->>GDSvc: 200 { id, name, size, createdTime, webViewLink }
     opt kind === 'scheduled'
-        GDSvc->>Drive: GET /drive/v3/files (appProperties.backupKind='scheduled')
+        GDSvc->>Drive: GET /drive/v3/files (backupKind='scheduled' and owner=this user)
         GDSvc->>Drive: DELETE oldest files beyond googleDriveRetentionCount (default 10)
     end
     GDSvc->>DB: Update googleDriveLastBackupAt, status='success', error=null
@@ -438,18 +454,21 @@ sequenceDiagram
 | Operation | Google Drive API v3 Call | Notes |
 | --------- | ------------------------ | ----- |
 | **Ensure folder** | `GET /drive/v3/files/{folderId}?fields=id,name,trashed,webViewLink` → fallback search `q="mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='travelLifeBackupFolder' and value='true' }"` → fallback `POST /drive/v3/files` | Auto-recovers if the user deleted/trashed the folder in Drive. Renaming `googleDriveFolderName` in Settings renames the existing folder via `PATCH` (or creates a new one if missing) |
-| **Upload backup** | `POST /upload/drive/v3/files?uploadType=multipart` (`<= 4 MB`) or `uploadType=resumable` (`> 4 MB`) | Sets `parents: [folderId]`, `mimeType: 'application/json'`, and `appProperties: { app: 'travel-life', backupVersion, backupKind, exportedAt, tripCount }` |
-| **List backups** | `GET /drive/v3/files?q="'<folderId>' in parents and trashed=false and appProperties has { key='app' and value='travel-life' }"&orderBy=createdTime desc&pageSize=50&fields=nextPageToken,files(id,name,size,createdTime,webViewLink,appProperties)` | Google Drive is the source of truth—files deleted in Drive UI disappear automatically |
+| **Upload backup** | `POST /upload/drive/v3/files?uploadType=resumable`, then `PUT` to the session URI | Sets `parents: [folderId]`, `mimeType: 'application/json'`, and `appProperties: { app: 'travel-life', backupVersion, backupKind, exportedAt, tripCount, owner }` |
+| **List backups** | `GET /drive/v3/files?q="trashed=false and appProperties has { key='app' and value='travel-life' }"&orderBy=createdTime desc&pageSize=50&fields=nextPageToken,files(id,name,size,createdTime,webViewLink,appProperties)` | Google Drive is the source of truth—files deleted in Drive UI disappear automatically. Not limited to the folder id, so a rebuilt server finds its old backups |
 | **Download / Restore** | `GET /drive/v3/files/{fileId}?fields=id,name,size,trashed,appProperties` then `GET /drive/v3/files/{fileId}?alt=media` | Validates `fileId` (`^[A-Za-z0-9_-]{10,128}$`), checks `appProperties.app === 'travel-life'`, streams through a `100 MB` byte-cap `Transform`, parses JSON, then calls `verifyAndParseBackup()` |
 | **User delete** | `PATCH /drive/v3/files/{fileId}` `{ trashed: true }` | Moves to Google Drive Trash (30-day recovery window) |
-| **Retention prune** | `DELETE /drive/v3/files/{fileId}` | Permanent delete of excess `backupKind='scheduled'` files beyond `googleDriveRetentionCount` (default `10`); frees Drive quota immediately |
+| **Retention prune** | `DELETE /drive/v3/files/{fileId}` | Permanent delete of excess `backupKind='scheduled'` files with this user's `owner` tag beyond `googleDriveRetentionCount` (default `10`); frees Drive quota immediately |
 
 **Retry & Error Mapping**:
 
 - On HTTP `401` from Drive API: force one token refresh (`googleAuthService.refreshAccessToken(userId)`) and retry the call once.
 - On `403` with `reason === 'storageQuotaExceeded'`: throw `AppError('Your Google Drive storage is full. Free up space and try again.', 507)`.
 - On `404` for a backup file: throw `AppError("We couldn't find that backup in Google Drive. It may have been deleted.", 404)`.
-- On `429` or `403` rate-limit: throw `AppError('Google Drive rate limit reached. Wait a moment and try again.', 429)`.
+- On `429`, or `403` with `userRateLimitExceeded`, `rateLimitExceeded` or `dailyLimitExceeded`: throw `AppError('Google Drive is busy. Wait a few minutes and try again.', 503)`. Not 429: the web client repeats those on its own.
+- On `403` with `accessNotConfigured` or `SERVICE_DISABLED`: throw `AppError('The Google Drive API is off in your Google Cloud project. Turn it on, wait a few minutes and try again.', 400)`.
+- Anything else, including timeouts: `AppError("Couldn't reach Google Drive. Try again in a moment.", 502)`.
+- Only the HTTP status and Google's `reason` are logged. `googleDriveLastBackupError` only ever holds an `AppError` message or a generic one.
 
 ### 6.5 API Routes
 
@@ -473,9 +492,62 @@ Mounted in `backend/src/index.ts`:
 | `PUT` | `/api/google-drive/settings` | `authenticate` | Update backup folder name, auto-backup toggle, frequency, hour, day of week, and retention count (`1–100`) |
 | `GET` | `/api/google-drive/backups` | `authenticate` | Lists Travel Life backups in the user's Drive folder (`?pageToken=...`) |
 | `POST` | `/api/google-drive/backups` | `authenticate`, `backupLimiter` | Creates a signed backup and uploads it to Google Drive (`backupKind: 'manual'`) |
-| `GET` | `/api/google-drive/backups/:fileId/download` | `authenticate`, `backupLimiter` | Streams the backup `.json` file from Google Drive to the browser as a download |
+| `GET` | `/api/google-drive/backups/:fileId/download` | `authenticate`, `externalApiLimiter` | Streams the backup `.json` file from Google Drive to the browser as a download |
 | `POST` | `/api/google-drive/backups/:fileId/restore` | `authenticate`, `backupLimiter` | Downloads from Drive, verifies HMAC + Zod schema, and runs `restoreService.restoreFromBackup(userId, data, options)` |
 | `DELETE` | `/api/google-drive/backups/:fileId` | `authenticate` | Moves the backup file to Google Drive Trash |
+
+**Response shapes** (the `data` of the usual envelope):
+
+```ts
+// GET/PUT /api/google-auth/settings and POST /api/google-auth/disconnect
+interface GoogleAuthSettings {
+  clientId: string | null;
+  clientSecretSet: boolean;
+  configured: boolean;
+  redirectUri: string;
+  accountEmail: string | null;
+  features: {
+    photos: { connected: boolean };
+    drive: { connected: boolean; authExpired: boolean };
+  };
+}
+// POST /api/google-auth/url -> { url: string }
+
+// GET/PUT /api/google-drive/settings
+interface GoogleDriveSettings {
+  configured: boolean;
+  connected: boolean;
+  authExpired: boolean;
+  accountEmail: string | null;
+  folder: { id: string | null; name: string; webViewLink: string | null }; // link built from the id, no Drive call
+  autoBackupEnabled: boolean;
+  frequency: 'daily' | 'weekly';
+  hour: number; // 0-23 in `timezone`
+  dayOfWeek: number; // 0 (Sun) - 6 (Sat)
+  retentionCount: number; // 1-100
+  timezone: string; // the zone the schedule runs in
+  lastBackupAt: string | null; // last success
+  lastBackupStatus: 'success' | 'failed' | 'auth_expired' | null;
+  lastBackupError: string | null;
+}
+// PUT body: any of { folderName, autoBackupEnabled, frequency, hour, dayOfWeek, retentionCount }
+
+interface GoogleDriveBackup {
+  id: string;
+  name: string;
+  size: number | null;
+  createdTime: string;
+  webViewLink: string | null;
+  kind: 'manual' | 'scheduled';
+  backupVersion: string | null;
+  tripCount: number | null;
+}
+// GET    /backups                  -> { backups: GoogleDriveBackup[]; nextPageToken: string | null }
+// POST   /backups                  -> 201 GoogleDriveBackup
+// GET    /backups/:fileId/download -> the raw .json file as an attachment (no envelope)
+// POST   /backups/:fileId/restore  body { options?: RestoreOptions } -> { message, stats } (as /api/backup/restore)
+// DELETE /backups/:fileId          -> { trashed: true }
+```
 
 #### Google Photos (`/api/google-photos` — simplified from PR #311)
 
@@ -488,7 +560,7 @@ Registered in `backend/src/config/cron.ts`:
 
 ```ts
 // Hourly check for users with automatic Google Drive backups enabled.
-// No-op (single partial-index query) when no users have opted in.
+// No-op (a single query) when no users have opted in.
 cron.schedule('10 * * * *', async () => {
   try {
     const result = await googleDriveScheduledBackupService.runDueBackups();
@@ -505,17 +577,16 @@ cron.schedule('10 * * * *', async () => {
 
 **Due-check helper (`isBackupDue`, pure function)**:
 
-- Converts `now` and `lastScheduledAt` into the user's resolved timezone (`resolveTimezone(user.timezone)` via `toZonedTime` from `date-fns-tz`).
-- **Daily**: Due when `localHour >= googleDriveBackupHour` and (`lastScheduledAt === null` or local calendar date `YYYY-MM-DD` of `lastScheduledAt` `<` today's local date).
-- **Weekly**: Due when `localDayOfWeek === googleDriveBackupDayOfWeek` and `localHour >= googleDriveBackupHour` and (`lastScheduledAt === null` or local calendar date `<` today's local date); also runs a catch-up if `>= 7` days elapsed after server downtime.
-- **Alert deduplication**: When a scheduled backup transitions `googleDriveLastBackupStatus` from `'success'` (or `null`) to `'auth_expired'` or `'failed'`, sends one push notification via `pushNotificationService.sendToUser()` without spamming on subsequent ticks.
+- `latestScheduledAt(now, { frequency, hour, dayOfWeek, timezone })` returns the most recent scheduled moment at or before `now`, using `date-fns-tz` so daylight saving changes are handled.
+- `isBackupDue` is `lastScheduledAt === null || lastScheduledAt < latestScheduledAt(...)`.
+- **Alert deduplication**: When a scheduled backup moves `googleDriveLastBackupStatus` from `'success'` (or `null`) to `'failed'`, sends one push notification via `pushNotificationService.sendToUser()` without repeating it on later ticks. The `'auth_expired'` alert comes from `googleAuth.service.ts`.
 
 ### 6.7 Backend File Inventory
 
 | File | Action | Purpose |
 | ---- | ------ | ------- |
 | `backend/prisma/schema.prisma` | Modify | Replace `googlePhotos*` OAuth columns with shared `googleOAuth*` columns; add `googleDrive*` backup config/status columns on `UserIntegrations` |
-| `backend/prisma/migrations/<ts>_add_google_drive_backups/migration.sql` | Create | Backfill & drop old `google_photos_*` columns, add shared `google_oauth_*` + `google_drive_*` columns, partial index, and `CHECK` constraints |
+| `backend/prisma/migrations/20261213020000_add_google_drive_backups/migration.sql` | Create | Backfill & drop old `google_photos_*` columns, add shared `google_oauth_*` + `google_drive_*` columns and `CHECK` constraints |
 | `backend/src/types/googleAuth.types.ts` | Create | Zod schemas & types for shared Google OAuth settings and feature authorization |
 | `backend/src/services/googleAuth.service.ts` | Create | Shared PKCE `S256`, incremental scopes, state cookie validation, deduplicated refresh, revocation (replaces `googlePhotosAuth.service.ts`) |
 | `backend/src/controllers/googleAuth.controller.ts` | Create | Thin HTTP controllers for `/api/google-auth/*` and `google_oauth_state` cookie |
@@ -525,8 +596,8 @@ cron.schedule('10 * * * *', async () => {
 | `backend/src/controllers/googlePhotos.controller.ts` & `routes/googlePhotos.routes.ts` | Modify | Remove auth/settings handlers moved to `googleAuth`; keep Picker & import routes |
 | `backend/src/services/backupIntegrity.service.ts` | Modify | Extract `verifyAndParseBackup()` shared by local and Drive restore |
 | `backend/src/controllers/backup.controller.ts` | Refactor | Call `verifyAndParseBackup()` |
-| `backend/src/types/googleDrive.types.ts` | Create | Zod schemas (`.nullable().optional()` on updates) & Drive backup interfaces |
-| `backend/src/services/googleDrive.service.ts` | Create | Drive v3 folder management, multipart/resumable upload, list, download, restore, trash, retention prune (default 10) |
+| `backend/src/types/googleDrive.types.ts` | Create | Zod schemas (`.optional()` on updates; these columns cannot be null) & Drive backup interfaces |
+| `backend/src/services/googleDrive.service.ts` | Create | Drive v3 folder management, resumable upload, list, download, restore, trash, retention prune (default 10) |
 | `backend/src/services/googleDriveScheduledBackup.service.ts` | Create | Pure `isBackupDue()` + hourly runner + transition-only push alert |
 | `backend/src/controllers/googleDrive.controller.ts` | Create | Thin HTTP controllers for `/api/google-drive/*` |
 | `backend/src/routes/googleDrive.routes.ts` | Create | Express router with `authenticate` + `backupLimiter` |
@@ -559,7 +630,7 @@ Replaces `GooglePhotosSettings.tsx` inside `frontend/src/components/settings/Int
   - Convenience action when neither is connected: **Connect Photos and Drive** (`features: ['photos', 'drive']`)
   - **Disconnect Google account** button (when any feature is connected; `useConfirmDialog` lists every active feature that will be revoked)
 - **Collapsible `<details>` setup guide**: Single walkthrough for Google Cloud Console covering both APIs, the single redirect URI, and the **Testing vs. Production** 7-day token expiry note.
-- **Callback toast handling**: Reads `?google_auth=connected|error&reason=...`, shows appropriate toast (including `scope_not_granted`), refreshes status, and strips query params.
+- **Callback toast handling**: Reads `?google_auth=connected|error&reason=...`, shows appropriate toast (including `scope_not_granted` and `scope_partial`), refreshes status, and strips query params.
 
 ### 7.2 Settings → Backup and restore (`GoogleDriveBackupPanel.tsx`)
 
@@ -579,7 +650,7 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
      - Checkbox: `Automatic backups`
      - Frequency select: `Daily` / `Weekly` (+ Day of week select when `Weekly`)
      - Time select: Hour of day (`00:00`–`23:00`) with helper text showing the user's resolved timezone
-     - Retention select: `Keep last` `[5 | 10 (default) | 20 | 30 | 50]` `automatic backups` (helper: *"Manual backups are never deleted automatically."*)
+     - Retention select: `Keep last` `[5 | 10 (default) | 20 | 30 | 50]` `automatic backups`, plus the saved number if it is another one (helper: *"Manual backups are never deleted automatically."*)
      - Folder name input (default `Travel Life Backups`)
      - **Save schedule** button
    - **Backups in Google Drive list**:
@@ -589,7 +660,9 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
        - **Restore**: Confirmation dialog with `Clear existing data (recommended)` and `Import photo metadata` checkboxes + danger warning → `POST /api/google-drive/backups/:fileId/restore` → page reload.
        - **Download**: Streams `.json` locally.
        - **Delete**: `useConfirmDialog` (*"Move backup to Google Drive Trash?"* / *"The file moves to your Google Drive Trash, where you can recover it for 30 days."* / **Move to Trash**).
-5. **Best practices note**: Add a bullet in `BackupRestoreSection.tsx` noting that keeping a copy of the server's `JWT_SECRET` lets Drive backups verify cleanly after a full server rebuild.
+5. **Timeouts**: backup, restore and download requests set their own 10-minute timeout; the shared client stops after two.
+6. **Privacy note**: backups are not encrypted, so the panel says that anyone who can open the Drive account can read them, including medical notes and journal entries.
+7. **Best practices note**: Add a bullet in `BackupRestoreSection.tsx` noting that keeping a copy of the server's `JWT_SECRET` lets Drive backups verify cleanly after a full server rebuild.
 
 ### 7.3 Frontend File Inventory
 
@@ -620,7 +693,9 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
 | **Drive `fileId` injection** | Strict regex `^[A-Za-z0-9_-]{10,128}$` before interpolation into URLs. |
 | **Tampered backup restored from Google Drive** | Mandatory HMAC-SHA256 verification via `verifyAndParseBackup()`, `BackupDataSchema.parse()`, and `sanitizeStoredPath()` inside `restore.service.ts`. |
 | **Memory exhaustion on Drive download** | Streaming download with hard `100 MB` byte-counter `Transform` aborts oversized payloads before JSON parsing. |
-| **Abuse / quota burning** | Per-user `backupLimiter` (5 req/hr) applied to Drive upload, download, and restore; `inFlightBackups` lock prevents concurrent backup runs per user. |
+| **Abuse / quota burning** | Per-user `backupLimiter` (5 req/hr) applied to Drive upload and restore, `externalApiLimiter` to download; `inFlightBackups` lock prevents concurrent backup runs per user. |
+| **Retention deletes someone else's backups** | Pruning needs both `backupKind='scheduled'` and this user's `owner` HMAC tag. |
+| **Bearer token in logs or error text** | Axios errors are reduced to status and reason before logging; stored errors are user-facing messages only. |
 | **Over-privileged Drive access** | Uses `drive.file` scope exclusively—Travel Life cannot read, list, or modify non-Travel-Life files in the user's Google Drive. |
 
 ---
@@ -639,10 +714,10 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
 
 ### Backend (Jest)
 
-- `googleAuth.service.test.ts`: PKCE `S256`, incremental authorization (`include_granted_scopes=true`), authoritative `tokenData.scope` persistence, missing-scope rejection (`scope_not_granted`), state TTL/cookie mismatch, single-use state, concurrent refresh deduplication across Photos + Drive, `invalid_grant` clearing + Drive `auth_expired` marking, revocation on disconnect.
+- `googleAuth.service.test.ts`: PKCE `S256`, incremental authorization (`include_granted_scopes=true`), authoritative `tokenData.scope` persistence, missing-scope rejection (`scope_not_granted`), partial consent, state TTL/cookie mismatch, single-use state, concurrent refresh deduplication across Photos + Drive, `invalid_grant` clearing + Drive `auth_expired` marking with one push, no clearing on other failures or when the user has reconnected meanwhile, revocation on disconnect.
 - `googlePhotos.service.test.ts`: Verify Picker & import tests pass against `googleAuthService.getValidAccessToken(userId, 'photos')`.
-- `googleDrive.service.test.ts`: Folder lookup/cache/auto-recreate on 404/trashed, multipart (`<= 4 MB`) vs. resumable (`> 4 MB`) upload with URI host guard, `fileId` regex validation, 100 MB stream cap, HMAC verification on restore, retention pruning keeps newest `10` (or configured `N`) `scheduled` backups and preserves `manual` backups, user delete moves to Trash, `401` single-retry refresh, `storageQuotaExceeded` mapping.
-- `googleDriveScheduledBackup.service.test.ts`: Pure `isBackupDue()` tests across timezones (DST boundaries, daily, weekly, catch-up after downtime), concurrency lock, one-user failure isolation, transition-only push alerts.
+- `googleDrive.service.test.ts`: Folder lookup/cache/auto-recreate on 404/trashed, resumable upload with URI host guard, `fileId` regex validation, 100 MB stream cap, HMAC verification on restore, retention pruning keeps newest `10` (or configured `N`) `scheduled` backups and preserves `manual` backups and other owners' files, errors never contain the bearer token, user delete moves to Trash, `401` single-retry refresh, `storageQuotaExceeded` mapping.
+- `googleDriveScheduledBackup.service.test.ts`: Pure `isBackupDue()` tests across timezones (DST boundaries, daily, weekly, catch-up after downtime, late hours, retry after failure, unknown zone), concurrency lock, one-user failure isolation, transition-only push alerts.
 - `backupIntegrity.service.test.ts` & `restore.service.test.ts`: Verify `verifyAndParseBackup()` and confirm restore preserves existing `googleOAuth*` and `googleDrive*` columns.
 - **Throwaway PostgreSQL smoke test**: Verify migration applies cleanly on both an empty DB and a DB migrated to PR #311 (`20261213010000_add_google_integrations`) with populated `google_photos_*` rows, zero Prisma schema drift, and all five `CHECK` constraints verified.
 
@@ -664,7 +739,7 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
 
 ## 11. Implementation Order
 
-1. **Schema & migration**: Replace `googlePhotos*` OAuth columns with `googleOAuth*` + add `googleDrive*` columns on `UserIntegrations`; create backfill migration + `CHECK` constraints + partial index; verify against throwaway PostgreSQL.
+1. **Schema & migration**: Replace `googlePhotos*` OAuth columns with `googleOAuth*` + add `googleDrive*` columns on `UserIntegrations`; create backfill migration + `CHECK` constraints; verify against throwaway PostgreSQL.
 2. **Shared Google OAuth & Photos refactor**: Build `googleAuth.types.ts`, `googleAuth.service.ts`, `googleAuth.controller.ts`, `googleAuth.routes.ts`; migrate `googlePhotos.service.ts` / `googlePhotos.controller.ts` / `googlePhotos.routes.ts` and verify all PR #311 Photos tests pass.
 3. **Shared backup verification**: Extract `verifyAndParseBackup()` into `backupIntegrity.service.ts` and refactor `backup.controller.ts`.
 4. **Google Drive API & scheduler**: Implement `googleDrive.types.ts`, `googleDrive.service.ts`, `googleDriveScheduledBackup.service.ts`, `googleDrive.controller.ts`, `googleDrive.routes.ts`; mount in `index.ts` and register hourly tick in `config/cron.ts`.
