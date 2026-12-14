@@ -6,7 +6,9 @@ import { AppError } from '../errors/errors';
 import prisma from '../config/database';
 import { RouteStep, isAxiosError } from '../types/prisma-helpers';
 import { decryptSecret } from '../security/encryption';
-import { getUserIntegrations } from './_shared/userSettings';
+import { findUserIntegrations, findUserPreferences, getUserIntegrations } from './_shared/userSettings';
+import { calculateGoogleRoute, GoogleNoRouteError } from './googleRoutes.service';
+import { createHash } from 'crypto';
 
 function toJsonValue(geometry: number[][] | undefined): Prisma.InputJsonValue | typeof Prisma.JsonNull {
   if (!geometry) return Prisma.JsonNull;
@@ -74,17 +76,106 @@ interface RouteCacheEntry {
   updatedAt: Date;
 }
 
+/**
+ * What a trip's routing may use, resolved once per request with
+ * {@link RoutingService.getRoutingContextForTrip}. It always comes from the trip OWNER's settings,
+ * never from whoever is viewing: a collaborator sees the same routes the owner would.
+ */
+export interface RoutingContext {
+  /** The owner's Google Maps key, set only when the owner chose Google routing and the key decrypts. */
+  googleApiKey: string | null;
+  /** The owner's OpenRouteService key, else the server's. */
+  openRouteServiceKey: string | null;
+}
+
+/** A context that can only use cached routes and straight-line estimates. */
+export const NO_ROUTING: RoutingContext = { googleApiKey: null, openRouteServiceKey: null };
+
+/** True when a live routing call is possible (Google or OpenRouteService). */
+export function isRoutingConfigured(context: RoutingContext): boolean {
+  return Boolean(context.googleApiKey || context.openRouteServiceKey);
+}
+
+type RouteProvider = 'openrouteservice' | 'google';
+
+/** How long a failing Google key is skipped, and how many keys the memory holds. */
+const GOOGLE_FAILURE_TTL_MS = 5 * 60 * 1000;
+const GOOGLE_FAILURE_MAX_ENTRIES = 500;
+
+const googleErrorBodySchema = z.object({
+  error: z.object({
+    message: z.string().optional(),
+    details: z.array(z.object({ reason: z.string().optional() }).passthrough()).optional(),
+  }).passthrough().optional(),
+}).passthrough();
+
+/** Google answers a bad or expired API key with HTTP 400, not 401 or 403. */
+function isGoogleKeyRejection(body: unknown): boolean {
+  const parsed = googleErrorBodySchema.safeParse(body);
+  if (!parsed.success) return false;
+  const error = parsed.data.error;
+  if (error?.details?.some((d) => d.reason === 'API_KEY_INVALID' || d.reason === 'API_KEY_EXPIRED')) return true;
+  return /api key (not valid|expired)/i.test(error?.message ?? '');
+}
+
+/** HTTP statuses that mean "this key or quota is broken", not "this pair can't be routed". */
+function isKeyWideGoogleFailure(error: unknown): boolean {
+  if (error instanceof GoogleNoRouteError) return false;
+  if (isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status === undefined) return true; // timeout or network error
+    if (status === 400) return isGoogleKeyRejection(error.response?.data);
+    return status === 401 || status === 403 || status === 429 || status >= 500;
+  }
+  return false;
+}
+
 class RoutingService {
   private readonly API_KEY = config.openRouteService.apiKey;
   private readonly API_URL = config.openRouteService.url ?? 'https://api.openrouteservice.org';
   private readonly CACHE_DAYS = 30; // Cache routes for 30 days
+  /** Google keys that recently failed, as a hash of the key (never the key) to the time to retry. */
+  private readonly googleFailures = new Map<string, number>();
+
+  private googleFailureKey(apiKey: string): string {
+    return createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
+  }
+
+  private isGoogleSuspended(apiKey: string): boolean {
+    const key = this.googleFailureKey(apiKey);
+    const until = this.googleFailures.get(key);
+    if (until === undefined) return false;
+    if (until <= Date.now()) {
+      this.googleFailures.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  private suspendGoogle(apiKey: string): void {
+    const now = Date.now();
+    if (this.googleFailures.size >= GOOGLE_FAILURE_MAX_ENTRIES) {
+      for (const [key, until] of this.googleFailures) {
+        if (until <= now) this.googleFailures.delete(key);
+      }
+      // Still full of live entries: drop the oldest so the map stays bounded.
+      while (this.googleFailures.size >= GOOGLE_FAILURE_MAX_ENTRIES) {
+        const oldest = this.googleFailures.keys().next().value;
+        if (oldest === undefined) break;
+        this.googleFailures.delete(oldest);
+      }
+    }
+    this.googleFailures.set(this.googleFailureKey(apiKey), now + GOOGLE_FAILURE_TTL_MS);
+  }
+
+  private resolveOrsKey(encryptedOwnerKey: string | null | undefined): string | null {
+    const serverKey = this.API_KEY?.trim() || null;
+    return decryptSecret(encryptedOwnerKey)?.trim() || serverKey;
+  }
 
   /**
    * The OpenRouteService key for a trip: its owner's own key from Settings, else the server's
-   * key, else null (only cached routes and straight-line estimates are possible). When the owner's
-   * key is refused, {@link calculateRoute} retries with the server's. Resolve it once
-   * per trip and pass it to every {@link calculateRoute} call. Never throws: a trip still loads
-   * when the stored key can't be read.
+   * key, else null. Never throws: a trip still loads when the stored key can't be read.
    */
   async getApiKeyForTrip(tripId: number): Promise<string | null> {
     const serverKey = this.API_KEY?.trim() || null;
@@ -92,7 +183,7 @@ class RoutingService {
       const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { userId: true } });
       if (!trip) return serverKey;
       const integrations = await getUserIntegrations(trip.userId);
-      return decryptSecret(integrations.openrouteserviceApiKey)?.trim() || serverKey;
+      return this.resolveOrsKey(integrations.openrouteserviceApiKey);
     } catch (error) {
       console.warn(
         `[Routing Service] Couldn't read the trip owner's API key, using the server key: ${error instanceof Error ? error.message : 'Unknown error'}`
@@ -102,35 +193,81 @@ class RoutingService {
   }
 
   /**
-   * Calculate route distance and duration between two points
-   * Falls back to Haversine formula if routing service is unavailable.
+   * Everything a trip's routing needs, from the trip owner's settings. Resolve it once per request
+   * and pass it to every {@link calculateRoute} call. Never throws; each key is decrypted on its
+   * own, so an unreadable Google key still leaves the OpenRouteService key usable.
+   */
+  async getRoutingContextForTrip(tripId: number): Promise<RoutingContext> {
+    const serverKey = this.API_KEY?.trim() || null;
+    const fallback: RoutingContext = { googleApiKey: null, openRouteServiceKey: serverKey };
+    try {
+      const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { userId: true } });
+      if (!trip) return fallback;
+      const [integrations, prefs] = await Promise.all([
+        findUserIntegrations(trip.userId),
+        findUserPreferences(trip.userId),
+      ]);
+
+      let openRouteServiceKey = serverKey;
+      try {
+        openRouteServiceKey = this.resolveOrsKey(integrations?.openrouteserviceApiKey);
+      } catch (error) {
+        console.warn(
+          `[Routing Service] Couldn't read the trip owner's OpenRouteService key, using the server key: ${error instanceof Error ? error.message : 'Unknown error'}`
+        );
+      }
+
+      let googleApiKey: string | null = null;
+      if (prefs?.routingProvider === 'google') {
+        try {
+          googleApiKey = decryptSecret(integrations?.googleMapsApiKey)?.trim() || null;
+        } catch (error) {
+          console.warn(
+            `[Routing Service] Couldn't read the trip owner's Google key: ${error instanceof Error ? error.message : 'Unknown error'}`
+          );
+        }
+      }
+      return { googleApiKey, openRouteServiceKey };
+    } catch (error) {
+      console.warn(
+        `[Routing Service] Couldn't read the trip owner's routing settings, using the server key: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+      return fallback;
+    }
+  }
+
+  /**
+   * Calculate route distance and duration between two points.
+   *
+   * Order: Google cache, live Google (owner chose Google), OpenRouteService cache, live
+   * OpenRouteService, then the Haversine estimate. A failed Google call falls through to the
+   * OpenRouteService steps rather than skipping them.
    *
    * The route cache is shared by all users: it holds only road data for a pair of points, which
    * does not depend on whose key fetched it.
    *
-   * If OpenRouteService refuses the given key (401, 403 or 429, for example an owner key that is
-   * invalid, expired or out of quota), the call is retried once with the server's key when that
+   * If OpenRouteService refuses the context's key (401, 403 or 429, for example an owner key that
+   * is invalid, expired or out of quota), the call is retried once with the server's key when that
    * exists and is a different key. Other errors are not retried.
    *
-   * @param apiKey - from {@link getApiKeyForTrip}; null means no OpenRouteService call is made
+   * @param context - from {@link getRoutingContextForTrip}; {@link NO_ROUTING} makes no live call
    */
   async calculateRoute(
     from: RouteCoordinates,
     to: RouteCoordinates,
     profile: 'driving-car' | 'cycling-regular' | 'foot-walking',
-    apiKey: string | null
+    context: RoutingContext
   ): Promise<RouteResult> {
     if (process.env.NODE_ENV === 'development') {
       console.log(`[Routing Service] calculateRoute called: profile=${profile}, from=(${from.latitude}, ${from.longitude}), to=(${to.latitude}, ${to.longitude})`);
     }
+    const { googleApiKey, openRouteServiceKey: apiKey } = context;
 
-    // Check cache first
-    const cached = await this.getCachedRoute(from, to, profile);
-    if (cached) {
-      const geometry = cached.routeGeometry;
-      const hasGeometry = geometry && Array.isArray(geometry) && geometry.length > 0;
+    const fromCache = async (provider: RouteProvider): Promise<RouteResult | null> => {
+      const cached = await this.getCachedRoute(from, to, profile, provider);
+      if (!cached) return null;
       if (process.env.NODE_ENV === 'development') {
-        console.log(`[Routing Service] Using cached route (hasGeometry: ${hasGeometry}, points: ${hasGeometry ? geometry.length : 0})`);
+        console.log(`[Routing Service] Using cached route (provider=${provider})`);
       }
       return {
         distance: cached.distance,
@@ -139,7 +276,35 @@ class RoutingService {
         source: 'route',
         geometry: cached.routeGeometry ?? undefined,
       };
+    };
+
+    if (googleApiKey) {
+      const cachedGoogle = await fromCache('google');
+      if (cachedGoogle) return cachedGoogle;
+
+      if (!this.isGoogleSuspended(googleApiKey)) {
+        try {
+          const routeData = await calculateGoogleRoute(googleApiKey, from, to, profile);
+          await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'google');
+          return {
+            distance: routeData.distance,
+            duration: routeData.duration,
+            haversineDistance: this.calculateHaversineDistance(from, to),
+            source: 'route',
+            geometry: routeData.geometry,
+          };
+        } catch (error: unknown) {
+          const keyWide = isKeyWideGoogleFailure(error);
+          if (keyWide) this.suspendGoogle(googleApiKey);
+          console.warn(
+            `[Routing Service] Google Routes API call failed${keyWide ? ' (pausing Google for a few minutes)' : ''}: ${error instanceof Error ? error.message : 'Unknown error'}. Falling back to OpenRouteService/Haversine.`
+          );
+        }
+      }
     }
+
+    const cachedOrs = await fromCache('openrouteservice');
+    if (cachedOrs) return cachedOrs;
 
     // Try to fetch from OpenRouteService
     if (apiKey) {
@@ -158,7 +323,7 @@ class RoutingService {
           }
 
           // Cache the result
-          await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry);
+          await this.cacheRoute(from, to, routeData.distance, routeData.duration, profile, routeData.geometry, 'openrouteservice');
 
           return {
             distance: routeData.distance,
@@ -369,7 +534,8 @@ class RoutingService {
   private async getCachedRoute(
     from: RouteCoordinates,
     to: RouteCoordinates,
-    profile: string
+    profile: string,
+    provider: 'openrouteservice' | 'google' = 'openrouteservice'
   ): Promise<RouteCacheEntry | null> {
     // Find routes within a small tolerance (0.001 degrees ~ 100 meters)
     const tolerance = 0.001;
@@ -380,6 +546,7 @@ class RoutingService {
       const cached = await prisma.routeCache.findFirst({
         where: {
           profile,
+          provider,
           fromLat: {
             gte: from.latitude - tolerance,
             lte: from.latitude + tolerance,
@@ -437,17 +604,19 @@ class RoutingService {
     distance: number,
     duration: number,
     profile: string,
-    geometry?: number[][]
+    geometry?: number[][],
+    provider: 'openrouteservice' | 'google' = 'openrouteservice'
   ): Promise<void> {
     try {
       await prisma.routeCache.upsert({
         where: {
-          route_cache_coords_profile_unique: {
+          route_cache_coords_profile_provider_unique: {
             fromLat: from.latitude,
             fromLon: from.longitude,
             toLat: to.latitude,
             toLon: to.longitude,
             profile,
+            provider,
           },
         },
         update: {
@@ -466,6 +635,7 @@ class RoutingService {
           distance,
           duration,
           profile,
+          provider,
           routeGeometry: toJsonValue(geometry),
         },
       });

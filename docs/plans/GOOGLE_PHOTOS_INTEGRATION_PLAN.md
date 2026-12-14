@@ -1,675 +1,224 @@
 # Google Photos Integration Plan
 
-This document outlines the implementation plan for adding Google Photos as a photo source in Travel Life, following the patterns established by the existing Immich integration.
+> **As built:** imports are stored with `source: 'local'`, and `googlePhotosId` records where they came from. There is no `'google_photos'` source, and `photos_source_check` still allows only `'local'` and `'immich'`. Google's `createTime` sets the date; EXIF is used only when it is missing.
+>
+> **Changed since:** sign-in and credentials moved to a Google account shared with Drive backups: `googleAuth.service.ts`, `/api/google-auth/*`, the `google_oauth_*` columns and the redirect URI `<BASE_URL>/api/google-auth/callback`. Where this plan mentions `googlePhotosAuth`, `/api/google-photos/auth/*` or `GooglePhotosSettings`, see the [Google Drive backup plan](GOOGLE_DRIVE_BACKUP_PLAN.md).
+
+This document outlines the implementation plan for optionally connecting Google Photos as a photo import source in Travel Life, aligned with the current codebase architecture (`user_integrations`, `security/encryption.ts`, `SettingsPanel`, `PhotoUpload`) and Google's Photos Picker API.
 
 ## Executive Summary
 
-**Goal**: Allow users to select photos from their Google Photos library and link them to trips, similar to the existing Immich integration.
+**Goal**: Let users optionally connect their Google Photos account in Settings, pick photos using Google's Photos Picker UI, and import them into trips alongside local uploads and Immich.
 
-**Key Differences from Immich**:
-- OAuth 2.0 authentication (vs. API key)
-- Picker API required for accessing user's existing photos (Library API changes April 2025)
-- Base URLs expire after 60 minutes (vs. permanent Immich URLs)
-- Token refresh handling required
-- Google app verification process required for production
+**Key Design Decisions**:
 
-**Estimated Complexity**: Higher than Immich due to OAuth flow and URL expiration handling.
+- **Per-user OAuth credentials in Settings**: Each user enters their own Google Cloud OAuth 2.0 Client ID and Client Secret in Settings → Integrations. No server-wide Google Photos env vars are required (the backend computes the redirect URI from `BASE_URL`). All secrets and OAuth tokens are encrypted at rest in `user_integrations` via `backend/src/security/encryption.ts`.
+- **Google Photos Picker API**: Uses `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` (required since Google removed broad Library API read scopes in April 2025).
+- **Download and store locally on import**: Because Picker API `baseUrl` values and sessions expire (~60 minutes) and cannot be refreshed once the session expires, Travel Life downloads picked photos on import, generates local thumbnails with `sharp`, extracts EXIF metadata with `exifr`, and stores them under `uploads/` just like local uploads. Photos work forever, work offline (PWA + mobile companion), and are included in backups.
+- **Deduplication**: Each imported `Photo` stores `googlePhotosId` with a unique `(tripId, googlePhotosId)` constraint so re-importing the same photo into a trip is skipped cleanly.
 
 ---
 
-## Phase 1: Google Cloud Project Setup (External)
+## Phase 1: User Setup in Google Cloud Console (External)
 
-Before any code is written, the following must be configured in Google Cloud Console:
+Documented directly in the Settings panel's collapsible setup guide and in `docs/guides/`:
 
-### 1.1 Create/Configure Project
-- Create a Google Cloud project (or use existing)
-- Enable the **Photos Picker API**
-- Enable the **Photos Library API** (for uploads if needed later)
-
-### 1.2 OAuth Consent Screen
-- Configure OAuth consent screen
-- Add required scopes:
-  - `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` (Picker API)
-- For development: Add test users
-- For production: Submit for Google verification (required before public launch)
-
-### 1.3 OAuth Credentials
-- Create OAuth 2.0 Client ID (Web application type)
-- Configure authorized redirect URIs:
-  - Development: `http://localhost:5000/api/auth/google-photos/callback`
-  - Production: `https://your-domain.com/api/auth/google-photos/callback`
-- Save Client ID and Client Secret
+1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/).
+2. Enable the **Google Photos Picker API**.
+3. Configure the **OAuth consent screen** (External → Testing mode is sufficient for personal/self-hosted use; add your own Google account as a Test User — no Google app verification needed for personal testing mode, though refresh tokens in Testing mode expire after 7 days unless published).
+4. Add scope: `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`.
+5. Create an **OAuth 2.0 Client ID** (Web application) and register the exact Authorized Redirect URI displayed in Travel Life Settings:
+   - Development: `http://localhost:5000/api/google-photos/auth/callback`
+   - Production: `<BASE_URL>/api/google-photos/auth/callback`
+6. Paste the **Client ID** and **Client Secret** into Travel Life → Settings → Integrations → Google Photos, save, and click **Connect Google Photos**.
 
 ---
 
-## Phase 2: Database Schema Changes
+## Phase 2: Database Schema & Migration
 
-### 2.1 User Model Additions
+### 2.1 `UserIntegrations` Model (`backend/prisma/schema.prisma`)
+
+Per migration `20261124000000_split_user_table`, all third-party credentials live in `user_integrations` (accessed exclusively through `backend/src/services/_shared/userSettings.ts`) so ordinary user queries never load secrets.
 
 ```prisma
-model User {
+model UserIntegrations {
   // Existing fields...
 
-  // Google Photos OAuth (encrypted at rest recommended)
-  googlePhotosAccessToken   String?   @map("google_photos_access_token") @db.Text
-  googlePhotosRefreshToken  String?   @map("google_photos_refresh_token") @db.Text
-  googlePhotosTokenExpiry   DateTime? @map("google_photos_token_expiry")
-  googlePhotosConnected     Boolean   @default(false) @map("google_photos_connected")
+  // Google Photos OAuth (client secret and tokens encrypted via security/encryption.ts)
+  googlePhotosClientId     String?   @map("google_photos_client_id") @db.VarChar(500)
+  googlePhotosClientSecret String?   @map("google_photos_client_secret") @db.Text
+  googlePhotosAccessToken  String?   @map("google_photos_access_token") @db.Text
+  googlePhotosRefreshToken String?   @map("google_photos_refresh_token") @db.Text
+  googlePhotosTokenExpiry  DateTime? @map("google_photos_token_expiry")
+  googlePhotosConnected    Boolean   @default(false) @map("google_photos_connected")
 }
 ```
 
-### 2.2 Photo Model Additions
+### 2.2 `Photo` Model (`backend/prisma/schema.prisma`)
 
 ```prisma
 model Photo {
   // Existing fields...
-  source           String    @default("local") @db.VarChar(50) // 'local', 'immich', 'google_photos'
+  source         String  @default("local") @db.VarChar(50) // 'local', 'immich', or 'google_photos'
+  googlePhotosId String? @map("google_photos_id") @db.VarChar(255)
 
-  // Google Photos specific
-  googlePhotosId   String?   @map("google_photos_id") @db.VarChar(255)
-  googlePhotosMime String?   @map("google_photos_mime") @db.VarChar(100)
+  @@unique([tripId, immichAssetId])
+  @@unique([tripId, googlePhotosId])
 }
 ```
 
-### 2.3 Migration
-- Create Prisma migration: `npx prisma migrate dev --name add_google_photos_fields`
-- Add index on `googlePhotosId` for duplicate detection
+### 2.3 Migration & PostgreSQL `CHECK` Constraint
+
+> **Important**: Migration `20261126000000_add_vocabulary_checks` added a database-level `CHECK` constraint `photos_source_check` restricting `photos.source` to `('local', 'immich')`. The new migration MUST drop and recreate `photos_source_check` to include `'google_photos'`:
+
+```sql
+ALTER TABLE "photos" DROP CONSTRAINT IF EXISTS "photos_source_check";
+ALTER TABLE "photos" ADD CONSTRAINT "photos_source_check"
+  CHECK ("source" IN ('local', 'immich', 'google_photos'));
+```
+
+### 2.4 Backup / Restore Updates (`backend/src/services/backup.service.ts`)
+
+- Follow the existing `openrouteserviceApiKey` / `immichApiKey` pattern for `UserIntegrations` (never restore plaintext OAuth tokens across instances; null out Google Photos OAuth fields on restore defaults).
+- Preserve `googlePhotosId` on exported and restored `Photo` records so deduplication survives backup/restore.
 
 ---
 
-## Phase 3: Backend - OAuth Flow Implementation
+## Phase 3: Backend — Credentials & OAuth 2.0 Flow
 
-### 3.1 Environment Variables
-
-```env
-# Google Photos Integration
-GOOGLE_PHOTOS_CLIENT_ID=your-client-id.apps.googleusercontent.com
-GOOGLE_PHOTOS_CLIENT_SECRET=your-client-secret
-GOOGLE_PHOTOS_REDIRECT_URI=http://localhost:5000/api/auth/google-photos/callback
-```
-
-### 3.2 New Files to Create
+### 3.1 New & Updated Files
 
 | File | Purpose |
-|------|---------|
-| `src/services/googlePhotos.service.ts` | Google Photos API wrapper |
-| `src/services/googlePhotosAuth.service.ts` | OAuth token management |
-| `src/controllers/googlePhotos.controller.ts` | Route handlers |
-| `src/routes/googlePhotos.routes.ts` | Route definitions |
-| `src/types/googlePhotos.types.ts` | TypeScript types & Zod schemas |
+| ---- | ------- |
+| `backend/src/types/googlePhotos.types.ts` | Zod schemas & TypeScript types for credentials, Picker sessions, and import payloads |
+| `backend/src/services/googlePhotosAuth.service.ts` | Per-user credential storage, PKCE + HMAC-signed `state`, token exchange, auto-refresh, revoke |
+| `backend/src/services/googlePhotos.service.ts` | Google Photos Picker API client, session validation, thumbnail proxy, authenticated media download |
+| `backend/src/controllers/googlePhotos.controller.ts` | Thin HTTP controllers (no business logic) |
+| `backend/src/routes/googlePhotos.routes.ts` | Express routes mounted at `/api/google-photos` |
+| `backend/src/services/photo.service.ts` | Add `importGooglePhotosBatch()` reusing local upload image processing (`sharp`, `exifr`, `uploads/`) |
 
-### 3.3 OAuth Flow Implementation
+### 3.2 Routes (`/api/google-photos`)
 
-**googlePhotosAuth.service.ts** methods:
-- `getAuthorizationUrl(userId)`: Generate OAuth URL with state parameter
-- `handleCallback(code, state)`: Exchange code for tokens
-- `refreshAccessToken(userId)`: Refresh expired tokens
-- `revokeAccess(userId)`: Disconnect Google Photos
-- `getValidAccessToken(userId)`: Get token, auto-refreshing if expired
-
-**OAuth Flow**:
-```
-1. User clicks "Connect Google Photos"
-2. Backend generates auth URL with state (includes userId)
-3. User redirected to Google consent screen
-4. Google redirects back with authorization code
-5. Backend exchanges code for access + refresh tokens
-6. Tokens stored in User record (encrypted)
-7. User can now browse Google Photos
+```text
+GET    /api/google-photos/settings                # Connection & credential status (never returns secrets/tokens)
+PUT    /api/google-photos/settings                # Save/clear per-user Client ID and Client Secret
+POST   /api/google-photos/auth/url                # Generate Google OAuth URL (PKCE S256 + signed state)
+GET    /api/google-photos/auth/callback           # Public OAuth callback (validates state, exchanges code, redirects to Settings)
+POST   /api/google-photos/auth/disconnect         # Revoke token at Google and clear stored tokens
+POST   /api/google-photos/picker/session          # Create Picker API session
+GET    /api/google-photos/picker/session/:id      # Poll Picker session status
+DELETE /api/google-photos/picker/session/:id      # Delete/cleanup Picker session when done
+GET    /api/google-photos/picker/session/:id/items # List picked media items (paginated)
+GET    /api/google-photos/picker/preview          # Proxy short-lived Picker thumbnail for preview grid
+POST   /api/google-photos/import                  # Download picked items locally & create Photo records for a trip
 ```
 
-### 3.4 Routes Structure
+### 3.3 Security & Token Handling
 
-```typescript
-// Auth routes
-POST   /google-photos/auth/url          // Get OAuth authorization URL
-GET    /google-photos/auth/callback     // OAuth callback (handles code exchange)
-POST   /google-photos/auth/disconnect   // Revoke access and clear tokens
-GET    /google-photos/auth/status       // Check connection status
-
-// Picker API routes
-POST   /google-photos/picker/session    // Create picker session
-GET    /google-photos/picker/session/:id // Poll session status
-GET    /google-photos/picker/items      // List picked media items
-
-// Media routes
-GET    /google-photos/media/:mediaId/thumbnail  // Proxy thumbnail
-GET    /google-photos/media/:mediaId/download   // Proxy full image
-```
+- **Encryption at rest**: Encrypt `googlePhotosClientSecret`, `googlePhotosAccessToken`, and `googlePhotosRefreshToken` with `encryptSecret()` and decrypt only at request time with `decryptSecret()` (`backend/src/security/encryption.ts`).
+- **OAuth `state` & PKCE**: Generate a short-lived (10 min), HMAC-SHA256-signed `state` token containing `{ userId, nonce, exp }` (or store `{ userId, codeVerifier, expiresAt }` in an in-memory TTL map keyed by random 32-byte `state`). Use PKCE (`S256`) on every authorization request.
+- **Callback redirect**: Because `/api/google-photos/auth/callback` is hit via browser redirect from Google, it does not carry the `Authorization` bearer header — identity comes strictly from the verified one-time `state`. After storing tokens, redirect to `${config.frontendUrl}/settings?tab=integrations&google_photos=connected` (or `google_photos=error&reason=...`).
+- **Token refresh**: `getValidAccessToken(userId)` refreshes automatically when within 5 minutes of `googlePhotosTokenExpiry`. If Google returns `invalid_grant` (e.g., revoked or 7-day Testing-mode refresh expiry), mark `googlePhotosConnected = false`, clear tokens, and throw a clear 401 `AppError` prompting the user to reconnect.
+- **SSRF & Bearer-token leak guard**: When downloading media or proxying Picker preview thumbnails from a Google `baseUrl`, strictly validate that the URL scheme is `https:` and hostname matches Google's photo CDN allowlist (`*.googleusercontent.com`) before sending the `Authorization: Bearer <accessToken>` header. Never forward the Bearer token to any other host.
 
 ---
 
-## Phase 4: Backend - Google Photos Service
+## Phase 4: Backend — Picker API & Local Download Import
 
-### 4.1 Picker API Integration
+### 4.1 Picker Session Lifecycle
 
-The Picker API uses a session-based flow that differs significantly from Immich:
+1. `POST https://photospicker.googleapis.com/v1/sessions` → returns `{ id, pickerUri, pollingConfig, expireTime, mediaItemsSet }`.
+2. `GET https://photospicker.googleapis.com/v1/sessions/{sessionId}` → polled by frontend at `pollingConfig.pollInterval` until `mediaItemsSet === true`.
+3. `GET https://photospicker.googleapis.com/v1/mediaItems?sessionId={sessionId}&pageSize=100` → returns picked `mediaItems` (each with `id`, `createTime`, `type`, `mediaFile: { baseUrl, mimeType, filename, mediaFileMetadata }`).
+4. `DELETE https://photospicker.googleapis.com/v1/sessions/{sessionId}` → called after import completes or user cancels.
 
-**googlePhotos.service.ts** methods:
+### 4.2 Local Download & Storage Pipeline (`importGooglePhotosBatch`)
 
-```typescript
-// Session management
-createPickerSession(accessToken): Promise<PickerSession>
-getSessionStatus(accessToken, sessionId): Promise<PickerSession>
+When the user confirms import into a trip (`tripId`, `sessionId`, optional `locationId`, optional `caption`):
 
-// Media retrieval (after user selection)
-listPickedMediaItems(accessToken, sessionId, pageToken?): Promise<PickedMediaItems>
-getMediaItem(accessToken, sessionId, mediaItemId): Promise<MediaItem>
+1. Verify user has edit permission on `tripId` (using existing trip permission helper in `photo.service.ts`).
+2. Fetch all picked items for `sessionId` server-side (don't trust client-supplied `baseUrl`s!).
+3. Query existing `googlePhotosId` values for `tripId` to skip duplicates cleanly.
+4. For each new item (with bounded concurrency, e.g., 3 at a time):
+   - **Images (`type === 'PHOTO'`)**: Download `${baseUrl}=d` (original quality with EXIF) with `Authorization: Bearer` header, enforce `MAX_FILE_SIZE` stream limit, save to `uploads/photos/`, generate thumbnail in `uploads/thumbnails/` via `sharp`, extract EXIF (`takenAt`, `latitude`, `longitude`) via `exifr` (falling back to Google's `createTime` if EXIF has no timestamp).
+   - **Videos (`type === 'VIDEO'`)**: In MVP, support videos up to `MAX_FILE_SIZE` via `${baseUrl}=dv` (or skip with a clear per-item warning if oversized / still processing).
+   - Insert `Photo` record with `source: 'google_photos'`, `googlePhotosId: item.id`, `localPath`, `thumbnailPath`, `mediaType`, `takenAt`, `latitude`, `longitude`, `locationId`, `caption`.
+5. Delete the Picker session on Google once import succeeds.
+6. Return `{ imported: Photo[], skippedDuplicates: number, failed: Array<{ id, filename, reason }> }`.
 
-// Content streaming (with short-lived baseUrls)
-streamThumbnail(accessToken, baseUrl): Promise<Stream>
-streamOriginal(accessToken, baseUrl): Promise<Stream>
-```
-
-### 4.2 Handling URL Expiration
-
-**Critical Challenge**: Google Photos `baseUrl` expires after 60 minutes.
-
-**Solution Options**:
-
-| Option | Pros | Cons |
-|--------|------|------|
-| **A. Always fetch fresh baseUrl** | Simple, always works | Slow, API quota usage |
-| **B. Cache baseUrl for 55 min** | Fast repeated access | Complex cache invalidation |
-| **C. Download thumbnails locally** | No expiration issues | Storage space, sync complexity |
-| **D. Hybrid: cache thumbnail locally, stream original** | Best of both | Medium complexity |
-
-**Recommended: Option D (Hybrid)**
-- On first access, download and cache thumbnail locally
-- Store local thumbnail path in Photo record
-- For original/download, always fetch fresh baseUrl
-- Reduces API calls while handling expiration gracefully
-
-### 4.3 Rate Limiting Considerations
-
-Google Photos API has quotas:
-- Respect rate limits in service implementation
-- Implement exponential backoff on 429 errors
-- Consider batching requests where possible
+> **Why local storage wins**: Unlike Immich (which is self-hosted and permanent), Google Photos Picker URLs expire in 60 minutes and cannot be re-fetched after the session ends. Downloading on import means Travel Life's existing photo gallery, lightbox, map view, auto-link, PWA offline cache, mobile companion sync, and backup/restore all work identically to local uploads with zero special-case serving paths!
 
 ---
 
-## Phase 5: Backend - Photo Linking
+## Phase 5: Frontend — Settings UI
 
-### 5.1 Photo Service Extensions
+### 5.1 `GooglePhotosSettings.tsx`
 
-Add to `photo.service.ts`:
+Add to `frontend/src/components/settings/IntegrationsSection.tsx` right next to `ImmichSettings`, using the shared `SettingsPanel` component (matching the collapsible row style and `docs/guides/VOICE_AND_TONE.md`):
 
-```typescript
-// Single photo linking
-linkGooglePhoto(userId, data: LinkGooglePhotoInput): Promise<Photo>
-
-// Batch linking (for multiple selections)
-linkGooglePhotosBatch(userId, data: LinkGooglePhotoBatchInput): Promise<BatchResult>
-```
-
-### 5.2 Photo Linking Flow
-
-```
-1. User completes Picker session (selects photos in Google Photos UI)
-2. Frontend polls session until mediaItemsSet = true
-3. Frontend fetches list of picked media items
-4. Frontend sends items to backend for linking
-5. Backend:
-   a. Gets fresh baseUrl for each item
-   b. Downloads and caches thumbnail locally
-   c. Extracts metadata (date, location if available)
-   d. Creates Photo record with source='google_photos'
-   e. Stores googlePhotosId for deduplication
-```
-
-### 5.3 Deduplication
-
-Before linking, check for existing `googlePhotosId` in trip to prevent duplicates:
-
-```typescript
-const existingIds = await prisma.photo.findMany({
-  where: { tripId, googlePhotosId: { not: null } },
-  select: { googlePhotosId: true }
-});
-const existingSet = new Set(existingIds.map(p => p.googlePhotosId));
-```
+- **Status badge**: `Connected`, `Configured (not connected)`, or `Not set up`.
+- **Credential fields**:
+  - Google OAuth Client ID (text input)
+  - Google OAuth Client Secret (masked password input with show/hide toggle, placeholder showing "Saved" when set)
+  - Read-only **Authorized Redirect URI** field with a one-click Copy button
+  - Save / Clear credentials buttons
+- **Connection actions**:
+  - **Connect Google Photos** (enabled once Client ID + Secret are saved; requests `/api/google-photos/auth/url` and redirects to Google)
+  - **Disconnect** (with `useConfirmDialog` confirmation; revokes & clears tokens while keeping Client ID/Secret if user wants to reconnect, plus option to clear credentials)
+- **Collapsible setup guide** (`<details>`): Step-by-step instructions for Google Cloud Console (enable Photos Picker API, add redirect URI, Testing mode note about 7-day refresh token expiry).
+- **Callback toast handling**: When redirected back to `/settings?tab=integrations&google_photos=connected|error`, show a toast and strip the query param from the URL.
 
 ---
 
-## Phase 6: Frontend - Settings & OAuth
+## Phase 6: Frontend — Photo Picker & Import UI
 
-### 6.1 New Components
+### 6.1 `GooglePhotosBrowser.tsx` & `PhotoUpload.tsx`
 
-| Component | Purpose |
-|-----------|---------|
-| `GooglePhotosSettings.tsx` | OAuth connection UI |
-| `GooglePhotosBrowser.tsx` | Photo selection interface |
+Integrate into `frontend/src/components/PhotoUpload.tsx` alongside `ImmichBrowser`:
 
-### 6.2 GooglePhotosSettings Component
+- Show a **"Import from Google Photos"** button/tab when `googlePhotosConnected` is true (or a subtle link to Settings when not connected).
+- **Flow**:
+  1. User clicks **Open Google Photos Picker**.
+  2. Frontend calls `POST /api/google-photos/picker/session` and opens `session.pickerUri + '/autoclose'` in a new tab (with a fallback clickable link in case a popup blocker intercepts `window.open`).
+  3. Frontend polls `GET /api/google-photos/picker/session/:id` using `pollingConfig.pollInterval` (with a Cancel button that cleans up the session).
+  4. Once `mediaItemsSet === true`, frontend fetches picked items and displays a preview grid (thumbnails loaded through `/api/google-photos/picker/preview` so no token touches the browser), flagging any items already imported into this trip.
+  5. User optionally selects a place (`PlacePicker`) and caption, then clicks **Import N photos**.
+  6. Progress indicator runs while `POST /api/google-photos/import` downloads and saves the photos; on completion, invalidates photo queries (`onPhotoUploaded()`), shows summary toast (e.g., "Imported 12 photos (2 already in this trip)"), and closes the picker.
 
-Features:
-- "Connect Google Photos" button (redirects to OAuth)
-- Display connection status
-- "Disconnect" button with confirmation
-- Show connected Google account email (if available)
+### 6.2 Frontend Service & Types
 
-UI Flow:
-```
-Not Connected State:
-┌────────────────────────────────────────┐
-│ Google Photos                          │
-│ Connect your Google Photos account to  │
-│ easily import photos to your trips.    │
-│                                        │
-│ [Connect Google Photos]                │
-└────────────────────────────────────────┘
-
-Connected State:
-┌────────────────────────────────────────┐
-│ Google Photos                     ✓    │
-│ Connected                              │
-│                                        │
-│ [Disconnect]                           │
-└────────────────────────────────────────┘
-```
-
-### 6.3 OAuth Callback Handling
-
-Since OAuth redirects away from the app:
-
-**Option A: Dedicated callback page**
-- Create `/auth/google-photos/callback` page
-- Backend redirects here after token exchange
-- Page shows success/error, then redirects to settings
-
-**Option B: Query parameter on settings page**
-- Backend redirects to `/settings?google-photos=success`
-- Settings page shows toast notification
-
-**Recommended: Option A** for clearer user experience.
+- `frontend/src/services/googlePhotos.service.ts` (using unwrapped `lib/axios.ts` conventions)
+- `frontend/src/types/googlePhotos.ts`
 
 ---
 
-## Phase 7: Frontend - Google Photos Browser
+## Phase 7: Testing & Documentation
 
-### 7.1 Key Differences from Immich Browser
+### 7.1 Backend Tests (Jest)
 
-| Aspect | Immich | Google Photos |
-|--------|--------|---------------|
-| Browsing | Direct API access to all photos | Picker UI in Google Photos app |
-| Selection | In-app selection with checkboxes | User selects in Google Photos, then confirms |
-| Filtering | Date range, albums, favorites | Limited to what Picker supports |
-| UX Flow | Stay in app | Opens new tab/window to Google Photos |
+- `googlePhotosAuth.service.test.ts`: Encrypt/decrypt credentials, PKCE + state generation/validation, expired/tampered state rejection, token refresh before expiry, `invalid_grant` disconnect handling, revoke flow.
+- `googlePhotos.service.test.ts`: Picker session creation/polling/listing, CDN hostname allowlist enforcement (rejects non-Google `baseUrl` SSRF attempts), download size cap enforcement.
+- `photo.service.test.ts`: `importGooglePhotosBatch` deduplication, EXIF extraction fallback to `createTime`, trip permission checks.
+- **Real PostgreSQL smoke test**: Verify migration applies cleanly and `photos_source_check` accepts `'google_photos'` while still rejecting invalid sources.
 
-### 7.2 Picker-Based Flow
+### 7.2 Frontend Tests (Vitest)
 
-```
-┌─────────────────────────────────────────────────────────┐
-│ Import from Google Photos                               │
-│                                                         │
-│ Click below to open Google Photos and select the        │
-│ photos you want to import to this trip.                 │
-│                                                         │
-│ [Open Google Photos Picker]                             │
-│                                                         │
-│ ─────────────────────────────────────────────────────── │
-│                                                         │
-│ Status: Waiting for selection...                        │
-│ (Tab will auto-close when you finish selecting)         │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
+- `GooglePhotosSettings.test.tsx`: Save credentials, copy redirect URI, connect redirect, disconnect confirmation, callback query-param toast handling.
+- `GooglePhotosBrowser.test.tsx`: Session creation, polling until `mediaItemsSet`, popup-blocked fallback link, duplicate badge display, import trigger and cancellation.
 
-### 7.3 Session Polling Implementation
+### 7.3 Documentation Updates
 
-```typescript
-// Frontend logic
-const startPickerSession = async () => {
-  // 1. Create session
-  const session = await googlePhotosService.createSession();
-
-  // 2. Open picker URL (with /autoclose suffix for web)
-  window.open(session.pickerUri + '/autoclose', '_blank');
-
-  // 3. Poll for completion
-  const pollInterval = session.pollingConfig.pollInterval; // e.g., 5000ms
-
-  while (!session.mediaItemsSet) {
-    await sleep(pollInterval);
-    session = await googlePhotosService.getSession(session.id);
-  }
-
-  // 4. Fetch selected items
-  const items = await googlePhotosService.listPickedItems(session.id);
-
-  // 5. Link to trip
-  await linkSelectedPhotos(items);
-};
-```
-
-### 7.4 Post-Selection Preview
-
-After user completes selection in Google Photos:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│ Import from Google Photos                               │
-│                                                         │
-│ You selected 24 photos                                  │
-│                                                         │
-│ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐               │
-│ │     │ │     │ │     │ │     │ │     │  +19 more     │
-│ └─────┘ └─────┘ └─────┘ └─────┘ └─────┘               │
-│                                                         │
-│ [Import Selected Photos]           [Select Different]   │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
+- Update `docs/architecture/FEATURE_MAP.md`
+- Update `docs/architecture/DATABASE_SCHEMA.md`
+- Update `CHANGELOG.md` under `## [Unreleased]`
 
 ---
 
-## Phase 8: Frontend - Photo Upload Integration
-
-### 8.1 Modify PhotoUpload Component
-
-Add Google Photos as a source option alongside Immich:
-
-```typescript
-// Source tabs
-<Tabs>
-  <Tab>Upload Files</Tab>
-  <Tab>Import from Immich</Tab>
-  <Tab>Import from Google Photos</Tab>  // NEW
-</Tabs>
-```
-
-### 8.2 Conditional Rendering
-
-```typescript
-// In PhotoUpload.tsx
-{activeTab === 'google-photos' && (
-  userSettings.googlePhotosConnected ? (
-    <GooglePhotosBrowser
-      tripId={tripId}
-      onPhotosLinked={handlePhotosLinked}
-    />
-  ) : (
-    <GooglePhotosNotConnected />
-  )
-)}
-```
-
----
-
-## Phase 9: Frontend Services & Types
-
-### 9.1 New Service File
-
-**googlePhotos.service.ts**:
-
-```typescript
-class GooglePhotosService {
-  // Auth
-  getAuthUrl(): Promise<{ url: string }>
-  getConnectionStatus(): Promise<{ connected: boolean }>
-  disconnect(): Promise<void>
-
-  // Picker
-  createSession(): Promise<PickerSession>
-  getSession(sessionId: string): Promise<PickerSession>
-  listPickedItems(sessionId: string): Promise<PickedMediaItem[]>
-
-  // Photo linking
-  linkPhoto(data: LinkGooglePhotoInput): Promise<Photo>
-  linkPhotosBatch(data: LinkGooglePhotoBatchInput): Promise<BatchResult>
-}
-```
-
-### 9.2 Type Definitions
-
-**googlePhotos.ts**:
-
-```typescript
-interface PickerSession {
-  id: string;
-  pickerUri: string;
-  mediaItemsSet: boolean;
-  pollingConfig: {
-    pollInterval: number;  // milliseconds
-    timeoutIn: number;     // milliseconds
-  };
-}
-
-interface PickedMediaItem {
-  id: string;
-  baseUrl: string;
-  mimeType: string;
-  mediaFile: {
-    baseUrl: string;
-    mimeType: string;
-    filename: string;
-  };
-  type: 'PHOTO' | 'VIDEO';
-}
-
-interface LinkGooglePhotoInput {
-  tripId: number;
-  googlePhotosId: string;
-  takenAt?: string;
-  latitude?: number;
-  longitude?: number;
-}
-```
-
----
-
-## Phase 10: Thumbnail Caching Strategy
-
-### 10.1 Local Thumbnail Storage
-
-Since Google Photos URLs expire, cache thumbnails locally:
-
-```
-uploads/
-  photos/
-    google-photos/
-      thumbnails/
-        {googlePhotosId}_thumb.jpg
-```
-
-### 10.2 Caching Flow
-
-```
-Photo Display Request
-       │
-       ▼
-Check if local thumbnail exists
-       │
-       ├─── YES ──► Serve local file
-       │
-       └─── NO ───► Fetch from Google Photos
-                         │
-                         ▼
-                   Download thumbnail
-                         │
-                         ▼
-                   Save locally
-                         │
-                         ▼
-                   Update Photo.thumbnailPath
-                         │
-                         ▼
-                   Serve file
-```
-
-### 10.3 Implementation in Photo Service
-
-```typescript
-async getGooglePhotosThumbnail(userId: number, photoId: number): Promise<string> {
-  const photo = await prisma.photo.findUnique({ where: { id: photoId } });
-
-  // If thumbnail already cached locally
-  if (photo.thumbnailPath && fs.existsSync(photo.thumbnailPath)) {
-    return photo.thumbnailPath;
-  }
-
-  // Need to fetch from Google Photos
-  const accessToken = await googlePhotosAuth.getValidAccessToken(userId);
-
-  // Create picker session or use stored session to get fresh baseUrl
-  // This is the tricky part - may need to store session ID
-
-  // Download and cache thumbnail
-  const thumbnailPath = await downloadAndCacheThumbnail(
-    accessToken,
-    photo.googlePhotosId
-  );
-
-  // Update photo record
-  await prisma.photo.update({
-    where: { id: photoId },
-    data: { thumbnailPath }
-  });
-
-  return thumbnailPath;
-}
-```
-
----
-
-## Phase 11: Comparison - Immich vs Google Photos
-
-| Feature | Immich | Google Photos |
-|---------|--------|---------------|
-| **Auth** | API Key | OAuth 2.0 with refresh tokens |
-| **Browsing** | Direct API access | Picker API (opens Google Photos UI) |
-| **Filtering** | Date range, albums, metadata search | Limited (Picker UI controlled by Google) |
-| **Album Import** | Yes, full album access | Limited - only picked items |
-| **URL Expiration** | Never | 60 minutes |
-| **Thumbnail Strategy** | Proxy on demand | Cache locally |
-| **Rate Limits** | Self-hosted, unlimited | Google quotas apply |
-| **Setup Complexity** | Low (URL + API Key) | High (OAuth, Google Cloud project) |
-| **Verification** | None needed | Google app verification for production |
-
----
-
-## Phase 12: Security Considerations
-
-### 12.1 Token Storage
-- Store refresh tokens encrypted at rest (consider using environment-based encryption key)
-- Never send tokens to frontend
-- Clear tokens completely on disconnect
-
-### 12.2 OAuth State Parameter
-- Use cryptographically random state parameter
-- Include user ID (signed/encrypted) to prevent CSRF
-- Validate state on callback
-
-### 12.3 Token Refresh
-- Implement automatic refresh before expiry
-- Handle refresh failures gracefully (prompt re-authentication)
-- Log token refresh events for debugging
-
----
-
-## Phase 13: Testing Strategy
-
-### 13.1 Unit Tests
-
-| Test Area | Tests |
-|-----------|-------|
-| OAuth Service | Token exchange, refresh, revocation |
-| Google Photos Service | Session creation, polling, media retrieval |
-| Photo Service | Google Photos linking, deduplication |
-
-### 13.2 Integration Tests
-- Full OAuth flow with test account
-- Picker session lifecycle
-- Photo linking and thumbnail caching
-
-### 13.3 Manual Testing Checklist
-- [ ] OAuth connection flow
-- [ ] OAuth disconnect flow
-- [ ] Token refresh (wait for expiry)
-- [ ] Picker session creation and polling
-- [ ] Photo selection in Google Photos UI
-- [ ] Photo import (single and batch)
-- [ ] Thumbnail display after import
-- [ ] Thumbnail display after URL expiration
-- [ ] Error handling (network failures, quota exceeded)
-- [ ] Deduplication (import same photos twice)
-
----
-
-## Phase 14: Rollout Plan
-
-### 14.1 Development Phase
-1. Set up Google Cloud project with test users
-2. Implement OAuth flow
-3. Implement Picker API integration
-4. Implement photo linking
-5. Test with development accounts
-
-### 14.2 Beta Phase
-1. Deploy to staging environment
-2. Test with small group of users
-3. Monitor for issues (token refresh, quota)
-4. Gather feedback on UX
-
-### 14.3 Production Phase
-1. Submit app for Google verification
-2. Complete verification process (may take weeks)
-3. Deploy OAuth integration
-4. Enable for all users
-5. Monitor usage and quotas
-
----
-
-## Phase 15: Known Limitations & Future Enhancements
-
-### 15.1 Current Limitations (Picker API)
-- Cannot browse all photos programmatically (user must select in Google Photos UI)
-- Limited filtering options compared to Immich
-- No album-level import (only individual photo selection)
-- Session expires, requiring new session for each import
-- Video support may have processing delays
-
-### 15.2 Potential Future Enhancements
-- **Smart date suggestions**: Pre-set trip date range in Picker (if supported)
-- **Album creation in Google Photos**: Use Library API to create albums from Travel Life
-- **Sync indicator**: Show which photos are already imported
-- **Video support**: Handle video processing status
-- **Offline thumbnail cache**: Pre-cache thumbnails during import
-
----
-
-## Implementation Order Summary
-
-1. **Database changes** (Phase 2) - Foundation for storing tokens and photo references
-2. **OAuth flow** (Phase 3) - Enable Google account connection
-3. **Google Photos service** (Phase 4) - API wrapper
-4. **Backend routes** (Phase 3-5) - Expose functionality
-5. **Frontend settings** (Phase 6) - OAuth connection UI
-6. **Frontend browser** (Phase 7) - Photo selection interface
-7. **Photo upload integration** (Phase 8) - Add as source option
-8. **Thumbnail caching** (Phase 10) - Handle URL expiration
-9. **Testing** (Phase 13) - Verify all flows work
-10. **Google verification** (Phase 14) - Required for production
-
----
-
-## Open Questions
-
-1. **Encryption strategy**: How should OAuth tokens be encrypted at rest?
-2. **Session persistence**: Should Picker sessions be stored for reuse within expiry window?
-3. **Quota monitoring**: How to handle quota exhaustion gracefully?
-4. **Video support**: Include videos in MVP or phase 2?
-5. **Mobile considerations**: Any special handling for mobile browsers with Picker?
-
----
-
-## References
-
-- [Google Photos APIs Overview](https://developers.google.com/photos/overview/about)
-- [Picker API Getting Started](https://developers.google.com/photos/picker/guides/get-started-picker)
-- [Picker API Sessions](https://developers.google.com/photos/picker/guides/sessions)
-- [Picker API Media Items](https://developers.google.com/photos/picker/guides/media-items)
-- [Authorization Scopes](https://developers.google.com/photos/overview/authorization)
-- [API Policy & Requirements](https://developers.google.com/photos/support/api-policy)
-- [April 2025 API Changes](https://developers.googleblog.com/en/google-photos-picker-api-launch-and-library-api-updates/)
+## Implementation Order
+
+1. **Schema & migration** (`UserIntegrations`, `Photo.googlePhotosId`, `photos_source_check`, `backup.service.ts`)
+2. **Backend OAuth & settings** (`googlePhotosAuth.service.ts`, routes, controllers, tests)
+3. **Backend Picker & local download import** (`googlePhotos.service.ts`, `photo.service.ts`, tests)
+4. **Frontend Settings UI** (`GooglePhotosSettings.tsx`, `IntegrationsSection.tsx`, callback handling)
+5. **Frontend Picker & `PhotoUpload` integration** (`GooglePhotosBrowser.tsx`, `PhotoUpload.tsx`)
+6. **End-to-end verification & documentation updates**

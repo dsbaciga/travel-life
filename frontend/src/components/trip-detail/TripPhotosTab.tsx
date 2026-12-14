@@ -75,6 +75,7 @@ interface TripPhotosTabProps {
   initialSortBy: PhotoSortField;
   initialSortOrder: PhotoSortOrder;
   existingImmichAssetIds: Set<string>;
+  existingGooglePhotosIds?: Set<string>;
   onRefreshImmichAssetIds: () => Promise<void>;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   /** A photo to open in the lightbox on arrival (the `?photo=` deep link). */
@@ -98,6 +99,7 @@ export default function TripPhotosTab({
   initialSortBy,
   initialSortOrder,
   existingImmichAssetIds,
+  existingGooglePhotosIds,
   onRefreshImmichAssetIds,
   confirm,
   openPhotoId = null,
@@ -644,6 +646,7 @@ export default function TripPhotosTab({
             tripEndDate={trip.endDate || undefined}
             tripTimezone={trip.timezone}
             existingImmichAssetIds={existingImmichAssetIds}
+            existingGooglePhotosIds={existingGooglePhotosIds}
             initialFiles={pendingFiles}
             onInitialFilesConsumed={() => setPendingFiles(null)}
           />

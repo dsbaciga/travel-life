@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
+import { MapContainer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import { LatLng } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../utils/mapUtils';
 import geocodingService, { cityFromGeocode, countryCodeFromGeocode } from '../services/geocoding.service';
 import type { GeocodingResult } from '../services/geocoding.service';
-import { useMapTiles } from '../hooks/useMapTiles';
+import AppTileLayer from './AppTileLayer';
 import MapUnmountGuard from './map/MapUnmountGuard';
 import toast from 'react-hot-toast';
 import Icon from './ui/Icon';
@@ -74,7 +74,6 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
   );
   const [selectedName, setSelectedName] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
-  const tileConfig = useMapTiles();
 
   // On touch devices the map is locked until tapped, so scrolling the form past
   // it doesn't get hijacked by map panning. Desktop (fine pointer) stays fully
@@ -246,12 +245,7 @@ const LocationSearchMap = ({ onLocationSelect, initialPosition }: LocationSearch
           className="z-0"
           key={`${mapCenter.lat}-${mapCenter.lng}`}
         >
-          <TileLayer
-            key={tileConfig.url}
-            url={tileConfig.url}
-            attribution={tileConfig.attribution}
-            maxZoom={tileConfig.maxZoom}
-          />
+          <AppTileLayer />
           <MapUnmountGuard />
           <MapClickHandler onClick={handleMapClick} />
           <MapInteractivity engaged={mapEngaged} />

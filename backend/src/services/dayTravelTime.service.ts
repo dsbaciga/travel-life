@@ -1,5 +1,5 @@
 import { haversineMeters } from './_shared/vendored/geo';
-import routingService from './routing.service';
+import routingService, { isRoutingConfigured, type RoutingContext } from './routing.service';
 import travelTimeService from './travelTime.service';
 import { verifyTripAccessWithPermission } from './_shared/tripAccess';
 import { FLIGHT_LEG_THRESHOLD_KM } from '../types/tripStop.types';
@@ -61,16 +61,16 @@ function estimate(from: LatLng, to: LatLng, mode: 'walk' | 'drive', km: number):
   };
 }
 
-async function timeOnePair(from: LatLng, to: LatLng, apiKey: string | null): Promise<TravelTimeResult> {
+async function timeOnePair(from: LatLng, to: LatLng, routing: RoutingContext): Promise<TravelTimeResult> {
   const km = haversineMeters(from, to) / 1000;
   const mode = km <= WALK_MAX_KM ? 'walk' : 'drive';
   if (km < SAME_PLACE_KM) return { mode: 'walk', distanceKm: km, durationMinutes: 0, source: 'route' };
   // A flight-length hop has no sensible road time.
   if (km >= FLIGHT_LEG_THRESHOLD_KM) return { mode, distanceKm: km, durationMinutes: null, source: 'estimate' };
-  if (!apiKey) return estimate(from, to, mode, km);
+  if (!isRoutingConfigured(routing)) return estimate(from, to, mode, km);
   try {
     const route = await withRoutingSlot(() =>
-      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car', apiKey)
+      routingService.calculateRoute(from, to, mode === 'walk' ? 'foot-walking' : 'driving-car', routing)
     );
     if (route.source !== 'route') return estimate(from, to, mode, km);
     return { mode, distanceKm: route.distance, durationMinutes: route.duration, source: 'route' };
@@ -82,15 +82,16 @@ async function timeOnePair(from: LatLng, to: LatLng, apiKey: string | null): Pro
 class DayTravelTimeService {
   /**
    * Travel time for a small batch of coordinate pairs (view access). Routes come from the shared
-   * RoutingService, so its 30-day cache is used before any OpenRouteService call. A pair that
+   * RoutingService, so its 30-day cache is used before any OpenRouteService or Google Routes call. A pair that
    * cannot be routed falls back to a straight-line estimate (`source: 'estimate'`); one bad pair
    * never fails the batch.
    */
   async getTravelTimes(userId: number, tripId: number, body: TravelTimesBody): Promise<{ results: TravelTimeResult[] }> {
     await verifyTripAccessWithPermission(userId, tripId, 'view');
-    const apiKey = await routingService.getApiKeyForTrip(tripId);
+    // The trip owner's settings pick the provider and key, once for the whole batch.
+    const routing = await routingService.getRoutingContextForTrip(tripId);
     const results = await mapWithConcurrency(body.pairs, CONCURRENCY, ({ from, to }) =>
-      timeOnePair(from, to, apiKey)
+      timeOnePair(from, to, routing)
     );
     return { results };
   }

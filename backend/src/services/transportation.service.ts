@@ -16,7 +16,7 @@ import { buildConditionalUpdateData } from '../services/_shared/prismaUpdateData
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
 import { locationWithAddressSelect } from '../prisma/prismaIncludes';
-import routingService from './routing.service';
+import routingService, { type RoutingContext } from './routing.service';
 import loyaltyProgramService from './loyaltyProgram.service';
 import {
   buildBookingCostCreate,
@@ -293,18 +293,20 @@ class TransportationService {
     return { data, total, page, limit, totalPages };
   }
 
-  private async enhanceTransportations(transportations: TransportationWithRelations[]): Promise<TransportationFrontend[]> {
+  private async enhanceTransportations(
+    transportations: TransportationWithRelations[]
+  ): Promise<TransportationFrontend[]> {
     // Enhance with computed fields and map to frontend format
     const now = new Date();
-    // The list can span trips with different owners, so the routing key is looked up once per trip.
-    const apiKeysByTrip = new Map<number, Promise<string | null>>();
-    const apiKeyForTrip = (tripId: number): Promise<string | null> => {
-      let apiKey = apiKeysByTrip.get(tripId);
-      if (!apiKey) {
-        apiKey = routingService.getApiKeyForTrip(tripId);
-        apiKeysByTrip.set(tripId, apiKey);
+    // The list can span trips with different owners, so the routing context is resolved once per trip.
+    const routingByTrip = new Map<number, Promise<RoutingContext>>();
+    const routingFor = (tripId: number): Promise<RoutingContext> => {
+      let routing = routingByTrip.get(tripId);
+      if (!routing) {
+        routing = routingService.getRoutingContextForTrip(tripId);
+        routingByTrip.set(tripId, routing);
       }
-      return apiKey;
+      return routing;
     };
     let enhancedTransportations: TransportationFrontend[];
     try {
@@ -357,7 +359,7 @@ class TransportationService {
                 longitude: Number(t.endLocation.longitude),
               },
               profile,
-              await apiKeyForTrip(t.tripId)
+              await routingFor(t.tripId)
             );
 
             if (route.geometry) {
@@ -610,8 +612,8 @@ class TransportationService {
 
     try {
       // Calculate route (will fallback to Haversine if API unavailable)
-      const apiKey = await routingService.getApiKeyForTrip(transportation.tripId);
-      const route = await routingService.calculateRoute(from, to, profile, apiKey);
+      const routing = await routingService.getRoutingContextForTrip(transportation.tripId);
+      const route = await routingService.calculateRoute(from, to, profile, routing);
 
       // Update the transportation with calculated values
       await prisma.transportation.update({

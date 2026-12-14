@@ -28,6 +28,7 @@ export interface Photo {
   source: PhotoSourceType;
   mediaType: MediaTypeType;
   immichAssetId: string | null;
+  googlePhotosId: string | null;
   localPath: string | null;
   thumbnailPath: string | null;
   duration: number | null; // Video duration in seconds

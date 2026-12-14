@@ -254,6 +254,7 @@ Returns `{ cities: TripCityGroup[] }` in the order the trip visits them: by the 
 | POST | `/immich/batch` | Link multiple photos from Immich in one request | Yes |
 | GET | `/trip/:tripId` | List photos for a trip. Query: `skip`, `take`, `sortBy`, `sortOrder`, and `favoritesOnly=true` to return only starred photos (the trip highlight set); `favoritesOnly=true` is also accepted by `/trip/:tripId/unsorted` | Yes |
 | GET | `/trip/:tripId/immich-asset-ids` | List Immich asset IDs already linked to a trip | Yes |
+| GET | `/trip/:tripId/google-photos-ids` | List Google Photos IDs already imported into a trip | Yes |
 | GET | `/trip/:tripId/unsorted` | List photos not assigned to any album in a trip | Yes |
 | GET | `/trip/:tripId/date-groupings` | Get date groupings (dates + photo counts) for lazy loading | Yes |
 | GET | `/trip/:tripId/by-date/:date` | Get photos for a specific date (`YYYY-MM-DD`) | Yes |
@@ -693,6 +694,43 @@ below are grouped under `/api/invitations` and `/api/trips/...`.
 | DELETE | `/api/trips/:tripId/invitations/:invitationId` | Cancel a pending trip invitation | Yes |
 | POST | `/api/trips/:tripId/invitations/:invitationId/resend` | Resend a pending trip invitation | Yes |
 
+### Google account (`/api/google-auth`)
+
+Each user connects their own Google OAuth client, shared by Google Photos and Google Drive backups. Register `<BASE_URL>/api/google-auth/callback` as its redirect URI, so `BASE_URL` must be set on the server. Response shapes are in the [Drive backup plan](../plans/GOOGLE_DRIVE_BACKUP_PLAN.md#65-api-routes).
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET, PUT | `/settings` | Read or save the OAuth client, and see which features are connected. Secrets are never returned | Yes |
+| POST | `/url` | Start the Google sign-in. Body: `features` (`photos`, `drive` or both) and `returnTo` (`integrations` or `backup`) | Yes |
+| GET | `/callback` | Where Google returns the browser | State cookie |
+| POST | `/disconnect` | Revoke and forget the sign-in for both features, and turn automatic Drive backups off | Yes |
+
+### Google Photos (`/api/google-photos`)
+
+Needs Google Photos connected through `/api/google-auth`. Answers 409 when it is not.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/picker/session` | Start a picker session | Yes |
+| GET, DELETE | `/picker/session/:sessionId` | Poll or end a session. The client ends it once every batch is imported | Yes |
+| GET | `/picker/session/:sessionId/items` | List the picked items | Yes |
+| GET | `/picker/preview` | Proxied preview image | Yes (cookie allowed) |
+| POST | `/import` | Copy picked items into a trip: up to 200 `mediaItemIds` (the web app sends 10 at a time). Returns `imported`, `skippedDuplicates` and `failed` | Yes |
+
+### Google Maps (`/api/google-maps`) and geocoding (`/api/geocoding`)
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET, PUT | `/api/google-maps/settings` | Read or save the key and providers. The key is never returned | Yes |
+| DELETE | `/api/google-maps/settings/key` | Remove the key and go back to the default providers | Yes |
+| POST | `/api/google-maps/settings/test` | Check which Google APIs the key can use | Yes |
+| GET | `/api/google-maps/tiles/:mapType/:theme/:z/:x/:y` | Proxied map tile | Yes (cookie allowed) |
+| POST | `/api/google-maps/import/takeout/preview` | Read a Takeout file. `duplicateOf` on a place is `trip`, `file` or null | Yes |
+| POST | `/api/google-maps/import/takeout/commit` | Save up to 50 places. Returns `importedCount`, `skippedDuplicates`, `unresolvedCount` (saved without a location), `failedCount` and `createdIds` | Yes |
+| GET | `/api/geocoding/search` | Place search with the user's provider. The web app calls it only when that is Google | Yes |
+| GET | `/api/geocoding/reverse` | Address for a point | Yes |
+| POST | `/api/geocoding/resolve-google-url` | Turn a Google Maps link into a place. With `tripId`, `duplicateOf` names the matching place already in the trip | Yes |
+
 ### Immich Integration (`/api/immich`)
 
 | Method | Endpoint | Description | Auth |
@@ -732,6 +770,19 @@ Weather endpoints are trip-scoped and mounted directly under `/api/trips`.
 | GET | `/api/trips/:tripId/weather` | Get weather data for the trip's date range | Yes |
 | POST | `/api/trips/:tripId/weather/refresh` | Force-refresh weather for a specific date | Yes |
 | POST | `/api/trips/:tripId/weather/refresh-all` | Force-refresh all weather data for a trip | Yes |
+
+### Google Drive backups (`/api/google-drive`)
+
+Needs Google Drive connected through `/api/google-auth`. Answers 409 when it is not, or when another backup or restore is running for the same user.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET, PUT | `/settings` | Connection, folder, schedule, retention and the last result | Yes |
+| GET | `/backups` | List backups in Drive, newest first (`?pageToken=`) | Yes |
+| POST | `/backups` | Back up to Drive now (rate limited with `/api/backup`) | Yes |
+| GET | `/backups/:fileId/download` | Download the JSON file | Yes |
+| POST | `/backups/:fileId/restore` | Restore from the file. Same checks and `options` as `/api/backup/restore` | Yes |
+| DELETE | `/backups/:fileId` | Move the file to the Drive Trash | Yes |
 
 ### Backup & Restore (`/api/backup`)
 

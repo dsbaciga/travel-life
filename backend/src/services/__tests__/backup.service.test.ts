@@ -438,6 +438,25 @@ describe('BackupService', () => {
       ]);
     });
 
+    it('BKP-015b: exports the Google Photos id of imported photos', async () => {
+      mockPrisma.trip.findMany.mockResolvedValueOnce([{ id: 1 }]);
+      mockPrisma.trip.findUnique.mockResolvedValue({
+        id: 1, title: 'Photos Trip', locations: [], photos: [], activities: [], transportation: [],
+        lodging: [], journalEntries: [], photoAlbums: [], weatherData: [], tagAssignments: [],
+        companionAssignments: [], checklists: [], languages: [], stops: [],
+      });
+      mockPrisma.photo.findMany.mockResolvedValueOnce([
+        { id: 7, source: 'local', immichAssetId: null, googlePhotosId: 'gp-abc', localPath: '/uploads/photos/a.jpg' },
+      ]);
+
+      const result = await createBackup(1);
+
+      expect(mockPrisma.photo.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ googlePhotosId: true }) })
+      );
+      expect(result.trips[0].photos[0]).toMatchObject({ source: 'local', googlePhotosId: 'gp-abc' });
+    });
+
     it('BKP-015: exports route stops in order without ids or positions', async () => {
       mockPrisma.trip.findMany.mockResolvedValueOnce([{ id: 1 }]);
       mockPrisma.trip.findUnique.mockResolvedValue({

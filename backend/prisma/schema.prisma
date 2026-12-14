@@ -83,9 +83,31 @@ model UserIntegrations {
   smtpHost               String?  @map("smtp_host") @db.VarChar(500)
   smtpPort               Int?     @map("smtp_port")
   smtpSecure             Boolean? @map("smtp_secure")
-  smtpUser               String?  @map("smtp_user") @db.VarChar(500)
-  smtpPassword           String?  @map("smtp_password") @db.VarChar(500)
-  smtpFrom               String?  @map("smtp_from") @db.VarChar(500)
+  smtpUser                 String?   @map("smtp_user") @db.VarChar(500)
+  smtpPassword             String?   @map("smtp_password") @db.VarChar(500)
+  smtpFrom                 String?   @map("smtp_from") @db.VarChar(500)
+  // Shared Google OAuth 2.0 credentials and tokens (Photos Picker and Drive backups use one grant).
+  // Client secret and tokens are ciphertext.
+  googleOAuthClientId      String?   @map("google_oauth_client_id") @db.VarChar(500)
+  googleOAuthClientSecret  String?   @map("google_oauth_client_secret") @db.Text
+  googleOAuthAccessToken   String?   @map("google_oauth_access_token") @db.Text
+  googleOAuthRefreshToken  String?   @map("google_oauth_refresh_token") @db.Text
+  googleOAuthTokenExpiry   DateTime? @map("google_oauth_token_expiry")
+  googleOAuthGrantedScopes String?   @map("google_oauth_granted_scopes") @db.Text // space-delimited, as Google returned them
+  googleOAuthAccountEmail  String?   @map("google_oauth_account_email") @db.VarChar(255)
+  // Google Drive backup target, schedule and status. CHECK constraints in migration 20261213020000_add_google_drive_backups.
+  googleDriveFolderId          String?   @map("google_drive_folder_id") @db.VarChar(255)
+  googleDriveFolderName        String    @default("Travel Life Backups") @map("google_drive_folder_name") @db.VarChar(255)
+  googleDriveAutoBackupEnabled Boolean   @default(false) @map("google_drive_auto_backup_enabled")
+  googleDriveBackupFrequency   String    @default("daily") @map("google_drive_backup_frequency") @db.VarChar(20) // 'daily' | 'weekly'
+  googleDriveBackupHour        Int       @default(3) @map("google_drive_backup_hour") // 0-23 in the user's timezone
+  googleDriveBackupDayOfWeek   Int       @default(0) @map("google_drive_backup_day_of_week") // 0 (Sun) - 6 (Sat), weekly only
+  googleDriveRetentionCount    Int       @default(10) @map("google_drive_retention_count") // 1-100 automatic backups to keep
+  googleDriveLastBackupAt      DateTime? @map("google_drive_last_backup_at") // last success
+  googleDriveLastBackupStatus  String?   @map("google_drive_last_backup_status") @db.VarChar(20) // 'success' | 'failed' | 'auth_expired'
+  googleDriveLastBackupError   String?   @map("google_drive_last_backup_error") @db.Text
+  googleDriveLastScheduledAt   DateTime? @map("google_drive_last_scheduled_at")
+  googleMapsApiKey         String?   @map("google_maps_api_key") @db.Text
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -104,6 +126,12 @@ model UserPreferences {
   // a global list cannot say which user an address belongs to.
   linkIngestSenders        Json    @default("[]") @map("link_ingest_senders")
   useCustomMapStyle        Boolean @default(true) @map("use_custom_map_style")
+  // Google Maps provider toggles (each independently opt-in once googleMapsApiKey is saved).
+  // CHECK constraints in migration 20261213010000_add_google_integrations.
+  mapProvider              String  @default("openstreetmap") @map("map_provider") @db.VarChar(30) // 'openstreetmap' | 'google'
+  googleMapType            String  @default("roadmap") @map("google_map_type") @db.VarChar(20) // 'roadmap' | 'satellite' | 'terrain' | 'hybrid'
+  geocodingProvider        String  @default("nominatim") @map("geocoding_provider") @db.VarChar(30) // 'nominatim' | 'google'
+  routingProvider          String  @default("openrouteservice") @map("routing_provider") @db.VarChar(30) // 'openrouteservice' | 'google'
   // Home currency (ISO 4217) that mixed-currency budget totals are reported in.
   // Null means "no home currency chosen" — totals fall back to the trip's
   // budgetCurrency, its defaultCurrency, then to the most common currency among the costed items.
@@ -380,6 +408,8 @@ model Location {
   // IANA timezone of the place itself (NOT the user's or the trip's). Opening hours are
   // wall-clock times in this zone. Auto-derived from coordinates via tz-lookup, user-overridable.
   timezone             String?   @db.VarChar(100)
+  // Optional Google Maps Place ID for deduplicating Google Takeout / URL imports.
+  googlePlaceId        String?   @map("google_place_id") @db.VarChar(255)
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
@@ -403,6 +433,7 @@ model Location {
   @@index([parentId])
   @@index([tripId, countryCode])
   @@index([tripId, countryCode, city])
+  @@index([tripId, googlePlaceId])
   @@map("locations")
 }
 
@@ -499,20 +530,21 @@ model Photo {
   tripId        Int       @map("trip_id")
   // The place the photo was taken at (a Location of the same trip). Null when it has none.
   locationId    Int?      @map("location_id")
-  source        String    @default("local") @db.VarChar(50) // 'local' or 'immich'. CHECK photos_source_check (migration 20261126000000_add_vocabulary_checks)
-  mediaType     String    @default("image") @map("media_type") @db.VarChar(20) // 'image' or 'video'. CHECK photos_media_type_check (migration 20261126000000_add_vocabulary_checks)
-  immichAssetId String?   @map("immich_asset_id") @db.VarChar(255)
-  localPath     String?   @map("local_path") @db.VarChar(500)
-  thumbnailPath String?   @map("thumbnail_path") @db.VarChar(500)
-  duration      Int? // Video duration in seconds
-  caption       String?   @db.Text
-  latitude      Decimal?  @db.Decimal(10, 8)
-  longitude     Decimal?  @db.Decimal(11, 8)
-  takenAt       DateTime? @map("taken_at")
-  isFavorite    Boolean   @default(false) @map("is_favorite")
-  uploadedAt    DateTime  @default(now()) @map("uploaded_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  source         String  @default("local") @db.VarChar(50) // 'local' or 'immich'. CHECK photos_source_check. Google Photos imports are stored as 'local'; googlePhotosId records where they came from
+  mediaType      String  @default("image") @map("media_type") @db.VarChar(20) // 'image' or 'video'. CHECK photos_media_type_check (migration 20261126000000_add_vocabulary_checks)
+  immichAssetId  String? @map("immich_asset_id") @db.VarChar(255)
+  googlePhotosId String? @map("google_photos_id") @db.VarChar(255)
+  localPath      String? @map("local_path") @db.VarChar(500)
+  thumbnailPath  String? @map("thumbnail_path") @db.VarChar(500)
+  duration       Int? // Video duration in seconds
+  caption        String? @db.Text
+  latitude       Decimal? @db.Decimal(10, 8)
+  longitude      Decimal? @db.Decimal(11, 8)
+  takenAt        DateTime? @map("taken_at")
+  isFavorite     Boolean @default(false) @map("is_favorite")
+  uploadedAt     DateTime @default(now()) @map("uploaded_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   trip             Trip                   @relation("TripPhotos", fields: [tripId], references: [id], onDelete: Cascade)
   location         Location?              @relation(fields: [locationId], references: [id], onDelete: SetNull)
@@ -523,6 +555,7 @@ model Photo {
   foodLogEntries   FoodLogEntryPhoto[]
 
   @@unique([tripId, immichAssetId])
+  @@unique([tripId, googlePhotosId])
   @@index([tripId, takenAt])
   @@index([tripId, isFavorite])
   @@index([locationId])
@@ -1013,11 +1046,12 @@ model RouteCache {
   distance      Decimal  @db.Decimal(10, 2) // in kilometers
   duration      Decimal  @db.Decimal(10, 2) // in minutes
   profile       String   @db.VarChar(50) // driving-car, cycling-regular, foot-walking
-  routeGeometry Json?    @map("route_geometry") // Array of [longitude, latitude] coordinates from OpenRouteService
+  provider      String   @default("openrouteservice") @db.VarChar(30) // openrouteservice, google
+  routeGeometry Json?    @map("route_geometry") // Array of [longitude, latitude] coordinates
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  @@unique([fromLat, fromLon, toLat, toLon, profile], name: "route_cache_coords_profile_unique")
+  @@unique([fromLat, fromLon, toLat, toLon, profile, provider], name: "route_cache_coords_profile_provider_unique", map: "route_cache_coords_profile_provider_unique")
   @@map("route_cache")
 }
 

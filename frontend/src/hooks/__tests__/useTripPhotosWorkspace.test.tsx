@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   getUnsortedPhotosByTrip: vi.fn(),
   getAlbumById: vi.fn(),
   getImmichAssetIdsByTrip: vi.fn(),
+  getGooglePhotosIdsByTrip: vi.fn(),
 }));
 
 vi.mock('../../services/photo.service', () => ({
@@ -29,6 +30,7 @@ vi.mock('../../services/photo.service', () => ({
     getUnsortedPhotosByTrip: (...args: unknown[]) => mocks.getUnsortedPhotosByTrip(...args),
     getAlbumById: (...args: unknown[]) => mocks.getAlbumById(...args),
     getImmichAssetIdsByTrip: (...args: unknown[]) => mocks.getImmichAssetIdsByTrip(...args),
+    getGooglePhotosIdsByTrip: (...args: unknown[]) => mocks.getGooglePhotosIdsByTrip(...args),
   },
 }));
 
@@ -58,6 +60,7 @@ describe('useTripPhotosWorkspace', () => {
     mocks.getUnsortedPhotosByTrip.mockReset().mockResolvedValue({ photos: [photo(3)], total: 1, hasMore: false });
     mocks.getAlbumById.mockReset();
     mocks.getImmichAssetIdsByTrip.mockReset().mockResolvedValue(['a1', 'a2']);
+    mocks.getGooglePhotosIdsByTrip.mockReset().mockResolvedValue(['g1']);
   });
 
   it('TPW-001: loads the trip photos when enabled, and nothing when not', async () => {
@@ -85,6 +88,7 @@ describe('useTripPhotosWorkspace', () => {
 
     const { result } = renderWorkspace({ enabled: true, loadImmichAssetIds: true });
     await waitFor(() => expect(result.current.workspace.existingImmichAssetIds).toEqual(new Set(['a1', 'a2'])));
+    await waitFor(() => expect(result.current.workspace.existingGooglePhotosIds).toEqual(new Set(['g1'])));
   });
 
   it('TPW-004: reads the ?photo= deep link and clears it once handled', async () => {

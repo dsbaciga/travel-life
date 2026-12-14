@@ -1,6 +1,7 @@
 import { Prisma, type UserIntegrations, type UserPreferences } from '@prisma/client';
 import prisma from '../../config/database';
 import { AppError } from '../../errors/errors';
+import { GOOGLE_SCOPES } from '../../types/googleAuth.types';
 
 /**
  * The single place that reads and writes `user_integrations` and `user_preferences`
@@ -160,4 +161,68 @@ export async function findUserIdBySender(fromAddress: string, db: Db = prisma): 
     }
   }
   return null;
+}
+
+/**
+ * Write `data` only while the row still matches `where` (for example "the refresh token is still
+ * the one that failed"), in one statement, so a concurrent reconnect or disconnect cannot be
+ * overwritten by a late result. Never creates the row.
+ * @returns whether a row changed
+ */
+export async function updateUserIntegrationsIf(
+  userId: number,
+  where: Prisma.UserIntegrationsWhereInput,
+  data: UserIntegrationsInput,
+  db?: Db
+): Promise<boolean> {
+  return inTransaction(db, async (tx) => {
+    const result = await tx.userIntegrations.updateMany({
+      where: { AND: [{ userId }, where] },
+      data,
+    });
+    if (result.count > 0) await touchUser(tx, userId);
+    return result.count > 0;
+  });
+}
+
+/** What the Google Drive scheduler needs about one user who has automatic backups on. */
+export interface GoogleDriveAutoBackupUser {
+  userId: number;
+  frequency: string;
+  hour: number;
+  dayOfWeek: number;
+  lastScheduledAt: Date | null;
+  lastBackupStatus: string | null;
+  /** The user's own timezone setting, null when never set. */
+  timezone: string | null;
+}
+
+/** Users with automatic Google Drive backups on and Drive connected to run them with. */
+export async function findGoogleDriveAutoBackupUsers(db: Db = prisma): Promise<GoogleDriveAutoBackupUser[]> {
+  const rows = await db.userIntegrations.findMany({
+    where: {
+      googleDriveAutoBackupEnabled: true,
+      googleOAuthRefreshToken: { not: null },
+      googleOAuthGrantedScopes: { contains: GOOGLE_SCOPES.drive },
+    },
+    select: {
+      userId: true,
+      googleDriveBackupFrequency: true,
+      googleDriveBackupHour: true,
+      googleDriveBackupDayOfWeek: true,
+      googleDriveLastScheduledAt: true,
+      googleDriveLastBackupStatus: true,
+      user: { select: { timezone: true } },
+    },
+    orderBy: { userId: 'asc' },
+  });
+  return rows.map((row) => ({
+    userId: row.userId,
+    frequency: row.googleDriveBackupFrequency,
+    hour: row.googleDriveBackupHour,
+    dayOfWeek: row.googleDriveBackupDayOfWeek,
+    lastScheduledAt: row.googleDriveLastScheduledAt,
+    lastBackupStatus: row.googleDriveLastBackupStatus,
+    timezone: row.user.timezone,
+  }));
 }

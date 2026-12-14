@@ -367,7 +367,7 @@ bundled compose files do not forward them. To use one, add it to the backend ser
 
 | Variable | Default | Description |
 | ---------- | --------- | ------------- |
-| `BACKUP_SCHEDULE_ENABLED` | `false` | `true` writes a nightly JSON backup per user to `BACKUP_DIR`. Also see `BACKUP_DIR` (mount a volume there), `BACKUP_CRON` (`0 3 * * *`), `BACKUP_KEEP_DAILY` (`7`) and `BACKUP_KEEP_WEEKLY` (`4`). The files contain users' stored API keys, so protect the directory like the database |
+| `BACKUP_SCHEDULE_ENABLED` | `false` | `true` writes a nightly JSON backup per user to `BACKUP_DIR`. Also see `BACKUP_DIR` (mount a volume there), `BACKUP_CRON` (`0 3 * * *`), `BACKUP_KEEP_DAILY` (`7`) and `BACKUP_KEEP_WEEKLY` (`4`). The files hold everything in users' accounts except passwords and API keys, so protect the directory like the database |
 | `ALLOW_PRIVATE_INTEGRATION_URLS` | `false` | `true` lets Immich/LLM/SMTP URLs point at private-network addresses. Off by default as an SSRF guard; leave it off unless Immich or your LLM runs on a LAN address |
 | `ALLOW_UNSIGNED_BACKUP_RESTORE` | `false` | `true` restores old backup files that have no integrity signature. Restore once, re-export, then unset |
 
@@ -557,6 +557,10 @@ The application includes built-in backup functionality:
 1. Go to Settings > Backup & Restore
 2. Click "Create Backup"
 3. Download the backup file (JSON format)
+
+Each user can also send backups to their own Google Drive, by hand or on a schedule (Settings > Backup and restore). It needs no server settings beyond `BASE_URL`; the setup steps are in Settings > Integrations > Google account.
+
+Backups are signed with `JWT_SECRET`. Keep a copy of it: a rebuilt server with a different secret refuses to restore them
 
 ## Monitoring
 

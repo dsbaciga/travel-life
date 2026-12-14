@@ -332,6 +332,17 @@ export async function restoreFromBackup(
           await tx.user.update({ where: { id: userId }, data: { timezone: backupTimezone }, select: { id: true } });
         }
 
+        // Backups never carry the Google Maps API key, so 'google' providers only
+        // stay if this account already has a stored key; otherwise use the defaults.
+        const hasGoogleKey = !!(
+          await tx.userIntegrations.findUnique({ where: { userId }, select: { googleMapsApiKey: true } })
+        )?.googleMapsApiKey;
+        const restoredProvider = <T extends string>(value: T | undefined, fallback: T): T | undefined =>
+          value === 'google' && !hasGoogleKey ? fallback : value;
+        const mapProvider = restoredProvider<string>(backupData.user.mapProvider, 'openstreetmap');
+        const geocodingProvider = restoredProvider<string>(backupData.user.geocodingProvider, 'nominatim');
+        const routingProvider = restoredProvider<string>(backupData.user.routingProvider, 'openrouteservice');
+
         // Preferences (user_preferences).
         await updateUserPreferences(
           userId,
@@ -344,6 +355,12 @@ export async function restoreFromBackup(
             ...(backupData.user.useCustomMapStyle !== undefined
               ? { useCustomMapStyle: backupData.user.useCustomMapStyle }
               : {}),
+            ...(mapProvider !== undefined ? { mapProvider } : {}),
+            ...(backupData.user.googleMapType !== undefined
+              ? { googleMapType: backupData.user.googleMapType }
+              : {}),
+            ...(geocodingProvider !== undefined ? { geocodingProvider } : {}),
+            ...(routingProvider !== undefined ? { routingProvider } : {}),
             ...(backupData.user.baseCurrency !== undefined
               ? { baseCurrency: backupData.user.baseCurrency }
               : {}),
@@ -723,8 +740,10 @@ export async function restoreFromBackup(
               const photo = await tx.photo.create({
                 data: {
                   tripId: trip.id,
-                  source: photoData.source,
+                  // Backups from an unreleased build used 'google_photos'; those files are local.
+                  source: photoData.source === 'google_photos' ? 'local' : photoData.source,
                   immichAssetId: photoData.immichAssetId,
+                  googlePhotosId: photoData.googlePhotosId ?? null,
                   localPath: sanitizeStoredPath(
                     photoData.localPath,
                     userId,

@@ -54,6 +54,7 @@ docs/
 │   └── ROUTING_SETUP.md
 ├── plans/                    # Future planning documents
 │   ├── COMPANION_APP_PLAN.md
+│   ├── GOOGLE_DRIVE_BACKUP_PLAN.md
 │   ├── GOOGLE_MAPS_INTEGRATION_PLAN.md
 │   ├── GOOGLE_PHOTOS_INTEGRATION_PLAN.md
 │   ├── PHOTO_MAP_VIEW_PLAN.md

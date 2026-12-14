@@ -103,7 +103,7 @@ jest.mock('../../config/database', () => ({
 // Mock the routing service
 const mockRoutingService = {
   calculateRoute: jest.fn(),
-  getApiKeyForTrip: jest.fn(),
+  getRoutingContextForTrip: jest.fn(),
 };
 
 jest.mock('../routing.service', () => ({
@@ -127,7 +127,10 @@ describe('TransportationService', () => {
       haversineDistance: 90,
       source: 'route',
     });
-    mockRoutingService.getApiKeyForTrip.mockImplementation(async (tripId: number) => `key-${tripId}`);
+    mockRoutingService.getRoutingContextForTrip.mockImplementation(async (tripId: number) => ({
+      googleApiKey: null,
+      openRouteServiceKey: `key-${tripId}`,
+    }));
     // Default: trip access granted for userId=1, tripId=100
     mockPrisma.trip.findFirst.mockResolvedValue(createMockTrip(100, 1));
     mockPrisma.trip.findUnique.mockResolvedValue({ userId: 1, timezone: null, user: { timezone: null } });
@@ -755,7 +758,7 @@ describe('TransportationService', () => {
         expect.objectContaining({ latitude: 37.7749, longitude: -122.4194 }),
         expect.objectContaining({ latitude: 34.0522, longitude: -118.2437 }),
         'driving-car',
-        'key-100'
+        { googleApiKey: null, openRouteServiceKey: 'key-100' }
       );
       expect(result[0].route).toBeDefined();
       expect(result[0].calculatedDistance).toBe(615.5);
@@ -808,7 +811,7 @@ describe('TransportationService', () => {
         expect.any(Object),
         expect.any(Object),
         'cycling-regular',
-        'key-100'
+        { googleApiKey: null, openRouteServiceKey: 'key-100' }
       );
     });
 
@@ -858,7 +861,7 @@ describe('TransportationService', () => {
         expect.any(Object),
         expect.any(Object),
         'foot-walking',
-        'key-100'
+        { googleApiKey: null, openRouteServiceKey: 'key-100' }
       );
     });
 
@@ -899,8 +902,8 @@ describe('TransportationService', () => {
 
       await transportationService.getAllTransportation(1);
 
-      expect(mockRoutingService.getApiKeyForTrip.mock.calls).toEqual([[100], [200]]);
-      expect(mockRoutingService.calculateRoute.mock.calls.map((call) => call[3])).toEqual([
+      expect(mockRoutingService.getRoutingContextForTrip.mock.calls).toEqual([[100], [200]]);
+      expect(mockRoutingService.calculateRoute.mock.calls.map((call) => call[3].openRouteServiceKey)).toEqual([
         'key-100',
         'key-100',
         'key-200',
@@ -923,7 +926,7 @@ describe('TransportationService', () => {
         expect.any(Object),
         expect.any(Object),
         'driving-car',
-        'key-100'
+        { googleApiKey: null, openRouteServiceKey: 'key-100' }
       );
     });
   });

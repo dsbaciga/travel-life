@@ -15,6 +15,7 @@ export type Photo = {
   source: PhotoSource;
   mediaType: MediaType;
   immichAssetId: string | null;
+  googlePhotosId?: string | null; // set when the photo was imported from Google Photos
   localPath: string | null;
   thumbnailPath: string | null;
   duration: number | null; // Video duration in seconds

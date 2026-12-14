@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import prisma from '../config/database';
 import { hashPassword, comparePassword } from '../auth/password';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../auth/jwt';
+import { buildAuthUser } from '../auth/authUser';
 import { AppError } from '../middleware/errorHandler';
 import { invalidatePasswordVersionCache } from '../middleware/auth';
 import logger from '../config/logger';
@@ -25,7 +26,7 @@ const getRemainingTtlMs = (token: string): number | null => {
 type RefreshResult = {
   accessToken: string;
   refreshToken: string;
-  user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null; baseCurrency: string | null };
+  user: AuthResponse['user'];
 };
 
 /**
@@ -108,6 +109,11 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         timezone: user.timezone,
         measurementSystem: null, // a new user has no preference yet
+        useCustomMapStyle: true,
+        mapProvider: 'openstreetmap',
+        googleMapType: 'roadmap',
+        geocodingProvider: 'nominatim',
+        routingProvider: 'openrouteservice',
         baseCurrency: null,
       },
       accessToken,
@@ -146,21 +152,13 @@ export class AuthService {
     const refreshToken = generateRefreshToken({ id: user.id, userId: user.id, email: user.email, passwordVersion: user.passwordVersion ?? 0 });
 
     return {
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        timezone: user.timezone,
-        measurementSystem: prefs.measurementSystem,
-        baseCurrency: prefs.baseCurrency,
-      },
+      user: buildAuthUser(user, prefs),
       accessToken,
       refreshToken,
     };
   }
 
-  async refreshToken(token: string): Promise<{ accessToken: string; refreshToken: string; user: { id: number; username: string; email: string; avatarUrl: string | null; timezone: string | null; measurementSystem: string | null; baseCurrency: string | null } }> {
+  async refreshToken(token: string): Promise<RefreshResult> {
     try {
       // Verify refresh token
       const decoded = verifyRefreshToken(token);
@@ -258,15 +256,7 @@ export class AuthService {
       const result: RefreshResult = {
         accessToken,
         refreshToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          avatarUrl: user.avatarUrl,
-          timezone: user.timezone,
-          measurementSystem: prefs.measurementSystem,
-          baseCurrency: prefs.baseCurrency,
-        }
+        user: buildAuthUser(user, prefs)
       };
 
       // Remember this rotation briefly so a concurrent request holding the same
@@ -305,15 +295,7 @@ export class AuthService {
       passwordVersion: user.passwordVersion ?? 0,
     };
     return {
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        timezone: user.timezone,
-        measurementSystem: prefs.measurementSystem,
-        baseCurrency: prefs.baseCurrency,
-      },
+      user: buildAuthUser(user, prefs),
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),
     };
@@ -345,6 +327,11 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       timezone: user.timezone,
       measurementSystem: prefs.measurementSystem,
+      useCustomMapStyle: prefs.useCustomMapStyle,
+      mapProvider: prefs.mapProvider,
+      googleMapType: prefs.googleMapType,
+      geocodingProvider: prefs.geocodingProvider,
+      routingProvider: prefs.routingProvider,
       baseCurrency: prefs.baseCurrency,
       createdAt: user.createdAt,
     };

@@ -68,6 +68,7 @@ working. Changing either secret invalidates all sessions and refresh tokens.
 - `TRIP_INVITATION_EMAIL_COOLDOWN_MS` - Minimum time between two invitation emails from the same inviter to the same address, across all their trips (defaults to 10 minutes). Inside it the invitation is still saved but no email goes out; the API answers `emailSent: false` with `emailSkippedReason: "cooldown"`
 - `BACKUP_RATE_LIMIT_MAX` / `BACKUP_RATE_LIMIT_WINDOW_MS` - Backup export/restore requests per window (default `5` per hour)
 - `EXTERNAL_API_RATE_LIMIT_MAX` / `EXTERNAL_API_RATE_LIMIT_WINDOW_MS` - Calls that fan out to third-party APIs (default `30` per hour)
+- `IMPORT_BATCH_RATE_LIMIT_MAX` / `IMPORT_BATCH_RATE_LIMIT_WINDOW_MS` - Import batches per user (default `300` per hour): the Google Maps places import sends 25 places per request and the Google Photos import 10 items, so a large file is dozens of requests. Separate from the external API limit so imports do not use up weather and flight refreshes
 - `AI_LINK_SUGGESTION_MAX_ITEMS` - Cap on items sent to the LLM per link-suggestion request (default `25`)
 
 ### Web push (VAPID)
@@ -79,10 +80,13 @@ working. Changing either secret invalidates all sessions and refresh tokens.
 Off unless `BACKUP_SCHEDULE_ENABLED=true`. Writes one JSON backup per user to
 `BACKUP_DIR/user-<id>/travel-life-backup-YYYY-MM-DD.json` and prunes old files.
 
-- `BACKUP_DIR` - Target directory (defaults to `./backups`). Mount a volume or NAS path here. Files contain the user's stored API keys, so protect it like the database
+- `BACKUP_DIR` - Target directory (defaults to `./backups`). Mount a volume or NAS path here. Files hold the user's data (passwords and API keys are left out), so protect it like the database
 - `BACKUP_CRON` - Schedule (defaults to `0 3 * * *`, nightly at 3am)
 - `BACKUP_KEEP_DAILY` - Newest N daily files to keep (defaults to `7`)
 - `BACKUP_KEEP_WEEKLY` - Additional one-per-week files kept beyond the daily window (defaults to `4`)
+
+Google Drive backups are separate: each user connects and schedules their own in Settings, with no env vars
+beyond `BASE_URL` (the OAuth redirect URI is `<BASE_URL>/api/google-auth/callback`).
 
 ### Saved-link email ingest (IMAP)
 
