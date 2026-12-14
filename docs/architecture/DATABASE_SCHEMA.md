@@ -99,8 +99,15 @@ ciphertext (`security/encryption.ts`, `enc:v1:...`).
 | aviationstackApiKey | String? | Flight tracking API key (encrypted) |
 | openrouteserviceApiKey | String? | Road routing API key (encrypted) |
 | googleMapsApiKey | String? | Google Maps API key (encrypted) |
-| googlePhotosClientId, googlePhotosClientSecret | String? | The user's own Google OAuth client; the secret is encrypted |
-| googlePhotosAccessToken, googlePhotosRefreshToken, googlePhotosTokenExpiry, googlePhotosConnected | mixed | Google Photos sign-in; both tokens are encrypted |
+| googleOAuthClientId, googleOAuthClientSecret | String? | The user's own Google OAuth client, shared by Google Photos and Google Drive; the secret is encrypted |
+| googleOAuthAccessToken, googleOAuthRefreshToken, googleOAuthTokenExpiry | mixed | The Google sign-in; both tokens are encrypted |
+| googleOAuthGrantedScopes | String? | Space-separated scopes Google granted. A feature is connected when its scope is in the list |
+| googleOAuthAccountEmail | String? | The connected account, known only once Drive is connected |
+| googleDriveFolderId, googleDriveFolderName | mixed | Backup folder in the user's Drive (name defaults to `Travel Life Backups`) |
+| googleDriveAutoBackupEnabled, googleDriveBackupFrequency, googleDriveBackupHour, googleDriveBackupDayOfWeek | mixed | Automatic backups: `daily` (default) or `weekly`, hour 0-23 (default 3) in the user's timezone, weekday 0 (Sunday) to 6 |
+| googleDriveRetentionCount | Int | Automatic backups to keep in Drive, 1-100 (default 10). Manual ones are never deleted |
+| googleDriveLastBackupAt, googleDriveLastBackupStatus, googleDriveLastBackupError | mixed | Last success, and the latest result: `success`, `failed` or `auth_expired` |
+| googleDriveLastScheduledAt | DateTime? | How far the schedule has been handled. Set when a scheduled backup succeeds and when automatic backups are switched on |
 | llmApiKey, llmBaseUrl, llmModel | String? | Per-user LLM overrides; the key is encrypted |
 | smtpProvider, smtpHost, smtpPort, smtpSecure, smtpUser, smtpPassword, smtpFrom | mixed | Per-user mail server; the password is encrypted |
 

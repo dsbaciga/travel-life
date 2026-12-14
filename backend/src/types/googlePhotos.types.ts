@@ -1,13 +1,6 @@
 import { z } from 'zod';
 import { optionalStringWithMax } from '../validation/zodHelpers';
 
-export const updateGooglePhotosSettingsSchema = z.object({
-  clientId: z.string().trim().max(500).nullable().optional(),
-  clientSecret: z.string().trim().max(500).nullable().optional(),
-});
-
-export type UpdateGooglePhotosSettingsInput = z.infer<typeof updateGooglePhotosSettingsSchema>;
-
 export const importGooglePhotosSchema = z.object({
   tripId: z.coerce.number().int().positive(),
   sessionId: z.string().trim().min(1).max(255),
@@ -17,14 +10,6 @@ export const importGooglePhotosSchema = z.object({
 });
 
 export type ImportGooglePhotosInput = z.infer<typeof importGooglePhotosSchema>;
-
-export interface GooglePhotosSettingsStatus {
-  clientId: string | null;
-  clientSecretSet: boolean;
-  configured: boolean;
-  connected: boolean;
-  redirectUri: string;
-}
 
 export interface GooglePickerPollingConfig {
   pollInterval: string;

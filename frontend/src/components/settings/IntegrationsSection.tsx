@@ -4,7 +4,7 @@ import LoadingSpinner from "../LoadingSpinner";
 import { SettingsPanelCollapsibleContext } from "./settingsPanelContext";
 
 const ImmichSettings = lazy(() => import("../ImmichSettings"));
-const GooglePhotosSettings = lazy(() => import("../GooglePhotosSettings"));
+const GoogleAccountSettings = lazy(() => import("../GoogleAccountSettings"));
 const WeatherSettings = lazy(() => import("../WeatherSettings"));
 const AviationstackSettings = lazy(() => import("../AviationstackSettings"));
 const OpenRouteServiceSettings = lazy(
@@ -38,8 +38,8 @@ export default function IntegrationsSection() {
           {/* Immich Integration */}
           <ImmichSettings />
 
-          {/* Google Photos Integration */}
-          <GooglePhotosSettings />
+          {/* Google account (Google Photos imports and Google Drive backups) */}
+          <GoogleAccountSettings />
 
           {/* Weather Settings */}
           <WeatherSettings />

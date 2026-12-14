@@ -496,6 +496,18 @@ describe('RestoreService', () => {
       });
     });
 
+    it('RST-019e: restoring never writes the Google connection or Drive backup columns', async () => {
+      await restoreFromBackup(1, {
+        ...minimalBackup,
+        user: { ...minimalBackup.user, llmModel: 'gpt-x' },
+      });
+
+      const call = mockTx.userIntegrations.upsert.mock.calls[0][0];
+      for (const data of [call.update, call.create]) {
+        expect(Object.keys(data).filter((key) => /^google(OAuth|Drive)/.test(key))).toEqual([]);
+      }
+    });
+
     it('RST-002: rejects unsupported backup version', async () => {
       // The version value is deliberately unsupported -- that is the point of the
       // test. It is still a structurally valid BackupData, so it needs no cast.

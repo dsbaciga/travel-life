@@ -1,11 +1,3 @@
-export interface GooglePhotosSettingsStatus {
-  clientId: string | null;
-  clientSecretSet: boolean;
-  configured: boolean;
-  connected: boolean;
-  redirectUri: string;
-}
-
 export interface GooglePickerSession {
   id: string;
   pickerUri: string;

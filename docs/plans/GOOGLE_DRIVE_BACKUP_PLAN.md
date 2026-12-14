@@ -1,7 +1,7 @@
 # Google Drive Backup Integration Plan
 
 **Base branch:** `main` (PR #311 is merged)
-**Status:** Reviewed against the code and the Google documentation on 2026-12-13; see [Review changes](#review-changes-2026-12-13)
+**Status:** Built 2026-12-13, not yet tried against the real Google services (see the [live checklist](#manual-live-verification-checklist)). Reviewed against the code and the Google documentation first; see [Review changes](#review-changes-2026-12-13)
 
 This document designs an optional, per-user **Google Drive backup integration** for Travel Life—supporting manual backups, automatic per-user scheduled backups with retention, and one-click restore from Google Drive—while generalizing PR #311's Google Photos OAuth 2.0 + PKCE flow into a **single shared Google OAuth integration** with incremental authorization for both Google Photos and Google Drive.
 
@@ -647,7 +647,7 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
    - **Summary row**: Connected account email · Folder name (linked to `webViewLink` with `rel="noopener noreferrer"`) · Last backup timestamp (formatted in user's timezone) & status.
    - **Primary action**: **Back up to Google Drive** button (`Backing up to Google Drive…` spinner; refreshes list on completion; toast `"Backup saved to Google Drive"`).
    - **Automatic backups form** (uses `useSubmitLock`):
-     - Checkbox: `Automatic backups`
+     - Checkbox: `Back up automatically`
      - Frequency select: `Daily` / `Weekly` (+ Day of week select when `Weekly`)
      - Time select: Hour of day (`00:00`–`23:00`) with helper text showing the user's resolved timezone
      - Retention select: `Keep last` `[5 | 10 (default) | 20 | 30 | 50]` `automatic backups`, plus the saved number if it is another one (helper: *"Manual backups are never deleted automatically."*)
@@ -728,7 +728,7 @@ Rendered inside `frontend/src/components/settings/BackupRestoreSection.tsx` as a
 
 ### Manual Live Verification Checklist
 
-- [ ] End-to-end OAuth consent: connect Photos first, then incrementally connect Drive (verify both scopes active and single redirect URI works)
+- [ ] End-to-end OAuth consent: connect Photos first, then incrementally connect Drive (verify both stay connected, which relies on Google returning the combined scope list, and the single redirect URI works)
 - [ ] Manual backup creates `Travel Life Backups/` folder in Drive and uploads valid `.json`
 - [ ] Deleting the folder in Drive UI and clicking **Back up to Google Drive** recreates it cleanly
 - [ ] Downloading the `.json` directly from `drive.google.com` restores cleanly in the local file uploader
