@@ -32,7 +32,7 @@ export function describeGoogleAuthResult(
     if (reason === 'drive_dropped') {
       return {
         tone: 'warning',
-        text: "Google account connected, but it doesn't include Google Drive, so automatic backups are off. Connect Google Drive again to resume them.",
+        text: "Google account connected, but it doesn't include Google Drive, so automatic backups are off. Connect Google Drive again, then turn them back on.",
       };
     }
     if (reason === 'photos_dropped') {
