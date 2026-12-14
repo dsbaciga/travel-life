@@ -80,10 +80,13 @@ working. Changing either secret invalidates all sessions and refresh tokens.
 Off unless `BACKUP_SCHEDULE_ENABLED=true`. Writes one JSON backup per user to
 `BACKUP_DIR/user-<id>/travel-life-backup-YYYY-MM-DD.json` and prunes old files.
 
-- `BACKUP_DIR` - Target directory (defaults to `./backups`). Mount a volume or NAS path here. Files contain the user's stored API keys, so protect it like the database
+- `BACKUP_DIR` - Target directory (defaults to `./backups`). Mount a volume or NAS path here. Files hold the user's data (passwords and API keys are left out), so protect it like the database
 - `BACKUP_CRON` - Schedule (defaults to `0 3 * * *`, nightly at 3am)
 - `BACKUP_KEEP_DAILY` - Newest N daily files to keep (defaults to `7`)
 - `BACKUP_KEEP_WEEKLY` - Additional one-per-week files kept beyond the daily window (defaults to `4`)
+
+Google Drive backups are separate: each user connects and schedules their own in Settings, with no env vars
+beyond `BASE_URL` (the OAuth redirect URI is `<BASE_URL>/api/google-auth/callback`).
 
 ### Saved-link email ingest (IMAP)
 

@@ -4,6 +4,7 @@ import pushNotificationService from '../services/pushNotification.service';
 import emailIngestService from '../services/emailIngest.service';
 import { pdfImportService } from '../services/pdfImport.service';
 import scheduledBackupService from '../services/scheduledBackup.service';
+import googleDriveScheduledBackupService from '../services/googleDriveScheduledBackup.service';
 import { runCityBackfill } from '../services/cityBackfill.service';
 import config from './index';
 import logger from './logger';
@@ -101,6 +102,18 @@ export function initCronJobs(): void {
     });
     logger.info(`Scheduled backups enabled (schedule: ${config.scheduledBackup.cron}).`);
   }
+
+  // Hourly check for users with automatic Google Drive backups on. A single query when nobody has.
+  cron.schedule('10 * * * *', async () => {
+    try {
+      const result = await googleDriveScheduledBackupService.runDueBackups();
+      if (result.attempted > 0) {
+        logger.info(`Google Drive scheduled backups: ${result.succeeded} ok, ${result.failed} failed.`);
+      }
+    } catch (error) {
+      logger.error('Error during Google Drive scheduled backup cron job:', error);
+    }
+  });
 
   // Fill in the city of places that have none (address text first, then a slow reverse
   // geocode, one request a second). Resumable and idempotent; each run is bounded, so a big

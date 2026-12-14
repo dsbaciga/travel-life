@@ -11,7 +11,7 @@ import logger from '../config/logger';
 import { AppError } from '../errors/errors';
 import { publicRequestOptions } from '../security/integrationRequestGuard';
 import { verifyTripAccessWithPermission, verifyEntityInTrip } from './_shared/tripAccess';
-import googlePhotosAuthService from './googlePhotosAuth.service';
+import googleAuthService from './googleAuth.service';
 import photoService from './photo.service';
 import type {
   GooglePickedMediaItem,
@@ -62,7 +62,7 @@ function handlePickerApiError(error: unknown, fallbackMessage: string): never {
     if (status === 401 || status === 403) {
       throw new AppError(
         'Google Photos rejected the request. Reconnect Google Photos in Settings.',
-        401
+        409
       );
     }
     if (status === 404) {
@@ -88,7 +88,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 
 class GooglePhotosService {
   async createPickerSession(userId: number): Promise<GooglePickerSession> {
-    const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+    const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
     try {
       const response = await axios.post<GooglePickerSession>(
         `${PICKER_API_BASE}/sessions`,
@@ -108,7 +108,7 @@ class GooglePhotosService {
   }
 
   async getPickerSession(userId: number, sessionId: string): Promise<GooglePickerSession> {
-    const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+    const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
     try {
       const response = await axios.get<GooglePickerSession>(
         `${PICKER_API_BASE}/sessions/${encodeURIComponent(sessionId)}`,
@@ -125,7 +125,7 @@ class GooglePhotosService {
 
   async deletePickerSession(userId: number, sessionId: string): Promise<void> {
     try {
-      const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+      const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
       await axios.delete(`${PICKER_API_BASE}/sessions/${encodeURIComponent(sessionId)}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         timeout: HTTP_TIMEOUT_MS,
@@ -145,7 +145,7 @@ class GooglePhotosService {
     sessionId: string,
     pageToken?: string
   ): Promise<GooglePickedMediaItemsResponse> {
-    const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+    const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
     try {
       const response = await axios.get<GooglePickedMediaItemsResponse>(
         `${PICKER_API_BASE}/mediaItems`,
@@ -195,7 +195,7 @@ class GooglePhotosService {
       throw new AppError('Invalid Google Photos media URL.', 400);
     }
 
-    const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+    const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
     try {
       const response = await axios.get<ArrayBuffer>(`${baseUrl}=w400-h400-c`, {
         ...publicRequestOptions(),
@@ -230,7 +230,7 @@ class GooglePhotosService {
       throw new AppError('Invalid Google Photos media URL.', 400);
     }
 
-    const accessToken = await googlePhotosAuthService.getValidAccessToken(userId);
+    const accessToken = await googleAuthService.getValidAccessToken(userId, 'photos');
     await fsPromises.mkdir(UPLOADS_TEMP_DIR, { recursive: true });
     const tempPath = path.join(UPLOADS_TEMP_DIR, `gphotos-${crypto.randomUUID()}.tmp`);
 

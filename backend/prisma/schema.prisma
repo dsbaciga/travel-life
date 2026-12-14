@@ -86,12 +86,27 @@ model UserIntegrations {
   smtpUser                 String?   @map("smtp_user") @db.VarChar(500)
   smtpPassword             String?   @map("smtp_password") @db.VarChar(500)
   smtpFrom                 String?   @map("smtp_from") @db.VarChar(500)
-  googlePhotosClientId     String?   @map("google_photos_client_id") @db.VarChar(500)
-  googlePhotosClientSecret String?   @map("google_photos_client_secret") @db.Text
-  googlePhotosAccessToken  String?   @map("google_photos_access_token") @db.Text
-  googlePhotosRefreshToken String?   @map("google_photos_refresh_token") @db.Text
-  googlePhotosTokenExpiry  DateTime? @map("google_photos_token_expiry")
-  googlePhotosConnected    Boolean   @default(false) @map("google_photos_connected")
+  // Shared Google OAuth 2.0 credentials and tokens (Photos Picker and Drive backups use one grant).
+  // Client secret and tokens are ciphertext.
+  googleOAuthClientId      String?   @map("google_oauth_client_id") @db.VarChar(500)
+  googleOAuthClientSecret  String?   @map("google_oauth_client_secret") @db.Text
+  googleOAuthAccessToken   String?   @map("google_oauth_access_token") @db.Text
+  googleOAuthRefreshToken  String?   @map("google_oauth_refresh_token") @db.Text
+  googleOAuthTokenExpiry   DateTime? @map("google_oauth_token_expiry")
+  googleOAuthGrantedScopes String?   @map("google_oauth_granted_scopes") @db.Text // space-delimited, as Google returned them
+  googleOAuthAccountEmail  String?   @map("google_oauth_account_email") @db.VarChar(255)
+  // Google Drive backup target, schedule and status. CHECK constraints in migration 20261213020000_add_google_drive_backups.
+  googleDriveFolderId          String?   @map("google_drive_folder_id") @db.VarChar(255)
+  googleDriveFolderName        String    @default("Travel Life Backups") @map("google_drive_folder_name") @db.VarChar(255)
+  googleDriveAutoBackupEnabled Boolean   @default(false) @map("google_drive_auto_backup_enabled")
+  googleDriveBackupFrequency   String    @default("daily") @map("google_drive_backup_frequency") @db.VarChar(20) // 'daily' | 'weekly'
+  googleDriveBackupHour        Int       @default(3) @map("google_drive_backup_hour") // 0-23 in the user's timezone
+  googleDriveBackupDayOfWeek   Int       @default(0) @map("google_drive_backup_day_of_week") // 0 (Sun) - 6 (Sat), weekly only
+  googleDriveRetentionCount    Int       @default(10) @map("google_drive_retention_count") // 1-100 automatic backups to keep
+  googleDriveLastBackupAt      DateTime? @map("google_drive_last_backup_at") // last success
+  googleDriveLastBackupStatus  String?   @map("google_drive_last_backup_status") @db.VarChar(20) // 'success' | 'failed' | 'auth_expired'
+  googleDriveLastBackupError   String?   @map("google_drive_last_backup_error") @db.Text
+  googleDriveLastScheduledAt   DateTime? @map("google_drive_last_scheduled_at")
   googleMapsApiKey         String?   @map("google_maps_api_key") @db.Text
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

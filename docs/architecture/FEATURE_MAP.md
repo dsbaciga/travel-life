@@ -68,7 +68,8 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Auto-link photos to activities by capture time (review, then apply) | `photoAutoLink`, `services/_shared/photoActivityMatch`; all-trips backfill with no review: `src/scripts/backfillPhotoActivityLinks.ts` (run as `node dist/scripts/backfillPhotoActivityLinks.js [--dry-run]`) | `PhotoActivityAutoLinkModal` (opened from `trip-detail/TripPhotosTab`) |
 | Photo favorites and trip highlights | `photo` (`isFavorite`, `favoritesOnly`) | `FavoriteStarButton`, `trip-detail/TripHighlights`, `useTripEditAccess` |
 | Immich integration (filters, smart search, bulk link, album sync, export) | `immich`, `immichSync` | `ImmichBrowser`, `ImmichBulkImportDialog`, `ImmichAlbumPanel`, `ImmichSettings`, `useImmichThumbnail` |
-| Google Photos integration (per-user OAuth + PKCE, Picker API, local download import) | `googlePhotosAuth`, `googlePhotos`, `photo` (`importGooglePhotoFromFile`) | `GooglePhotosSettings`, `GooglePhotosBrowser`, `PhotoUpload` |
+| Google account (per-user OAuth + PKCE, one sign-in shared by Photos and Drive) | `googleAuth` (`getValidAccessToken(userId, feature)`) | `GoogleAccountSettings` |
+| Google Photos integration (Picker API, local download import) | `googlePhotos`, `photo` (`importGooglePhotoFromFile`) | `GooglePhotosBrowser`, `PhotoUpload` |
 | Google Maps integration (per-user API key, Map Tiles API proxy, Places/Geocoding, Routes API v2, Takeout & URL import) | `googleMapTiles`, `googleRoutes`, `geocoding`, `googleMapsImport`, `routing` | `GoogleMapsSettings`, `GoogleMapsImportModal`, `useMapTiles`, `AppTileLayer`, `TripCitiesView` |
 
 ## Sharing, people and accounts
@@ -82,7 +83,8 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Public share links, and link previews for chat apps (nginx sends preview crawlers to `GET /api/public/share-preview/:token`) | `share`, `validation/share`, `http/sharePreviewPage` | `ShareTripModal` (people and public link), `trip-detail/PublicLinkManager`, `PublicTripPage` |
 | First-run checklist on Home | none (reads trips, imports and links) | `home/GettingStartedCard`, `utils/gettingStarted` |
 | Calendar feed (iCal subscription) | `calendarFeed`, `calendar.routes` | `CalendarFeedSettings`, `TripCalendarPage` |
-| Backup / restore (signed, scheduled) | `backup`, `backupIntegrity`, `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
+| Backup / restore (signed, scheduled) | `backup`, `backupIntegrity` (`signBackup`, `verifyAndParseBackup`), `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
+| Google Drive backups (manual, per-user schedule, retention, restore) | `googleDrive`, `googleDriveScheduledBackup`, `_shared/backupLock` (one backup or restore per user) | `GoogleDriveBackupPanel` |
 
 ## AI and automation
 

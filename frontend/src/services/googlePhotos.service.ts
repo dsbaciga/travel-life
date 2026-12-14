@@ -2,34 +2,10 @@ import axios from '../lib/axios';
 import type {
   GooglePickedMediaItemsResponse,
   GooglePhotosImportResult,
-  GooglePhotosSettingsStatus,
   GooglePickerSession,
 } from '../types/googlePhotos';
 
 class GooglePhotosService {
-  async getSettings(): Promise<GooglePhotosSettingsStatus> {
-    const response = await axios.get<GooglePhotosSettingsStatus>('/google-photos/settings');
-    return response.data;
-  }
-
-  async updateSettings(data: {
-    clientId?: string | null;
-    clientSecret?: string | null;
-  }): Promise<GooglePhotosSettingsStatus> {
-    const response = await axios.put<GooglePhotosSettingsStatus>('/google-photos/settings', data);
-    return response.data;
-  }
-
-  async getAuthUrl(): Promise<{ url: string }> {
-    const response = await axios.post<{ url: string }>('/google-photos/auth/url');
-    return response.data;
-  }
-
-  async disconnect(): Promise<GooglePhotosSettingsStatus> {
-    const response = await axios.post<GooglePhotosSettingsStatus>('/google-photos/auth/disconnect');
-    return response.data;
-  }
-
   async createPickerSession(): Promise<GooglePickerSession> {
     const response = await axios.post<GooglePickerSession>('/google-photos/picker/session');
     return response.data;

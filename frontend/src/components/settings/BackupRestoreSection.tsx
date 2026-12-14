@@ -2,9 +2,16 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import backupService from "../../services/backup.service";
 import type { RestoreOptions } from "../../types/backup";
+import {
+  formatRestoreSuccess,
+  getRestoreConfirmation,
+  reloadAfterRestore,
+} from "../../utils/backupRestore";
 import type { ConfirmDialogProps } from "../ConfirmDialog";
+import GoogleDriveBackupPanel from "../GoogleDriveBackupPanel";
 import Icon from "../ui/Icon";
 import Notice from "../ui/Notice";
+import RestoreOptionsFields from "./RestoreOptionsFields";
 import SettingsPanel from "./SettingsPanel";
 
 interface ApiError {
@@ -77,14 +84,7 @@ export default function BackupRestoreSection({
       return;
     }
 
-    const confirmed = await confirm({
-      title: "Restore from backup",
-      message: restoreOptions.clearExistingData
-        ? "All your existing data is deleted and replaced with the backup. You can't undo this."
-        : "The backup is merged with your existing data.",
-      confirmLabel: "Restore",
-      variant: "danger",
-    });
+    const confirmed = await confirm(getRestoreConfirmation(restoreOptions));
 
     if (!confirmed) return;
 
@@ -97,20 +97,9 @@ export default function BackupRestoreSection({
       );
 
       if (result.success) {
-        toast.success(
-          `Restore completed! Imported ${result.stats.tripsImported} trips, ` +
-            `${result.stats.locationsImported} places, ${result.stats.photosImported} photos, ` +
-            `${result.stats.activitiesImported} activities, and more.` +
-            (result.stats.receiptsNotRestored
-              ? ` ${result.stats.receiptsNotRestored} receipt photo(s) could not be re-attached because the image file is no longer on the server.`
-              : "")
-        );
+        toast.success(formatRestoreSuccess(result.stats));
         setSelectedBackupFile(null);
-
-        // Reload the page to refresh all data
-        setTimeout(() => {
-          window.location.reload();
-        }, 2000);
+        reloadAfterRestore();
       } else {
         toast.error(result.message || "Restore failed");
       }
@@ -157,6 +146,9 @@ export default function BackupRestoreSection({
         </button>
       </SettingsPanel>
 
+      {/* Google Drive */}
+      <GoogleDriveBackupPanel confirm={confirm} />
+
       {/* Restore from backup */}
       <SettingsPanel
         title="Restore from backup"
@@ -201,41 +193,8 @@ export default function BackupRestoreSection({
         </div>
 
         {/* Restore Options */}
-        <div className="space-y-3 mb-4">
-          <label className="flex items-center">
-            <input
-              type="checkbox"
-              checked={restoreOptions.clearExistingData}
-              onChange={(e) =>
-                setRestoreOptions({
-                  ...restoreOptions,
-                  clearExistingData: e.target.checked,
-                })
-              }
-              className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
-                dark:border-dusk-600 dark:bg-dusk-700 "
-            />
-            <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
-              Clear existing data (recommended)
-            </span>
-          </label>
-          <label className="flex items-center">
-            <input
-              type="checkbox"
-              checked={restoreOptions.importPhotos}
-              onChange={(e) =>
-                setRestoreOptions({
-                  ...restoreOptions,
-                  importPhotos: e.target.checked,
-                })
-              }
-              className="rounded border-warm-gray text-primary-600 focus:ring-primary-500 dark:focus:ring-gold
-                dark:border-dusk-600 dark:bg-dusk-700 "
-            />
-            <span className="ml-2 text-sm text-charcoal dark:text-warm-gray">
-              Import photo metadata
-            </span>
-          </label>
+        <div className="mb-4">
+          <RestoreOptionsFields value={restoreOptions} onChange={setRestoreOptions} />
         </div>
 
         {/* Restore Button */}
@@ -277,6 +236,10 @@ export default function BackupRestoreSection({
             Photo files are not included in backups - back them up separately
           </li>
           <li>Immich photo references are preserved in backups</li>
+          <li>
+            Keep a copy of your server's JWT_SECRET setting. Google Drive backups only
+            restore on a rebuilt server that uses the same one
+          </li>
         </ul>
       </SettingsPanel>
     </div>

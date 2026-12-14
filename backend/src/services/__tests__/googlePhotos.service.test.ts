@@ -13,7 +13,7 @@ jest.mock('../_shared/tripAccess', () => ({
   verifyTripAccessWithPermission: jest.fn(),
   verifyEntityInTrip: jest.fn(),
 }));
-jest.mock('../googlePhotosAuth.service', () => ({
+jest.mock('../googleAuth.service', () => ({
   __esModule: true,
   default: {
     getValidAccessToken: jest.fn(),
@@ -28,13 +28,13 @@ jest.mock('../photo.service', () => ({
 
 import axios from 'axios';
 import prisma from '../../config/database';
-import googlePhotosAuthService from '../googlePhotosAuth.service';
+import googleAuthService from '../googleAuth.service';
 import photoService from '../photo.service';
 import googlePhotosService, { isAllowedGoogleMediaUrl } from '../googlePhotos.service';
 import { AppError } from '../../errors/errors';
 
 const mockedAxios = axios as jest.Mocked<typeof axios>;
-const mockedAuth = googlePhotosAuthService as jest.Mocked<typeof googlePhotosAuthService>;
+const mockedAuth = googleAuthService as jest.Mocked<typeof googleAuthService>;
 const mockedPhotoService = photoService as unknown as { importGooglePhotoFromFile: jest.Mock };
 const mockedPrisma = prisma as unknown as { photo: { findMany: jest.Mock } };
 

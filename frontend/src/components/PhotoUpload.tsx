@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { ImmichAsset, ImmichAlbum } from "../types/immich";
 import photoService from "../services/photo.service";
 import immichService from "../services/immich.service";
-import googlePhotosService from "../services/googlePhotos.service";
+import googleAuthService from "../services/googleAuth.service";
 import ImmichBrowser from "./ImmichBrowser";
 import GooglePhotosBrowser from "./GooglePhotosBrowser";
 import DragDropUpload from "./DragDropUpload";
@@ -146,7 +146,7 @@ export default function PhotoUpload({
   const checkImmichSettings = async () => {
     const [immichResult, gpResult] = await Promise.allSettled([
       immichService.getSettings(),
-      googlePhotosService.getSettings(),
+      googleAuthService.getSettings(),
     ]);
     if (immichResult.status === "fulfilled") {
       setImmichConfigured(immichResult.value.immichConfigured);
@@ -154,7 +154,7 @@ export default function PhotoUpload({
       console.error("Failed to check Immich settings:", immichResult.reason);
     }
     if (gpResult.status === "fulfilled") {
-      setGooglePhotosConnected(gpResult.value.connected);
+      setGooglePhotosConnected(gpResult.value.features.photos.connected);
     }
   };
 
