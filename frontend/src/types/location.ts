@@ -80,6 +80,8 @@ export type CreateLocationInput = {
   city?: string | null;
   latitude?: number;
   longitude?: number;
+  /** Google's id for the place, when it came from a Google search or Maps link. */
+  googlePlaceId?: string | null;
   categoryId?: number;
   visitDatetime?: string;
   visitDurationMinutes?: number;

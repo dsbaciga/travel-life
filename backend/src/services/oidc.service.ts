@@ -8,6 +8,7 @@ import logger from '../config/logger';
 import { AppError } from '../middleware/errorHandler';
 import { hashPassword } from '../auth/password';
 import { generateAccessToken, generateRefreshToken } from '../auth/jwt';
+import { buildAuthUser } from '../auth/authUser';
 import { companionService } from './companion.service';
 import { AuthResponse } from '../types/auth.types';
 import { defaultUserSettingsCreate, getUserPreferences } from './_shared/userSettings';
@@ -307,15 +308,7 @@ export class OidcService {
     };
 
     return {
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        timezone: user.timezone,
-        measurementSystem: prefs.measurementSystem,
-        baseCurrency: prefs.baseCurrency,
-      },
+      user: buildAuthUser(user, prefs),
       accessToken: generateAccessToken(payload),
       refreshToken: generateRefreshToken(payload),
     };

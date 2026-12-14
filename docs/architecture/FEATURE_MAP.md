@@ -68,6 +68,8 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Auto-link photos to activities by capture time (review, then apply) | `photoAutoLink`, `services/_shared/photoActivityMatch`; all-trips backfill with no review: `src/scripts/backfillPhotoActivityLinks.ts` (run as `node dist/scripts/backfillPhotoActivityLinks.js [--dry-run]`) | `PhotoActivityAutoLinkModal` (opened from `trip-detail/TripPhotosTab`) |
 | Photo favorites and trip highlights | `photo` (`isFavorite`, `favoritesOnly`) | `FavoriteStarButton`, `trip-detail/TripHighlights`, `useTripEditAccess` |
 | Immich integration (filters, smart search, bulk link, album sync, export) | `immich`, `immichSync` | `ImmichBrowser`, `ImmichBulkImportDialog`, `ImmichAlbumPanel`, `ImmichSettings`, `useImmichThumbnail` |
+| Google Photos integration (per-user OAuth + PKCE, Picker API, local download import) | `googlePhotosAuth`, `googlePhotos`, `photo` (`importGooglePhotoFromFile`) | `GooglePhotosSettings`, `GooglePhotosBrowser`, `PhotoUpload` |
+| Google Maps integration (per-user API key, Map Tiles API proxy, Places/Geocoding, Routes API v2, Takeout & URL import) | `googleMapTiles`, `googleRoutes`, `geocoding`, `googleMapsImport`, `routing` | `GoogleMapsSettings`, `GoogleMapsImportModal`, `useMapTiles`, `AppTileLayer`, `TripCitiesView` |
 
 ## Sharing, people and accounts
 
@@ -135,6 +137,11 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Where an activity/lodging is (`locationId` FK) and how old clients see it as a link | `findSyntheticLocationLinks`, `syntheticLocationLinkId`, `claimEntityLocation` | `services/_shared/entityLocationLinks.ts`, `services/entityLink.service.ts` |
 | A user's integration settings (Immich/weather/LLM/SMTP keys, ciphertext) or preferences (categories, currency, units, partner permission): read, update, create the missing row; give a new user both rows | `getUserIntegrations`, `getUserPreferences`, `findUser*` (null for a missing user), `updateUserIntegrations`, `updateUserPreferences`, `defaultUserSettingsCreate` (nested create in `user.create`), `findUserIdBySender` | `services/_shared/userSettings.ts` |
 | Timezone fallback chain | `resolveTimezone`, `getUserTimezone` | `services/_shared/timezoneResolution.ts` |
+| Road routing for a trip: the trip owner's provider and keys, never the viewer's. Resolve once per request and pass it to `calculateRoute` | `getRoutingContextForTrip`, `isRoutingConfigured` | `services/routing.service.ts` |
+| Is this the same place (Google place id, link, or name and coordinates) | `isSamePlace`, `findSamePlace` | `services/_shared/placeDuplicates.ts` |
+| One request a second to the public Nominatim, with a bounded wait | `waitForNominatimSlot`, `isPublicNominatim` | `services/_shared/nominatimThrottle.ts` |
+| Validated `Accept-Language`, safe to forward to a geocoder | `parseAcceptLanguage` | `http/acceptLanguage.ts` |
+| The `user` object every sign-in path returns | `buildAuthUser` | `auth/authUser.ts` |
 | Trip list ordering (open trips before Completed) | `tripListOrder` | `services/_shared/` |
 | A trip's cover colour: sample a cover (upload, library photo, Immich), keep `Trip.coverColor` in step with the cover; one-off fill for old trips: `src/scripts/backfillTripCoverColor.ts` (production: `node dist/scripts/backfillTripCoverColor.js`) | `dominantColor`, `computeCoverColor`, `refreshCoverColor` | `services/tripCoverColor.service.ts` |
 | Resolve a stored `/uploads/...` path safely inside the uploads root | `resolveUploadPath` | `services/_shared/uploadPaths.ts` |
@@ -174,7 +181,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Bulk select / actions | `useBulkSelection`, `BulkActionBar` | `hooks/`, `components/` |
 | Toasts | `react-hot-toast`, `components/AppToaster` (the app's Toaster: tap to dismiss, no touch pause) | `components/AppToaster.tsx` |
 | Error message extraction | `lib/errors` | `lib/` |
-| Map tiles / config | `useMapTiles`, `utils/mapConfig`, `AppTileLayer` | `hooks/`, `utils/`, `components/` |
+| Map tiles / config. Always draw base tiles with `AppTileLayer`, never a bare `TileLayer`: it falls back to OpenStreetMap when Google tiles keep failing | `AppTileLayer`, `useMapTiles`, `utils/mapConfig` | `components/`, `hooks/`, `utils/` |
 | Stop a map trapping page scroll on touch screens | `map/MapTouchGuard` (child of `MapContainer`) | `components/` |
 | Fit a map to its pins | `utils/placesBounds` | `utils/` |
 | The day key ("Fri, Nov 13, 2026") of a date-only value, device-zone safe | `dayKeyForDateOnly` | `utils/dayKeys.ts` |

@@ -793,6 +793,7 @@ export class TripService {
             tripId: newTrip.id,
             source: photo.source,
             immichAssetId: photo.immichAssetId,
+            googlePhotosId: photo.googlePhotosId,
             localPath: photo.localPath,
             thumbnailPath: photo.thumbnailPath,
             caption: photo.caption,

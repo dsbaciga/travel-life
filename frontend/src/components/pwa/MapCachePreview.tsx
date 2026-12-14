@@ -120,7 +120,7 @@ export function MapCachePreview({
   showActions = true,
   onZoomRangeChange,
 }: MapCachePreviewProps) {
-  const tileConfig = useMapTiles();
+  const tileConfig = useMapTiles({ forceOpenStreetMap: true });
   const {
     hasTripCache,
     tripCacheInfo,
@@ -289,6 +289,7 @@ export function MapCachePreview({
           className="h-full w-full"
         >
           <TileLayer
+            key={tileConfig.url}
             url={tileConfig.url}
             attribution=""
             maxZoom={tileConfig.maxZoom}

@@ -55,7 +55,7 @@ jest.mock('@prisma/client', () => {
 const mockTx = {
   user: { update: jest.fn(), findUnique: jest.fn(), findUniqueOrThrow: jest.fn() },
   userPreferences: { upsert: jest.fn() },
-  userIntegrations: { upsert: jest.fn() },
+  userIntegrations: { upsert: jest.fn(), findUnique: jest.fn() },
   $executeRaw: jest.fn(),
   // SavedLink.tripId is SetNull rather than Cascade, so clearUserData has to
   // remove saved links explicitly.
@@ -1110,6 +1110,25 @@ describe('RestoreService', () => {
       );
     });
 
+    it('RST-012b: restores googlePhotosId, and reads an older google_photos source as local', async () => {
+      const backup = JSON.parse(JSON.stringify(fullBackup));
+      backup.trips[0].photos = [
+        { id: 1, source: 'local', localPath: '/uploads/photos/a.jpg', googlePhotosId: 'gp-1' },
+        { id: 2, source: 'google_photos', localPath: '/uploads/photos/b.jpg', googlePhotosId: 'gp-2' },
+        { id: 3, source: 'local', localPath: '/uploads/photos/c.jpg' },
+      ];
+      await restoreFromBackup(1, backup);
+
+      const created = mockTx.photo.create.mock.calls.map(
+        (c) => (c[0] as { data: { source: string; googlePhotosId: string | null } }).data
+      );
+      expect(created.map((d) => [d.source, d.googlePhotosId])).toEqual([
+        ['local', 'gp-1'],
+        ['local', 'gp-2'],
+        ['local', null],
+      ]);
+    });
+
     it('RST-012: skips photos when importPhotos is false', async () => {
       const result = await restoreFromBackup(1, fullBackup, {
         clearExistingData: true,
@@ -1353,6 +1372,47 @@ describe('RestoreService', () => {
       );
     });
   });
+  describe('Google provider preferences', () => {
+    const googleBackup = (): BackupData => ({
+      ...minimalBackup,
+      user: {
+        ...minimalBackup.user,
+        mapProvider: 'google',
+        googleMapType: 'satellite',
+        geocodingProvider: 'google',
+        routingProvider: 'google',
+      },
+    });
+    const restoredPreferences = () =>
+      (mockTx.userPreferences.upsert.mock.calls[0][0] as { update: Record<string, unknown> }).update;
+
+    afterEach(() => {
+      mockTx.userIntegrations.findUnique.mockReset();
+    });
+
+    it('uses the default providers when the account has no Google Maps key', async () => {
+      mockTx.userIntegrations.findUnique.mockResolvedValue({ userId: 1, googleMapsApiKey: null } as never);
+      const result = await restoreFromBackup(1, googleBackup());
+      expect(result.success).toBe(true);
+      expect(restoredPreferences()).toMatchObject({
+        mapProvider: 'openstreetmap',
+        geocodingProvider: 'nominatim',
+        routingProvider: 'openrouteservice',
+        googleMapType: 'satellite',
+      });
+    });
+
+    it('keeps the Google providers when the account already has a stored key', async () => {
+      mockTx.userIntegrations.findUnique.mockResolvedValue({ userId: 1, googleMapsApiKey: 'ciphertext' } as never);
+      await restoreFromBackup(1, googleBackup());
+      expect(restoredPreferences()).toMatchObject({
+        mapProvider: 'google',
+        geocodingProvider: 'google',
+        routingProvider: 'google',
+      });
+    });
+  });
+
   describe('RST-018: settlement payments (#97)', () => {
     it('re-links both people to the restored companions by name and skips unusable payments', async () => {
       mockTx.travelCompanion.create.mockImplementation((async (args: { data: { name: string } }) => ({

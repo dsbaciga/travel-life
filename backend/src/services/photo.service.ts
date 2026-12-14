@@ -32,6 +32,7 @@ import {
 import { locationBriefSelect } from '../prisma/prismaIncludes';
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { resolveTimezone, getUserTimezone } from '../services/_shared/timezoneResolution';
+import { fromZonedTime } from 'date-fns-tz';
 import { cleanupEntityLinks } from '../services/_shared/entityLinkCleanup';
 import { findUserIntegrations } from './_shared/userSettings';
 
@@ -271,6 +272,70 @@ function buildPhotoOrderBy(sortBy?: string, sortOrder?: string) {
   }
 }
 
+/**
+ * EXIF lives in the first part of a file. 16 MB covers camera and phone JPEGs, HEIC and
+ * DNG headers with room to spare, and keeps a few parallel uploads of 500 MB files from
+ * exhausting memory. Metadata placed beyond it is simply not found, like a missing tag.
+ */
+const EXIF_READ_LIMIT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Reads at most the first EXIF_READ_LIMIT_BYTES of a file into a Buffer trimmed to the
+ * bytes actually read. Never allocates more than the file's size, loops because a read
+ * can return fewer bytes than asked, and always closes the handle.
+ *
+ * Every exifr call is given a Buffer from here, never a path. On Node 26, exifr's
+ * file-path reader throws ("options" argument must be of type object) and leaves a
+ * FileHandle open that crashes the process when it is garbage collected. Buffers work on
+ * every Node version.
+ */
+async function readExifPrefix(filepath: string): Promise<Buffer> {
+  const handle = await fs.open(filepath, 'r');
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, EXIF_READ_LIMIT_BYTES);
+    const buffer = Buffer.alloc(length);
+    let offset = 0;
+    while (offset < length) {
+      const { bytesRead } = await handle.read(buffer, offset, length - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset);
+  } finally {
+    await handle.close();
+  }
+}
+
+async function exifGps(input: Buffer) {
+  const exifr = (await import('exifr')).default;
+  return exifr.gps(input);
+}
+
+async function exifParse(input: Buffer, options: Record<string, unknown>) {
+  const exifr = (await import('exifr')).default;
+  return exifr.parse(input, options);
+}
+
+/** Zone to read an EXIF wall-clock time in: trip, then the user's, then UTC. */
+async function resolveTripLocalZone(userId: number, tripId: number): Promise<string> {
+  const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { timezone: true } });
+  return resolveTimezone(trip?.timezone, await getUserTimezone(userId));
+}
+
+/** Turns a raw EXIF "YYYY:MM:DD HH:MM:SS" string into an instant, reading it in `zone`. */
+export function parseExifLocalTime(raw: string, zone: string): Date | null {
+  const match = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(raw.trim());
+  if (!match) return null;
+  const [, y, mo, d, h, mi, sec] = match;
+  try {
+    const instant = fromZonedTime(`${y}-${mo}-${d}T${h}:${mi}:${sec}`, zone);
+    return Number.isNaN(instant.getTime()) ? null : instant;
+  } catch {
+    return null;
+  }
+}
+
 class PhotoService {
   async uploadPhoto(
     userId: number,
@@ -368,8 +433,7 @@ class PhotoService {
           console.log('[PhotoService] DNG file detected - using exifr for metadata extraction');
 
           try {
-            const exifr = (await import('exifr')).default;
-            const exifData = await exifr.parse(filepath, {
+            const exifData = await exifParse(await readExifPrefix(filepath), {
               pick: ['GPSLatitude', 'GPSLongitude', 'DateTimeOriginal', 'CreateDate'],
             });
 
@@ -437,6 +501,157 @@ class PhotoService {
     } catch (error) {
       // Clean up temp file if it still exists (validation failed before move)
       await cleanupTempFile(tempFilePath);
+      throw error;
+    }
+  }
+
+  /**
+   * Process a media file downloaded from Google Photos Picker and store it locally
+   * alongside user uploads so it remains permanently available offline and in backups.
+   */
+  async importGooglePhotoFromFile(
+    userId: number,
+    tempFilePath: string,
+    data: {
+      tripId: number;
+      googlePhotosId: string;
+      caption?: string | null;
+      locationId?: number | null;
+      takenAt?: string | null;
+    }
+  ) {
+    let movedFilepath: string | null = null;
+    let thumbnailPathUrl: string | null = null;
+    try {
+      await verifyTripAccessWithPermission(userId, data.tripId, 'edit');
+
+      if (data.locationId) {
+        await verifyEntityInTrip('location', data.locationId, data.tripId);
+      }
+
+      const validation = await validateFileContent(tempFilePath);
+      if (!validation.valid) {
+        throw new AppError(
+          `Unsupported file format from Google Photos.${validation.mime ? ` Detected: ${validation.mime}` : ''}`,
+          400
+        );
+      }
+
+      await ensureUploadDirs();
+
+      const isVideo = validation.isVideo;
+      const mediaType = isVideo ? MediaType.VIDEO : MediaType.IMAGE;
+      const ext = `.${validation.ext}`;
+      const filename = `${crypto.randomUUID()}${ext}`;
+      const uploadDir = isVideo ? VIDEO_DIR : UPLOAD_DIR;
+      const filepath = path.join(uploadDir, filename);
+      const localPathUrl = isVideo ? `/uploads/videos/${filename}` : `/uploads/photos/${filename}`;
+
+      await fs.rename(tempFilePath, filepath);
+      movedFilepath = filepath;
+
+      let latitude: number | null = null;
+      let longitude: number | null = null;
+      // Google's createTime is a true UTC instant, so it wins when it is valid.
+      let takenAt: Date | null = data.takenAt ? new Date(data.takenAt) : null;
+      if (takenAt && Number.isNaN(takenAt.getTime())) {
+        takenAt = null;
+      }
+      let videoDuration: number | null = null;
+
+      if (isVideo) {
+        videoDuration = await getVideoDuration(filepath);
+        if (videoDuration !== null && videoDuration > MAX_VIDEO_DURATION_SECONDS) {
+          throw new AppError(
+            `That video is ${Math.round(videoDuration / 60)} minutes long. The limit is 1 hour.`,
+            400
+          );
+        }
+
+        const thumbnailFilename = `thumb-${filename.replace(ext, '.jpg')}`;
+        const thumbnailPath = path.join(THUMBNAIL_DIR, thumbnailFilename);
+        const success = await generateVideoThumbnail(filepath, thumbnailPath);
+        if (success) {
+          thumbnailPathUrl = `/uploads/thumbnails/${thumbnailFilename}`;
+        }
+      } else {
+        // Extract EXIF GPS & capture time before thumbnailing
+        try {
+          // exifr.gps() applies the N/S and E/W reference tags, so west and south
+          // come back negative.
+          const exifBuffer = await readExifPrefix(filepath);
+          const gps = await exifGps(exifBuffer);
+          if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+            latitude = gps.latitude;
+            longitude = gps.longitude;
+          }
+
+          if (!takenAt) {
+            // EXIF dates carry no zone. Read them as raw text, not as a Date, which
+            // exifr would build in the server's zone.
+            const exifTimes = await exifParse(exifBuffer, {
+              pick: ['DateTimeOriginal', 'CreateDate'],
+              reviveValues: false,
+            });
+            const rawExifDate = exifTimes?.DateTimeOriginal ?? exifTimes?.CreateDate;
+            if (typeof rawExifDate === 'string') {
+              const zone = await resolveTripLocalZone(userId, data.tripId);
+              takenAt = parseExifLocalTime(rawExifDate, zone);
+            }
+          }
+        } catch (error) {
+          // Non-fatal: continue without EXIF metadata
+          console.warn(
+            '[PhotoService] Could not read EXIF metadata from Google Photos import:',
+            error instanceof Error ? error.message : 'unknown error'
+          );
+        }
+
+        const isDng = validation.mime === 'image/x-adobe-dng';
+        if (!isDng) {
+          const thumbnailFilename = `thumb-${filename.replace(ext, '.jpg')}`;
+          const thumbnailPath = path.join(THUMBNAIL_DIR, thumbnailFilename);
+          await sharp(filepath)
+            .rotate()
+            .resize(400, 400, { fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 80 })
+            .toFile(thumbnailPath);
+          thumbnailPathUrl = `/uploads/thumbnails/${thumbnailFilename}`;
+        }
+      }
+
+      const photo = await prisma.photo.create({
+        data: {
+          tripId: data.tripId,
+          source: PhotoSource.LOCAL,
+          mediaType,
+          googlePhotosId: data.googlePhotosId,
+          localPath: localPathUrl,
+          thumbnailPath: thumbnailPathUrl,
+          duration: videoDuration,
+          caption: data.caption || null,
+          takenAt,
+          latitude,
+          longitude,
+          locationId: data.locationId || null,
+        },
+        include: { location: { select: locationBriefSelect } },
+      });
+
+      return convertDecimals(photo);
+    } catch (error) {
+      if (movedFilepath) {
+        try {
+          await fs.unlink(movedFilepath);
+        } catch {
+          /* ignore cleanup errors */
+        }
+      } else {
+        await cleanupTempFile(tempFilePath);
+      }
+      if (thumbnailPathUrl) {
+        await unlinkStoredUpload(thumbnailPathUrl, 'thumbnail');
+      }
       throw error;
     }
   }
@@ -732,6 +947,18 @@ class PhotoService {
     return photos.map((p) => p.immichAssetId).filter((id): id is string => id !== null);
   }
 
+  async getGooglePhotosIdsByTrip(userId: number, tripId: number): Promise<string[]> {
+    await verifyTripAccessWithPermission(userId, tripId, 'view');
+
+    const photos = await prisma.photo.findMany({
+      where: { tripId, googlePhotosId: { not: null } },
+      select: { googlePhotosId: true },
+      take: 10000,
+    });
+
+    return photos.map((p) => p.googlePhotosId).filter((id): id is string => id !== null);
+  }
+
   async getUnsortedPhotosByTrip(
     userId: number,
     tripId: number,
@@ -1025,7 +1252,10 @@ class PhotoService {
 
     // Delete local files if they exist. Both paths are containment-checked
     // against the uploads root before unlinking.
-    if (verifiedPhoto.source === PhotoSource.LOCAL && verifiedPhoto.localPath) {
+    if (
+      verifiedPhoto.source === PhotoSource.LOCAL &&
+      verifiedPhoto.localPath
+    ) {
       await unlinkStoredUpload(verifiedPhoto.localPath, 'photo file');
 
       if (verifiedPhoto.thumbnailPath) {

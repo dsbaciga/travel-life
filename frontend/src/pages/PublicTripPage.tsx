@@ -438,7 +438,7 @@ function TripMap({ trip }: { trip: PublicTrip }) {
             style={{ height: '100%', width: '100%' }}
             className="z-0"
           >
-            <AppTileLayer />
+            <AppTileLayer forceOpenStreetMap />
             <MapUnmountGuard />
             {points.map((location) => (
               <Marker

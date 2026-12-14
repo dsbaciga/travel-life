@@ -10,6 +10,10 @@ export type User = {
    */
   timezone?: string | null;
   useCustomMapStyle?: boolean;
+  mapProvider?: 'openstreetmap' | 'google';
+  googleMapType?: 'roadmap' | 'satellite' | 'terrain' | 'hybrid';
+  geocodingProvider?: 'nominatim' | 'google';
+  routingProvider?: 'openrouteservice' | 'google';
   /** Home currency (ISO 4217) budget totals are reported in; null = unset. */
   baseCurrency?: string | null;
   /**

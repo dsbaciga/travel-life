@@ -37,6 +37,7 @@ const mockPrisma = {
   routeCache: { findFirst: jest.fn(), upsert: jest.fn() },
   trip: { findUnique: jest.fn() },
   userIntegrations: { findUnique: jest.fn() },
+  userPreferences: { findUnique: jest.fn() },
 };
 jest.mock('../../config/database', () => ({ __esModule: true, default: mockPrisma }));
 
@@ -115,6 +116,7 @@ describe('TripStopService.getLegs', () => {
     mockPrisma.routeCache.upsert.mockResolvedValue({});
     mockPrisma.trip.findUnique.mockResolvedValue({ userId: 1 });
     mockPrisma.userIntegrations.findUnique.mockResolvedValue({ openrouteserviceApiKey: null });
+    mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'openrouteservice' });
   });
 
   it('TSL-001: returns road distance and duration for routed legs and caches them', async () => {

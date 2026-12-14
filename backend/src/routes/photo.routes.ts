@@ -227,6 +227,26 @@ router.get('/trip/:tripId/immich-asset-ids', photoController.getImmichAssetIdsBy
 
 /**
  * @openapi
+ * /api/photos/trip/{tripId}/google-photos-ids:
+ *   get:
+ *     summary: Get the Google Photos IDs already imported into a trip
+ *     tags: [Photos]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: tripId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: List of Google Photos media item IDs
+ */
+router.get('/trip/:tripId/google-photos-ids', photoController.getGooglePhotosIdsByTrip);
+
+/**
+ * @openapi
  * /api/photos/trip/{tripId}/unsorted:
  *   get:
  *     summary: Get photos not assigned to any album in a trip

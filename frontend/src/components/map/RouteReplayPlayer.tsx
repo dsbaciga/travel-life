@@ -506,7 +506,7 @@ export default function RouteReplayPlayer({
           style={{ height: '100%', width: '100%' }}
           className="z-0"
         >
-          <AppTileLayer />
+          <AppTileLayer forceOpenStreetMap={isPublic} />
           <MapUnmountGuard />
           <RouteReplayMapLayer
             keyframes={keyframes}

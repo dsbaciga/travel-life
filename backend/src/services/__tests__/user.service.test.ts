@@ -164,7 +164,8 @@ describe('UserService', () => {
       // Identity from users, display preferences from user_preferences, in the API field order.
       expect(Object.keys(result)).toEqual([
         'id', 'username', 'email', 'avatarUrl', 'timezone', 'activityCategories', 'tripTypes',
-        'dietaryPreferences', 'useCustomMapStyle', 'baseCurrency', 'measurementSystem', 'createdAt', 'updatedAt',
+        'dietaryPreferences', 'useCustomMapStyle', 'mapProvider', 'googleMapType',
+        'geocodingProvider', 'routingProvider', 'baseCurrency', 'measurementSystem', 'createdAt', 'updatedAt',
       ]);
       expect(result.baseCurrency).toBe('EUR');
       expect(result.measurementSystem).toBe('metric');

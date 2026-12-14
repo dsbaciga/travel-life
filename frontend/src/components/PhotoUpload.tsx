@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import type { ImmichAsset, ImmichAlbum } from "../types/immich";
 import photoService from "../services/photo.service";
 import immichService from "../services/immich.service";
+import googlePhotosService from "../services/googlePhotos.service";
 import ImmichBrowser from "./ImmichBrowser";
+import GooglePhotosBrowser from "./GooglePhotosBrowser";
 import DragDropUpload from "./DragDropUpload";
 import { useDragDropOverlay } from "../hooks/useDragDropOverlay";
 import { PhotoSourcePicker } from "./CameraCapture";
@@ -38,6 +40,7 @@ interface PhotoUploadProps {
   tripEndDate?: string;
   tripTimezone?: string | null;
   existingImmichAssetIds?: Set<string>;
+  existingGooglePhotosIds?: Set<string>;
   /**
    * Render only the form (no card, no heading, no page-wide drop overlay), for
    * use inside a dialog whose owner already handles dropped files.
@@ -60,6 +63,7 @@ export default function PhotoUpload({
   tripEndDate,
   tripTimezone,
   existingImmichAssetIds,
+  existingGooglePhotosIds,
   embedded = false,
   initialFiles = null,
   onInitialFilesConsumed,
@@ -76,6 +80,8 @@ export default function PhotoUpload({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [showImmichBrowser, setShowImmichBrowser] = useState(false);
   const [immichConfigured, setImmichConfigured] = useState(false);
+  const [showGooglePhotosBrowser, setShowGooglePhotosBrowser] = useState(false);
+  const [googlePhotosConnected, setGooglePhotosConnected] = useState(false);
   const { isDraggingFiles, setupListeners } = useDragDropOverlay();
   const { triggerConfetti } = useConfetti();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -138,11 +144,17 @@ export default function PhotoUpload({
   }, [initialFiles]);
 
   const checkImmichSettings = async () => {
-    try {
-      const settings = await immichService.getSettings();
-      setImmichConfigured(settings.immichConfigured);
-    } catch (err) {
-      console.error("Failed to check Immich settings:", err);
+    const [immichResult, gpResult] = await Promise.allSettled([
+      immichService.getSettings(),
+      googlePhotosService.getSettings(),
+    ]);
+    if (immichResult.status === "fulfilled") {
+      setImmichConfigured(immichResult.value.immichConfigured);
+    } else {
+      console.error("Failed to check Immich settings:", immichResult.reason);
+    }
+    if (gpResult.status === "fulfilled") {
+      setGooglePhotosConnected(gpResult.value.connected);
     }
   };
 
@@ -478,28 +490,42 @@ export default function PhotoUpload({
   const inLayer = (node: ReactElement) =>
     embedded ? createPortal(node, document.body) : node;
 
-  const immichButton = immichConfigured && (
-    <button
-      type="button"
-      onClick={() => setShowImmichBrowser(true)}
-      disabled={isUploading}
-      className="btn-ghost-sm"
-    >
-      Browse Immich
-    </button>
+  const externalSourceButtons = (immichConfigured || googlePhotosConnected) && (
+    <div className="flex flex-wrap items-center gap-2">
+      {immichConfigured && (
+        <button
+          type="button"
+          onClick={() => setShowImmichBrowser(true)}
+          disabled={isUploading}
+          className="btn-ghost-sm"
+        >
+          Browse Immich
+        </button>
+      )}
+      {googlePhotosConnected && (
+        <button
+          type="button"
+          onClick={() => setShowGooglePhotosBrowser(true)}
+          disabled={isUploading}
+          className="btn-ghost-sm"
+        >
+          Import from Google Photos
+        </button>
+      )}
+    </div>
   );
 
   return (
     <>
       <div className={embedded ? "" : "panel"}>
         {embedded ? (
-          immichButton && <div className="mb-3 flex justify-end">{immichButton}</div>
+          externalSourceButtons && <div className="mb-3 flex justify-end">{externalSourceButtons}</div>
         ) : (
           <div className="mb-4 flex items-center justify-between gap-2">
             <h3 className="font-display text-lg font-semibold text-charcoal dark:text-white">
               Add photos &amp; videos
             </h3>
-            {immichButton}
+            {externalSourceButtons}
           </div>
         )}
 
@@ -677,6 +703,18 @@ export default function PhotoUpload({
             if (summary.linked > 0) finishUpload();
           }}
         />
+        )}
+
+      {showGooglePhotosBrowser &&
+        inLayer(
+          <GooglePhotosBrowser
+            tripId={tripId}
+            locationId={locationId}
+            caption={caption}
+            existingGooglePhotosIds={existingGooglePhotosIds}
+            onImported={finishUpload}
+            onClose={() => setShowGooglePhotosBrowser(false)}
+          />
         )}
 
       {/* Global drag-and-drop overlay */}

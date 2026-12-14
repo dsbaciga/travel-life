@@ -48,6 +48,7 @@ const mockPrisma = {
   trip: { findUnique: jest.fn() },
   user: { findUnique: jest.fn() },
   userIntegrations: { findUnique: jest.fn(), upsert: jest.fn() },
+  userPreferences: { findUnique: jest.fn(), upsert: jest.fn() },
 };
 
 jest.mock('../../config/database', () => ({
@@ -74,9 +75,12 @@ import axios from 'axios';
 const mockAxios = axios as jest.Mocked<typeof axios>;
 
 // Import the service after all mocks
-import routingService from '../routing.service';
+import routingService, { NO_ROUTING, isRoutingConfigured, type RoutingContext } from '../routing.service';
 import config from '../../config';
 import { encryptSecret } from '../../security/encryption';
+
+/** A routing context with only an OpenRouteService key. */
+const ors = (key: string | null): RoutingContext => ({ googleApiKey: null, openRouteServiceKey: key });
 
 const OWNER_ID = 7;
 const TRIP_ID = 100;
@@ -129,7 +133,7 @@ describe('RoutingService', () => {
         },
       });
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(result.source).toBe('route');
       expect(result.distance).toBeCloseTo(1.2, 1); // 1200m = 1.2km
@@ -154,7 +158,7 @@ describe('RoutingService', () => {
         updatedAt: new Date(),
       });
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(result.source).toBe('route');
       expect(result.distance).toBe(1.5);
@@ -176,7 +180,7 @@ describe('RoutingService', () => {
       error.response = { status: 500, statusText: 'Internal Server Error', data: {} };
       mockAxios.post.mockRejectedValue(error);
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(result.source).toBe('haversine');
       expect(result.distance).toBeGreaterThan(0);
@@ -191,7 +195,7 @@ describe('RoutingService', () => {
       // API fails to force haversine
       mockAxios.post.mockRejectedValue(new Error('unavailable'));
 
-      const result = await routingService.calculateRoute(newYork, losAngeles, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(newYork, losAngeles, 'driving-car', ors(SERVER_KEY));
 
       // NYC to LA is approximately 3944 km straight line
       expect(result.source).toBe('haversine');
@@ -204,10 +208,10 @@ describe('RoutingService', () => {
       mockAxios.post.mockRejectedValue(new Error('unavailable'));
 
       const carResult = await routingService.calculateRoute(
-        newYork, losAngeles, 'driving-car', SERVER_KEY
+        newYork, losAngeles, 'driving-car', ors(SERVER_KEY)
       );
       const walkResult = await routingService.calculateRoute(
-        newYork, losAngeles, 'foot-walking', SERVER_KEY
+        newYork, losAngeles, 'foot-walking', ors(SERVER_KEY)
       );
 
       // Walking should take much longer than driving
@@ -238,7 +242,7 @@ describe('RoutingService', () => {
         },
       });
 
-      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       // Cache writes go through upsert (not create) so concurrent identical
       // route requests cannot trip the unique constraint.
@@ -246,12 +250,13 @@ describe('RoutingService', () => {
       expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            route_cache_coords_profile_unique: {
+            route_cache_coords_profile_provider_unique: {
               fromLat: fromCoords.latitude,
               fromLon: fromCoords.longitude,
               toLat: toCoords.latitude,
               toLon: toCoords.longitude,
               profile: 'driving-car',
+              provider: 'openrouteservice',
             },
           },
           create: expect.objectContaining({
@@ -281,7 +286,7 @@ describe('RoutingService', () => {
       mockAxios.post.mockRejectedValue(identicalError);
 
       // Should fall back to haversine (distance ~ 0)
-      const result = await routingService.calculateRoute(fromCoords, fromCoords, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(fromCoords, fromCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(result.source).toBe('haversine');
       expect(result.distance).toBeLessThan(0.001); // Essentially 0
@@ -309,7 +314,7 @@ describe('RoutingService', () => {
         },
       });
 
-      await routingService.calculateRoute(fromCoords, toCoords, 'cycling-regular', SERVER_KEY);
+      await routingService.calculateRoute(fromCoords, toCoords, 'cycling-regular', ors(SERVER_KEY));
 
       expect(mockAxios.post).toHaveBeenCalledWith(
         'https://api.openrouteservice.org/v2/directions/cycling-regular/geojson',
@@ -340,7 +345,7 @@ describe('RoutingService', () => {
       });
 
       // Should fall back to haversine when API returns empty features
-      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(result.source).toBe('haversine');
     });
@@ -422,7 +427,7 @@ describe('RoutingService', () => {
       mockPrisma.routeCache.findFirst.mockResolvedValue(null);
       mockAxios.post.mockResolvedValue(orsResponse);
 
-      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', 'owner-key');
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors('owner-key'));
 
       expect(mockAxios.post).toHaveBeenCalledWith(
         expect.any(String),
@@ -434,7 +439,7 @@ describe('RoutingService', () => {
     it('RTE-014: without a key it estimates, calls nothing and caches nothing', async () => {
       mockPrisma.routeCache.findFirst.mockResolvedValue(null);
 
-      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', null);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', NO_ROUTING);
 
       expect(result.source).toBe('haversine');
       expect(mockAxios.post).not.toHaveBeenCalled();
@@ -449,7 +454,7 @@ describe('RoutingService', () => {
       });
 
       for (const key of ['owner-key', SERVER_KEY, null]) {
-        const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', key);
+        const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(key));
         expect(result).toMatchObject({ source: 'route', distance: 1.5 });
       }
       expect(mockAxios.post).not.toHaveBeenCalled();
@@ -459,11 +464,282 @@ describe('RoutingService', () => {
       mockPrisma.routeCache.findFirst.mockResolvedValue(null);
       mockAxios.post.mockResolvedValue(orsResponse);
 
-      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', SERVER_KEY);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', ors(SERVER_KEY));
 
       expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
         expect.objectContaining({ update: expect.objectContaining({ createdAt: expect.any(Date) }) })
       );
+    });
+  });
+
+  describe('RTE-016: getRoutingContextForTrip', () => {
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mockPrisma.trip.findUnique.mockResolvedValue({ userId: OWNER_ID });
+    });
+
+    it("uses the owner's Google key when the owner chose Google, and reads only the owner", async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'google' });
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+        openrouteserviceApiKey: encryptSecret('owner-ors'),
+        googleMapsApiKey: encryptSecret('owner-google'),
+      });
+
+      expect(await routingService.getRoutingContextForTrip(TRIP_ID)).toEqual({
+        googleApiKey: 'owner-google',
+        openRouteServiceKey: 'owner-ors',
+      });
+      expect(mockPrisma.userPreferences.findUnique).toHaveBeenCalledWith({ where: { userId: OWNER_ID } });
+      expect(mockPrisma.userIntegrations.findUnique).toHaveBeenCalledWith({ where: { userId: OWNER_ID } });
+    });
+
+    it('ignores a saved Google key when the owner did not choose Google routing', async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'openrouteservice' });
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+        openrouteserviceApiKey: null,
+        googleMapsApiKey: encryptSecret('owner-google'),
+      });
+      expect(await routingService.getRoutingContextForTrip(TRIP_ID)).toEqual({
+        googleApiKey: null,
+        openRouteServiceKey: SERVER_KEY,
+      });
+    });
+
+    it('keeps the ORS key when the Google key cannot be decrypted', async () => {
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ routingProvider: 'google' });
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({
+        openrouteserviceApiKey: encryptSecret('owner-ors'),
+        googleMapsApiKey: 'enc:v1:broken',
+      });
+      expect(await routingService.getRoutingContextForTrip(TRIP_ID)).toEqual({
+        googleApiKey: null,
+        openRouteServiceKey: 'owner-ors',
+      });
+    });
+
+    it('falls back to the server key when the settings cannot be read', async () => {
+      mockPrisma.userPreferences.findUnique.mockRejectedValue(new Error('db down'));
+      mockPrisma.userIntegrations.findUnique.mockResolvedValue({});
+      expect(await routingService.getRoutingContextForTrip(TRIP_ID)).toEqual({
+        googleApiKey: null,
+        openRouteServiceKey: SERVER_KEY,
+      });
+    });
+
+    it('isRoutingConfigured is true for Google only, ORS only, and false for neither', () => {
+      expect(isRoutingConfigured({ googleApiKey: 'g', openRouteServiceKey: null })).toBe(true);
+      expect(isRoutingConfigured({ googleApiKey: null, openRouteServiceKey: 'o' })).toBe(true);
+      expect(isRoutingConfigured(NO_ROUTING)).toBe(false);
+    });
+  });
+
+  describe('RTE-017: Google routing order and failures', () => {
+    const geometryRow = {
+      id: 1, fromLat: 40.758, fromLon: -73.9855, toLat: 40.7484, toLon: -73.9857,
+      distance: 1.5, duration: 10, profile: 'driving-car', routeGeometry: null,
+      createdAt: new Date(), updatedAt: new Date(),
+    };
+    const googleOk = { status: 200, data: { routes: [{ distanceMeters: 2000, duration: '300s' }] } };
+    const orsOk = {
+      status: 200,
+      data: {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { summary: { distance: 1200, duration: 480 }, segments: [] },
+          geometry: { type: 'LineString', coordinates: [[-73.9855, 40.758], [-73.9857, 40.7484]] },
+        }],
+      },
+    };
+    const httpError = (status: number) =>
+      Object.assign(new Error(`Request failed with status code ${status}`), {
+        isAxiosError: true,
+        response: { status, data: {} },
+      });
+    let keyCounter = 0;
+    /** A key no earlier test used, so the in-memory failure state cannot leak between tests. */
+    const freshGoogle = (): RoutingContext => ({
+      googleApiKey: `google-key-${keyCounter++}`,
+      openRouteServiceKey: SERVER_KEY,
+    });
+    const cacheRows = (rows: Partial<Record<'google' | 'openrouteservice', typeof geometryRow>>) =>
+      mockPrisma.routeCache.findFirst.mockImplementation((async (args: { where: { provider: 'google' | 'openrouteservice' } }) =>
+        rows[args.where.provider] ?? null) as never);
+
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mockPrisma.routeCache.findFirst.mockReset();
+      mockPrisma.routeCache.upsert.mockResolvedValue({});
+      mockAxios.post.mockReset();
+    });
+
+    it('serves the Google cache without any call', async () => {
+      cacheRows({ google: geometryRow });
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', freshGoogle());
+      expect(result).toMatchObject({ source: 'route', distance: 1.5 });
+      expect(mockAxios.post).not.toHaveBeenCalled();
+    });
+
+    it("calls Google with the context's key and caches it as google", async () => {
+      cacheRows({});
+      mockAxios.post.mockResolvedValue(googleOk);
+      const context = freshGoogle();
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      expect(result).toMatchObject({ source: 'route', distance: 2 });
+      expect(mockAxios.post.mock.calls[0][2]).toMatchObject({ headers: { 'X-Goog-Api-Key': context.googleApiKey } });
+      expect(mockPrisma.routeCache.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: expect.objectContaining({ provider: 'google' }) })
+      );
+    });
+
+    it('works with a Google key and no ORS key', async () => {
+      cacheRows({});
+      mockAxios.post.mockResolvedValue(googleOk);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', {
+        googleApiKey: 'google-only-key',
+        openRouteServiceKey: null,
+      });
+      expect(result.source).toBe('route');
+    });
+
+    it('after a Google failure, uses the OpenRouteService cache before calling OpenRouteService', async () => {
+      cacheRows({ openrouteservice: geometryRow });
+      mockAxios.post.mockRejectedValue(httpError(500));
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', freshGoogle());
+      expect(result).toMatchObject({ source: 'route', distance: 1.5 });
+      expect(mockAxios.post).toHaveBeenCalledTimes(1); // Google only
+    });
+
+    it('after a Google failure with no cache, calls OpenRouteService live', async () => {
+      cacheRows({});
+      mockAxios.post.mockRejectedValueOnce(httpError(500)).mockResolvedValueOnce(orsOk);
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', freshGoogle());
+      expect(result).toMatchObject({ source: 'route', distance: 1.2 });
+      expect(String(mockAxios.post.mock.calls[1][0])).toContain('openrouteservice');
+    });
+
+    it('falls to the estimate when Google fails and there is no ORS key', async () => {
+      cacheRows({});
+      mockAxios.post.mockRejectedValue(httpError(500));
+      const result = await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', {
+        googleApiKey: 'google-fails-key',
+        openRouteServiceKey: null,
+      });
+      expect(result.source).toBe('haversine');
+    });
+
+    it('remembers a key-wide Google failure so the next pair does not call Google again', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) throw httpError(403);
+        return orsOk;
+      }) as never);
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+      await routingService.calculateRoute(fromCoords, newYork, 'driving-car', context);
+
+      const googleCalls = mockAxios.post.mock.calls.filter((call) => String(call[0]).includes('googleapis'));
+      expect(googleCalls).toHaveLength(1);
+    });
+
+    it('tries Google again once the pause is over', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) throw httpError(429);
+        return orsOk;
+      }) as never);
+      const now = jest.spyOn(Date, 'now');
+      const start = Date.now();
+      now.mockReturnValue(start);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      now.mockReturnValue(start + 6 * 60 * 1000);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+      now.mockRestore();
+
+      const googleCalls = mockAxios.post.mock.calls.filter((call) => String(call[0]).includes('googleapis'));
+      expect(googleCalls).toHaveLength(2);
+    });
+
+    it('does not pause Google for other pairs when one pair has no route', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post
+        .mockResolvedValueOnce({ status: 200, data: { routes: [] } }) // no route for pair one
+        .mockResolvedValueOnce(orsOk) // ORS answers pair one
+        .mockResolvedValueOnce(googleOk); // Google still tried for pair two
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      const second = await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+
+      expect(String(mockAxios.post.mock.calls[2][0])).toContain('googleapis');
+      expect(second.distance).toBe(2);
+    });
+
+    it('does not pause Google for a per-pair 400', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post
+        .mockRejectedValueOnce(httpError(400))
+        .mockResolvedValueOnce(orsOk)
+        .mockResolvedValueOnce(googleOk);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+      expect(String(mockAxios.post.mock.calls[2][0])).toContain('googleapis');
+    });
+
+    it.each([
+      ['API_KEY_INVALID detail', { error: { status: 'INVALID_ARGUMENT', message: 'bad', details: [{ reason: 'API_KEY_INVALID' }] } }],
+      ['API_KEY_EXPIRED detail', { error: { status: 'INVALID_ARGUMENT', message: 'bad', details: [{ reason: 'API_KEY_EXPIRED' }] } }],
+      ['message only', { error: { message: 'API key not valid. Please pass a valid API key.' } }],
+    ])('treats a 400 with %s as key-wide and pauses Google', async (_name, body) => {
+      cacheRows({});
+      const context = freshGoogle();
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) {
+          throw Object.assign(new Error('Request failed with status code 400'), {
+            isAxiosError: true,
+            response: { status: 400, data: body },
+          });
+        }
+        return orsOk;
+      }) as never);
+
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+
+      const googleCalls = mockAxios.post.mock.calls.filter((call) => String(call[0]).includes('googleapis'));
+      expect(googleCalls).toHaveLength(1);
+    });
+
+    it('keeps another 400 per-pair even with a JSON body', async () => {
+      cacheRows({});
+      const context = freshGoogle();
+      let googleCalls = 0;
+      mockAxios.post.mockImplementation((async (url: string) => {
+        if (url.includes('googleapis')) {
+          googleCalls++;
+          throw Object.assign(new Error('Request failed with status code 400'), {
+            isAxiosError: true,
+            response: { status: 400, data: { error: { status: 'INVALID_ARGUMENT', message: 'Invalid location', details: [{ reason: 'OTHER' }] } } },
+          });
+        }
+        return orsOk;
+      }) as never);
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      await routingService.calculateRoute(newYork, losAngeles, 'driving-car', context);
+      expect(googleCalls).toBe(2);
+    });
+
+    it('never logs the key', async () => {
+      cacheRows({});
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mockAxios.post.mockRejectedValue(httpError(403));
+      const context = freshGoogle();
+      await routingService.calculateRoute(fromCoords, toCoords, 'driving-car', context);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(context.googleApiKey as string);
     });
   });
 
