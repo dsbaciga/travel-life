@@ -359,8 +359,9 @@ export default function PhotosMapView({
       <div
         className={`${
           fill ? 'flex-1 min-h-0' : 'h-64 sm:h-80 md:h-96 lg:h-[500px]'
-        } rounded-2xl overflow-hidden border border-gray-200 dark:border-dusk-700`}
+        } isolate rounded-2xl overflow-hidden border border-gray-200 dark:border-dusk-700`}
       >
+        {/* isolate: Leaflet's panes use z-index 400+; keep them inside this box so overlays (the photo lightbox) sit above the map */}
         <MapContainer center={[centerLat, centerLng]} zoom={10} className="h-full w-full" scrollWheelZoom={true}>
           <AppTileLayer />
           <MapUnmountGuard />

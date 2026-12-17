@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A photo opened from the photo map now shows over the map.** Clicking a photo on the trip's photo map opened it behind the map, so only the edges were visible.
+
 ## [9.2.0] - 2026-12-14
 
 ### Added
