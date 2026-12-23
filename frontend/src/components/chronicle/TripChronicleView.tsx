@@ -2820,7 +2820,7 @@ export default function TripChronicleView({
               id="chronicle-stream-heading"
               ref={streamHeadingRef}
               tabIndex={-1}
-              className="sr-only focus:not-sr-only focus:text-sm focus:font-semibold focus:outline-none"
+              className="sr-only" // never shown on focus: that moves the page under the next press
             >
               {isBoardView
                 ? 'Trip board'

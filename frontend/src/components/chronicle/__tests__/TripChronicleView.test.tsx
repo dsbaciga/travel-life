@@ -285,6 +285,20 @@ describe('TripChronicleView day workspace', () => {
     });
   });
 
+  it('keeps the stream heading hidden when it takes focus, so the page does not jump', async () => {
+    const user = userEvent.setup();
+    renderChronicle({
+      activities: [{ id: 3, tripId: 10, name: 'Hike', startTime: null, endTime: null, allDay: false, timezone: null } as Activity],
+    });
+    // Scheduling removes the button that had focus, so focus moves to the stream's heading.
+    await user.click(await screen.findByRole('button', { name: 'Schedule Hike on Day 1' }));
+    const heading = document.getElementById('chronicle-stream-heading')!;
+    // The refetch before it retries for about a second here.
+    await waitFor(() => expect(heading).toHaveFocus(), { timeout: 4000 });
+    expect(heading).toHaveClass('sr-only');
+    expect(heading.className).not.toMatch(/focus(-visible|-within)?:/);
+  });
+
   it('schedules an unscheduled activity as all-day', async () => {
     const user = userEvent.setup();
     renderChronicle({

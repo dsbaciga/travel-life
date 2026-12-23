@@ -8,6 +8,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntityType } from '../types/entityLink';
 import { ENTITY_TYPE_CONFIG, TRIP_ITEM_TYPE_FOR_ENTITY } from '../lib/entityConfig';
 import { useImmichThumbnail } from '../hooks/useImmichThumbnail';
+import { useCloseOverlay, useOverlayRoot } from '../hooks/useOverlayRoot';
+import { pushModal, popModal, isTopModal } from '../utils/modalStack';
 import locationService from '../services/location.service';
 import activityService from '../services/activity.service';
 import lodgingService from '../services/lodging.service';
@@ -579,7 +581,10 @@ export default function EntityDetailModal({
   entityId,
 }: EntityDetailModalProps) {
   const navigate = useNavigate();
+  const overlayRoot = useOverlayRoot();
+  const closeOverlay = useCloseOverlay();
   const modalRef = useRef<HTMLDivElement>(null);
+  const modalStackIdRef = useRef<number | null>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
 
@@ -601,7 +606,12 @@ export default function EntityDetailModal({
   // Handle keyboard events including focus trap
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      // Another dialog opened above this one owns the keyboard.
+      if (!isTopModal(modalStackIdRef.current)) return;
+
       if (e.key === 'Escape') {
+        // Keep this Escape from also closing what the modal was opened from.
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -632,13 +642,23 @@ export default function EntityDetailModal({
     [onClose]
   );
 
+  // Shared modal stack: ref-counted scroll lock, and Escape closes only the topmost dialog.
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = pushModal();
+    modalStackIdRef.current = id;
+    return () => {
+      popModal(id);
+      modalStackIdRef.current = null;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (isOpen) {
       // Store the currently focused element to restore later
       triggerElementRef.current = document.activeElement as HTMLElement;
 
       document.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
 
       // Focus the modal when it opens
       setTimeout(() => {
@@ -648,7 +668,6 @@ export default function EntityDetailModal({
 
       return () => {
         document.removeEventListener('keydown', handleKeyDown);
-        document.body.style.overflow = '';
         // Return focus to the trigger element
         triggerElementRef.current?.focus();
       };
@@ -659,6 +678,7 @@ export default function EntityDetailModal({
   const handleEdit = () => {
     setIsNavigating(true);
     onClose();
+    closeOverlay();
     // Albums have their own detail page
     if (entityType === 'PHOTO_ALBUM') {
       navigate(`/trips/${tripId}/albums/${entityId}?edit=true`);
@@ -782,6 +802,6 @@ export default function EntityDetailModal({
         </div>
       </div>
     </div>,
-    document.body
+    overlayRoot
   );
 }
