@@ -24,7 +24,7 @@ const SECTION_LABELS: Record<EssentialsSection, string> = {
   'local-norms': 'Local norms',
 };
 
-/** The id of a section's heading: the element a jump link scrolls to and focuses. */
+/** The id of a section's heading: the element a jump link focuses. */
 const essentialsHeadingId = (section: EssentialsSection) => `essentials-heading-${section}`;
 
 interface ChronicleEssentialsViewProps {
@@ -49,14 +49,19 @@ function EssentialsPanel({
   children: ReactNode;
 }) {
   return (
-    <section id={`essentials-${section}`} aria-labelledby={essentialsHeadingId(section)} className="panel min-w-0 scroll-mt-28">
+    <section
+      id={`essentials-${section}`}
+      aria-labelledby={essentialsHeadingId(section)}
+      className="panel min-w-0 scroll-mt-[calc(6rem+var(--trip-floating-header-h,0px))]"
+    >
       <h2
         id={essentialsHeadingId(section)}
         tabIndex={-1}
         className={
           headingVisible
             ? 'mb-3 font-display text-xl font-semibold text-charcoal focus:outline-none dark:text-white'
-            : 'sr-only focus:not-sr-only focus:mb-3 focus:font-display focus:text-xl focus:font-semibold focus:text-charcoal focus:outline-none dark:focus:text-white'
+            : // Never shown on focus: hiding it again moved the page mid-press, so the first press missed.
+              'sr-only'
         }
       >
         {SECTION_LABELS[section]}
@@ -93,7 +98,9 @@ export default function ChronicleEssentialsView({
     if (!heading) return;
     const reduceMotion =
       typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const scroll = () => heading.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    // The section, not its heading: the section has the scroll margin that clears the bars on top.
+    const target = heading.closest('section') ?? heading;
+    const scroll = () => target.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
     scroll();
     heading.focus({ preventScroll: true });
     // The sections above this one fill in as they load and move it; settle once more.

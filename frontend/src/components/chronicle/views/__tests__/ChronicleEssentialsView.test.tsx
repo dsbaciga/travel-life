@@ -7,6 +7,8 @@
  * - CEV-003: A section in the URL scrolls to and focuses that section's heading
  * - CEV-004: A jump link reports the section, and works again for the section already open
  * - CEV-005: Passes the trip to each manager
+ * - CEV-007: A section scrolls to its top edge, leaving room for the app bar and the trip's floating header
+ * - CEV-006: A hidden heading keeps its size when it gains or loses focus, so the page does not jump
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
@@ -119,5 +121,22 @@ describe('ChronicleEssentialsView', () => {
     setup();
     expect(await screen.findByText('Deadlines manager 10')).toBeInTheDocument();
     expect(screen.getByText('Local norms card JP')).toBeInTheDocument();
+  });
+
+  it('CEV-007: scrolls the section itself, clear of the app bar and the floating trip header', () => {
+    const { scroll } = setup({ section: 'links' });
+    const region = screen.getByRole('region', { name: 'Links' });
+    // The scroll margin only counts on the element that is scrolled to.
+    expect(scroll.mock.contexts[0]).toBe(region);
+    expect(region.className).toContain('scroll-mt-[calc(6rem+var(--trip-floating-header-h,0px))]');
+  });
+
+  it('CEV-006: does not resize a hidden heading on focus', async () => {
+    // Showing it only while focused moved the page as the next press took focus away, so the press missed.
+    setup({ section: 'links' });
+    const heading = screen.getByRole('heading', { name: 'Links' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveClass('sr-only');
+    expect(heading.className).not.toMatch(/focus(-visible|-within)?:/);
   });
 });

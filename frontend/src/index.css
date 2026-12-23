@@ -32,16 +32,20 @@
  * z-20       : Dropdowns, popovers, tooltips (within page content)
  * z-30       : Mobile bottom navigation
  * z-40       : Navbar, sidebars, floating action buttons
- * z-50       : Standard modals and dialogs
+ * z-50       : Offline banner, install prompt, small popups
  * z-[60]     : Global search backdrop
  * z-[70]     : Global search results, mobile menu drawer
- * z-[80]     : Form modals, entity pickers, album modals
+ * z-[80]     : Form modals, entity pickers, album modals, capture sheet
  * z-[90]     : Link panels, Immich browser, entity picker modals
- * z-[95]     : Emoji picker (above other modals)
- * z-[100]    : Photo lightbox, confirm dialogs, toast notifications, skip-link
+ * z-[95]     : Emoji picker, sync conflict version picker (above other modals)
+ * z-[100]    : Photo lightbox, receipt viewer, confirm dialogs, toast notifications, skip-link
  * z-[101-102]: Photo details panel (backdrop and sidebar)
  * z-[200]    : Drag-drop upload overlay (highest priority)
  * z-[1000]   : Location search map dropdown (within map context)
+ *
+ * A z-index only counts inside the nearest stacking context, so portal every
+ * full-screen overlay with useOverlayRoot() (hooks/useOverlayRoot.ts). Rendered
+ * in place it is trapped by sticky columns and by blurred parents like .card.
  * =============================================================================
  */
 

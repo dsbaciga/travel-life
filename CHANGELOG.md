@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A photo opened from the photo map now shows over the map.** Clicking a photo on the trip's photo map opened it behind the map, so only the edges were visible.
+- **Sync conflicts can be resolved again.** Choosing a conflict opened "Choose which version to keep" behind the conflicts panel, where it could not be clicked.
+- **The links window opens full size from a saved link.** On the trip's Essentials view it was squeezed into the link's card, with the next card covering its Close button.
+- **Linked items open over the photo.** Choosing a linked item in the photo viewer opened its details behind the photo. Escape now closes the details first, then the photo.
+- **Opening a linked item from a photo closes the photo.** The page changed underneath while the photo stayed on top.
+- **The links window stays visible in the photo viewer.** It faded out with the photo's controls after a few seconds, and the viewer's shortcut keys no longer react while it is open.
+- **Receipts and links opened from a trip's Details cover the whole page.** The top bar stayed on top and hid the receipt's Close button. Escape on a receipt no longer closes the window behind it as well.
+- **The offline banner no longer covers the "Add to trip" window.**
+- **The first press after a "Jump to" link on Essentials works.** The page moved as you pressed, so the button was missed.
+- **"Jump to" on Essentials stops at the top of the section.** The section's title ended up behind the top bar.
+- **The Days view no longer shifts after you schedule, move or delete an item.** A hidden heading appeared for a moment and moved the page as you pressed the next button.
 
 ## [9.2.0] - 2026-12-14
 

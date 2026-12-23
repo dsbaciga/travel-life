@@ -436,6 +436,7 @@ Use the `Modal` component from `src/components/Modal.tsx`:
 - Panel: `bg-white dark:bg-navy-800 shadow-2xl`; `.modal-panel` caps height at `92dvh`
 - Below `sm` the panel is a bottom sheet (`rounded-t-2xl`, drag-handle bar); from `sm` up it is `rounded-xl`
 - Focus is trapped while open and returned to the trigger on close; ESC closes the topmost modal
+- An overlay that does not use `Modal` must `createPortal` into `useOverlayRoot()`: rendered in place, a sticky or blurred (`.card`) parent traps it under the navbar or inside the card
 
 ### Form Modals
 
