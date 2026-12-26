@@ -6,6 +6,9 @@
  *   `id={segmentedPanelId(idBase, value)}`, `role="tabpanel"` and
  *   `aria-labelledby={segmentedTabId(idBase, value)}`.
  *
+ * - `look="underline"`: no box, an underlined active segment. For the page's main view switch,
+ *   so it does not read as one more setting beside the boxed controls.
+ *
  * The active segment is tinted (gold text on a gold wash), never a solid fill: solid gold is for
  * the one primary action on a screen. Arrow keys, Home and End move between segments.
  * A `fullWidth` control wider than its container scrolls sideways, and keeps the active segment in
@@ -45,6 +48,7 @@ export interface SegmentedControlProps<T extends string> {
    * the control scrolls sideways and fades at an edge that has more behind it. Taller tap targets.
    */
   scrollable?: boolean;
+  look?: 'boxed' | 'underline';
 }
 
 export default function SegmentedControl<T extends string>({
@@ -58,11 +62,13 @@ export default function SegmentedControl<T extends string>({
   idBase,
   className = '',
   scrollable = false,
+  look = 'boxed',
 }: SegmentedControlProps<T>) {
   const generatedId = useId();
   const base = idBase ?? `seg${generatedId.replace(/:/g, '')}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const isTabs = variant === 'tabs';
+  const underline = look === 'underline';
   // Which edges of a scrollable control have more behind them (drives the edge fades).
   const [moreBefore, setMoreBefore] = useState(false);
   const [moreAfter, setMoreAfter] = useState(false);
@@ -118,7 +124,7 @@ export default function SegmentedControl<T extends string>({
     buttons[nextIndex]?.focus();
   };
 
-  const sizeClass = `${size === 'sm' && !scrollable ? 'px-2.5' : 'px-3.5'} ${size === 'sm' ? 'text-xs' : 'text-sm'}`;
+  const sizeClass = `${(size === 'sm' || underline) && !scrollable ? 'px-2.5' : 'px-3.5'} ${size === 'sm' ? 'text-xs' : 'text-sm'}`;
 
   const control = (
     <div
@@ -127,7 +133,9 @@ export default function SegmentedControl<T extends string>({
       aria-label={ariaLabel}
       className={`${fullWidth ? 'flex w-full overflow-x-auto' : 'inline-flex max-w-full'} ${
         scrollable ? 'scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''
-      } items-center gap-0.5 rounded-xl border border-gray-200 bg-cream p-0.5 dark:border-dusk-700 dark:bg-navy-900 ${className}`}
+      } items-center ${
+        underline ? 'gap-0.5' : 'gap-0.5 rounded-xl border border-gray-200 bg-cream p-0.5 dark:border-dusk-700 dark:bg-navy-900'
+      } ${className}`}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -149,7 +157,11 @@ export default function SegmentedControl<T extends string>({
             className={`${option.hiddenBelow === 'md' ? 'hidden md:inline-flex' : 'inline-flex'} ${
               scrollable ? 'flex-none' : fullWidth ? 'flex-1' : ''
             } ${scrollable ? 'min-h-[44px]' : 'min-h-[36px]'} items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60 dark:focus-visible:ring-gold/60 ${sizeClass} ${
-              active
+              underline
+                ? active
+                  ? 'text-primary-700 shadow-[inset_0_-2px_0_currentColor] !rounded-none dark:text-gold'
+                  : 'text-slate hover:text-charcoal dark:text-dusk-300 dark:hover:text-white'
+                : active
                 ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-gold/15 dark:text-gold'
                 : 'text-slate hover:text-charcoal dark:text-dusk-300 dark:hover:text-white'
             }`}

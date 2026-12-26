@@ -517,7 +517,7 @@ export default function TripsPage() {
                 onClick={() => handlePageChange(page)}
                 className={`px-4 py-2 rounded-lg font-medium transition-colors ${
                   currentPage === page
-                    ? 'bg-primary-600 dark:bg-sky text-white dark:text-navy-900'
+                    ? 'bg-primary-50 text-primary-700 dark:bg-gold/15 dark:text-gold'
                     : 'bg-parchment dark:bg-navy-700 text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-600'
                 }`}
               >
@@ -543,24 +543,12 @@ export default function TripsPage() {
     <div className="bg-cream dark:bg-navy-900 min-h-screen">
       <ConfirmDialogComponent />
       {/* Main Content */}
-      <div className="max-w-[1600px] mx-auto px-4 py-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         {/* Header */}
         <PageHeader
           title="My trips"
           rightContent={
-              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-3 sm:w-auto">
-                <Link
-                  to="/trip-series"
-                  className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
-                >
-                  Trip series
-                </Link>
-                <Link
-                  to="/trips/compare"
-                  className="px-3 py-1.5 text-sm font-medium rounded-lg text-primary-600 dark:text-teal-300 hover:bg-primary-50 dark:hover:bg-navy-800 transition-colors"
-                >
-                  Compare
-                </Link>
+              <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
                 {/* View Mode Toggle */}
                 <SegmentedControl
                   ariaLabel="Trip view"
@@ -575,101 +563,86 @@ export default function TripsPage() {
                     { value: 'kanban', label: 'Kanban view', title: 'Kanban view', icon: 'dashboard', iconOnly: true },
                   ]}
                 />
-                <Link to="/trips/new" className="btn btn-primary w-full justify-center text-center sm:w-auto">
-                  <Icon name="add" className="mr-1 align-text-bottom" />
+                <Link to="/trips/new" className="btn btn-primary btn-sm">
+                  <Icon name="add" size={16} />
                   New trip
                 </Link>
               </div>
           }
         />
 
-        {/* Filter Bar */}
-        <div className="relative z-30 bg-white/80 dark:bg-navy-800/80 backdrop-blur-sm p-4 rounded-2xl border-2 border-primary-500/10 dark:border-sky/10 mb-6 space-y-4">
-          {/* Search and Sort Row */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate/50 dark:text-warm-gray/50" />
+        {/* Filter bar: one row from `lg`. Below that, everything but the search sits behind Filters. */}
+        <div className="panel-tight relative z-30 mb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 lg:min-w-[16rem]">
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate dark:text-dusk-400" />
               <input
                 type="text"
                 placeholder="Search trips…"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 aria-label="Search trips"
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray placeholder-slate/50 dark:placeholder-warm-gray/50 border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
+                className="input pl-10 text-base lg:text-sm"
               />
             </div>
 
-            {/* Sort Dropdown */}
-            <select
-              value={sortOption}
-              onChange={(e) => handleSortChange(e.target.value as SortOption)}
-              aria-label="Sort trips by"
-              className="px-4 py-2.5 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors cursor-pointer"
+            <div
+              className={`order-last w-full flex-wrap items-center gap-2 lg:order-none lg:flex lg:w-auto ${
+                showAdvancedFilters ? 'flex' : 'hidden'
+              }`}
             >
-              <option value="startDate-desc">Newest first</option>
-              <option value="startDate-asc">Oldest first</option>
-              <option value="title-asc">Title A-Z</option>
-              <option value="title-desc">Title Z-A</option>
-              <option value="status">By status</option>
-            </select>
+              <MultiSelectDropdown
+                options={statusOptions}
+                selected={statusFilter}
+                onChange={handleStatusFilterChange}
+                placeholder="All statuses"
+              />
+              {tripTypeOptions.length > 0 && (
+                <MultiSelectDropdown
+                  options={tripTypeOptions}
+                  selected={tripTypeFilter}
+                  onChange={handleTripTypeFilterChange}
+                  placeholder="All types"
+                />
+              )}
+              <select
+                value={sortOption}
+                onChange={(e) => handleSortChange(e.target.value as SortOption)}
+                aria-label="Sort trips by"
+                className="input w-auto cursor-pointer py-2 text-base lg:text-sm"
+              >
+                <option value="startDate-desc">Newest first</option>
+                <option value="startDate-asc">Oldest first</option>
+                <option value="title-asc">Title A-Z</option>
+                <option value="title-desc">Title Z-A</option>
+                <option value="status">By status</option>
+              </select>
+            </div>
 
-            {/* Advanced Filters Toggle */}
             <button
               type="button"
               onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-              className={`px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 transition-colors ${
+              aria-expanded={showAdvancedFilters}
+              className={`btn-ghost-sm min-h-[42px] ${
                 showAdvancedFilters || hasActiveFilters
-                  ? 'bg-primary-600 dark:bg-sky text-white dark:text-navy-900'
-                  : 'bg-parchment dark:bg-navy-700 text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-600'
+                  ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
+                  : ''
               }`}
             >
-              <FilterIcon className="w-5 h-5" />
+              <FilterIcon className="w-4 h-4" />
               Filters
               {hasActiveFilters && (
-                <span className="w-2 h-2 rounded-full bg-accent-400 dark:bg-gold" />
+                <span className="w-2 h-2 rounded-full bg-primary-600 dark:bg-gold">
+                  <span className="sr-only">(on)</span>
+                </span>
               )}
-            </button>
-          </div>
-
-          {/* Status & Trip Type Filter Dropdowns */}
-          <div className="flex gap-3 flex-wrap">
-            <MultiSelectDropdown
-              options={statusOptions}
-              selected={statusFilter}
-              onChange={handleStatusFilterChange}
-              placeholder="All statuses"
-            />
-            {tripTypeOptions.length > 0 && (
-              <MultiSelectDropdown
-                options={tripTypeOptions}
-                selected={tripTypeFilter}
-                onChange={handleTripTypeFilterChange}
-                placeholder="All types"
-              />
-            )}
-
-            {/* Archived Toggle */}
-            <button
-              type="button"
-              onClick={handleShowArchivedToggle}
-              aria-pressed={showArchived}
-              title={showArchived ? 'Showing archived trips' : 'Show archived trips'}
-              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors ${
-                showArchived
-                  ? 'bg-primary-600 dark:bg-sky text-white dark:text-navy-900'
-                  : 'bg-parchment dark:bg-navy-700 text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-600'
-              }`}
-            >
-              <Icon name="folder" size={16} />
-              Archived
             </button>
           </div>
 
           {/* Advanced Filters Panel */}
           {showAdvancedFilters && (
-            <div className="pt-4 border-t-2 border-primary-500/10 dark:border-sky/10 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="mt-3 pt-3 border-t border-gray-200 dark:border-dusk-700 space-y-4">
+              <div className="flex flex-wrap items-end gap-3">
                 {/* Date Range */}
                 <div>
                   <label htmlFor="startDateFrom" className="block text-sm font-medium text-slate dark:text-warm-gray mb-1.5">
@@ -680,7 +653,7 @@ export default function TripsPage() {
                     id="startDateFrom"
                     value={startDateFrom}
                     onChange={(e) => handleStartDateFromChange(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
+                    className="input w-auto py-2 text-base lg:text-sm"
                   />
                 </div>
                 <div>
@@ -692,16 +665,25 @@ export default function TripsPage() {
                     id="startDateTo"
                     value={startDateTo}
                     onChange={(e) => handleStartDateToChange(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-parchment dark:bg-navy-700 text-charcoal dark:text-warm-gray border-2 border-transparent focus:border-primary-500 dark:focus:border-sky focus:outline-none transition-colors"
+                    className="input w-auto py-2 text-base lg:text-sm"
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={handleShowArchivedToggle}
+                  aria-pressed={showArchived}
+                  className={`chip min-h-[42px] ${showArchived ? 'chip-active' : ''}`}
+                >
+                  <Icon name="folder" size={16} />
+                  Archived trips
+                </button>
               </div>
 
               {/* Tag Filters */}
               {allTags.length > 0 && (
                 <div>
                   <label className="block text-sm font-medium text-slate dark:text-warm-gray mb-2">
-                    Filter by Tags
+                    Tags
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {allTags.map((tag) => (
@@ -732,7 +714,7 @@ export default function TripsPage() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-sm text-primary-600 dark:text-sky hover:text-primary-700 dark:hover:text-sky/80 font-medium flex items-center gap-1"
+                  className="text-sm text-primary-600 dark:text-teal-300 hover:underline font-medium flex items-center gap-1"
                 >
                   <CloseIcon className="w-4 h-4" />
                   Clear all filters
@@ -742,14 +724,28 @@ export default function TripsPage() {
           )}
         </div>
 
-        {/* Results Count */}
-        {!loading && (
-          <div className="mb-4 text-sm text-slate dark:text-warm-gray/70">
-            Showing {filteredTrips.length} of {totalTrips} trips
-            {hasActiveFilters && ' (filtered)'}
-            {totalPages > 1 && ` - Page ${currentPage} of ${totalPages}`}
+        {/* Results count, and the two pages that look across trips */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+          <p className="tabular-nums text-slate dark:text-dusk-400">
+            {!loading && (
+              <>
+                {filteredTrips.length === totalTrips
+                  ? `${totalTrips} ${totalTrips === 1 ? 'trip' : 'trips'}`
+                  : `Showing ${filteredTrips.length} of ${totalTrips} trips`}
+                {hasActiveFilters && ' (filtered)'}
+                {totalPages > 1 && ` · Page ${currentPage} of ${totalPages}`}
+              </>
+            )}
+          </p>
+          <div className="flex items-center gap-1">
+            <Link to="/trip-series" className="btn-link-sm">
+              Trip series
+            </Link>
+            <Link to="/trips/compare" className="btn-link-sm">
+              Compare trips
+            </Link>
           </div>
-        )}
+        </div>
 
         {/* Top Pagination Controls */}
         {renderPaginationControls('top')}

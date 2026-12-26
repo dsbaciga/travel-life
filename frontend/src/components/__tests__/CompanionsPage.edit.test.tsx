@@ -49,7 +49,8 @@ describe('CompanionsPage edit', () => {
   it('opens a prefilled dialog from Edit', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Edit Zed' }));
+    await user.click(await screen.findByRole('button', { name: 'Actions for Zed' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Edit companion');
@@ -63,7 +64,8 @@ describe('CompanionsPage edit', () => {
     vi.mocked(companionService.updateCompanion).mockResolvedValue(companions[0] as never);
     renderPage(client);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit Zed' }));
+    await user.click(await screen.findByRole('button', { name: 'Actions for Zed' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
     await user.click(await screen.findByRole('button', { name: 'Update companion' }));
 
     await waitFor(() =>
@@ -78,7 +80,8 @@ describe('CompanionsPage edit', () => {
     vi.mocked(companionService.deleteCompanion).mockResolvedValue(undefined as never);
     renderPage(client);
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Zed' }));
+    await user.click(await screen.findByRole('button', { name: 'Actions for Zed' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
     await user.click(await screen.findByRole('button', { name: 'Delete companion' }));
 
     await waitFor(() =>

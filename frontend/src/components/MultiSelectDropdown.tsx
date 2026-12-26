@@ -165,10 +165,10 @@ export default function MultiSelectDropdown({
         aria-expanded={isOpen}
         aria-controls={isOpen ? dropdownId : undefined}
         aria-activedescendant={activeDescendant}
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 focus-visible:outline-none ${
+        className={`flex min-h-[42px] items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 focus-visible:outline-none ${
           selected.length > 0
-            ? 'bg-primary-600 dark:bg-sky text-white dark:text-navy-900'
-            : 'bg-parchment dark:bg-navy-700 text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-600'
+            ? 'border-primary-500/50 bg-primary-50 text-primary-700 dark:border-gold/40 dark:bg-gold/15 dark:text-gold'
+            : 'border-primary-500/20 bg-white text-charcoal hover:border-primary-300 dark:border-navy-600 dark:bg-navy-900 dark:text-warm-gray dark:hover:border-dusk-500'
         }`}
       >
         <span className="truncate">{getButtonLabel()}</span>

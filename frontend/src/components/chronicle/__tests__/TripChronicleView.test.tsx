@@ -723,8 +723,8 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     expect(await screen.findByRole('button', { name: 'Add to Feb 28' })).toBeInTheDocument();
     const outline = screen.getByRole('heading', { name: 'Days' }).closest('div')!.parentElement!;
     expect(within(outline).getByText(/^Before the trip · /)).toBeInTheDocument();
-    expect(within(outline).getByText(/^Day 1 · Mar 1/)).toBeInTheDocument();
-    expect(within(outline).getByText(/^Day 3 · Mar 3/)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 1 · Mon, Mar 1$/)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 3 · Wed, Mar 3$/)).toBeInTheDocument();
 
     await user.click(within(outline).getByText(/^Day 2 · /));
     expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
@@ -756,9 +756,11 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     const user = userEvent.setup();
     renderChronicle({ activities });
     await screen.findByRole('button', { name: 'Add to Feb 28' });
-    await user.click(screen.getByRole('radio', { name: '3. Relive' }));
+    await user.click(screen.getByRole('button', { name: 'Trip view: Plan' }));
+    await user.click(screen.getByRole('button', { name: /^Relive/ }));
     expect(search()).toBe('?phase=relive');
-    await user.click(screen.getByRole('radio', { name: '1. Plan' }));
+    await user.click(screen.getByRole('button', { name: 'Trip view: Relive' }));
+    await user.click(screen.getByRole('button', { name: /^Plan/ }));
     expect(search()).toBe('');
   });
 
@@ -1146,7 +1148,13 @@ describe('TripChronicleView unsaved edits in the inline Details panel (narrow la
     ['switching the phone surface', async (user) => user.click(surface('Map'))],
     ['switching to Places', async (user) => user.click(surface('Places'))],
     ['a lens that hides the row', async (user) => user.click(screen.getAllByRole('button', { name: /^Meals/ })[0])],
-    ['switching phase', async (user) => user.click(screen.getByRole('radio', { name: '3. Relive' }))],
+    [
+      'switching phase',
+      async (user) => {
+        await user.click(screen.getByRole('button', { name: 'Trip view: Plan' }));
+        await user.click(screen.getByRole('button', { name: /^Relive/ }));
+      },
+    ],
     ['turning on Select', async (user) => user.click(screen.getByRole('button', { name: 'Select' }))],
     ['Escape', async (user) => user.keyboard('{Escape}')],
   ];
@@ -1375,16 +1383,19 @@ describe('TripChronicleView browse views', () => {
     expect(await screen.findByText('Photos workspace')).toBeInTheDocument();
   });
 
-  it('CHV-010: the view switch sits in the toolbar, before the phase control, not in the day list aside', () => {
+  it('CHV-010: the view switch sits in the toolbar, before the phase menu, not in the day list aside', () => {
     renderChronicle();
     const aside = screen.getByRole('complementary', { name: 'Days and trip essentials' });
     expect(within(aside).queryByRole('radiogroup', { name: 'Browse the trip by' })).not.toBeInTheDocument();
     const toolbar = browse().parentElement!.parentElement!;
-    expect(within(toolbar).getByRole('radiogroup', { name: 'Trip lifecycle phase' })).toBeInTheDocument();
-    expect(
-      browse().compareDocumentPosition(within(toolbar).getByRole('radiogroup', { name: 'Trip lifecycle phase' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    const phaseMenu = within(toolbar).getByRole('button', { name: 'Trip view: Plan' });
+    expect(browse().compareDocumentPosition(phaseMenu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('CHV-012: views that look the same in every phase have no phase menu', async () => {
+    renderChronicle({ url: '/trips/10?view=budget' });
+    expect(await screen.findByText('Budget workspace')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Trip view:/ })).not.toBeInTheDocument();
   });
 
   it('CHV-011: Days and Places keep the day list; Add to Day shows on both', async () => {

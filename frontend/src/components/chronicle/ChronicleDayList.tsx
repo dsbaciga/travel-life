@@ -19,6 +19,9 @@ export interface ChronicleDayListProps {
   dropTargetEnabled?: boolean;
 }
 
+/** The weekday helps more than the year here: the header right above has the trip's full dates. */
+const DAY_DATE_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+
 function DayListRow({
   day,
   active,
@@ -61,7 +64,7 @@ function DayListRow({
       >
         <div className="flex w-full items-center justify-between gap-2">
           <span className="truncate">
-            {label} · {formatDateOnly(day)}
+            {label} · {formatDateOnly(day, DAY_DATE_FORMAT)}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {summary?.weatherIcon && (

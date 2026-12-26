@@ -387,10 +387,8 @@ variant, as in `PageHeader` (`btn btn-primary`).
 </div>
 ```
 
-- Light: `bg-white/80` with backdrop blur, `rounded-2xl`, `p-6`, `border-2 border-primary-500/10`
-- Dark: gradient background with `border-gold/20`
-- Hover: `shadow-xl` + border change (`border-accent-400/30` light, `border-gold/40` dark)
-- Dark hover: gold glow
+- `rounded-2xl`, `p-6`, a 1px neutral border (`border-gray-200`, `border-dusk-700` in dark) and a soft shadow
+- No hover effect: a card that reacts to the pointer reads as clickable. Use `.card-interactive` for one that is
 
 **Interactive Card** (`.card-interactive`):
 
@@ -401,7 +399,7 @@ variant, as in `PageHeader` (`btn btn-primary`).
 ```
 
 - Same as `.card` with `cursor-pointer`
-- Hover: `-translate-y-1` lift effect, `active:translate-y-0`
+- Hover: a deeper shadow, a gold border and a `-translate-y-1` lift effect, `active:translate-y-0`
 
 ### Modals
 
@@ -695,15 +693,19 @@ instead: gold text on a gold wash, `.chip-active`, a gold border.
 - `variant="tabs"` is a tablist that switches panels. Give each panel
   `id={segmentedPanelId(idBase, value)}`, `role="tabpanel"` and
   `aria-labelledby={segmentedTabId(idBase, value)}` (helpers in `components/ui/segmentedIds.ts`).
-- Arrow keys, Home and End move between segments. The active segment is tinted, never solid.
+- `look="underline"` drops the box and underlines the active segment. It is for a page's main view
+  switch, so that it does not read as one more setting beside the boxed controls.
+- Arrow keys, Home and End move between segments. The active segment is tinted or underlined, never solid.
 
-The trip page's view switch (Days, Places, Photos, Budget, Essentials) is a `toggle` in the toolbar; the side panel's tabs are the `tabs` variant ([Tabs](#tabs)).
+The trip page's view switch (Days, Places, Photos, Budget, Essentials) is a `toggle` in the toolbar (`look="underline"` from `lg`); the side panel's tabs are the `tabs` variant ([Tabs](#tabs)).
 
 **Where it applies.** Workspace density now also covers the Library pages and Settings, not only the
 trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes and the shared pieces below.
 
 #### Shared building blocks
 
+- `ActionsMenu` (`components/ui/ActionsMenu.tsx`) is the "⋮" menu for one record. A card shows at most one
+  visible action; Edit, Delete and the rest go in this menu (`TripCard`, `CompanionsPage`).
 - `PageHeader` (`components/PageHeader.tsx`) takes `size="compact"` to render its `action` and
   `secondaryActions` as `btn-sm` buttons with 16px icons. The title is the same size either way. Its back link
   matches `LibraryBackLink`.
@@ -715,7 +717,11 @@ trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes
   primary (gold in dark mode), matching the old hand-built switches.
 - `SettingsPanel` (`components/settings/SettingsPanel.tsx`) is a `.panel` section labelled by its
   heading (`title`, optional `description`, `headingLevel` 2 or 3). `status` (`{ label, tone: 'on' | 'off' | 'warning' }`)
-  renders a small non-interactive pill and `actions` sits beside it.
+  renders a small non-interactive pill and `actions` sits beside it. `split` puts the title and
+  description in a left column and the controls in a right one from `lg` (the Account tab). A panel's
+  own save button is `.btn-secondary .btn-sm`: with one per panel, none of them is the primary action.
+  Choices (selects, toggles, tag pickers, ordered lists) have no save button: they save on change through
+  `useAutoSavedSetting`. Keep a button for typed text (name, password, API keys).
   Pass `collapsible` (or wrap a list of panels in `SettingsPanelCollapsibleContext`, as the
   Integrations tab does) to draw it as a row that opens on click: title and status stay visible, the
   description and body show when open. The body stays mounted while closed.
@@ -990,7 +996,8 @@ collection-style page goes under Library.
   waiting for review.
 - When you add a page under Library, add it in three places: the `children`
   of the Library entry in `Navbar.tsx`, `LIBRARY_PATHS` in
-  `MobileBottomNav.tsx`, and `ENTRIES` in `pages/LibraryPage.tsx`.
+  `MobileBottomNav.tsx`, and `SECTIONS` in `pages/LibraryPage.tsx` (with a `count` or `detail` if
+  `/api/library/summary` has one for it).
 
 ### Logo
 

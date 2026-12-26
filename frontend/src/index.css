@@ -131,17 +131,11 @@
     box-shadow: 0 0 15px rgba(251, 191, 36, 0.15), 0 0 0 4px rgba(251, 191, 36, 0.1);
   }
 
-  /* Pointer cursor on date/time picker icons; invert only in dark mode so icons stay visible on dark backgrounds */
+  /* Pointer cursor on date/time picker icons. No dark-mode filter: `color-scheme: dark` (themeStore) already
+     draws them light, and inverting that made them black on black. */
   input[type="date"]::-webkit-calendar-picker-indicator,
   input[type="datetime-local"]::-webkit-calendar-picker-indicator,
   input[type="time"]::-webkit-calendar-picker-indicator {
-    cursor: pointer;
-  }
-
-  .dark input[type="date"]::-webkit-calendar-picker-indicator,
-  .dark input[type="datetime-local"]::-webkit-calendar-picker-indicator,
-  .dark input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(1) brightness(100);
     cursor: pointer;
   }
 
@@ -174,32 +168,24 @@
            focus:top-4;
   }
 
+  /* Hairline, soft shadow. A card only reacts to the pointer when it is itself
+     clickable (.card-interactive), so a hover always means "you can press this". */
   .card {
-    @apply bg-white/80 backdrop-blur-sm
-           rounded-2xl shadow-lg p-6
-           border-2 border-primary-500/10
-           transition-all duration-300
-           hover:shadow-xl hover:border-accent-400/30;
-  }
-
-  /* Dark mode card with gradient background and gold accents */
-  .dark .card {
-    @apply border-gold/20;
-    background: linear-gradient(135deg, theme('colors.navy.800 / 90%') 0%, theme('colors.navy.800 / 70%') 100%);
-  }
-
-  .dark .card:hover {
-    @apply border-gold/40;
-    box-shadow: 0 0 25px rgba(251, 191, 36, 0.1), 0 20px 40px -15px rgba(0, 0, 0, 0.3);
+    @apply bg-white
+           rounded-2xl shadow-sm p-6
+           border border-gray-200 dark:border-dusk-700
+           dark:bg-navy-800
+           transition-all duration-300;
   }
 
   /* Interactive card with lift effect */
   .card-interactive {
     @apply card cursor-pointer
-           hover:-translate-y-1 active:translate-y-0;
+           hover:-translate-y-1 active:translate-y-0
+           hover:shadow-xl hover:border-primary-300 dark:hover:border-gold/40;
   }
 
-  /* Enhanced glow on interactive cards in dark mode */
+  /* Gold glow on interactive cards in dark mode */
   .dark .card-interactive:hover {
     box-shadow: 0 0 30px rgba(251, 191, 36, 0.15), 0 25px 50px -15px rgba(0, 0, 0, 0.3);
   }
@@ -1197,4 +1183,22 @@ html.offline-banner-top main {
     @apply border-primary-500/50 bg-primary-50 text-primary-700 hover:border-primary-500/50 hover:text-primary-700
            dark:border-gold/40 dark:bg-gold/15 dark:text-gold dark:hover:border-gold/40 dark:hover:text-gold;
   }
+}
+
+/* Marker clusters in the brand gold, to match the pins (utils/mapUtils.ts). The plugin's own
+   green, yellow and orange say "how many", which the number already does. The doubled class
+   outranks the plugin's stylesheet, which loads later with the map chunk. */
+.marker-cluster.marker-cluster-small,
+.marker-cluster.marker-cluster-medium,
+.marker-cluster.marker-cluster-large {
+  background-color: rgba(217, 119, 6, 0.35);
+}
+
+.marker-cluster.marker-cluster-small div,
+.marker-cluster.marker-cluster-medium div,
+.marker-cluster.marker-cluster-large div {
+  background-color: #fbbf24;
+  color: #151820;
+  font-family: Manrope, sans-serif;
+  font-weight: 700;
 }

@@ -231,53 +231,54 @@ export default function SavedLinksInboxPage() {
       <ImportsInProgressPanel />
       <PendingImportsPanel />
 
-      {/* Quick add */}
-      <div className="card mb-8 space-y-4">
-        <div>
-          <label className="label label-required" htmlFor="inbox-url">
-            URL
-          </label>
-          <input
-            id="inbox-url"
-            type="url"
-            className="input"
-            placeholder="https://example.com/somewhere-worth-remembering"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !saving) handleAdd();
-            }}
-          />
-          <p className="mt-1 text-xs text-slate dark:text-dusk-400">
-            Tracking parameters (utm_*, fbclid, and similar) are stripped
-            automatically.
-          </p>
-        </div>
-
-        <div>
-          <label className="label" htmlFor="inbox-notes">
-            Notes
-          </label>
-          <input
-            id="inbox-notes"
-            type="text"
-            className="input"
-            placeholder="Optional"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
-
-        <div className="flex justify-end">
+      {/* Quick add: one row from `md`, since it is one short task */}
+      <div className="panel mb-6">
+        <div className="grid items-end gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
+          <div>
+            <label className="label label-required" htmlFor="inbox-url">
+              Link
+            </label>
+            <input
+              id="inbox-url"
+              type="url"
+              className="input"
+              placeholder="https://example.com/somewhere-worth-remembering"
+              aria-describedby="inbox-url-help"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !saving) handleAdd();
+              }}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="inbox-notes">
+              Notes
+            </label>
+            <input
+              id="inbox-notes"
+              type="text"
+              className="input"
+              placeholder="Optional"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !saving) handleAdd();
+              }}
+            />
+          </div>
           <button
             type="button"
-            className="btn-primary"
+            className="btn-secondary !py-2.5"
             onClick={handleAdd}
             disabled={saving}
           >
             {saving ? "Saving…" : "Save link"}
           </button>
         </div>
+        <p id="inbox-url-help" className="mt-2 text-xs text-slate dark:text-dusk-400">
+          Tracking codes in the address are removed for you.
+        </p>
       </div>
 
       {isLoading ? (
@@ -285,14 +286,14 @@ export default function SavedLinksInboxPage() {
       ) : !links || links.length === 0 ? (
         <InboxEmptyGuide onAdd={() => openAddAnything()} />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Inbox-wide actions. "Delete All Unassigned" stands apart from the
               selection flow: it clears the whole inbox, not just what's shown. */}
           <div className="flex items-center justify-end gap-2">
             {!bulkSelection.selectionMode && (
               <button
                 type="button"
-                className="btn btn-secondary text-sm whitespace-nowrap"
+                className="btn-ghost-sm"
                 onClick={bulkSelection.enterSelectionMode}
               >
                 Select
@@ -300,7 +301,7 @@ export default function SavedLinksInboxPage() {
             )}
             <button
               type="button"
-              className="btn btn-danger text-sm whitespace-nowrap"
+              className="btn-link-danger-sm"
               onClick={handleDeleteAllUnassigned}
               disabled={isBulkDeleting}
             >
@@ -309,7 +310,7 @@ export default function SavedLinksInboxPage() {
           </div>
 
           {links.map((link, index) => (
-            <div key={link.id} className="card flex gap-4 min-w-0">
+            <div key={link.id} className="panel flex gap-4 min-w-0">
               {bulkSelection.selectionMode && (
                 <input
                   type="checkbox"
@@ -341,34 +342,37 @@ export default function SavedLinksInboxPage() {
                 />
               )}
 
-              <div className="min-w-0 flex-1">
-                <a
-                  href={safeHref(link.url)}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  className="font-medium text-charcoal dark:text-dusk-100 hover:text-primary-600 dark:hover:text-gold line-clamp-2 break-words [overflow-wrap:anywhere]"
-                >
-                  {savedLinkDisplayTitle(link)}
-                </a>
+              <div className="min-w-0 flex-1 lg:flex lg:items-center lg:justify-between lg:gap-6">
+                <div className="min-w-0">
+                  <a
+                    href={safeHref(link.url)}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="font-medium text-charcoal dark:text-dusk-100 hover:text-primary-600 dark:hover:text-gold line-clamp-2 break-words [overflow-wrap:anywhere]"
+                  >
+                    {savedLinkDisplayTitle(link)}
+                  </a>
 
-                <p className="text-xs text-slate dark:text-dusk-400 mt-0.5 break-words [overflow-wrap:anywhere]">
-                  {savedLinkHostname(link)}
-                  {link.source === "EMAIL" && " · from email"}
-                </p>
-
-                {link.description && (
-                  <p className="text-sm text-slate dark:text-dusk-400 mt-2 line-clamp-2 break-words [overflow-wrap:anywhere]">
-                    {link.description}
+                  <p className="text-xs text-slate dark:text-dusk-400 mt-0.5 break-words [overflow-wrap:anywhere]">
+                    {savedLinkHostname(link)}
+                    {link.source === "EMAIL" && " · from email"}
                   </p>
-                )}
 
-                {link.notes && (
-                  <p className="text-sm text-charcoal dark:text-dusk-300 mt-2 italic line-clamp-2 break-words [overflow-wrap:anywhere]">
-                    {link.notes}
-                  </p>
-                )}
+                  {link.description && (
+                    <p className="text-sm text-slate dark:text-dusk-400 mt-2 line-clamp-2 break-words [overflow-wrap:anywhere]">
+                      {link.description}
+                    </p>
+                  )}
 
-                <div className="flex items-center gap-3 mt-3 flex-wrap">
+                  {link.notes && (
+                    <p className="text-sm text-charcoal dark:text-dusk-300 mt-2 italic line-clamp-2 break-words [overflow-wrap:anywhere]">
+                      {link.notes}
+                    </p>
+                  )}
+
+                </div>
+
+                <div className="flex items-center gap-3 mt-3 flex-wrap lg:mt-0 lg:flex-shrink-0 lg:flex-nowrap">
                   <select
                     className="input py-1.5 text-base lg:text-sm max-w-[16rem]"
                     value=""

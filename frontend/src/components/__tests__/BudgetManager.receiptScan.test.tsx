@@ -150,7 +150,7 @@ describe('Upload receipt on the Budget tab', () => {
     await waitFor(() => expect(screen.queryByLabelText(/Description/)).not.toBeInTheDocument());
 
     createExpense.mockResolvedValue({ id: 2 });
-    await userEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Add expense' })[0]);
     expect(screen.queryByAltText('Receipt thumbnail')).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Description/), 'Two');
     await userEvent.type(screen.getByLabelText(/Amount/, { selector: '#expense-amount' }), '2');
@@ -237,7 +237,7 @@ describe('Upload receipt on the Budget tab', () => {
     await waitFor(() => expect(scanReceipt).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Upload receipt' })).toBeEnabled());
     expect(screen.queryByLabelText(/Description/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Add expense' })[0]);
     expect(screen.getByLabelText(/Description/)).toHaveValue('');
   });
 
