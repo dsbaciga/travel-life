@@ -108,6 +108,7 @@ import { useAddAnythingStore } from '../../store/addAnythingStore';
 import { useDayDraftStore, useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
+import ChroniclePhaseMenu from './ChroniclePhaseMenu';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
 import ChronicleRainNotice from './ChronicleRainNotice';
@@ -177,12 +178,6 @@ type BrowseView = 'days' | ChronicleView;
 /** An option of the phone's switch: a browse view or one of the phone-only surfaces. */
 type PhoneOption = BrowseView | Exclude<MobileSurface, 'stream'>;
 type MapScope = 'day' | 'trip' | 'photos';
-
-const PHASE_OPTIONS: Array<{ value: TripPhase; label: string }> = [
-  { value: 'plan', label: '1. Plan' },
-  { value: 'go', label: '2. Go' },
-  { value: 'relive', label: '3. Relive' },
-];
 
 const CONTEXT_TABS: Array<{ value: ContextTab; label: string }> = [
   { value: 'map', label: 'Map' },
@@ -465,7 +460,7 @@ export default function TripChronicleView({
       ),
     [setSearchParams]
   );
-  const { phase, setPhase } = useTripPhase(trip, {
+  const { phase, defaultPhase, setPhase } = useTripPhase(trip, {
     value: urlState.phase,
     onChange: (next, defaultPhase) => updateUrl({ phase: next === defaultPhase ? null : next }),
   });
@@ -2535,8 +2530,13 @@ export default function TripChronicleView({
         />
       </div>
 
-      {/* Toolbar: the page's view switch (desktop), phase, Day / Board / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
-      <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3 lg:!mt-0">
+      {/* Toolbar: the page's view switch (desktop), Day / Board / Whole trip, then the phase menu and the actions. "Add to Day N" is the one solid-gold control. */}
+      <div
+        className={`panel-tight flex-wrap items-center gap-x-1.5 gap-y-2 max-sm:!p-1.5 sm:gap-x-3 lg:!mt-0 lg:flex ${
+          // On a phone only Print would be left in it, and Print is about the days.
+          isFullWidthView ? 'hidden' : 'flex'
+        }`}
+      >
         {/* A phone has its own switch above, with the phase panel and the map in it */}
         <div className="hidden lg:block">
           <SegmentedControl
@@ -2547,12 +2547,6 @@ export default function TripChronicleView({
             options={browseOptions}
           />
         </div>
-        <SegmentedControl
-          ariaLabel="Trip lifecycle phase"
-          options={PHASE_OPTIONS}
-          value={phase}
-          onChange={handleChangePhase}
-        />
         {isDaysView && (
           <div className="hidden lg:block">
             <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} showBoard />
@@ -2564,7 +2558,11 @@ export default function TripChronicleView({
           </div>
         )}
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* The phase follows the trip's dates; this overrides it. Photos, Budget and Essentials look the same in every phase. */}
+          {!isFullWidthView && (
+            <ChroniclePhaseMenu phase={phase} defaultPhase={defaultPhase} onChange={handleChangePhase} />
+          )}
           {isDaysView && phase === 'plan' && shownMode === 'day' && visibleBlocks.length > 0 && (
             <button
               type="button"
@@ -2662,7 +2660,9 @@ export default function TripChronicleView({
 
       {/* Phone: the day stepper and Add stay under the app header while the day scrolls */}
       <div
-        className={`sticky z-20 -mx-1 flex items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP}`}
+        className={`sticky z-20 -mx-1 items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP} ${
+          isFullWidthView ? 'hidden' : 'flex'
+        }`}
       >
         {days.length > 0 && isDaysView && shownMode === 'day' && (
           <div className="panel-tight flex min-w-0 flex-1 items-center justify-between gap-1 !p-1.5">

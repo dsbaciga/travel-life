@@ -197,16 +197,17 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
   return (
     <div className="space-y-6">
       <ConfirmDialogComponent />
-      <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:items-center">
-        <h2 className="font-display text-xl sm:text-2xl font-bold text-charcoal dark:text-warm-gray">
-          Travel companions
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
+          Companions
         </h2>
         <button
           onClick={openCreateForm}
-          className="btn btn-primary text-sm sm:text-base whitespace-nowrap"
+          type="button"
+          className="btn btn-secondary btn-sm whitespace-nowrap"
         >
-          <span className="sm:hidden">+ Add</span>
-          <span className="hidden sm:inline">+ Add companion</span>
+          <Icon name="add" size={16} />
+          Add companion
         </button>
       </div>
 
@@ -331,7 +332,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
 
       {/* Trip Companions */}
       <div>
-        <h3 className="font-display text-lg font-semibold mb-3 text-charcoal dark:text-warm-gray">Companions on this trip</h3>
+        <h3 className="mb-3 text-sm font-semibold text-slate dark:text-dusk-300">Companions on this trip</h3>
         {manager.items.length === 0 ? (
           <EmptyState.Compact
             icon="users"
@@ -438,7 +439,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
       {/* Search and Add Existing Companions */}
       {availableCompanions.length > 0 && (
         <div>
-          <h3 className="font-display text-lg font-semibold mb-3 text-charcoal dark:text-warm-gray">Add existing companions</h3>
+          <h3 className="mb-3 text-sm font-semibold text-slate dark:text-dusk-300">Add existing companions</h3>
 
           {/* Search Input */}
           <div className="mb-3">

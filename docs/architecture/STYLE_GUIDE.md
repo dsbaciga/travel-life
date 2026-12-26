@@ -704,6 +704,8 @@ trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes
 
 #### Shared building blocks
 
+- `ActionsMenu` (`components/ui/ActionsMenu.tsx`) is the "⋮" menu for one record. A card shows at most one
+  visible action; Edit, Delete and the rest go in this menu (`TripCard`, `CompanionsPage`).
 - `PageHeader` (`components/PageHeader.tsx`) takes `size="compact"` to render its `action` and
   `secondaryActions` as `btn-sm` buttons with 16px icons. The title is the same size either way. Its back link
   matches `LibraryBackLink`.
@@ -718,6 +720,8 @@ trip workspace. Those pages use the same `.panel`, `.btn-sm` and `.chip` classes
   renders a small non-interactive pill and `actions` sits beside it. `split` puts the title and
   description in a left column and the controls in a right one from `lg` (the Account tab). A panel's
   own save button is `.btn-secondary .btn-sm`: with one per panel, none of them is the primary action.
+  Choices (selects, toggles, tag pickers, ordered lists) have no save button: they save on change through
+  `useAutoSavedSetting`. Keep a button for typed text (name, password, API keys).
   Pass `collapsible` (or wrap a list of panels in `SettingsPanelCollapsibleContext`, as the
   Integrations tab does) to draw it as a row that opens on click: title and status stay visible, the
   description and body show when open. The body stays mounted while closed.
@@ -992,7 +996,8 @@ collection-style page goes under Library.
   waiting for review.
 - When you add a page under Library, add it in three places: the `children`
   of the Library entry in `Navbar.tsx`, `LIBRARY_PATHS` in
-  `MobileBottomNav.tsx`, and `ENTRIES` in `pages/LibraryPage.tsx`.
+  `MobileBottomNav.tsx`, and `SECTIONS` in `pages/LibraryPage.tsx` (with a `count` or `detail` if
+  `/api/library/summary` has one for it).
 
 ### Logo
 

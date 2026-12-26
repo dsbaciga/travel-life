@@ -221,12 +221,12 @@ export default function SavedLinksManager({
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-display font-semibold text-charcoal dark:text-dusk-100">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
             Links
           </h2>
           <p className="text-sm text-slate dark:text-dusk-400">
-            Reference pages for this trip — attach them to activities, stays,
-            or anywhere else.
+            Reference pages for this trip. Attach them to activities, stays, or
+            anywhere else.
           </p>
         </div>
         {!isAdding && (
@@ -234,19 +234,22 @@ export default function SavedLinksManager({
             {!!links?.length && !bulkSelection.selectionMode && (
               <button
                 type="button"
-                className="btn btn-secondary text-sm whitespace-nowrap"
+                className="btn-ghost-sm whitespace-nowrap"
                 onClick={bulkSelection.enterSelectionMode}
               >
                 Select
               </button>
             )}
-            <button
-              type="button"
-              className="btn-primary whitespace-nowrap"
-              onClick={() => setIsAdding(true)}
-            >
-              Add link
-            </button>
+            {/* An empty list has its own Add link button. */}
+            {!!links?.length && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm whitespace-nowrap"
+                onClick={() => setIsAdding(true)}
+              >
+                Add link
+              </button>
+            )}
           </div>
         )}
       </div>

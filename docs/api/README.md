@@ -505,6 +505,12 @@ The token is managed by the signed-in user through `GET/POST/DELETE /api/users/m
 | GET | `/on-this-day` | Get memories (trips, photos, journal entries) from this month/day in prior years. Optional `month`/`day` query params override today's date | Yes |
 | GET | `/year-in-review/:year` | Get aggregated travel statistics and highlights for a calendar year (empty aggregates for years with no data) | Yes |
 
+### Library (`/api/library`)
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/summary` | Counts for each Library page, the next trip, and the newest photos and places. Each count follows the rule of the page it links to | Yes |
+
 ### Public Sharing (`/api/public`)
 
 The only unauthenticated data-serving surface in the app. Access control is the unguessable 64-hex-char

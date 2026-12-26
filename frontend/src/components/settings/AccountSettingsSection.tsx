@@ -1,5 +1,5 @@
 import { useState, useId, Suspense, lazy } from "react";
-import { timezoneOptionsFor } from "../../utils/timezone";
+import { getBrowserTimezone, timezoneOptionsFor } from "../../utils/timezone";
 import toast from "react-hot-toast";
 import userService from "../../services/user.service";
 import { useUpdateUser } from "../../store/authStore";
@@ -12,19 +12,18 @@ import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
 import { getApiErrorMessage } from "../../lib/errors";
 import Switch from "../ui/Switch";
 import SettingsPanel from "./SettingsPanel";
+import type { AutoSavedSetting } from "../../hooks/useAutoSavedSetting";
 
 const TravelPartnerSettings = lazy(() => import("../TravelPartnerSettings"));
 
 interface AccountSettingsSectionProps {
   username: string;
   onUsernameChange: (username: string) => void;
-  timezone: string;
-  onTimezoneChange: (timezone: string) => void;
-  onSaveSettings: () => Promise<void>;
-  baseCurrency: string;
-  onBaseCurrencyChange: (currency: string) => void;
-  dietaryPreferences: string[];
-  onDietaryPreferencesChange: (prefs: string[]) => void;
+  /** "" until the user picks one. */
+  timezone: AutoSavedSetting<string>;
+  /** "" for no home currency. */
+  baseCurrency: AutoSavedSetting<string>;
+  dietaryPreferences: AutoSavedSetting<string[]>;
   useCustomMapStyle: boolean;
   onCustomMapStyleChange: (val: boolean) => void;
 }
@@ -33,12 +32,8 @@ export default function AccountSettingsSection({
   username,
   onUsernameChange,
   timezone,
-  onTimezoneChange,
-  onSaveSettings,
   baseCurrency,
-  onBaseCurrencyChange,
   dietaryPreferences,
-  onDietaryPreferencesChange,
   useCustomMapStyle,
   onCustomMapStyleChange,
 }: AccountSettingsSectionProps) {
@@ -50,7 +45,6 @@ export default function AccountSettingsSection({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [savingBaseCurrency, setSavingBaseCurrency] = useState(false);
 
   const timezoneSelectId = useId();
   const baseCurrencySelectId = useId();
@@ -103,35 +97,6 @@ export default function AccountSettingsSection({
       setConfirmPassword("");
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, "Couldn't update password. Try again."));
-    }
-  };
-
-  const handleSaveDietaryPreferences = async () => {
-    try {
-      await userService.updateSettings({
-        dietaryPreferences,
-      });
-      toast.success("Dietary preferences saved");
-    } catch {
-      toast.error("Couldn't save dietary preferences. Try again.");
-    }
-  };
-
-  const handleSaveBaseCurrency = async () => {
-    setSavingBaseCurrency(true);
-    try {
-      // Null (not "") clears the setting on the backend.
-      await userService.updateSettings({ baseCurrency: baseCurrency || null });
-      updateUser({ baseCurrency: baseCurrency || null });
-      toast.success(
-        baseCurrency
-          ? `Home currency set to ${baseCurrency}`
-          : "Home currency cleared"
-      );
-    } catch {
-      toast.error("Couldn't save home currency. Try again.");
-    } finally {
-      setSavingBaseCurrency(false);
     }
   };
 
@@ -262,25 +227,21 @@ export default function AccountSettingsSection({
         </label>
         <select
           id={timezoneSelectId}
-          value={timezone}
-          onChange={(e) => onTimezoneChange(e.target.value)}
+          value={timezone.value}
+          onChange={(e) => timezone.change(() => e.target.value)}
           className="input w-full max-w-md"
         >
-          {timezoneOptionsFor(timezone).map((o) => (
+          {!timezone.value && (
+            <option value="" disabled>
+              {`Not chosen yet (using ${getBrowserTimezone()})`}
+            </option>
+          )}
+          {timezoneOptionsFor(timezone.value || getBrowserTimezone()).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
-        <div className="mt-4">
-          <button
-            onClick={onSaveSettings}
-            type="button"
-            className="btn btn-secondary btn-sm"
-          >
-            Save timezone
-          </button>
-        </div>
       </SettingsPanel>
 
       <UnitsSetting />
@@ -296,8 +257,8 @@ export default function AccountSettingsSection({
         </label>
         <select
           id={baseCurrencySelectId}
-          value={baseCurrency}
-          onChange={(e) => onBaseCurrencyChange(e.target.value)}
+          value={baseCurrency.value}
+          onChange={(e) => baseCurrency.change(() => e.target.value)}
           className="input w-full max-w-md"
         >
           <option value="">No home currency (use each trip&apos;s)</option>
@@ -307,16 +268,6 @@ export default function AccountSettingsSection({
             </option>
           ))}
         </select>
-        <div className="mt-4">
-          <button
-            onClick={handleSaveBaseCurrency}
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={savingBaseCurrency}
-          >
-            {savingBaseCurrency ? "Saving…" : "Save home currency"}
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Dietary Preferences */}
@@ -326,21 +277,12 @@ export default function AccountSettingsSection({
         description="Select your dietary needs. Activities matching these preferences will be highlighted when browsing dining options."
       >
         <DietaryTagSelector
-          selectedTags={dietaryPreferences}
-          onChange={onDietaryPreferencesChange}
+          selectedTags={dietaryPreferences.value}
+          onChange={(next) => dietaryPreferences.change(() => next)}
           showSelectAll={false}
           compact
           className="max-sm:[&_span.truncate]:whitespace-normal max-sm:[&_span.truncate]:break-words max-sm:[&_span.truncate]:min-w-0"
         />
-        <div className="mt-4">
-          <button
-            onClick={handleSaveDietaryPreferences}
-            type="button"
-            className="btn btn-secondary btn-sm"
-          >
-            Save dietary preferences
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Travel Partner */}

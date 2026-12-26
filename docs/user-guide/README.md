@@ -357,7 +357,7 @@ Organize trips with tags:
 
 Track who you travel with:
 1. Open **Library > Companions**
-2. Add companions (family, friends, etc.)
+2. Add companions (family, friends, etc.). Click a card to open that person's page; the menu in its corner has their trips, Edit and Delete
 3. Assign companions to trips (a trip's **Companions** section, under **Essentials**, lists who is on it)
 
 ---
@@ -416,7 +416,8 @@ capture sheet for adding photos, a place, a journal entry, a stay or transport.
 
 **Library** collects everything that spans trips: albums, Places Visited, the Food Log
 ("Best Meals"), checklists, travel stats, the trip calendar, Year in Review, trip series
-and companions. On desktop it is a dropdown; on a phone it opens a hub page.
+and companions. On desktop it is a dropdown; on a phone it opens a hub page. The hub page starts with
+your newest photos and, on wider screens, the latest places from your completed trips. Each card shows how much is in it.
 
 ---
 
@@ -434,9 +435,10 @@ version of Travel Life (one with `?tab=` in it) opens the matching part of the t
 The header is compact: title, status and dates, a **Trip details** button that shows the description,
 tags, checklists and jet lag calculator, and a **More trip actions** menu.
 
-- **Phases.** **1. Plan**, **2. Go** and **3. Relive** change what the side panel offers: items to
-  place on a day, a pocket reference for the road, and trip memories. The phase follows the trip's
-  dates unless you pick one.
+- **Plan, Go and Relive.** These change what the panel beside the days offers: items to place on a day, a pocket
+  reference for the road, and trip memories. The right one is picked from the trip's dates. To look at another,
+  open the small menu that shows the current one (**Plan**, **Go** or **Relive**). It is highlighted while you
+  are off the automatic one; choose the option marked **From the trip's dates** to go back.
 - **Days and Places.** The day list sits beside the day's items. Photos, Budget and Essentials have no day list. Each row shows the time, an icon for
   what it is, the title and small facts such as the place, rating or confirmation number. Items with
   no time of day are grouped under **Also today**. Days are numbered from the trip's first day; a day
@@ -462,7 +464,7 @@ copy it, bookmark it, or come back to it with the browser's back button.
 | Places | Places grouped by city, with the items at each |
 | Photos | The photo workspace: gallery, by day, map, highlights and albums |
 | Budget | The budget, expenses and settle-up |
-| Essentials | Checklists, deadlines, links, companions, the emergency card and local norms, with a jump list |
+| Essentials | Checklists, deadlines, links, companions, the emergency card and local norms, one tab each |
 
 **No day yet** lists the items that have no day: activities and custom items with no start, transport
 with no start time, meals and expenses with no date, and journal entries not tied to a day. It sits in
@@ -595,11 +597,11 @@ documents), **Integrations**, **Invites** and **Backup**.
 ### Account
 
 Name, password, timezone, home currency (what trip totals are shown in), dietary preferences and appearance (light or
-dark).
+dark). Choices save as soon as you make them. Your name and password have their own buttons.
 
 ### Tags & Categories
 
-Tags, custom place categories (with icons and colors) and activity categories.
+Tags, custom place categories (with icons and colors) and activity categories. Changes save as you make them.
 
 ### Integrations
 
