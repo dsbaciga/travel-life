@@ -2486,13 +2486,62 @@ export default function TripChronicleView({
 
   return (
     <div className="space-y-4">
+      {/* Phone: the page's view switch comes first, as it does on desktop */}
+      <div className="lg:hidden">
+        {/* Seven options do not fit across 375px, so this control scrolls sideways (see SegmentedControl) */}
+        <SegmentedControl
+          ariaLabel="Show on this screen"
+          size="sm"
+          fullWidth
+          scrollable
+          value={(isDaysView ? (mobileSurface === 'stream' ? 'days' : mobileSurface) : activeView) as PhoneOption}
+          onChange={(option) => {
+            if (option === 'days' || option === 'places' || option === 'photos' || option === 'budget' || option === 'essentials') {
+              if (option === activeView && (option !== 'days' || mobileSurface === 'stream')) return;
+              if (option === 'days') {
+                void guardDetailsEdits(
+                  () => {
+                    openView('days');
+                    setMobileSurface('stream');
+                  },
+                  { closeInline: true, sidePanel: true }
+                );
+              } else {
+                handleChangeBrowse(option);
+              }
+              return;
+            }
+            // The phase panel and the map are surfaces of the Days view.
+            if (option === mobileSurface && isDaysView) return;
+            void guardDetailsEdits(
+              () => {
+                openView('days');
+                setMobileSurface(option);
+              },
+              { closeInline: true, sidePanel: true }
+            );
+          }}
+          options={
+            [
+              { value: 'days', label: 'Days' },
+              { value: 'places', label: 'Places' },
+              { value: 'photos', label: 'Photos' },
+              { value: 'budget', label: 'Budget' },
+              { value: 'essentials', label: 'Essentials' },
+              { value: 'phase', label: phaseSurfaceLabel },
+              { value: 'map', label: 'Map' },
+            ] as Array<{ value: PhoneOption; label: string }>
+          }
+        />
+      </div>
+
       {/* Toolbar: the page's view switch (desktop), phase, Day / Board / Whole trip, then the actions. "Add to Day N" is the one solid-gold control. */}
-      <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3">
-        {/* A phone has its own switch below, with the phase panel and the map in it */}
+      <div className="panel-tight flex flex-wrap items-center gap-x-3 gap-y-2 sm:p-3 lg:!mt-0">
+        {/* A phone has its own switch above, with the phase panel and the map in it */}
         <div className="hidden lg:block">
           <SegmentedControl
             ariaLabel="Browse the trip by"
-            size="sm"
+            look="underline"
             value={activeView}
             onChange={(value) => handleChangeBrowse(value)}
             options={browseOptions}
@@ -2507,6 +2556,11 @@ export default function TripChronicleView({
         {isDaysView && (
           <div className="hidden lg:block">
             <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} showBoard />
+          </div>
+        )}
+        {days.length > 0 && isDaysView && (
+          <div className="lg:hidden">
+            <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} />
           </div>
         )}
 
@@ -2530,7 +2584,7 @@ export default function TripChronicleView({
               }`}
             >
               <Icon name="checklist" size={16} />
-              {selectMode ? 'Done' : 'Select'}
+              <span className={selectMode ? undefined : 'max-sm:sr-only'}>{selectMode ? 'Done' : 'Select'}</span>
             </button>
           )}
           {isDaysView && showHomeTimeToggle && (
@@ -2546,7 +2600,8 @@ export default function TripChronicleView({
               }`}
             >
               <Icon name="timezone" size={16} />
-              Show home time
+              {/* The label needs the room; the icon, tooltip and name are there at every width. */}
+              <span className="max-xl:sr-only">Show home time</span>
             </button>
           )}
           <ChroniclePrintMenu
@@ -2604,56 +2659,6 @@ export default function TripChronicleView({
           </div>
         </div>
       )}
-
-      {/* Phone: Day / Whole trip and the surface switch */}
-      <div className="space-y-2.5 lg:hidden">
-        {days.length > 0 && isDaysView && <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} />}
-        {/* Seven options do not fit across 375px, so this control scrolls sideways (see SegmentedControl) */}
-        <SegmentedControl
-          ariaLabel="Show on this screen"
-          size="sm"
-          fullWidth
-          scrollable
-          value={(isDaysView ? (mobileSurface === 'stream' ? 'days' : mobileSurface) : activeView) as PhoneOption}
-          onChange={(option) => {
-            if (option === 'days' || option === 'places' || option === 'photos' || option === 'budget' || option === 'essentials') {
-              if (option === activeView && (option !== 'days' || mobileSurface === 'stream')) return;
-              if (option === 'days') {
-                void guardDetailsEdits(
-                  () => {
-                    openView('days');
-                    setMobileSurface('stream');
-                  },
-                  { closeInline: true, sidePanel: true }
-                );
-              } else {
-                handleChangeBrowse(option);
-              }
-              return;
-            }
-            // The phase panel and the map are surfaces of the Days view.
-            if (option === mobileSurface && isDaysView) return;
-            void guardDetailsEdits(
-              () => {
-                openView('days');
-                setMobileSurface(option);
-              },
-              { closeInline: true, sidePanel: true }
-            );
-          }}
-          options={
-            [
-              { value: 'days', label: 'Days' },
-              { value: 'places', label: 'Places' },
-              { value: 'photos', label: 'Photos' },
-              { value: 'budget', label: 'Budget' },
-              { value: 'essentials', label: 'Essentials' },
-              { value: 'phase', label: phaseSurfaceLabel },
-              { value: 'map', label: 'Map' },
-            ] as Array<{ value: PhoneOption; label: string }>
-          }
-        />
-      </div>
 
       {/* Phone: the day stepper and Add stay under the app header while the day scrolls */}
       <div

@@ -72,7 +72,7 @@ export default function ReceiptScanButton({ tripId, disabled, onScanned }: Recei
       />
       <button
         type="button"
-        className="btn-secondary"
+        className="btn-secondary btn-sm"
         disabled={disabled || isScanning}
         aria-busy={isScanning}
         onClick={() => inputRef.current?.click()}

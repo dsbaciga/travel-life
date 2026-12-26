@@ -218,7 +218,7 @@ this combined card hover.
 
 ## Confusing
 
-### 15. The theme toggle is buried
+### 15. The theme toggle is buried — Fixed
 
 **File:** `frontend/src/components/settings/AccountSettingsSection.tsx`
 
@@ -226,9 +226,10 @@ The only control that switches light/dark lives in Settings → Account → Appe
 bottom of a long scrolling page, below Name, Password, Timezone, Home Currency, Dietary
 Preferences and Travel Partner. The header account dropdown offers only "Settings" and "Logout".
 
-**Recommendation:** add the toggle to the account dropdown, where it is one click from anywhere.
+**Fix:** the account dropdown and the phone menu have a "Light mode" / "Dark mode" item, and Appearance
+is the first panel on the Account tab.
 
-### 16. Delete is the loudest thing on every trip card
+### 16. Delete is the loudest thing on every trip card — Fixed
 
 **File:** `frontend/src/components/TripCard.tsx`
 
@@ -237,9 +238,7 @@ Each card's footer carries Edit, Archive and **Delete**, with Delete rendered as
 before it reads a single trip title, and the most destructive action has the highest visual
 weight on the card.
 
-**Recommendation:** move Edit/Archive/Delete behind a kebab menu (the mobile layout already
-omits them entirely and reads better for it), or demote Delete to a text button and keep the
-red fill for the confirmation dialog only.
+**Fix:** Edit, Archive and Delete are in a `TripActionsMenu` over the cover, as on the phone layout.
 
 ### 17. Date ranges omit the year inconsistently — Fixed
 
@@ -353,7 +352,7 @@ the viewport edge — no fade, no chevron.
 
 ## Polish
 
-### 24. Settings has no action hierarchy
+### 24. Settings has no action hierarchy — Fixed
 
 **File:** `frontend/src/components/settings/AccountSettingsSection.tsx`
 
@@ -361,16 +360,15 @@ The Account tab alone presents six-plus gold `.btn-primary` buttons — Update N
 Password, Save Timezone, Save Home Currency, Save Dietary Preferences, and more below. When
 everything is primary, nothing is.
 
-**Recommendation:** demote per-section saves to `.btn-secondary`, or move to a single page-level
-save with dirty-state tracking.
+**Fix:** the per-section saves on the Account tab are `.btn-secondary .btn-sm`.
 
-### 25. Settings cards stretch to `max-w-7xl` around narrow inputs
+### 25. Settings cards stretch to `max-w-7xl` around narrow inputs — Fixed
 
 At 1440px the section cards span the full container while their inputs are capped near 250px,
 leaving roughly 1100px of empty card to the right of every field.
 
-**Recommendation:** constrain the settings column to something like `max-w-3xl`, or let the
-inputs use the width.
+**Fix:** the page is `max-w-5xl`, and `SettingsPanel split` puts the title and description on the left
+with the controls on the right.
 
 ### 26. Two stacked sticky bars use different dark surfaces
 

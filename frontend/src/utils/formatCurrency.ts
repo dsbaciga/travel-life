@@ -18,11 +18,13 @@ export function formatCurrency(
   const code = currency || 'USD';
 
   try {
+    // A whole amount drops its zeros ("$24"); any other gets the currency's own
+    // digits, so $45.90 never prints as "$45.9".
+    const isWhole = Math.round(amount * 100) % 100 === 0;
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: code,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+      ...(isWhole && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
     }).format(amount);
   } catch {
     // Unknown/invalid currency code — show the code alongside a plain number

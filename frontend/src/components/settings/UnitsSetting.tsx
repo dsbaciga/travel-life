@@ -37,6 +37,7 @@ export default function UnitsSetting() {
 
   return (
     <SettingsPanel
+      split
       title="Units"
       description="How distances and temperatures are shown. Your trips are stored the same either way."
     >
@@ -52,6 +53,7 @@ export default function UnitsSetting() {
           >
             <input
               type="radio"
+              className="accent-primary-600 dark:accent-gold"
               name="measurement-system"
               value={option.value}
               checked={system === option.value}

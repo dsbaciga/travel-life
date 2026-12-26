@@ -73,7 +73,6 @@ describe('TripFormPage validation focus', () => {
   it('TFP-002: focuses the end date when it precedes the start date', async () => {
     renderForm();
     fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: 'Trip' } });
-    fireEvent.click(screen.getByRole('button', { name: /Add dates, description and more/i }));
     fireEvent.change(await screen.findByLabelText(/Start Date/i), { target: { value: '2027-05-10' } });
     fireEvent.change(screen.getByLabelText(/End Date/i), { target: { value: '2027-05-01' } });
     fireEvent.submit(screen.getByLabelText(/^Title/).closest('form') as HTMLFormElement);

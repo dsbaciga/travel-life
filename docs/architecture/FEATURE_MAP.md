@@ -216,6 +216,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | A star rating input or read-only display | `StarRating`, `StarRatingDisplay` | `components/ui/StarRating.tsx` |
 | Ask before leaving a page with unsaved edits (links, `navigate()`, back and forward). The Chronicle wrapper ignores its own URL params | `useNavigationBlock` (`ownedSearchParams`), `installNavigationBlockListener`, `useChronicleLeaveGuard` | `hooks/useNavigationBlock.ts`, `components/chronicle/useChronicleLeaveGuard.ts`, `main.tsx` |
 | Register a keyboard shortcut so it also shows in the `?` help. One shared registry and one listener; bare keys never fire in a field, with a modifier, or behind a dialog | `useRegisterShortcuts`, `useKeyboardShortcuts` | `hooks/useKeyboardShortcuts.ts`, `components/KeyboardShortcutsHelp.tsx` |
+| The gold map pin for a marker with no icon of its own | `DefaultIcon`, `setupLeafletIcons` | `utils/mapUtils.ts` |
 | Stop a Leaflet map from throwing when it unmounts mid-zoom. Render it inside any `MapContainer` that fits bounds on mount | `MapUnmountGuard` | `components/map/MapUnmountGuard.tsx` |
 | Star rating input (radio-group semantics, arrow keys) and a read-only star display | `StarRating`, `StarRatingDisplay` | `components/chronicle/StarRating.tsx` |
 | Validation text under a field and the matching `aria-invalid` / `aria-describedby` / border props for the input | `FieldError`, `fieldErrorProps` | `components/chronicle/FieldError.tsx`, `fieldErrorProps.ts` |

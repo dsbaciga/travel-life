@@ -13,6 +13,8 @@ interface TripActionsMenuProps {
   onNavigateAway?: () => void;
   /** Classes for the trigger button; sized by the caller to suit its row. */
   buttonClassName?: string;
+  /** Colour of the trigger icon; override it on a cover photo. */
+  iconClassName?: string;
 }
 
 const VIEWPORT_MARGIN = 8;
@@ -39,6 +41,7 @@ export default function TripActionsMenu({
   onArchiveToggle,
   onNavigateAway,
   buttonClassName = 'p-2 rounded-full hover:bg-primary-100 dark:hover:bg-navy-600 transition-colors',
+  iconClassName = 'text-primary-500 dark:text-primary-400',
 }: TripActionsMenuProps) {
   const navigate = useNavigate();
   const menuId = useId();
@@ -126,7 +129,7 @@ export default function TripActionsMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
       >
-        <EllipsisVerticalIcon className="h-5 w-5 text-primary-500 dark:text-primary-400" />
+        <EllipsisVerticalIcon className={`h-5 w-5 ${iconClassName}`} />
       </button>
       {open &&
         createPortal(

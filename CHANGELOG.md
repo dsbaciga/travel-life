@@ -17,9 +17,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Switch between light and dark from any page.** The choice is in the menu under your name, and in the phone menu. It used to be only in Settings.
+
+### Changed
+
+- **Trip cards are calmer.** Edit, Archive and Delete are now in a menu in the corner of the cover instead of three buttons on every card. Trips without a cover photo get a contour pattern.
+- **The trip header shows your cover photo properly.** The photo was so faint it was hard to make out. It is now at full strength behind the title.
+- **The filters on My trips fit on one line.** The archived trips switch moved into Filters. On a phone, status, type and sort are in Filters too, so your trips start higher up the page. Trip series and Compare trips are now just above the list.
+- **A new trip asks for its dates straight away.** Start and end dates sit under the title instead of in a closed section.
+- **The trip toolbar is easier to read.** Days, Places, Photos, Budget and Essentials are underlined so they stand apart from the other switches. On a phone they come first. The list of days shows the day of the week instead of the year.
+- **Settings are easier to scan.** Titles are on the left and controls on the right on a wide screen, and Appearance comes first.
+- **Spending by category shows each category's share** as a bar on the Budget page.
+- **The Inbox takes up less room.** Saving a link is one row, and each saved link has its trip picker beside it.
+- **Map pins and groups are gold everywhere.** Some maps still used blue pins and green circles.
+- **Cards have a thinner, quieter border across the app.** Only cards you can click react when you point at them.
+
 ### Fixed
 
 - **A photo opened from the photo map now shows over the map.** Clicking a photo on the trip's photo map opened it behind the map, so only the edges were visible.
+- **Amounts show their cents in full.** $45.90 used to appear as $45.9.
+- **The calendar icon in date fields shows up in dark mode.** It was black on a dark background.
 
 ## [9.2.0] - 2026-12-14
 

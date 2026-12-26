@@ -91,11 +91,11 @@ export default function DietaryTagSelector({
             <label
               key={tag.id}
               className={`
-                flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all duration-150
+                flex min-h-[44px] items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary-500/50 dark:focus-within:ring-gold/60
                 ${
                   isSelected
-                    ? "bg-primary-100 dark:bg-primary-900/30 border-2 border-primary-500 dark:border-gold"
-                    : "bg-gray-50 dark:bg-dusk-800 border-2 border-transparent hover:border-gray-300 dark:hover:border-dusk-600"
+                    ? "border border-primary-500/50 bg-primary-50 dark:border-gold/40 dark:bg-gold/15"
+                    : "border border-gray-200 dark:border-dusk-700 hover:border-gray-300 dark:hover:border-dusk-500"
                 }
               `}
             >

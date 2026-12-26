@@ -177,7 +177,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
           title="Settings"
           size="compact"

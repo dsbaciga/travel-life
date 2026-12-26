@@ -723,8 +723,8 @@ describe('TripChronicleView day numbers, URL state and data states', () => {
     expect(await screen.findByRole('button', { name: 'Add to Feb 28' })).toBeInTheDocument();
     const outline = screen.getByRole('heading', { name: 'Days' }).closest('div')!.parentElement!;
     expect(within(outline).getByText(/^Before the trip · /)).toBeInTheDocument();
-    expect(within(outline).getByText(/^Day 1 · Mar 1/)).toBeInTheDocument();
-    expect(within(outline).getByText(/^Day 3 · Mar 3/)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 1 · Mon, Mar 1$/)).toBeInTheDocument();
+    expect(within(outline).getByText(/^Day 3 · Wed, Mar 3$/)).toBeInTheDocument();
 
     await user.click(within(outline).getByText(/^Day 2 · /));
     expect(screen.getByRole('button', { name: 'Add to Day 2' })).toBeInTheDocument();
