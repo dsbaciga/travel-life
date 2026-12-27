@@ -745,7 +745,7 @@ export default function GlobalAlbumsPage() {
 
                               {/* Album Info */}
                               <div className="mt-2 px-1 h-12">
-                                <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-teal-300 group-focus-visible:text-primary-700 dark:group-focus-visible:text-teal-300 transition-colors">
+                                <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-gold group-focus-visible:text-primary-700 dark:group-focus-visible:text-gold transition-colors">
                                   {album.name}
                                 </h3>
                                 <p className="text-sm text-slate dark:text-dusk-300 line-clamp-1 h-5">

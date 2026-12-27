@@ -693,7 +693,7 @@ export default function TripsPage() {
                         onClick={() => toggleTagFilter(tag.id)}
                         className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors tag-colored ${
                           selectedTags.includes(tag.id)
-                            ? 'ring-2 ring-offset-2 ring-primary-500 dark:ring-sky'
+                            ? 'ring-2 ring-offset-2 ring-primary-500 dark:ring-gold'
                             : 'opacity-70 hover:opacity-100'
                         }`}
                         // Dynamic tag colors require CSS variables - cannot be moved to static CSS

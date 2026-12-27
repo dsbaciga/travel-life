@@ -150,6 +150,14 @@ export default function SettingsPage() {
     setSearchParams({ tab });
   };
 
+  // The desktop sidebar is sticky, so it can be used from far down a long
+  // section. Start the next section at its top. ScrollToTop does not cover
+  // this: it follows the pathname, and only `?tab=` changes here.
+  const openSection = (tab: TabType) => {
+    handleTabChange(tab);
+    window.scrollTo(0, 0);
+  };
+
   const { load: showCategories } = categories;
   const { load: showTripTypes } = tripTypes;
   const { load: showTimezone } = timezone;
@@ -251,7 +259,7 @@ export default function SettingsPage() {
                         <button
                           key={item.value}
                           type="button"
-                          onClick={() => handleTabChange(item.value)}
+                          onClick={() => openSection(item.value)}
                           aria-current={isActive ? "page" : undefined}
                           className={`focus-ring w-full text-left px-3 py-2 [@media(pointer:coarse)]:min-h-[44px] rounded-lg text-sm font-body transition-colors ${
                             isActive

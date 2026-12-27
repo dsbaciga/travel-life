@@ -6,6 +6,8 @@
  * - NAV-002: The drawer and its overlay are not inside the backdrop-blurred <nav>
  * - NAV-003: Choosing Settings or the overlay closes the menu
  * - NAV-004: One desktop button, labelled Log, opens the capture sheet (no second Add button)
+ * - NAV-005: The theme can be switched from the user menu and the phone menu
+ * - NAV-006: Top bar links are at least 44px tall on a touch screen
  *
  * NAV-002 is the regression guard. A backdrop-filter makes an element the
  * containing block for position:fixed descendants, so a drawer inside the nav is
@@ -120,5 +122,13 @@ describe('Navbar theme toggle', () => {
     const drawerToggles = screen.getAllByRole('button', { name: 'Dark mode' });
     fireEvent.click(drawerToggles[drawerToggles.length - 1]);
     expect(screen.getAllByRole('button', { name: 'Light mode' }).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Navbar touch targets', () => {
+  it('NAV-006: top bar links are at least 44px tall on a touch screen', () => {
+    renderNavbar();
+    const home = screen.getAllByRole('link', { name: 'Home' })[0];
+    expect(home.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
   });
 });

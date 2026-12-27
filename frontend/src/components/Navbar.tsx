@@ -51,7 +51,7 @@ function NavLink({
     <Link
       to={path}
       className={`${
-        mobile ? "block w-full px-4 py-2.5 text-base" : "px-3.5 py-2 text-sm"
+        mobile ? "block w-full px-4 py-2.5 text-base" : "inline-flex items-center px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px]"
       } rounded-lg font-body font-medium transition-colors ${
         isActive
           ? "text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 font-semibold"
