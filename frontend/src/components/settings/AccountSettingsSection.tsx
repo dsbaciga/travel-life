@@ -1,5 +1,5 @@
 import { useState, useId, Suspense, lazy } from "react";
-import { timezoneOptionsFor } from "../../utils/timezone";
+import { getBrowserTimezone, timezoneOptionsFor } from "../../utils/timezone";
 import toast from "react-hot-toast";
 import userService from "../../services/user.service";
 import { useUpdateUser } from "../../store/authStore";
@@ -12,19 +12,18 @@ import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
 import { getApiErrorMessage } from "../../lib/errors";
 import Switch from "../ui/Switch";
 import SettingsPanel from "./SettingsPanel";
+import type { AutoSavedSetting } from "../../hooks/useAutoSavedSetting";
 
 const TravelPartnerSettings = lazy(() => import("../TravelPartnerSettings"));
 
 interface AccountSettingsSectionProps {
   username: string;
   onUsernameChange: (username: string) => void;
-  timezone: string;
-  onTimezoneChange: (timezone: string) => void;
-  onSaveSettings: () => Promise<void>;
-  baseCurrency: string;
-  onBaseCurrencyChange: (currency: string) => void;
-  dietaryPreferences: string[];
-  onDietaryPreferencesChange: (prefs: string[]) => void;
+  /** "" until the user picks one. */
+  timezone: AutoSavedSetting<string>;
+  /** "" for no home currency. */
+  baseCurrency: AutoSavedSetting<string>;
+  dietaryPreferences: AutoSavedSetting<string[]>;
   useCustomMapStyle: boolean;
   onCustomMapStyleChange: (val: boolean) => void;
 }
@@ -33,12 +32,8 @@ export default function AccountSettingsSection({
   username,
   onUsernameChange,
   timezone,
-  onTimezoneChange,
-  onSaveSettings,
   baseCurrency,
-  onBaseCurrencyChange,
   dietaryPreferences,
-  onDietaryPreferencesChange,
   useCustomMapStyle,
   onCustomMapStyleChange,
 }: AccountSettingsSectionProps) {
@@ -50,11 +45,9 @@ export default function AccountSettingsSection({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [savingBaseCurrency, setSavingBaseCurrency] = useState(false);
 
   const timezoneSelectId = useId();
   const baseCurrencySelectId = useId();
-  const currentUsernameId = useId();
   const newUsernameId = useId();
   const currentPasswordId = useId();
   const newPasswordId = useId();
@@ -107,35 +100,6 @@ export default function AccountSettingsSection({
     }
   };
 
-  const handleSaveDietaryPreferences = async () => {
-    try {
-      await userService.updateSettings({
-        dietaryPreferences,
-      });
-      toast.success("Dietary preferences saved");
-    } catch {
-      toast.error("Couldn't save dietary preferences. Try again.");
-    }
-  };
-
-  const handleSaveBaseCurrency = async () => {
-    setSavingBaseCurrency(true);
-    try {
-      // Null (not "") clears the setting on the backend.
-      await userService.updateSettings({ baseCurrency: baseCurrency || null });
-      updateUser({ baseCurrency: baseCurrency || null });
-      toast.success(
-        baseCurrency
-          ? `Home currency set to ${baseCurrency}`
-          : "Home currency cleared"
-      );
-    } catch {
-      toast.error("Couldn't save home currency. Try again.");
-    } finally {
-      setSavingBaseCurrency(false);
-    }
-  };
-
   const handleToggleCustomMapStyle = async () => {
     const newValue = !useCustomMapStyle;
     onCustomMapStyleChange(newValue);
@@ -155,24 +119,35 @@ export default function AccountSettingsSection({
 
   return (
     <div className="space-y-4">
-      {/* Name */}
-      <SettingsPanel title="Name" description="Change your name (must be 3-50 characters).">
-        <form onSubmit={handleUpdateUsername} className="space-y-4">
+      {/* Appearance */}
+      <SettingsPanel split title="Appearance" description="How the app and its maps look on this account.">
+        <div className="divide-y divide-gray-200 dark:divide-dusk-700 lg:-my-3">
+          {/* Theme Toggle */}
           <div>
-            <label className="label" htmlFor={currentUsernameId}>
-              Current name
-            </label>
-            <input
-              type="text"
-              id={currentUsernameId}
-              value={username}
-              disabled
-              className="input w-full max-w-md bg-parchment dark:bg-dusk-700"
+            <Switch
+              checked={theme === 'dark'}
+              onChange={() => toggleTheme()}
+              label="Dark mode"
+              description="Switch between light and dark color schemes"
             />
           </div>
+
+          {/* Custom Map Style Toggle */}
+          <Switch
+            checked={useCustomMapStyle}
+            onChange={handleToggleCustomMapStyle}
+            label="Custom map style"
+            description="Use softer gray map tiles in light mode. Dark mode always uses the full-color map."
+          />
+        </div>
+      </SettingsPanel>
+
+      {/* Name */}
+      <SettingsPanel split title="Name" description="How you appear to people you share trips with. 3 to 50 characters.">
+        <form onSubmit={handleUpdateUsername} className="space-y-4">
           <div>
             <label className="label" htmlFor={newUsernameId}>
-              New name
+              Name
             </label>
             <input
               type="text"
@@ -187,16 +162,16 @@ export default function AccountSettingsSection({
           </div>
           <button
             type="submit"
-            className="btn btn-primary btn-sm"
+            className="btn btn-secondary btn-sm"
             disabled={!newUsername.trim() || newUsername === username}
           >
-            Update name
+            Save name
           </button>
         </form>
       </SettingsPanel>
 
       {/* Password */}
-      <SettingsPanel title="Change password" description="Update your password (minimum 8 characters).">
+      <SettingsPanel split title="Password" description="Use at least 8 characters.">
         <form onSubmit={handleUpdatePassword} className="space-y-4">
           <div>
             <label className="label" htmlFor={currentPasswordId}>
@@ -239,58 +214,51 @@ export default function AccountSettingsSection({
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary btn-sm">
+          <button type="submit" className="btn btn-secondary btn-sm">
             Update password
           </button>
         </form>
       </SettingsPanel>
 
       {/* Timezone Setting */}
-      <SettingsPanel title="Timezone" description="Set your home timezone to ensure dates are displayed correctly.">
+      <SettingsPanel split title="Timezone" description="Your home timezone. Trips without one of their own use it.">
         <label htmlFor={timezoneSelectId} className="sr-only">
           Timezone
         </label>
         <select
           id={timezoneSelectId}
-          value={timezone}
-          onChange={(e) => onTimezoneChange(e.target.value)}
+          value={timezone.value}
+          onChange={(e) => timezone.change(() => e.target.value)}
           className="input w-full max-w-md"
         >
-          {timezoneOptionsFor(timezone).map((o) => (
+          {!timezone.value && (
+            <option value="" disabled>
+              {`Not chosen yet (using ${getBrowserTimezone()})`}
+            </option>
+          )}
+          {timezoneOptionsFor(timezone.value || getBrowserTimezone()).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
-        <div className="mt-4">
-          <button
-            onClick={onSaveSettings}
-            type="button"
-            className="btn btn-primary btn-sm"
-          >
-            Save timezone
-          </button>
-        </div>
       </SettingsPanel>
 
       <UnitsSetting />
 
       {/* Home Currency Setting */}
-      <SettingsPanel title="Home currency">
-        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
-          Trip budgets and expenses recorded in other currencies are converted
-          to this currency, using the exchange rate from the day each amount was
-          spent. New costs start in it too, unless the trip has its own currency
-          (set that when you edit the trip). Leave it unset to report each trip
-          in its own currency.
-        </p>
+      <SettingsPanel
+        split
+        title="Home currency"
+        description="Trip budgets and expenses recorded in other currencies are converted to this currency, using the exchange rate from the day each amount was spent. New costs start in it too, unless the trip has its own currency (set that when you edit the trip). Leave it unset to report each trip in its own currency."
+      >
         <label htmlFor={baseCurrencySelectId} className="sr-only">
           Home currency
         </label>
         <select
           id={baseCurrencySelectId}
-          value={baseCurrency}
-          onChange={(e) => onBaseCurrencyChange(e.target.value)}
+          value={baseCurrency.value}
+          onChange={(e) => baseCurrency.change(() => e.target.value)}
           className="input w-full max-w-md"
         >
           <option value="">No home currency (use each trip&apos;s)</option>
@@ -300,39 +268,21 @@ export default function AccountSettingsSection({
             </option>
           ))}
         </select>
-        <div className="mt-4">
-          <button
-            onClick={handleSaveBaseCurrency}
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={savingBaseCurrency}
-          >
-            {savingBaseCurrency ? "Saving…" : "Save home currency"}
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Dietary Preferences */}
-      <SettingsPanel title="Dietary preferences">
-        <p className="mb-4 text-sm text-slate dark:text-dusk-400">
-          Select your dietary needs. Activities matching these preferences will
-          be highlighted when browsing dining options.
-        </p>
+      <SettingsPanel
+        split
+        title="Dietary preferences"
+        description="Select your dietary needs. Activities matching these preferences will be highlighted when browsing dining options."
+      >
         <DietaryTagSelector
-          selectedTags={dietaryPreferences}
-          onChange={onDietaryPreferencesChange}
+          selectedTags={dietaryPreferences.value}
+          onChange={(next) => dietaryPreferences.change(() => next)}
           showSelectAll={false}
+          compact
           className="max-sm:[&_span.truncate]:whitespace-normal max-sm:[&_span.truncate]:break-words max-sm:[&_span.truncate]:min-w-0"
         />
-        <div className="mt-4">
-          <button
-            onClick={handleSaveDietaryPreferences}
-            type="button"
-            className="btn btn-primary btn-sm"
-          >
-            Save dietary preferences
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Travel Partner */}
@@ -345,29 +295,6 @@ export default function AccountSettingsSection({
           <TravelPartnerSettings />
         </Suspense>
       </ErrorBoundary>
-
-      {/* Appearance */}
-      <SettingsPanel title="Appearance" description="Customize the visual appearance of the application.">
-        <div className="divide-y divide-gray-200 dark:divide-dusk-700">
-          {/* Theme Toggle */}
-          <div>
-            <Switch
-              checked={theme === 'dark'}
-              onChange={() => toggleTheme()}
-              label="Dark mode"
-              description="Switch between light and dark color schemes"
-            />
-          </div>
-
-          {/* Custom Map Style Toggle */}
-          <Switch
-            checked={useCustomMapStyle}
-            onChange={handleToggleCustomMapStyle}
-            label="Custom map style"
-            description="Use softer grey map tiles in light mode. Dark mode always uses the full-colour map."
-          />
-        </div>
-      </SettingsPanel>
     </div>
   );
 }

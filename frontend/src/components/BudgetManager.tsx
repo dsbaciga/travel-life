@@ -514,8 +514,8 @@ export default function BudgetManager({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Budget &amp; Expenses
+        <h2 className="font-display text-2xl font-bold text-charcoal dark:text-white">
+          Budget and expenses
         </h2>
         <div className="flex flex-wrap gap-2">
           <ReceiptScanButton
@@ -526,15 +526,16 @@ export default function BudgetManager({
           <button
             type="button"
             onClick={openCreateExpenseForm}
-            className="btn-primary"
+            className="btn-primary btn-sm"
           >
-            + Add expense
+            <Icon name="add" size={16} />
+            Add expense
           </button>
         </div>
       </div>
 
       {/* Budget Overview */}
-      <div className="bg-parchment dark:bg-navy-700/50 rounded-2xl border border-primary-100 dark:border-gold/20 p-6">
+      <div className="bg-parchment dark:bg-navy-900/60 rounded-2xl border border-gray-200 dark:border-dusk-700 p-4 sm:p-6">
         {!isEditingBudget ? (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
@@ -573,7 +574,7 @@ export default function BudgetManager({
                 <button
                   type="button"
                   onClick={openBudgetEditor}
-                  className="btn-secondary"
+                  className="btn-secondary btn-sm"
                 >
                   {budget !== null ? "Edit budget" : "Set budget"}
                 </button>
@@ -756,14 +757,14 @@ export default function BudgetManager({
       {/* Category Totals */}
       {breakdownEntries.length > 0 && (
         <div>
-          <h3 className="font-body font-semibold text-lg text-charcoal dark:text-warm-gray mb-3">
-            Spending by Category
+          <h3 className="font-display font-semibold text-lg text-charcoal dark:text-white mb-3">
+            Spending by category
           </h3>
           <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {breakdownEntries.map(([category, amount]) => (
               <div
                 key={category}
-                className="min-w-0 bg-white dark:bg-navy-700/50 rounded-xl border border-primary-100 dark:border-gold/20 p-3"
+                className="min-w-0 bg-white dark:bg-navy-900/60 rounded-xl border border-gray-200 dark:border-dusk-700 p-3"
               >
                 <p className="text-xs font-medium text-slate dark:text-warm-gray/70 capitalize mb-1">
                   {category}
@@ -771,6 +772,15 @@ export default function BudgetManager({
                 <p className="text-lg font-semibold tabular-nums break-words [overflow-wrap:anywhere] text-charcoal dark:text-warm-gray">
                   {formatCurrency(amount)}
                 </p>
+                {/* Share of everything spent */}
+                {spent > 0 && (
+                  <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dusk-700">
+                    <div
+                      className="h-full rounded-full bg-primary-500 dark:bg-gold"
+                      style={{ width: `${Math.min(100, (amount / spent) * 100)}%` }}
+                    />
+                  </div>
+                )}
               </div>
             ))}
           </div>

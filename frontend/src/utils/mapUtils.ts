@@ -1,29 +1,31 @@
 import L from 'leaflet';
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+
+/** The brand pin: gold with a dark outline, so it holds up on light and dark tiles. */
+const PIN_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="38" viewBox="0 0 28 38">' +
+  '<path d="M14 1.5C7 1.5 1.5 7 1.5 13.9 1.5 23 14 36.5 14 36.5S26.5 23 26.5 13.9C26.5 7 21 1.5 14 1.5Z" fill="#fbbf24" stroke="#151820" stroke-width="1.75"/>' +
+  '<circle cx="14" cy="13.8" r="4.6" fill="#151820"/></svg>';
+const PIN_URL = `data:image/svg+xml,${encodeURIComponent(PIN_SVG)}`;
+
+const PIN_OPTIONS: L.IconOptions & { iconUrl: string } = {
+  iconUrl: PIN_URL,
+  iconSize: [28, 38],
+  iconAnchor: [14, 37],
+  popupAnchor: [0, -34],
+};
 
 /**
- * Fix for default marker icons in React-Leaflet
+ * Leaflet's own default marker images do not resolve under a bundler, so every
+ * marker without an icon of its own gets the brand pin instead.
  * This must be called once at app initialization or before using Leaflet maps
  */
 export function setupLeafletIcons() {
   delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
-  L.Icon.Default.mergeOptions({
-    iconUrl: markerIcon,
-    iconRetinaUrl: markerIcon2x,
-    shadowUrl: markerShadow,
-  });
+  L.Icon.Default.mergeOptions({ ...PIN_OPTIONS, iconRetinaUrl: PIN_URL, shadowUrl: '' });
 }
 
 // Also export a pre-configured default icon for custom use
-export const DefaultIcon = L.icon({
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-});
+export const DefaultIcon = L.icon(PIN_OPTIONS);
 
 // Set up icons immediately on import
 setupLeafletIcons();

@@ -261,10 +261,10 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
       {/* Header ------------------------------------------------------------- */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-display text-2xl font-bold text-charcoal dark:text-warm-gray">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
             Emergency card
           </h2>
-          <p className="text-sm text-slate dark:text-warm-gray/70">
+          <p className="text-sm text-slate dark:text-dusk-400">
             {country.facts
               ? `Numbers and contacts for ${country.facts.name}`
               : "Set a destination country to show local emergency numbers"}
@@ -272,12 +272,12 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn-secondary" onClick={handlePrint}>
+          <button type="button" className="btn-ghost-sm" onClick={handlePrint}>
             Print
           </button>
           <button
             type="button"
-            className="btn-primary"
+            className="btn-secondary btn-sm"
             onClick={() => setIsEditing((open) => !open)}
           >
             {isEditing ? "Close" : "Edit details"}
@@ -286,8 +286,8 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
       </div>
 
       {/* Local emergency numbers -------------------------------------------- */}
-      <section className="card p-6">
-        <h3 className="mb-4 text-lg font-semibold text-charcoal dark:text-warm-gray">
+      <section className="border-t border-gray-200 pt-4 dark:border-dusk-700">
+        <h3 className="mb-3 text-base font-semibold text-charcoal dark:text-warm-gray">
           Local emergency numbers
         </h3>
         {numbers.length > 0 ? (
@@ -338,7 +338,7 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
 
       {/* Editor -------------------------------------------------------------- */}
       {isEditing && (
-        <form onSubmit={handleSave} className="card space-y-4 p-6">
+        <form onSubmit={handleSave} className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dusk-700">
           <div>
             <label className="label" htmlFor="emergency-country">
               Destination country
@@ -462,8 +462,8 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
       )}
 
       {/* Insurance + embassy readout ---------------------------------------- */}
-      <section className="card p-6">
-        <h3 className="mb-4 text-lg font-semibold text-charcoal dark:text-warm-gray">
+      <section className="border-t border-gray-200 pt-4 dark:border-dusk-700">
+        <h3 className="mb-3 text-base font-semibold text-charcoal dark:text-warm-gray">
           Insurance &amp; embassy
         </h3>
         {info &&
@@ -499,8 +499,8 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
       </section>
 
       {/* Travellers ---------------------------------------------------------- */}
-      <section className="card p-6">
-        <h3 className="mb-1 text-lg font-semibold text-charcoal dark:text-warm-gray">
+      <section className="border-t border-gray-200 pt-4 dark:border-dusk-700">
+        <h3 className="mb-1 text-base font-semibold text-charcoal dark:text-warm-gray">
           Travellers
         </h3>
         {!card.includesMedicalDetails && (
@@ -548,7 +548,7 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
                   {card.includesMedicalDetails && editingCompanionId !== companion.id && (
                     <button
                       type="button"
-                      className="btn-secondary shrink-0"
+                      className="btn-ghost-sm shrink-0"
                       onClick={() => startCompanionEdit(companion)}
                     >
                       Medical

@@ -25,6 +25,8 @@ interface SettingsPanelProps {
   collapsible?: boolean;
   /** Whether a collapsible panel starts open. */
   defaultOpen?: boolean;
+  /** From `lg`, put the title and description in a left column and the controls in a right one. */
+  split?: boolean;
 }
 
 const STATUS_CLASSES: Record<SettingsPanelStatus['tone'], string> = {
@@ -55,6 +57,7 @@ export default function SettingsPanel({
   id,
   collapsible,
   defaultOpen = false,
+  split = false,
 }: SettingsPanelProps) {
   const headingId = useId();
   const bodyId = useId();
@@ -97,13 +100,17 @@ export default function SettingsPanel({
   }
 
   return (
-    <section id={id} aria-labelledby={headingId} className={`panel ${className}`}>
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      className={`panel ${split ? 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8 lg:p-6' : ''} ${className}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Heading id={headingId} className={HEADING_CLASSES}>
             {title}
           </Heading>
-          {description && <p className="text-sm text-slate dark:text-dusk-400">{description}</p>}
+          {description && <p className={`text-sm text-slate dark:text-dusk-400 ${split ? 'mt-1' : ''}`}>{description}</p>}
         </div>
         {(status || actions) && (
           <div className="flex flex-shrink-0 items-center gap-2">
@@ -112,7 +119,7 @@ export default function SettingsPanel({
           </div>
         )}
       </div>
-      {hasChildren && <div className="mt-4">{children}</div>}
+      {hasChildren && <div className={`mt-4 ${split ? 'min-w-0 lg:mt-0' : ''}`}>{children}</div>}
     </section>
   );
 }

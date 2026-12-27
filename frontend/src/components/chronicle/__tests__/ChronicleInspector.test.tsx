@@ -869,7 +869,7 @@ describe('ChronicleInspector unsaved edits and details', () => {
       notes: 'Bring **cash**',
       raw: { ...first.raw!, cost: 1234.5, currency: 'USD' },
     });
-    expect(screen.getByText('$1,234.5')).toBeInTheDocument();
+    expect(screen.getByText('$1,234.50')).toBeInTheDocument();
     expect(screen.getByText('cash').tagName).toBe('STRONG');
   });
 

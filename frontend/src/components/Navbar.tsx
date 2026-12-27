@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, memo } from "react";
+import { useIsDarkMode, useToggleTheme } from "../store/themeStore";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useUser, useLogout } from "../store/authStore";
@@ -93,6 +94,8 @@ function NavLink({
 }
 
 const Navbar = memo(function Navbar() {
+  const isDarkMode = useIsDarkMode();
+  const toggleTheme = useToggleTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const user = useUser();
@@ -372,6 +375,13 @@ const Navbar = memo(function Navbar() {
                   </Link>
                   <button
                     type="button"
+                    onClick={toggleTheme}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-body text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-gold transition-colors"
+                  >
+                    {isDarkMode ? "Light mode" : "Dark mode"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setShowDropdown(false);
                       handleLogout();
@@ -450,8 +460,8 @@ const Navbar = memo(function Navbar() {
       {/* Mobile Menu Drawer */}
       <div
         ref={mobileMenuRef}
-        className={`fixed top-0 right-0 bottom-0 w-64 sm:w-72 bg-white dark:bg-navy-900 shadow-2xl z-[70] transform transition-transform duration-300 ease-in-out lg:hidden ${
-          showMobileMenu ? "translate-x-0" : "translate-x-full"
+        className={`fixed top-0 right-0 bottom-0 w-64 sm:w-72 bg-white dark:bg-navy-900 z-[70] transform transition-transform duration-300 ease-in-out lg:hidden ${
+          showMobileMenu ? "translate-x-0 shadow-2xl" : "translate-x-full"
         }`}
       >
         <div
@@ -542,6 +552,13 @@ const Navbar = memo(function Navbar() {
             >
               Settings
             </Link>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="block w-full px-4 py-3 mb-2 text-center rounded-lg font-medium text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
+            >
+              {isDarkMode ? "Light mode" : "Dark mode"}
+            </button>
             <button
               type="button"
               onClick={() => {

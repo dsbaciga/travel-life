@@ -21,7 +21,7 @@ async function newExpenseCurrency(defaultCurrency?: string | null) {
       </MemoryRouter>
     </QueryClientProvider>
   );
-  await userEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
+  await userEvent.click(screen.getAllByRole('button', { name: 'Add expense' })[0]);
   return screen.getByLabelText(/Currency/, { selector: '#expense-currency' });
 }
 

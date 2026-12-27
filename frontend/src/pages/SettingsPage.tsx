@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, Suspense, lazy } from "react";
+import { useCallback, useEffect, useState, Suspense, lazy } from "react";
 import { useSearchParams } from "react-router";
 import toast from "react-hot-toast";
 import userService from "../services/user.service";
@@ -12,7 +12,8 @@ import PageHeader from "../components/PageHeader";
 import SegmentedControl, { type SegmentedOption } from "../components/ui/SegmentedControl";
 import { segmentedPanelId, segmentedTabId } from "../components/ui/segmentedIds";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
-import { getBrowserTimezone } from "../utils/timezone";
+import { useAutoSavedSetting } from "../hooks/useAutoSavedSetting";
+import Notice from "../components/ui/Notice";
 import { useUpdateUser } from "../store/authStore";
 import AccountSettingsSection from "../components/settings/AccountSettingsSection";
 import TagsAndCategoriesSection from "../components/settings/TagsAndCategoriesSection";
@@ -70,33 +71,49 @@ export default function SettingsPage() {
   const initialTab: TabType = isTabType(tabParam) ? tabParam : "account";
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
-  const [categories, setCategories] = useState<ActivityCategory[]>([]);
-  const [tripTypes, setTripTypes] = useState<TripTypeCategory[]>([]);
-  // Categories and trip types are edited locally and only persisted by the
-  // section's Save button. Rename/delete hit the server immediately (they also
-  // rewrite the activities/trips using the old name), so we track which names
-  // the server actually knows about — calling those endpoints for a name that
-  // was only added locally would be a no-op that discards the local addition.
-  const persistedCategoryNames = useRef<Set<string>>(new Set());
-  const persistedTripTypeNames = useRef<Set<string>>(new Set());
-  // Seeded from the browser so a user who has never picked one sees their own
-  // zone preselected rather than UTC.
-  const [timezone, setTimezone] = useState(getBrowserTimezone);
-  // "" means no home currency chosen — budget totals then fall back to each
-  // trip's own budget currency.
-  const [baseCurrency, setBaseCurrency] = useState("");
+  // Each of these saves as it changes. They live here, not in the sections, so a save still in
+  // flight when another tab is opened reports back to the value on screen.
+  const categories = useAutoSavedSetting<ActivityCategory[]>([], {
+    save: (activityCategories) => userService.updateSettings({ activityCategories }),
+    savedMessage: "Categories saved",
+    errorMessage: "Couldn't save categories. Try again.",
+  });
+  const tripTypes = useAutoSavedSetting<TripTypeCategory[]>([], {
+    save: (next) => userService.updateSettings({ tripTypes: next }),
+    savedMessage: "Trip types saved",
+    errorMessage: "Couldn't save trip types. Try again.",
+  });
+  // "" means never chosen: the app then follows the device's timezone.
+  const timezone = useAutoSavedSetting("", {
+    save: async (next) => {
+      await userService.updateSettings({ timezone: next });
+      updateUser({ timezone: next });
+    },
+    savedMessage: "Timezone saved",
+    errorMessage: "Couldn't save timezone. Try again.",
+  });
+  // "" means no home currency: budget totals then use each trip's own.
+  const baseCurrency = useAutoSavedSetting("", {
+    save: async (next) => {
+      // Null (not "") clears the setting on the backend.
+      await userService.updateSettings({ baseCurrency: next || null });
+      updateUser({ baseCurrency: next || null });
+    },
+    savedMessage: (next) => (next ? `Home currency set to ${next}` : "Home currency cleared"),
+    errorMessage: "Couldn't save home currency. Try again.",
+  });
+  const dietaryPreferences = useAutoSavedSetting<string[]>([], {
+    save: (next) => userService.updateSettings({ dietaryPreferences: next }),
+    savedMessage: "Dietary preferences saved",
+    errorMessage: "Couldn't save dietary preferences. Try again.",
+  });
   const [loading, setLoading] = useState(true);
+  // The lists above save whole, so editing them before they loaded would replace the saved ones.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [username, setUsername] = useState("");
   const [tags, setTags] = useState<TripTag[]>([]);
-  const [dietaryPreferences, setDietaryPreferences] = useState<string[]>([]);
   const [useCustomMapStyle, setUseCustomMapStyle] = useState(true);
   const [backendVersion, setBackendVersion] = useState<string>("");
-
-  useEffect(() => {
-    loadSettings();
-    loadTags();
-    loadBackendVersion();
-  }, []);
 
   useEffect(() => {
     const urlTab = searchParams.get("tab");
@@ -111,28 +128,30 @@ export default function SettingsPage() {
     setSearchParams({ tab });
   };
 
-  const loadSettings = async () => {
+  const { load: showCategories } = categories;
+  const { load: showTripTypes } = tripTypes;
+  const { load: showTimezone } = timezone;
+  const { load: showBaseCurrency } = baseCurrency;
+  const { load: showDietaryPreferences } = dietaryPreferences;
+
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
     try {
       const user = await userService.getMe();
-      setCategories(user.activityCategories || []);
-      setTripTypes(user.tripTypes || []);
-      persistedCategoryNames.current = new Set(
-        (user.activityCategories || []).map((c) => c.name)
-      );
-      persistedTripTypeNames.current = new Set(
-        (user.tripTypes || []).map((t) => t.name)
-      );
-      setTimezone(user.timezone || getBrowserTimezone());
-      setBaseCurrency(user.baseCurrency || "");
-      setDietaryPreferences(user.dietaryPreferences || []);
+      showCategories(user.activityCategories || []);
+      showTripTypes(user.tripTypes || []);
+      showTimezone(user.timezone || "");
+      showBaseCurrency(user.baseCurrency || "");
+      showDietaryPreferences(user.dietaryPreferences || []);
       setUseCustomMapStyle(user.useCustomMapStyle ?? true);
       setUsername(user.username);
+      setLoadFailed(false);
     } catch {
-      toast.error("Couldn't load settings. Try again.");
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, [showCategories, showTripTypes, showTimezone, showBaseCurrency, showDietaryPreferences]);
 
   const loadTags = async () => {
     try {
@@ -152,20 +171,13 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSave = async () => {
-    try {
-      await userService.updateSettings({
-        activityCategories: categories,
-        timezone,
-        dietaryPreferences,
-      });
-      updateUser({ timezone });
-      persistedCategoryNames.current = new Set(categories.map((c) => c.name));
-      toast.success("Settings saved");
-    } catch {
-      toast.error("Couldn't save settings. Try again.");
-    }
-  };
+  useEffect(() => {
+    loadSettings();
+    loadTags();
+    loadBackendVersion();
+  }, [loadSettings]);
+
+  const needsSettings = activeTab === "account" || activeTab === "tags-categories";
 
   if (loading) {
     return (
@@ -177,7 +189,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-cream dark:bg-navy-900">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
           title="Settings"
           size="compact"
@@ -202,31 +214,31 @@ export default function SettingsPage() {
           role="tabpanel"
           aria-labelledby={segmentedTabId(TAB_ID_BASE, activeTab)}
         >
-          {activeTab === "account" && (
+          {needsSettings && loadFailed && (
+            <Notice tone="error" title="Couldn't load your settings">
+              <p>Nothing was changed. Check your connection, then try again.</p>
+              <button type="button" onClick={loadSettings} className="btn-ghost-sm mt-2">
+                Try again
+              </button>
+            </Notice>
+          )}
+
+          {activeTab === "account" && !loadFailed && (
             <AccountSettingsSection
               username={username}
               onUsernameChange={setUsername}
               timezone={timezone}
-              onTimezoneChange={setTimezone}
-              onSaveSettings={handleSave}
               baseCurrency={baseCurrency}
-              onBaseCurrencyChange={setBaseCurrency}
               dietaryPreferences={dietaryPreferences}
-              onDietaryPreferencesChange={setDietaryPreferences}
               useCustomMapStyle={useCustomMapStyle}
               onCustomMapStyleChange={setUseCustomMapStyle}
             />
           )}
 
-          {activeTab === "tags-categories" && (
+          {activeTab === "tags-categories" && !loadFailed && (
             <TagsAndCategoriesSection
               categories={categories}
-              onCategoriesChange={setCategories}
-              persistedCategoryNames={persistedCategoryNames}
-              onSaveCategories={handleSave}
               tripTypes={tripTypes}
-              onTripTypesChange={setTripTypes}
-              persistedTripTypeNames={persistedTripTypeNames}
               tags={tags}
               onTagsChange={setTags}
               onReloadTags={loadTags}

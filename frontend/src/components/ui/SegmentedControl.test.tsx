@@ -21,6 +21,12 @@ describe('SegmentedControl toggle', () => {
     expect(screen.getByRole('radio', { name: 'Beta' })).toHaveAttribute('title', 'The second one');
   });
 
+  it('keeps the same roles and selection with the underline look', () => {
+    render(<SegmentedControl look="underline" options={OPTIONS} value="b" onChange={() => {}} ariaLabel="Letters" />);
+    expect(screen.getByRole('radiogroup', { name: 'Letters' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Beta' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('calls onChange on click', async () => {
     const onChange = vi.fn();
     render(<SegmentedControl options={OPTIONS} value="a" onChange={onChange} ariaLabel="Letters" />);

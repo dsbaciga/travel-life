@@ -6,6 +6,7 @@ import type { TripTag } from "../../types/tag";
 import type { Checklist } from "../../types/checklist";
 import { useTripTint, withAlpha } from "../../hooks/useTripTint";
 import { useTripCoverPhotoUrl } from "../../hooks/useTripCoverPhotoUrl";
+import { getTripStatusRibbonColor } from "../../utils/statusColors";
 import TripSeriesBadge from "../TripSeriesBadge";
 import TripHeaderActions from "../TripHeaderActions";
 import MarkdownRenderer from "../MarkdownRenderer";
@@ -45,8 +46,8 @@ interface TripCompactHeaderProps {
  * The trip header for the Chronicle: title, status, dates and actions
  * in one block. The description, tags, checklists and jet lag calculator sit
  * behind a "Trip details" disclosure so the itinerary starts near the top of
- * the page. The cover photo shows washed out behind the header, and in full at
- * the top of the disclosure.
+ * the page. The cover photo fills the header under a dark scrim, with light text
+ * on it in both themes, and shows uncropped at the top of the disclosure.
  */
 export default function TripCompactHeader({
   trip,
@@ -82,11 +83,14 @@ export default function TripCompactHeader({
   return (
     <div
       ref={headerRef}
-      className="mb-3 sm:mb-4 rounded-2xl border border-l-4 border-primary-100 dark:border-gold/20 bg-white dark:bg-navy-800 shadow-sm"
-      style={accent ? { borderColor: withAlpha(accent.ring, 0.55), borderLeftColor: accent.ring } : undefined}
+      className={`mb-3 sm:mb-4 rounded-2xl border bg-white dark:bg-navy-800 shadow-sm ${
+        coverPhotoUrl ? "border-gray-200 dark:border-dusk-700" : "border-l-4 border-primary-100 dark:border-gold/20"
+      }`}
+      style={accent && !coverPhotoUrl ? { borderColor: withAlpha(accent.ring, 0.55), borderLeftColor: accent.ring } : undefined}
     >
-      <div className={`relative px-3 py-2.5 sm:px-5 sm:py-3 ${hasDetails && detailsOpen ? "rounded-t-xl" : "rounded-xl"}`}>
-        {/* The cover behind the header, under a wash of the card colour so the text keeps its contrast.
+      <div className={`relative px-3 py-2.5 sm:px-5 ${coverPhotoUrl ? "flex flex-col justify-between gap-1 sm:min-h-[9rem] sm:py-4" : "sm:py-3"} ${hasDetails && detailsOpen ? "rounded-t-[15px]" : "rounded-[15px]"}`}>
+        {/* The cover behind the header. The scrim is dark in both themes and heaviest where the text is,
+            so white text keeps 4.5:1 even on a white photo; the photo shows through on the right.
             Clipped in its own layer: the card itself must not clip the actions menu. */}
         {coverPhotoUrl && (
           <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-[inherit]">
@@ -96,14 +100,14 @@ export default function TripCompactHeader({
               data-testid="trip-cover-background"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-white/80 dark:bg-navy-800/80" />
+            <div className="absolute inset-0 bg-gradient-to-r from-navy-950/85 via-navy-950/65 to-navy-950/60 lg:to-navy-950/15" />
           </div>
         )}
 
         <div className="relative flex items-center gap-3">
           <h1
             title={trip.title}
-            className="min-w-0 flex-1 font-display font-semibold tracking-tight text-xl sm:text-2xl leading-tight text-charcoal dark:text-warm-gray line-clamp-2"
+            className={`min-w-0 flex-1 font-display font-semibold tracking-tight ${coverPhotoUrl ? "text-xl sm:text-3xl text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]" : "text-xl sm:text-2xl text-charcoal dark:text-warm-gray"} leading-tight line-clamp-2`}
           >
             {trip.title}
           </h1>
@@ -117,19 +121,31 @@ export default function TripCompactHeader({
               onDuplicate={onDuplicate}
               archived={trip.archived}
               variant="compact"
+              onPhoto={!!coverPhotoUrl}
             />
           </div>
         </div>
 
         {/* Its own full-width row, so the dates and "Trip details" are not squeezed beside the actions */}
-        <div className="relative mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-slate dark:text-dusk-300">
-          <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-primary-50 text-primary-800 dark:bg-navy-700 dark:text-warm-gray">
+        {/* On a photo the row takes the dark theme's colours in both themes, for the badges inside it too. */}
+        <div
+          className={`relative mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm ${
+            coverPhotoUrl ? "dark text-white" : "text-slate dark:text-dusk-300"
+          }`}
+        >
+          <span
+            className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${
+              coverPhotoUrl
+                ? getTripStatusRibbonColor(trip.status)
+                : "bg-primary-50 text-primary-800 dark:bg-navy-700 dark:text-warm-gray"
+            }`}
+          >
             {trip.status}
           </span>
           <span className="eyebrow tabular-nums whitespace-nowrap">{formatTripDates(trip.startDate, trip.endDate)}</span>
           {duration && <span className="eyebrow tabular-nums whitespace-nowrap">· {duration}</span>}
           {dateStatus && dateStatus.toLowerCase() !== trip.status.toLowerCase() && (
-            <span className={`eyebrow tabular-nums whitespace-nowrap ${isActive ? "text-green-600 dark:text-green-400 font-medium" : ""}`}>
+            <span className={`eyebrow tabular-nums whitespace-nowrap ${isActive && !coverPhotoUrl ? "text-green-600 dark:text-green-400 font-medium" : ""}`}>
               · {dateStatus}
             </span>
           )}
@@ -142,7 +158,7 @@ export default function TripCompactHeader({
               onClick={toggleDetails}
               aria-expanded={detailsOpen}
               aria-controls="trip-details-panel"
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded font-medium text-primary-600 dark:text-teal-300 hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]"
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded font-medium ${coverPhotoUrl ? "text-white" : "text-primary-600 dark:text-teal-300"} hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]`}
             >
               <Icon
                 name="chevronRight"
@@ -219,7 +235,8 @@ export default function TripCompactHeader({
                   to={`/checklists/${checklist.id}`}
                   className="px-3 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg text-sm font-medium text-blue-700 dark:text-blue-300 transition-colors"
                 >
-                  📋 {checklist.name}
+                  <Icon name="checklist" size={16} className="mr-1.5 inline-block align-text-bottom" />
+                  {checklist.name}
                   {checklist.stats && (
                     <span className="ml-2 opacity-70">
                       {checklist.stats.checked}/{checklist.stats.total}

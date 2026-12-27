@@ -2,19 +2,22 @@
  * ChronicleEssentialsView Tests
  *
  * Test cases:
- * - CEV-001: Shows the six sections in order, with a jump list
+ * - CEV-001: Shows one section at a time behind six tabs, Checklists first
  * - CEV-002: Lists every checklist and item, and toggling an item calls the handler
- * - CEV-003: A section in the URL scrolls to and focuses that section's heading
- * - CEV-004: A jump link reports the section, and works again for the section already open
+ * - CEV-003: Arriving with a section in the URL opens it, scrolls to it and focuses it
+ * - CEV-004: Choosing a tab reports the section and leaves focus on the tab
  * - CEV-005: Passes the trip to each manager
+ * - CEV-006: A section that was opened stays mounted, so its form is not lost
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ChronicleEssentialsView from '../ChronicleEssentialsView';
 import type { Trip } from '../../../../types/trip';
+import type { EssentialsSection as Section } from '../../../../utils/chronicleUrlState';
 import type { Checklist } from '../../../../types/checklist';
 
 vi.mock('../../../DeadlinesManager', () => ({
@@ -49,7 +52,28 @@ const checklists = [
   checklist(2, 'Before leaving', [[21, 'Lock the door', false]]),
 ];
 
-function setup(props: { section?: Parameters<typeof ChronicleEssentialsView>[0]['section'] } = {}) {
+function View({ start, onToggle, onSectionChange }: {
+  start: Section | null;
+  onToggle: () => Promise<void>;
+  onSectionChange: (section: Section) => void;
+}) {
+  const [section, setSection] = useState<Section | null>(start);
+  return (
+    <ChronicleEssentialsView
+      trip={trip}
+      locations={[]}
+      checklists={checklists}
+      onToggleChecklistItem={onToggle}
+      section={section}
+      onSectionChange={(next) => {
+        onSectionChange(next);
+        setSection(next);
+      }}
+    />
+  );
+}
+
+function setup(section: Section | null = null) {
   const onToggle = vi.fn().mockResolvedValue(undefined);
   const onSectionChange = vi.fn();
   const scroll = vi.fn();
@@ -58,28 +82,24 @@ function setup(props: { section?: Parameters<typeof ChronicleEssentialsView>[0][
   const utils = render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <ChronicleEssentialsView
-          trip={trip}
-          locations={[]}
-          checklists={checklists}
-          onToggleChecklistItem={onToggle}
-          section={props.section ?? null}
-          onSectionChange={onSectionChange}
-        />
+        <View start={section} onToggle={onToggle} onSectionChange={onSectionChange} />
       </QueryClientProvider>
     </MemoryRouter>
   );
   return { ...utils, onToggle, onSectionChange, scroll };
 }
 
+const tab = (name: string) => screen.getByRole('tab', { name });
+
 describe('ChronicleEssentialsView', () => {
-  it('CEV-001: shows the six sections in order, with a jump list', async () => {
+  it('CEV-001: shows one section at a time behind six tabs, Checklists first', () => {
     setup();
-    await screen.findByText('Emergency card');
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Checklists', 'Deadlines', 'Links', 'Companions', 'Emergency', 'Local norms']);
-    const jump = screen.getByRole('navigation', { name: 'Essentials sections' });
-    expect(within(jump).getAllByRole('button').map((b) => b.textContent)).toEqual(headings);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Checklists', 'Deadlines', 'Links', 'Companions', 'Emergency', 'Local norms',
+    ]);
+    expect(tab('Checklists')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+    expect(screen.queryByText('Emergency card')).not.toBeInTheDocument();
   });
 
   it('CEV-002: lists every checklist and item, and toggling an item calls the handler', async () => {
@@ -94,30 +114,35 @@ describe('ChronicleEssentialsView', () => {
     expect(screen.getByRole('link', { name: 'Manage checklists' })).toHaveAttribute('href', '/checklists');
   });
 
-  it('CEV-003: a section in the URL scrolls to and focuses that section heading', async () => {
-    const { scroll } = setup({ section: 'emergency' });
-    const heading = screen.getByRole('heading', { name: 'Emergency' });
-    await waitFor(() => expect(heading).toHaveFocus());
+  it('CEV-003: arriving with a section in the URL opens it, scrolls to it and focuses it', async () => {
+    const { scroll } = setup('emergency');
+    expect(await screen.findByText('Emergency card')).toBeVisible();
+    expect(screen.getByRole('tabpanel', { name: 'Emergency' })).toHaveFocus();
     expect(scroll).toHaveBeenCalled();
   });
 
-  it('CEV-004: a jump link reports the section, and scrolls again for the one already open', async () => {
+  it('CEV-004: choosing a tab reports the section and leaves focus on the tab', async () => {
     const user = userEvent.setup();
-    const { onSectionChange, scroll } = setup({ section: 'links' });
-    const jump = screen.getByRole('navigation', { name: 'Essentials sections' });
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Links' })).toHaveFocus());
-    scroll.mockClear();
-    await user.click(within(jump).getByRole('button', { name: 'Local norms' }));
+    const { onSectionChange, scroll } = setup();
+    await user.click(tab('Local norms'));
     expect(onSectionChange).toHaveBeenCalledWith('local-norms');
-    // The section did not change (the URL is owned by the parent), but a click still scrolls.
-    await user.click(within(jump).getByRole('button', { name: 'Links' }));
-    expect(onSectionChange).toHaveBeenLastCalledWith('links');
-    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(await screen.findByText('Local norms card JP')).toBeVisible();
+    expect(tab('Local norms')).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it('CEV-005: passes the trip to each manager', async () => {
-    setup();
+    setup('deadlines');
     expect(await screen.findByText('Deadlines manager 10')).toBeInTheDocument();
-    expect(screen.getByText('Local norms card JP')).toBeInTheDocument();
+  });
+
+  it('CEV-006: a section that was opened stays mounted, so its form is not lost', async () => {
+    const user = userEvent.setup();
+    setup('deadlines');
+    const deadlines = await screen.findByText('Deadlines manager 10');
+    await user.click(tab('Links'));
+    expect(await screen.findByText('Links manager')).toBeVisible();
+    expect(deadlines).toBeInTheDocument();
+    expect(deadlines).not.toBeVisible();
   });
 });

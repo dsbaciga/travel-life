@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Trip } from '../../../types/trip';
@@ -8,6 +8,8 @@ import { emergencyCardQueryKey } from '../../../hooks/useEmergencyCard';
 import { ESSENTIALS_SECTIONS, type EssentialsSection } from '../../../utils/chronicleUrlState';
 import ErrorBoundary from '../../ErrorBoundary';
 import LoadingSpinner from '../../LoadingSpinner';
+import SegmentedControl, { type SegmentedOption } from '../../ui/SegmentedControl';
+import { segmentedPanelId, segmentedTabId } from '../../ui/segmentedIds';
 
 const DeadlinesManager = lazy(() => import('../../DeadlinesManager'));
 const SavedLinksManager = lazy(() => import('../../SavedLinksManager'));
@@ -24,56 +26,60 @@ const SECTION_LABELS: Record<EssentialsSection, string> = {
   'local-norms': 'Local norms',
 };
 
-/** The id of a section's heading: the element a jump link scrolls to and focuses. */
-const essentialsHeadingId = (section: EssentialsSection) => `essentials-heading-${section}`;
+const TAB_ID_BASE = 'trip-essentials';
+
+const SECTION_OPTIONS: Array<SegmentedOption<EssentialsSection>> = ESSENTIALS_SECTIONS.map((value) => ({
+  value,
+  label: SECTION_LABELS[value],
+}));
 
 interface ChronicleEssentialsViewProps {
   trip: Trip;
   locations: Location[];
   checklists: Checklist[];
   onToggleChecklistItem: (checklistId: number, itemId: number, completed: boolean) => Promise<void>;
-  /** The section the URL names, if any. */
+  /** The section the URL names, if any; Checklists otherwise. */
   section: EssentialsSection | null;
-  /** Called when a jump link is used, so the URL follows. */
+  /** Called when a tab is chosen, so the URL follows. */
   onSectionChange: (section: EssentialsSection) => void;
 }
 
 function EssentialsPanel({
   section,
-  headingVisible = false,
+  active,
+  opened,
   children,
 }: {
   section: EssentialsSection;
-  /** The managers carry their own title, so the heading stays hidden (it still takes focus) unless asked. */
-  headingVisible?: boolean;
+  active: boolean;
+  /** Opened at least once: it stays mounted while hidden, so a half-filled form survives a tab change. */
+  opened: boolean;
   children: ReactNode;
 }) {
   return (
-    <section id={`essentials-${section}`} aria-labelledby={essentialsHeadingId(section)} className="panel min-w-0 scroll-mt-28">
-      <h2
-        id={essentialsHeadingId(section)}
-        tabIndex={-1}
-        className={
-          headingVisible
-            ? 'mb-3 font-display text-xl font-semibold text-charcoal focus:outline-none dark:text-white'
-            : 'sr-only focus:not-sr-only focus:mb-3 focus:font-display focus:text-xl focus:font-semibold focus:text-charcoal focus:outline-none dark:focus:text-white'
-        }
-      >
-        {SECTION_LABELS[section]}
-      </h2>
-      <ErrorBoundary>
-        <Suspense fallback={<LoadingSpinner label={`Loading ${SECTION_LABELS[section].toLowerCase()}…`} className="py-8" />}>
-          {children}
-        </Suspense>
-      </ErrorBoundary>
+    <section
+      id={segmentedPanelId(TAB_ID_BASE, section)}
+      role="tabpanel"
+      aria-labelledby={segmentedTabId(TAB_ID_BASE, section)}
+      tabIndex={-1}
+      hidden={!active}
+      className="panel min-w-0 scroll-mt-36 focus:!outline-none sm:p-5"
+    >
+      {opened && (
+        <ErrorBoundary>
+          <Suspense fallback={<LoadingSpinner label={`Loading ${SECTION_LABELS[section].toLowerCase()}…`} className="py-8" />}>
+            {children}
+          </Suspense>
+        </ErrorBoundary>
+      )}
     </section>
   );
 }
 
 /**
  * The Chronicle's Essentials view: checklists, deadlines, links, companions, the emergency card and
- * local norms on one page, with a jump list at the top. The `section` URL param scrolls to a section
- * and moves focus to its heading.
+ * local norms, one at a time behind a row of tabs. The `section` URL param names the tab; arriving
+ * by a link to a section scrolls to it and moves focus there, while choosing a tab leaves focus on it.
  */
 export default function ChronicleEssentialsView({
   trip,
@@ -84,51 +90,51 @@ export default function ChronicleEssentialsView({
   onSectionChange,
 }: ChronicleEssentialsViewProps) {
   const queryClient = useQueryClient();
-  // Bumped by every jump link, so using the link for the section already in the URL still scrolls.
-  const [jumpCount, setJumpCount] = useState(0);
+  const active = section ?? 'checklists';
+  const [opened, setOpened] = useState<ReadonlySet<EssentialsSection>>(() => new Set([active]));
+  if (!opened.has(active)) setOpened(new Set([...opened, active]));
+  /** The tab just chosen here: the URL change it causes must not pull focus into the panel. */
+  const chosen = useRef<EssentialsSection | null>(null);
 
   useEffect(() => {
-    if (!section) return;
-    const heading = document.getElementById(essentialsHeadingId(section));
-    if (!heading) return;
-    const reduceMotion =
-      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const scroll = () => heading.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
-    scroll();
-    heading.focus({ preventScroll: true });
-    // The sections above this one fill in as they load and move it; settle once more.
-    const timer = window.setTimeout(scroll, 400);
-    return () => window.clearTimeout(timer);
-  }, [section, jumpCount]);
+    const fromTab = chosen.current === section;
+    chosen.current = null;
+    if (!section || fromTab) return;
+    const panel = document.getElementById(segmentedPanelId(TAB_ID_BASE, section));
+    if (!panel) return;
+    panel.scrollIntoView?.({ block: 'start' });
+    panel.focus({ preventScroll: true });
+  }, [section]);
 
-  const jump = (target: EssentialsSection) => {
-    setJumpCount((n) => n + 1);
+  const choose = (target: EssentialsSection) => {
+    if (target === active) return;
+    chosen.current = target;
     onSectionChange(target);
   };
 
-  return (
-    <div className="min-w-0 space-y-4">
-      <nav aria-label="Essentials sections" className="panel-tight flex flex-wrap items-center gap-1.5">
-        <span className="eyebrow mr-1 text-slate dark:text-dusk-400">Jump to</span>
-        {ESSENTIALS_SECTIONS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => jump(id)}
-            aria-current={section === id ? 'true' : undefined}
-            className={`btn-ghost-sm ${
-              section === id
-                ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
-                : ''
-            }`}
-          >
-            {SECTION_LABELS[id]}
-          </button>
-        ))}
-      </nav>
+  const panel = (id: EssentialsSection) => ({ section: id, active: id === active, opened: opened.has(id) });
 
-      <EssentialsPanel section="checklists" headingVisible>
-        <div className="space-y-4 text-sm">
+  return (
+    <div className="min-w-0 space-y-3">
+      <SegmentedControl
+        variant="tabs"
+        fullWidth
+        scrollable
+        idBase={TAB_ID_BASE}
+        ariaLabel="Essentials sections"
+        options={SECTION_OPTIONS}
+        value={active}
+        onChange={choose}
+      />
+
+      <EssentialsPanel {...panel('checklists')}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">Checklists</h2>
+          <Link to="/checklists" className="btn-link-sm">
+            Manage checklists
+          </Link>
+        </div>
+        <div className="grid gap-x-8 gap-y-5 text-sm md:grid-cols-2">
           {checklists.length === 0 ? (
             <p className="text-slate dark:text-dusk-400">No checklists on this trip yet.</p>
           ) : (
@@ -168,15 +174,10 @@ export default function ChronicleEssentialsView({
               </div>
             ))
           )}
-          <div className="border-t border-gray-100 pt-3 dark:border-dusk-700">
-            <Link to="/checklists" className="btn-link-sm">
-              Manage checklists
-            </Link>
-          </div>
         </div>
       </EssentialsPanel>
 
-      <EssentialsPanel section="deadlines">
+      <EssentialsPanel {...panel('deadlines')}>
         <DeadlinesManager
           tripId={trip.id}
           tripTimezone={trip.timezone}
@@ -187,7 +188,7 @@ export default function ChronicleEssentialsView({
         />
       </EssentialsPanel>
 
-      <EssentialsPanel section="links">
+      <EssentialsPanel {...panel('links')}>
         <SavedLinksManager
           tripId={trip.id}
           onUpdate={() => {
@@ -196,21 +197,21 @@ export default function ChronicleEssentialsView({
         />
       </EssentialsPanel>
 
-      <EssentialsPanel section="companions">
+      <EssentialsPanel {...panel('companions')}>
         <CompanionManager
           tripId={trip.id}
           onUpdate={() => queryClient.invalidateQueries({ queryKey: ['companions', trip.id] })}
         />
       </EssentialsPanel>
 
-      <EssentialsPanel section="emergency">
+      <EssentialsPanel {...panel('emergency')}>
         <EmergencyCard
           tripId={trip.id}
           onUpdate={() => queryClient.invalidateQueries({ queryKey: emergencyCardQueryKey(trip.id) })}
         />
       </EssentialsPanel>
 
-      <EssentialsPanel section="local-norms">
+      <EssentialsPanel {...panel('local-norms')}>
         <LocalNormsCard tripId={trip.id} locations={locations} countryCode={trip.countryCode} />
       </EssentialsPanel>
     </div>

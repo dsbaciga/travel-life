@@ -70,7 +70,7 @@ function renderManager() {
 }
 
 async function openForm() {
-  fireEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add deadline' }));
   return screen.findByLabelText(/booking \(optional\)/i);
 }
 

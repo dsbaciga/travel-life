@@ -20,6 +20,8 @@ import { MapPinIcon, PhotoIcon, CalendarIcon } from './icons';
 import { stripMarkdown } from '../utils/stripMarkdown';
 import TripActionsMenu from './TripActionsMenu';
 import OfflineStatusBadge from './pwa/OfflineStatusBadge';
+import ContourBackdrop from './brand/ContourBackdrop';
+import Icon from './ui/Icon';
 import { useTripTint, tintOverlay } from '../hooks/useTripTint';
 import { tripLinks } from '../utils/tripLinks';
 
@@ -32,17 +34,6 @@ interface TripCardProps {
   showActions?: boolean;
   /** Callback before navigating away (e.g., to save scroll position) */
   onNavigateAway?: () => void;
-}
-
-/**
- * Transportation icon component
- */
-function TransportIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-    </svg>
-  );
 }
 
 const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchiveToggle, showActions = true, onNavigateAway }: TripCardProps) {
@@ -67,7 +58,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
     {/* Compact row — the grid is a single column below md, where the photo-led
         card costs ~400px for 1.4 trips per screen. The full card returns at md,
         where a multi-column grid makes the imagery earn its height. */}
-    <div className={`md:hidden flex items-center rounded-xl bg-white dark:bg-navy-800 border-2 border-primary-500/10 dark:border-gold/20 shadow-sm ${trip.archived ? 'opacity-60 saturate-50' : ''}`} style={stripe ? { borderLeftColor: stripe, borderLeftWidth: 4 } : undefined}>
+    <div className={`md:hidden flex items-center rounded-xl bg-white dark:bg-navy-800 border border-gray-200 dark:border-dusk-700 shadow-sm ${trip.archived ? 'opacity-60 saturate-50' : ''}`} style={stripe ? { borderLeftColor: stripe, borderLeftWidth: 4 } : undefined}>
       <Link
         to={`/trips/${trip.id}`}
         onClick={() => onNavigateAway?.()}
@@ -130,7 +121,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
       )}
     </div>
 
-    <div className={`hidden md:flex group relative rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden border-2 border-primary-500/10 dark:border-gold/20 hover:border-primary-500/30 dark:hover:border-gold/40 bg-white dark:bg-navy-800 flex-col transform hover:-translate-y-1 dark:hover:shadow-[0_0_25px_rgba(251,191,36,0.15),0_20px_40px_-15px_rgba(0,0,0,0.3)] ${trip.archived ? 'opacity-60 saturate-50 hover:opacity-90' : ''}`}>
+    <div className={`hidden md:flex group relative rounded-2xl shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden border border-gray-200 dark:border-dusk-700 hover:border-primary-300 dark:hover:border-gold/40 bg-white dark:bg-navy-800 flex-col transform hover:-translate-y-1 dark:hover:shadow-[0_0_25px_rgba(251,191,36,0.15),0_20px_40px_-15px_rgba(0,0,0,0.3)] ${trip.archived ? 'opacity-60 saturate-50 hover:opacity-90' : ''}`}>
       {/* Clickable area covering the entire card for navigation */}
       <Link
         to={`/trips/${trip.id}`}
@@ -144,12 +135,12 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
       {stripe && <div className="absolute inset-x-0 top-0 z-20 h-1 pointer-events-none" style={{ backgroundColor: stripe }} />}
 
       {/* Cover Photo Section - fixed height */}
-      <div className="relative h-48 flex-shrink-0 overflow-hidden">
+      <div className="relative h-52 flex-shrink-0 overflow-hidden">
         {coverPhotoUrl ? (
           <>
             {/* Photo with zoom effect on hover */}
             <div
-              className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110"
+              className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-105"
               style={{ backgroundImage: `url(${coverPhotoUrl})` }}
             />
             {/* Gradient overlay for text readability */}
@@ -169,15 +160,9 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
             />
           </>
         ) : (
-          /* Fallback dark gradient with warm orange accents for trips without cover photos */
-          <div className="absolute inset-0 bg-gradient-to-br from-navy-900 via-navy-800 to-charcoal overflow-hidden">
-            <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-primary-500/25 blur-3xl" />
-            <div className="absolute -bottom-12 -left-12 w-36 h-36 rounded-full bg-accent-500/15 blur-3xl" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <svg className="w-20 h-20 text-primary-400/40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z" />
-              </svg>
-            </div>
+          /* No cover yet: the trip's own contour map, the same terrain every time */
+          <div className="absolute inset-0 bg-gradient-to-br from-dusk-100 to-dusk-200 dark:from-navy-700 dark:to-navy-900 overflow-hidden">
+            <ContourBackdrop seed={trip.id} />
           </div>
         )}
 
@@ -199,14 +184,24 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
           )}
         </div>
 
-        {/* Offline availability badge (renders only when downloaded/outdated/downloading) */}
-        <div className="absolute top-3 right-3">
+        {/* Offline badge (renders only when downloaded/outdated/downloading) and the trip's actions */}
+        <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
           <OfflineStatusBadge
             tripId={trip.id}
             size="sm"
             showLabel
             className="shadow-md backdrop-blur-sm"
           />
+          {showActions && (
+            <TripActionsMenu
+              trip={trip}
+              onDelete={onDelete}
+              onArchiveToggle={onArchiveToggle}
+              onNavigateAway={onNavigateAway}
+              buttonClassName="focus-ring flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-full bg-navy-950/60 backdrop-blur-sm transition-colors hover:bg-navy-950/80"
+              iconClassName="text-white"
+            />
+          )}
         </div>
 
         {/* Tags overlay on photo */}
@@ -277,7 +272,7 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
 
         {/* Stats Row - each stat links to its tab */}
         {hasStats && (
-          <div className="relative z-20 flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-navy-700 mt-2">
+          <div className="relative z-20 flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-dusk-700 mt-3">
             {counts.locations > 0 && (
               <Link
                 to={tripLinks.placeUrl(trip.id)}
@@ -285,77 +280,35 @@ const TripCard = memo(function TripCard({ trip, coverPhotoUrl, onDelete, onArchi
                 title={`${counts.locations} place${counts.locations !== 1 ? 's' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}
               >
-                <MapPinIcon className="w-4 h-4 text-primary-500 dark:text-gold" />
+                <MapPinIcon className="w-4 h-4" />
                 <span>{counts.locations}</span>
               </Link>
             )}
             {counts.photos > 0 && (
               <Link
                 to={tripLinks.viewUrl(trip.id, 'photos')}
-                className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-accent-600 dark:hover:text-gold transition-colors"
+                className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors"
                 title={`${counts.photos} photo${counts.photos !== 1 ? 's' : ''}`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}
               >
-                <PhotoIcon className="w-4 h-4 text-accent-500 dark:text-gold" />
+                <PhotoIcon className="w-4 h-4" />
                 <span>{counts.photos}</span>
               </Link>
             )}
             {counts.transportation > 0 && (
               <Link
                 to={tripLinks.lensUrl(trip.id, 'logistics')}
-                className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-green-600 dark:hover:text-green-300 transition-colors"
+                className="flex items-center gap-1 text-sm text-slate dark:text-warm-gray/70 hover:text-primary-600 dark:hover:text-gold transition-colors"
                 title={`${counts.transportation} transport`}
                 onClick={(e) => { e.stopPropagation(); onNavigateAway?.(); }}
               >
-                <TransportIcon className="w-4 h-4 text-green-500 dark:text-green-400" />
+                <Icon name="transportation" size={16} />
                 <span>{counts.transportation}</span>
               </Link>
             )}
           </div>
         )}
 
-        {/* Action Buttons - positioned above the clickable link */}
-        {showActions && (
-          <div className="flex gap-2 pt-3 mt-auto relative z-20">
-            <Link
-              to={`/trips/${trip.id}/edit`}
-              className="flex-1 btn btn-secondary text-center text-sm py-2"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigateAway?.();
-              }}
-            >
-              Edit
-            </Link>
-            {onArchiveToggle && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  onArchiveToggle(trip);
-                }}
-                className="btn btn-secondary px-4 text-sm py-2"
-                aria-label={trip.archived ? `Unarchive ${trip.title}` : `Archive ${trip.title}`}
-                title={trip.archived ? 'Unarchive this trip' : 'Archive this trip'}
-              >
-                {trip.archived ? 'Unarchive' : 'Archive'}
-              </button>
-            )}
-            {onDelete && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  onDelete(trip.id);
-                }}
-                className="btn btn-danger px-4 text-sm py-2"
-                aria-label={`Delete ${trip.title}`}
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </div>
     </>
