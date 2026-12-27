@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.2.1] - 2026-12-27
+
 ### Added
 
 - **Switch between light and dark from any page.** The choice is in the menu under your name, and in the phone menu. It used to be only in Settings.
@@ -57,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Saving your timezone no longer saves unfinished category edits,** and the other way round. If Settings can't load, you now see a message and a Try again button instead of empty lists.
 - **Amounts show their cents in full.** $45.90 used to appear as $45.9.
 - **The calendar icon in date fields shows up in dark mode.** It was black on a dark background.
+
+### Upgrade notes
+
+- **Deploy both images.** The new Library page gets its counts, photos and places from the new backend.
+- **Nothing else to do.** There are no database migrations and no new settings, so you can go back to v9.2.0 by deploying its images.
 
 ## [9.2.0] - 2026-12-14
 
