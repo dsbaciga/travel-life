@@ -24,7 +24,7 @@ const noop = () => {};
 /**
  * Where to `createPortal` a `fixed inset-0` overlay. Rendered in place, an overlay is trapped by
  * any ancestor with its own stacking context: a sticky column keeps it under the navbar, and a
- * `.card` (`backdrop-blur`) shrinks it to the size of the card.
+ * blurred or transformed one (`.card-interactive` on hover) shrinks it to the size of the card.
  */
 export function useOverlayRoot(): HTMLElement {
   return useContext(OverlayRootContext) ?? document.body;

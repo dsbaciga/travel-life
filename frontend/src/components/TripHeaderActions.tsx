@@ -26,6 +26,8 @@ interface TripHeaderActionsProps {
    * everything else lives in one overflow menu at every width.
    */
   variant?: 'overlay' | 'plain' | 'compact';
+  /** With `compact`: the header has a cover photo behind it, so the buttons go dark glass. */
+  onPhoto?: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export default function TripHeaderActions({
   onDuplicate,
   archived,
   variant = 'plain',
+  onPhoto = false,
 }: TripHeaderActionsProps) {
   const compact = variant === 'compact';
   // Editing the trip's details is for people who can edit it; the server enforces the same.
@@ -137,8 +140,12 @@ export default function TripHeaderActions({
   };
 
   if (compact) {
-    const compactButton =
-      'btn btn-secondary !px-3 sm:!px-4 !py-2 text-sm min-h-[44px] min-w-[44px] [@media(pointer:fine)]:min-h-[40px]';
+    const photoGlass = 'bg-navy-950/60 hover:bg-navy-950/80 backdrop-blur-sm border border-white/30 text-white';
+    const compactButton = `${
+      onPhoto
+        ? `btn inline-flex items-center justify-center gap-2 ${photoGlass}`
+        : 'btn btn-secondary'
+    } !px-3 sm:!px-4 !py-2 text-sm min-h-[44px] min-w-[44px] [@media(pointer:fine)]:min-h-[40px]`;
     return (
       <>
         <div className="flex items-center gap-2 flex-none">
@@ -161,7 +168,7 @@ export default function TripHeaderActions({
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
               aria-label="More trip actions"
-              className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${triggerClasses}`}
+              className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10 ${onPhoto ? photoGlass : triggerClasses}`}
             >
               <EllipsisVerticalIcon className="h-5 w-5" />
             </button>

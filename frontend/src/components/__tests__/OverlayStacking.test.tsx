@@ -2,7 +2,7 @@
  * Full-screen overlays paint on top of what they were opened from
  *
  * A `fixed` overlay rendered in place is trapped by ancestors with their own stacking context
- * (sticky columns, blurred `.card`s, faded lightbox controls), so these check where each overlay
+ * (sticky columns, blurred or transformed cards, faded lightbox controls), so these check where each overlay
  * is attached and that its layer is the higher one.
  *
  * - OS-001: The link panel opened from a card is attached to <body>, not inside the card

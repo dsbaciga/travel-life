@@ -196,20 +196,23 @@ export default function DeadlinesManager({ tripId, tripTimezone, onUpdate }: Dea
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div className="min-w-0">
-          <h2 className="text-2xl font-display font-bold text-gray-900 dark:text-white">Deadlines</h2>
-          <p className="text-sm text-gray-500 dark:text-dusk-400">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">Deadlines</h2>
+          <p className="text-sm text-slate dark:text-dusk-400">
             Cancellation cutoffs, check-in windows, payment dates, or anything else you want to keep track of
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => (showForm ? closeForm() : setShowForm(true))}
-        >
-          {showForm ? "Cancel" : "Add deadline"}
-        </button>
+        {/* An empty list has its own Add deadline button. */}
+        {(showForm || deadlines.length > 0) && (
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => (showForm ? closeForm() : setShowForm(true))}
+          >
+            {showForm ? "Cancel" : "Add deadline"}
+          </button>
+        )}
       </div>
 
       {showForm && (

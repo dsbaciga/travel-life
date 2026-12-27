@@ -58,10 +58,10 @@ export default function ChroniclePrintMenu({ dayLabel, onPrint }: ChroniclePrint
         className="btn-ghost-sm"
       >
         <Icon name="print" size={16} />
-        Print
+        <span className="max-sm:sr-only">Print</span>
       </button>
       {open && (
-        <div className="absolute left-0 z-30 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg">
+        <div className="absolute right-0 z-30 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-lg">
           <button type="button" onClick={() => choose('day')} className={itemClass}>
             This day ({dayLabel})
           </button>

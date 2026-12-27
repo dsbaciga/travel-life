@@ -730,11 +730,14 @@ its toolbar picks the view, and the side panel beside the day stream has its own
 | Places (`places`) | `components/cities/TripCitiesView`: places grouped by city, with the day list on the left |
 | Photos (`photos`) | `chronicle/views/ChroniclePhotosView`: the photo workspace (gallery, by day, map, highlights, albums), full width |
 | Budget (`budget`) | `chronicle/views/ChronicleBudgetView`: the full budget, expenses and settle-up, full width |
-| Essentials (`essentials`) | `chronicle/views/ChronicleEssentialsView`: checklists, deadlines, links, companions, emergency card and local norms, full width |
+| Essentials (`essentials`) | `chronicle/views/ChronicleEssentialsView`: checklists, deadlines, links, companions, emergency card and local norms, one tab at a time (`section` names the tab), full width |
 
 The side panel's tabs are Map, Details, Spend and Checklists. They are named apart from the Budget and
 Essentials views on purpose. On a phone the toolbar switch is replaced by one that also holds the phase
 panel and the map, and scrolls sideways.
+
+The phase (Plan, Go or Relive) comes from the trip's dates (`useTripPhase`). `ChroniclePhaseMenu` in the
+toolbar overrides it. Photos, Budget and Essentials look the same in every phase, so they do not show it.
 
 The tab views the page used to have are gone. `utils/legacyTabRedirect.ts` sends an old `?tab=` link to
 the matching place above.

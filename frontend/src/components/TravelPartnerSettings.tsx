@@ -297,7 +297,7 @@ export default function TravelPartnerSettings() {
 
   if (isLoading) {
     return (
-      <SettingsPanel title="Travel partner">
+      <SettingsPanel split title="Travel partner">
         <LoadingSpinner label="Loading travel partner settings…" className="py-6" />
       </SettingsPanel>
     );
@@ -313,6 +313,7 @@ export default function TravelPartnerSettings() {
 
   return (
     <SettingsPanel
+      split
       title="Travel partner"
       description="Set a default travel partner who will automatically be added as a collaborator to all new trips you create. Because it also shares their new trips with you, the other person has to accept your request before the partnership starts."
     >
@@ -572,7 +573,7 @@ export default function TravelPartnerSettings() {
 
       {/* Info box */}
       <Notice title="How travel partners work" className="mt-6">
-        <ul className="mt-1 list-inside list-disc space-y-1">
+        <ul className="mt-1 list-outside list-disc space-y-1 pl-4">
           <li>Send a request. The partnership only starts once the other person accepts.</li>
           <li>Once accepted, both of you automatically share new trips with each other.</li>
           <li>You can still exclude specific trips from auto-sharing when creating them.</li>

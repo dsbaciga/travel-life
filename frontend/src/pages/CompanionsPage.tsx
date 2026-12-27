@@ -28,6 +28,7 @@ import { TrashIcon, ChevronRightIcon, PlusIcon } from "../components/icons";
 import DietaryTagSelector from "../components/DietaryTagSelector";
 import DietaryBadges from "../components/DietaryBadges";
 import Icon from "../components/ui/Icon";
+import ActionsMenu from "../components/ui/ActionsMenu";
 
 interface CompanionWithTrips extends Companion {
   tripAssignments?: Array<{
@@ -59,7 +60,6 @@ export default function CompanionsPage() {
   const [editingCompanion, setEditingCompanion] = useState<Companion | null>(
     null
   );
-  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showTripsModal, setShowTripsModal] = useState(false);
   const [selectedCompanionTrips, setSelectedCompanionTrips] =
     useState<CompanionWithTrips | null>(null);
@@ -478,26 +478,18 @@ export default function CompanionsPage() {
                 return a.name.localeCompare(b.name);
               })
               .map((companion) => {
-                const isExpanded = expandedId === companion.id;
+                const tripCount = companion._count?.tripAssignments ?? 0;
                 return (
+                  // The name's link covers the card (`after:inset-0`), so a click anywhere opens the
+                  // dossier; every other control sits above it with `relative z-10`.
                   <div
                     key={companion.id}
-                    className={`panel relative flex flex-col min-h-[180px] ${
+                    className={`panel group relative flex flex-col gap-3 transition-colors hover:border-primary-300 dark:hover:border-dusk-500 ${
                       companion.isMyself ? "border-primary-300 dark:border-gold/50" : ""
                     }`}
                   >
-                    {/* Add to Trip button: top right on wider screens, in the button row on phones */}
-                    <button
-                      onClick={() => handleOpenAddToTrip(companion)}
-                      aria-label={`Add ${companion.name} to trip`}
-                      className="btn btn-secondary btn-sm hidden sm:inline-flex absolute top-3 right-3"
-                    >
-                      <Icon name="add" size={16} />
-                      Add to trip
-                    </button>
-
-                    <div className="flex-1 flex flex-col">
-                      <div className="flex items-start gap-3 mb-3 sm:pr-20">
+                    <div className="flex items-start gap-3">
+                      <div className="relative z-10 flex-none">
                         <CompanionAvatar
                           companion={companion}
                           size="lg"
@@ -506,136 +498,83 @@ export default function CompanionsPage() {
                           showImmichOption={immichConfigured}
                           onOpenImmichBrowser={() => handleOpenImmichBrowser(companion)}
                         />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-display font-semibold text-base text-charcoal dark:text-white break-words [overflow-wrap:anywhere] sm:truncate">
-                              <Link
-                                to={`/companions/${companion.id}`}
-                                className="focus-ring rounded hover:text-primary-600 hover:underline dark:hover:text-gold"
-                              >
-                                {companion.name}
-                              </Link>
-                            </h3>
-                            {companion.isMyself && (
-                              <span className="text-xs bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold px-2 py-0.5 rounded-full flex-shrink-0">
-                                You
-                              </span>
-                            )}
-                          </div>
-                          {companion._count &&
-                            companion._count.tripAssignments > 0 && (
-                              <button
-                                onClick={() => handleShowTrips(companion.id)}
-                                className="btn-link-sm tabular-nums !px-0"
-                              >
-                                {companion._count.tripAssignments}{" "}
-                                {companion._count.tripAssignments === 1
-                                  ? "trip"
-                                  : "trips"}
-                              </button>
-                            )}
-                          {companion._count &&
-                            companion._count.tripAssignments === 0 && (
-                              <p className="text-xs tabular-nums text-slate dark:text-dusk-400">
-                                0 trips
-                              </p>
-                            )}
-                          {companion.dietaryPreferences && companion.dietaryPreferences.length > 0 && (
-                            <div className="mt-1">
-                              <DietaryBadges tags={companion.dietaryPreferences} maxDisplay={3} size="sm" />
-                            </div>
-                          )}
-                        </div>
                       </div>
-
-                      {(companion.email ||
-                        companion.phone ||
-                        companion.notes) && (
-                        <div className="mb-3">
-                          <button
-                            onClick={() =>
-                              setExpandedId(isExpanded ? null : companion.id)
-                            }
-                            className="btn-link-sm !px-0"
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              <Icon name={isExpanded ? "collapse" : "expand"} size={16} />
-                              {isExpanded ? "Hide details" : "Show details"}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="min-w-0 font-display text-base font-semibold text-charcoal dark:text-white break-words [overflow-wrap:anywhere] sm:truncate">
+                            <Link
+                              to={`/companions/${companion.id}`}
+                              className="rounded after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-500/60 group-hover:text-primary-700 dark:focus-visible:after:ring-gold/60 dark:group-hover:text-gold"
+                            >
+                              {companion.name}
+                            </Link>
+                          </h3>
+                          {companion.isMyself && (
+                            <span className="text-xs bg-primary-100 dark:bg-gold/15 text-primary-800 dark:text-gold px-2 py-0.5 rounded-full flex-shrink-0">
+                              You
                             </span>
-                          </button>
-
-                          {isExpanded && (
-                            <div className="mt-3 pt-3 border-t border-gray-200 dark:border-dusk-700 space-y-2 text-sm">
-                              {companion.email && (
-                                <div>
-                                  <span className="font-medium text-slate dark:text-dusk-400">
-                                    Email:{" "}
-                                  </span>
-                                  <a
-                                    href={`mailto:${companion.email}`}
-                                    className="text-primary-700 dark:text-teal-300 hover:underline break-all"
-                                  >
-                                    {companion.email}
-                                  </a>
-                                </div>
-                              )}
-                              {companion.phone && (
-                                <div>
-                                  <span className="font-medium text-slate dark:text-dusk-400">
-                                    Phone:{" "}
-                                  </span>
-                                  <a
-                                    href={`tel:${companion.phone}`}
-                                    className="text-primary-700 dark:text-teal-300 hover:underline"
-                                  >
-                                    {companion.phone}
-                                  </a>
-                                </div>
-                              )}
-                              {companion.notes && (
-                                <div>
-                                  <span className="font-medium text-slate dark:text-dusk-400 block mb-1">
-                                    Notes:
-                                  </span>
-                                  <p className="text-charcoal dark:text-warm-gray whitespace-pre-wrap">
-                                    {companion.notes}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
                           )}
                         </div>
-                      )}
+                        <p className="text-sm tabular-nums text-slate dark:text-dusk-400">
+                          {tripCount === 0 ? "No trips yet" : tripCount === 1 ? "1 trip" : `${tripCount} trips`}
+                        </p>
+                      </div>
+                      <div className="relative z-10 -mr-1 -mt-1 flex-none">
+                        <ActionsMenu
+                          ariaLabel={`Actions for ${companion.name}`}
+                          items={[
+                            ...(tripCount > 0
+                              ? [{ label: "View trips", icon: "trip" as const, onSelect: () => handleShowTrips(companion.id) }]
+                              : []),
+                            { label: "Edit", icon: "edit", onSelect: () => startEdit(companion) },
+                            { label: "Delete", icon: "delete", danger: true, onSelect: () => handleDeleteCompanion(companion.id) },
+                          ]}
+                        />
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 mt-auto">
+                    {companion.dietaryPreferences && companion.dietaryPreferences.length > 0 && (
+                      <DietaryBadges tags={companion.dietaryPreferences} maxDisplay={3} size="sm" />
+                    )}
+
+                    {(companion.email || companion.phone) && (
+                      <div className="flex flex-col items-start gap-1 text-sm">
+                        {companion.email && (
+                          <a
+                            href={`mailto:${companion.email}`}
+                            className="focus-ring relative z-10 inline-flex max-w-full items-center gap-2 rounded text-slate hover:text-charcoal hover:underline dark:text-dusk-300 dark:hover:text-white"
+                          >
+                            <Icon name="mail" size={16} className="flex-none" />
+                            <span className="truncate">{companion.email}</span>
+                          </a>
+                        )}
+                        {companion.phone && (
+                          <a
+                            href={`tel:${companion.phone}`}
+                            className="focus-ring relative z-10 inline-flex max-w-full items-center gap-2 rounded text-slate hover:text-charcoal hover:underline dark:text-dusk-300 dark:hover:text-white"
+                          >
+                            <Icon name="phone" size={16} className="flex-none" />
+                            <span className="truncate">{companion.phone}</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {companion.notes && (
+                      <p className="line-clamp-2 whitespace-pre-line text-sm text-slate dark:text-dusk-400">
+                        {companion.notes}
+                      </p>
+                    )}
+
+                    <div className="mt-auto pt-1">
                       <button
+                        type="button"
                         onClick={() => handleOpenAddToTrip(companion)}
                         aria-label={`Add ${companion.name} to trip`}
-                        className="btn btn-secondary btn-sm sm:hidden basis-full"
+                        className="btn-ghost-sm relative z-10"
                       >
                         <Icon name="add" size={16} />
                         Add to trip
-                      </button>
-                      <Link
-                        to={`/companions/${companion.id}`}
-                        className="btn btn-secondary btn-sm flex-1 justify-center"
-                      >
-                        View dossier
-                      </Link>
-                      <button
-                        onClick={() => startEdit(companion)}
-                        aria-label={`Edit ${companion.name}`}
-                        className="btn btn-secondary btn-sm flex-1"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCompanion(companion.id)}
-                        aria-label={`Delete ${companion.name}`}
-                        className="btn-link-danger-sm flex-1 justify-center"
-                      >
-                        Delete
                       </button>
                     </div>
                   </div>

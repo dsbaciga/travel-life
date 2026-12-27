@@ -9,7 +9,16 @@ import type { ConfirmDialogProps } from "../ConfirmDialog";
 import EmojiPicker from "../EmojiPicker";
 import Icon from "../ui/Icon";
 import SettingsPanel from "./SettingsPanel";
+import type { AutoSavedSetting } from "../../hooks/useAutoSavedSetting";
 import { getRandomTagColor } from "../../utils/tagColors";
+
+/** The list with the entries at `from` and `from + 1` swapped. */
+function swapped<T>(list: T[], from: number): T[] {
+  if (from < 0 || from + 1 >= list.length) return list;
+  const next = [...list];
+  [next[from], next[from + 1]] = [next[from + 1], next[from]];
+  return next;
+}
 
 type ConfirmOptions = Omit<
   ConfirmDialogProps,
@@ -17,13 +26,8 @@ type ConfirmOptions = Omit<
 >;
 
 interface TagsAndCategoriesSectionProps {
-  categories: ActivityCategory[];
-  onCategoriesChange: React.Dispatch<React.SetStateAction<ActivityCategory[]>>;
-  persistedCategoryNames: React.MutableRefObject<Set<string>>;
-  onSaveCategories: () => Promise<void>;
-  tripTypes: TripTypeCategory[];
-  onTripTypesChange: React.Dispatch<React.SetStateAction<TripTypeCategory[]>>;
-  persistedTripTypeNames: React.MutableRefObject<Set<string>>;
+  categories: AutoSavedSetting<ActivityCategory[]>;
+  tripTypes: AutoSavedSetting<TripTypeCategory[]>;
   tags: TripTag[];
   onTagsChange: React.Dispatch<React.SetStateAction<TripTag[]>>;
   onReloadTags: () => Promise<void>;
@@ -31,19 +35,16 @@ interface TagsAndCategoriesSectionProps {
 }
 
 export default function TagsAndCategoriesSection({
-  categories,
-  onCategoriesChange,
-  persistedCategoryNames,
-  onSaveCategories,
-  tripTypes,
-  onTripTypesChange,
-  persistedTripTypeNames,
+  categories: categorySetting,
+  tripTypes: tripTypeSetting,
   tags,
   onTagsChange,
   onReloadTags,
   confirm,
 }: TagsAndCategoriesSectionProps) {
   const queryClient = useQueryClient();
+  const categories = categorySetting.value;
+  const tripTypes = tripTypeSetting.value;
 
   const [newCategory, setNewCategory] = useState("");
   const [newCategoryEmoji, setNewCategoryEmoji] = useState("😀");
@@ -221,10 +222,8 @@ export default function TagsAndCategoriesSection({
       toast.error("Category already exists");
       return;
     }
-    onCategoriesChange([
-      ...categories,
-      { name: newCategory.trim(), emoji: newCategoryEmoji },
-    ]);
+    const added = { name: newCategory.trim(), emoji: newCategoryEmoji };
+    categorySetting.change((prev) => [...prev, added]);
     setNewCategory("");
     setNewCategoryEmoji("😀");
   };
@@ -239,12 +238,9 @@ export default function TagsAndCategoriesSection({
     if (!confirmed) return;
 
     try {
-      if (persistedCategoryNames.current.has(categoryName)) {
-        await userService.deleteCategory(categoryName);
-        persistedCategoryNames.current.delete(categoryName);
-      }
-      onCategoriesChange((prev) =>
-        prev.filter((c) => c.name !== categoryName)
+      await categorySetting.run(
+        () => userService.deleteCategory(categoryName),
+        (prev) => prev.filter((c) => c.name !== categoryName)
       );
       toast.success("Category deleted");
     } catch {
@@ -279,13 +275,9 @@ export default function TagsAndCategoriesSection({
     }
 
     try {
-      if (persistedCategoryNames.current.has(oldName)) {
-        await userService.renameCategory(oldName, newName);
-        persistedCategoryNames.current.delete(oldName);
-        persistedCategoryNames.current.add(newName);
-      }
-      onCategoriesChange((prev) =>
-        prev.map((c) => (c.name === oldName ? { ...c, name: newName } : c))
+      await categorySetting.run(
+        () => userService.renameCategory(oldName, newName),
+        (prev) => prev.map((c) => (c.name === oldName ? { ...c, name: newName } : c))
       );
       setEditingCategoryName(null);
       setEditingCategoryNewName("");
@@ -296,31 +288,19 @@ export default function TagsAndCategoriesSection({
   };
 
   const handleMoveCategoryUp = (index: number) => {
-    if (index === 0) return;
-    const newCategories = [...categories];
-    [newCategories[index - 1], newCategories[index]] = [
-      newCategories[index],
-      newCategories[index - 1],
-    ];
-    onCategoriesChange(newCategories);
+    categorySetting.change((prev) => swapped(prev, index - 1));
   };
 
   const handleMoveCategoryDown = (index: number) => {
-    if (index === categories.length - 1) return;
-    const newCategories = [...categories];
-    [newCategories[index], newCategories[index + 1]] = [
-      newCategories[index + 1],
-      newCategories[index],
-    ];
-    onCategoriesChange(newCategories);
+    categorySetting.change((prev) => swapped(prev, index));
   };
 
   const handleUpdateCategoryEmoji = (
     categoryName: string,
     newEmoji: string
   ) => {
-    onCategoriesChange(
-      categories.map((c) =>
+    categorySetting.change((prev) =>
+      prev.map((c) =>
         c.name === categoryName ? { ...c, emoji: newEmoji } : c
       )
     );
@@ -336,10 +316,8 @@ export default function TagsAndCategoriesSection({
       toast.error("Trip type already exists");
       return;
     }
-    onTripTypesChange([
-      ...tripTypes,
-      { name: newTripType.trim(), emoji: newTripTypeEmoji },
-    ]);
+    const added = { name: newTripType.trim(), emoji: newTripTypeEmoji };
+    tripTypeSetting.change((prev) => [...prev, added]);
     setNewTripType("");
     setNewTripTypeEmoji("🌍");
   };
@@ -354,11 +332,10 @@ export default function TagsAndCategoriesSection({
     if (!confirmed) return;
 
     try {
-      if (persistedTripTypeNames.current.has(typeName)) {
-        await userService.deleteTripType(typeName);
-        persistedTripTypeNames.current.delete(typeName);
-      }
-      onTripTypesChange((prev) => prev.filter((t) => t.name !== typeName));
+      await tripTypeSetting.run(
+        () => userService.deleteTripType(typeName),
+        (prev) => prev.filter((t) => t.name !== typeName)
+      );
       toast.success("Trip type deleted");
     } catch {
       toast.error("Couldn't delete trip type. Try again.");
@@ -366,8 +343,8 @@ export default function TagsAndCategoriesSection({
   };
 
   const handleUpdateTripTypeEmoji = (typeName: string, newEmoji: string) => {
-    onTripTypesChange(
-      tripTypes.map((t) =>
+    tripTypeSetting.change((prev) =>
+      prev.map((t) =>
         t.name === typeName ? { ...t, emoji: newEmoji } : t
       )
     );
@@ -400,13 +377,9 @@ export default function TagsAndCategoriesSection({
     }
 
     try {
-      if (persistedTripTypeNames.current.has(oldName)) {
-        await userService.renameTripType(oldName, newName);
-        persistedTripTypeNames.current.delete(oldName);
-        persistedTripTypeNames.current.add(newName);
-      }
-      onTripTypesChange((prev) =>
-        prev.map((t) => (t.name === oldName ? { ...t, name: newName } : t))
+      await tripTypeSetting.run(
+        () => userService.renameTripType(oldName, newName),
+        (prev) => prev.map((t) => (t.name === oldName ? { ...t, name: newName } : t))
       );
       setEditingTripTypeName(null);
       setEditingTripTypeNewName("");
@@ -417,35 +390,11 @@ export default function TagsAndCategoriesSection({
   };
 
   const handleMoveTripTypeUp = (index: number) => {
-    if (index === 0) return;
-    const newTypes = [...tripTypes];
-    [newTypes[index - 1], newTypes[index]] = [
-      newTypes[index],
-      newTypes[index - 1],
-    ];
-    onTripTypesChange(newTypes);
+    tripTypeSetting.change((prev) => swapped(prev, index - 1));
   };
 
   const handleMoveTripTypeDown = (index: number) => {
-    if (index === tripTypes.length - 1) return;
-    const newTypes = [...tripTypes];
-    [newTypes[index], newTypes[index + 1]] = [
-      newTypes[index + 1],
-      newTypes[index],
-    ];
-    onTripTypesChange(newTypes);
-  };
-
-  const handleSaveTripTypes = async () => {
-    try {
-      await userService.updateSettings({
-        tripTypes,
-      });
-      persistedTripTypeNames.current = new Set(tripTypes.map((t) => t.name));
-      toast.success("Trip types saved");
-    } catch {
-      toast.error("Couldn't save trip types. Try again.");
-    }
+    tripTypeSetting.change((prev) => swapped(prev, index));
   };
 
   return (
@@ -454,7 +403,7 @@ export default function TagsAndCategoriesSection({
       <SettingsPanel title="Activity categories">
         <p className="mb-4 text-sm text-slate dark:text-dusk-400">
           Customize the activity categories available when creating activities in
-          your trips. Each category requires a name and an emoji.
+          your trips. Changes save as you make them.
         </p>
 
         {/* Add New Category */}
@@ -477,7 +426,7 @@ export default function TagsAndCategoriesSection({
           <button
             onClick={handleAddCategory}
             type="button"
-            className="btn btn-primary w-full sm:w-auto btn-sm"
+            className="btn btn-secondary w-full sm:w-auto btn-sm"
           >
             Add category
           </button>
@@ -591,23 +540,13 @@ export default function TagsAndCategoriesSection({
           )}
         </div>
 
-        {/* Save Button */}
-        <div className="mt-4">
-          <button
-            onClick={onSaveCategories}
-            type="button"
-            className="btn btn-primary btn-sm"
-          >
-            Save settings
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Trip Types */}
       <SettingsPanel title="Trip types">
         <p className="mb-4 text-sm text-slate dark:text-dusk-400">
-          Customize the trip types available when creating trips. Each type
-          requires a name and an emoji.
+          Customize the trip types available when creating trips. Changes save as
+          you make them.
         </p>
 
         {/* Add New Trip Type */}
@@ -630,7 +569,7 @@ export default function TagsAndCategoriesSection({
           <button
             onClick={handleAddTripType}
             type="button"
-            className="btn btn-primary w-full sm:w-auto btn-sm"
+            className="btn btn-secondary w-full sm:w-auto btn-sm"
           >
             Add type
           </button>
@@ -744,16 +683,6 @@ export default function TagsAndCategoriesSection({
           )}
         </div>
 
-        {/* Save Button */}
-        <div className="mt-4">
-          <button
-            onClick={handleSaveTripTypes}
-            type="button"
-            className="btn btn-primary btn-sm"
-          >
-            Save trip types
-          </button>
-        </div>
       </SettingsPanel>
 
       {/* Global Tag Management */}
@@ -809,7 +738,7 @@ export default function TagsAndCategoriesSection({
           <button
             onClick={handleCreateTag}
             type="button"
-            className="btn btn-primary w-full btn-sm"
+            className="btn btn-secondary btn-sm w-full sm:w-auto"
           >
             Create tag
           </button>
@@ -882,7 +811,7 @@ export default function TagsAndCategoriesSection({
                       <button
                         onClick={() => handleSaveTagColors(tag.id)}
                         type="button"
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-secondary btn-sm"
                       >
                         Save colors
                       </button>

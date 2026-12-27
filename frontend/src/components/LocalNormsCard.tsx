@@ -171,9 +171,9 @@ export default function LocalNormsCard({
     return (
       <div className={`space-y-4 ${className}`}>
         <header>
-          <h3 className="font-display text-xl font-bold text-charcoal dark:text-warm-gray">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
             Local norms
-          </h3>
+          </h2>
           <p className="text-sm text-slate dark:text-warm-gray/70">
             Tipping, plugs, tap water and driving side — bundled offline.
           </p>
@@ -205,9 +205,9 @@ export default function LocalNormsCard({
     <div className={`space-y-4 ${className}`}>
       <header className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
         <div>
-          <h3 className="font-display text-xl font-bold text-charcoal dark:text-warm-gray">
+          <h2 className="font-display text-xl font-semibold text-charcoal dark:text-white">
             Local norms
-          </h3>
+          </h2>
           <p className="text-sm text-slate dark:text-warm-gray/70">
             Practical conventions in {selected.name}. Bundled offline — confirm anything
             life-critical locally.

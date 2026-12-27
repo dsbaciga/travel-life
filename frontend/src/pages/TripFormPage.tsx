@@ -486,65 +486,8 @@ export default function TripFormPage() {
               )}
             </div>
 
-            {/* Status as chips rather than a select: it is the one other field
-                worth answering up front, and chips show all the options
-                without opening a picker. */}
-            <div>
-              <span className="label">Status</span>
-              <div className="flex flex-wrap gap-2">
-                {Object.values(TripStatus).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setStatus(s)}
-                    aria-pressed={status === s}
-                    className={`chip min-h-[44px] px-4 py-2 text-sm ${status === s ? 'chip-active' : ''}`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Everything below is optional. On a new trip it stays collapsed:
-                only the name is actually required, and nine expanded fields put
-                the submit button ~860px down the page. */}
-            {!isEdit && (
-              <button
-                type="button"
-                onClick={() => setShowOptionalFields((shown) => !shown)}
-                aria-expanded={showOptionalFields}
-                className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-warm-gray px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
-              >
-                <span>
-                  {showOptionalFields ? 'Hide' : 'Add'} dates, description and more
-                </span>
-                <Icon name={showOptionalFields ? 'collapse' : 'expand'} size={16} />
-              </button>
-            )}
-
-            {optionalFieldsVisible && (
-              <>
-            <div>
-              <MarkdownEditor
-                value={description}
-                onChange={setDescription}
-                rows={4}
-                placeholder="Tell us about your trip…"
-                label="Description"
-              />
-            </div>
-
-            {/* Cover photo needs an existing trip to attach the upload to */}
-            {isEdit && id && (
-              <TripCoverImageField
-                tripId={parseInt(id)}
-                cover={cover}
-                onChange={handleCoverChange}
-              />
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Dates sit with the name: they are what most trips start from, and still optional. */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="startDate" className="label">
                   Start date
@@ -578,6 +521,64 @@ export default function TripFormPage() {
                 )}
               </div>
             </div>
+
+            {/* Status as chips rather than a select: it is worth
+                answering up front, and chips show all the options
+                without opening a picker. */}
+            <div>
+              <span className="label">Status</span>
+              <div className="flex flex-wrap gap-2">
+                {Object.values(TripStatus).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setStatus(s)}
+                    aria-pressed={status === s}
+                    className={`chip min-h-[44px] px-4 py-2 text-sm ${status === s ? 'chip-active' : ''}`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Everything below is optional. On a new trip it stays collapsed:
+                only the name is actually required, and nine expanded fields put
+                the submit button ~860px down the page. */}
+            {!isEdit && (
+              <button
+                type="button"
+                onClick={() => setShowOptionalFields((shown) => !shown)}
+                aria-expanded={showOptionalFields}
+                className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-warm-gray px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
+              >
+                <span>
+                  {showOptionalFields ? 'Hide' : 'Add'} description, currency and more
+                </span>
+                <Icon name={showOptionalFields ? 'collapse' : 'expand'} size={16} />
+              </button>
+            )}
+
+            {optionalFieldsVisible && (
+              <>
+            <div>
+              <MarkdownEditor
+                value={description}
+                onChange={setDescription}
+                rows={4}
+                placeholder="Tell us about your trip…"
+                label="Description"
+              />
+            </div>
+
+            {/* Cover photo needs an existing trip to attach the upload to */}
+            {isEdit && id && (
+              <TripCoverImageField
+                tripId={parseInt(id)}
+                cover={cover}
+                onChange={handleCoverChange}
+              />
+            )}
 
             <div>
               <label htmlFor="timezone" className="label">
