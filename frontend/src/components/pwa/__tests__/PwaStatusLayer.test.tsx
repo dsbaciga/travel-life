@@ -4,11 +4,13 @@
  * - PSL-001: mounts StorageQuotaWarning (linking to /settings?tab=offline), IOSStorageWarning, and IOSInstallPrompt
  * - PSL-002: opens sync conflicts dialog with role="dialog", aria-modal="true", aria-label="Sync conflicts"
  * - PSL-003: closes sync conflicts dialog on Escape key
+ * - PSL-004: the version picker opens above the conflicts panel, not behind it
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import PwaStatusLayer from '../PwaStatusLayer';
+import { zIndexOf } from '../../../test/zIndex';
 
 const mockUseSyncConflicts = vi.hoisted(() => vi.fn());
 const mockGetStorageUsage = vi.hoisted(() => vi.fn());
@@ -183,5 +185,37 @@ describe('PwaStatusLayer', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Sync conflicts' })).not.toBeInTheDocument();
+  });
+
+  it('PSL-004: opens the version picker above the conflicts panel', async () => {
+    mockUseSyncConflicts.mockReturnValue({
+      conflicts: [
+        {
+          id: 1,
+          entityType: 'ACTIVITY',
+          entityId: '42',
+          localData: { name: 'Local Activity' },
+          serverData: { name: 'Server Activity' },
+          localTimestamp: 1000,
+          serverTimestamp: 900,
+          conflictDetectedAt: 1000,
+        },
+      ],
+      conflictCount: 1,
+      hasConflicts: true,
+      isResolving: false,
+      error: null,
+      resolveConflict: vi.fn().mockResolvedValue(undefined),
+      resolveAllConflicts: vi.fn().mockResolvedValue(undefined),
+      refresh: vi.fn().mockResolvedValue(undefined),
+    });
+
+    renderLayer();
+    fireEvent.click(screen.getByRole('button', { name: /1 sync conflict/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Local Activity/ }));
+
+    const panel = screen.getByRole('dialog', { name: 'Sync conflicts' });
+    const picker = screen.getByRole('dialog', { name: /Choose which version to keep/ });
+    expect(zIndexOf(picker)).toBeGreaterThan(zIndexOf(panel));
   });
 });

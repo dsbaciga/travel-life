@@ -126,6 +126,7 @@ export default function ConflictResolutionModal({
       title="Choose which version to keep"
       icon="alert"
       maxWidth="4xl"
+      zIndex={95} // above the conflicts panel (z-[90]) it opens from
       closeOnBackdropClick={!isResolving}
       closeOnEscape={!isResolving}
       footer={

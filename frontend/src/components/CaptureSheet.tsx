@@ -274,7 +274,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   return (
     <>
     {isOpen && (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Add to trip">
+    <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Add to trip">
       <button
         type="button"
         className="absolute inset-0 h-full w-full cursor-default bg-black/50 backdrop-blur-sm animate-fade-in"

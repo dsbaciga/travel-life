@@ -8,7 +8,8 @@ import PhotoDetailsPanel from "./PhotoDetailsPanel";
 import PlacePicker from "./PlacePicker";
 import FavoriteStarButton from "./FavoriteStarButton";
 import Icon from "./ui/Icon";
-import { pushModal, popModal } from "../utils/modalStack";
+import { CloseOverlayContext, OverlayRootContext } from "../hooks/useOverlayRoot";
+import { pushModal, popModal, isTopModal } from "../utils/modalStack";
 import { getFullAssetUrl } from "../lib/config";
 import { getAccessToken } from "../lib/axios";
 import {
@@ -155,6 +156,9 @@ export default function PhotoLightbox({
   const imageRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Dialogs opened from here portal into this element, so they cover the photo.
+  const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
+  const modalStackIdRef = useRef<number | null>(null);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isTouching, setIsTouching] = useState(false);
   const [expandedCaptionId, setExpandedCaptionId] = useState<number | null>(null);
@@ -234,6 +238,8 @@ export default function PhotoLightbox({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (editMode) return; // Don't intercept keys in edit mode
+      // A dialog opened over the photo owns the keyboard.
+      if (!isTopModal(modalStackIdRef.current)) return;
 
       switch (e.key) {
         case "Escape":
@@ -296,7 +302,11 @@ export default function PhotoLightbox({
   // modal/lightbox closes.
   useEffect(() => {
     const modalId = pushModal();
-    return () => popModal(modalId);
+    modalStackIdRef.current = modalId;
+    return () => {
+      popModal(modalId);
+      modalStackIdRef.current = null;
+    };
   }, []);
 
   // Browser Back closes the lightbox instead of leaving the page. The history
@@ -483,8 +493,9 @@ export default function PhotoLightbox({
   const photoUrl = needsImmichVideo ? immichVideoUrl : thumbnailUrl;
   const isLoadingVideo = needsImmichVideo && immichVideoStatus === 'loading';
 
-  return createPortal(
+  const lightbox = createPortal(
     <div
+      ref={setOverlayRoot}
       className="fixed inset-0 z-[100] bg-black"
       role="dialog"
       aria-modal="true"
@@ -885,5 +896,11 @@ export default function PhotoLightbox({
       />
     </div>,
     document.body
+  );
+
+  return (
+    <OverlayRootContext.Provider value={overlayRoot}>
+      <CloseOverlayContext.Provider value={onClose}>{lightbox}</CloseOverlayContext.Provider>
+    </OverlayRootContext.Provider>
   );
 }

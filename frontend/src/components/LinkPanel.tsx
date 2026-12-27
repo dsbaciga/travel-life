@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from './ui/Icon';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { useInvalidateEntityLinks } from '../hooks/useInvalidateEntityLinks';
 import GeneralEntityPickerModal from './GeneralEntityPickerModal';
 import LinkEditModal from './LinkEditModal';
 import PhotoLightbox from './PhotoLightbox';
+import { useCloseOverlay, useOverlayRoot } from '../hooks/useOverlayRoot';
 import { pushModal, popModal, isTopModal } from '../utils/modalStack';
 import photoService from '../services/photo.service';
 import { useImmichThumbnailCache, isImmichPhoto } from '../hooks/useImmichThumbnail';
@@ -79,6 +81,8 @@ export default function LinkPanel({
   onUpdate,
 }: LinkPanelProps) {
   const navigate = useNavigate();
+  const overlayRoot = useOverlayRoot();
+  const closeOverlay = useCloseOverlay();
   const [showAddLinkModal, setShowAddLinkModal] = useState(false);
   const [editingLink, setEditingLink] = useState<EnrichedEntityLink | null>(null);
   const [thumbnailCache, setThumbnailCache] = useState<Record<number, string>>({});
@@ -119,8 +123,9 @@ export default function LinkPanel({
       return;
     }
 
-    // Close the panel first
+    // Close the panel first, and the photo it was opened over
     onClose();
+    closeOverlay();
 
     // Albums have their own detail page
     if (linkedEntityType === 'PHOTO_ALBUM') {
@@ -385,7 +390,7 @@ export default function LinkPanel({
 
   const currentEntityConfig = ENTITY_TYPE_CONFIG[entityType];
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 bg-black bg-opacity-50 z-[90] flex items-center justify-center p-4"
       role="dialog"
@@ -616,6 +621,7 @@ export default function LinkPanel({
           }}
         />
       )}
-    </div>
+    </div>,
+    overlayRoot
   );
 }
