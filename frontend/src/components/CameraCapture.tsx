@@ -65,7 +65,7 @@ export default function CameraCapture({
         type="button"
         onClick={handleClick}
         disabled={disabled || isCapturing}
-        className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary-600 dark:bg-sky hover:bg-primary-700 dark:hover:bg-sky/90 text-white font-medium rounded-lg shadow-md hover:shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]"
+        className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary-600 dark:bg-gold hover:bg-primary-700 dark:hover:bg-gold/90 text-white dark:text-navy-900 font-medium rounded-lg shadow-md hover:shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]"
       >
         {isCameraMode ? (
           <Icon name="camera" />

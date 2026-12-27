@@ -251,7 +251,7 @@ export default function PlacesVisitedPage() {
                   </p>
                   <Link
                     to="/trips"
-                    className="mt-2 inline-block text-sm font-medium text-primary-700 dark:text-teal-300 hover:underline"
+                    className="mt-2 inline-block text-sm font-medium text-primary-700 dark:text-gold hover:underline"
                   >
                     Go to trips
                   </Link>

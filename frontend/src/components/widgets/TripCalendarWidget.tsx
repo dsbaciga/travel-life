@@ -126,7 +126,7 @@ export default function TripCalendarWidget() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-navy-900 flex items-center justify-center text-primary-700 dark:text-teal-300 flex-none">
+          <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-navy-900 flex items-center justify-center text-primary-700 dark:text-gold flex-none">
             <Icon name="calendar" size={20} />
           </div>
           <h2 className="font-display text-lg font-semibold text-charcoal dark:text-white">

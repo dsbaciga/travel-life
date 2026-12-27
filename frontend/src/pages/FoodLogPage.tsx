@@ -118,7 +118,7 @@ export default function FoodLogPage() {
                   <span className="place-name">{entry.restaurantName}</span> ·{" "}
                   <Link
                     to={tripLinks.itemUrl(entry.trip.id, { type: 'food', id: entry.id })}
-                    className="focus-ring rounded text-primary-700 dark:text-teal-300 hover:underline"
+                    className="focus-ring rounded text-primary-700 dark:text-gold hover:underline"
                   >
                     {entry.trip.title}
                   </Link>

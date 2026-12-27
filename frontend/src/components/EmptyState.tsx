@@ -151,38 +151,38 @@ EmptyState.Compact = function CompactEmptyState({
 // eslint-disable-next-line react-refresh/only-export-components
 export const EmptyIllustrations = {
   NoTrips: () => (
-    <Icon name="globe" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="globe" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoPhotos: () => (
-    <Icon name="photo" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="photo" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoActivities: () => (
-    <Icon name="checklist" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="checklist" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoTransportation: () => (
-    <Icon name="navigate" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="navigate" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoLodging: () => (
-    <Icon name="home" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="home" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoJournalEntries: () => (
-    <Icon name="journal" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="journal" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoCompanions: () => (
-    <Icon name="users" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="users" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoTags: () => (
-    <Icon name="tag" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="tag" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 
   NoLocations: () => (
-    <Icon name="place" size={96} className="mx-auto mb-4 text-primary-300 dark:text-sky/50" />
+    <Icon name="place" size={96} className="mx-auto mb-4 text-primary-300 dark:text-gold/50" />
   ),
 };

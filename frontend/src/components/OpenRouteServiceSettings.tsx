@@ -155,11 +155,11 @@ export default function OpenRouteServiceSettings() {
       </div>
 
       <details className="mt-4 text-sm">
-        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
           How to get a key
         </summary>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
-          <li>Go to <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-teal-300 underline">openrouteservice.org/dev/#/signup</a></li>
+          <li>Go to <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-gold underline">openrouteservice.org/dev/#/signup</a></li>
           <li>Click "Sign up" and complete the registration</li>
           <li>Verify your email address</li>
           <li>Log in and navigate to your dashboard</li>

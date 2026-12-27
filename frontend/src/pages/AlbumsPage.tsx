@@ -448,7 +448,7 @@ export default function AlbumsPage() {
                 >
                   <button
                     type="button"
-                    className="focus-ring rounded cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit text-inherit"
+                    className="focus-ring rounded cursor-pointer hover:text-primary-700 dark:hover:text-gold bg-transparent border-none p-0 text-left font-inherit text-inherit"
                     onClick={() => navigate(`/trips/${tripId}/albums/${album.id}`)}
                   >
                     {album.name}

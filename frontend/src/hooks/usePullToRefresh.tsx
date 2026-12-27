@@ -165,11 +165,11 @@ export function PullToRefreshIndicator({
       <div className="relative">
         {isRefreshing ? (
           // Spinning loader when refreshing
-          <div className="w-8 h-8 border-4 border-primary-200 dark:border-sky/30 border-t-primary-600 dark:border-t-sky rounded-full animate-spin" />
+          <div className="w-8 h-8 border-4 border-primary-200 dark:border-gold/30 border-t-primary-600 dark:border-t-gold rounded-full animate-spin" />
         ) : (
           // Rotating arrow when pulling
           // Dynamic rotation requires CSS variable - cannot be moved to static CSS
-          <Icon name="arrowDown" size={32} className="text-primary-600 dark:text-sky transition-transform pull-refresh-arrow" style={{ '--arrow-rotation': `${rotation}deg` }} />
+          <Icon name="arrowDown" size={32} className="text-primary-600 dark:text-gold transition-transform pull-refresh-arrow" style={{ '--arrow-rotation': `${rotation}deg` }} />
         )}
         {/* Progress text */}
         {!isRefreshing && pullDistance > 20 && (

@@ -331,7 +331,7 @@ export default function GooglePhotosBrowser({
                   href={pickerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="focus-ring rounded font-semibold text-primary-600 underline dark:text-teal-300"
+                  className="focus-ring rounded font-semibold text-primary-600 underline dark:text-gold"
                 >
                   Open Google Photos Picker
                 </a>
@@ -363,7 +363,7 @@ export default function GooglePhotosBrowser({
               <button
                 type="button"
                 onClick={() => void handleStartPicker()}
-                className="focus-ring rounded text-xs font-semibold text-primary-600 hover:underline dark:text-teal-300"
+                className="focus-ring rounded text-xs font-semibold text-primary-600 hover:underline dark:text-gold"
               >
                 Pick different photos
               </button>

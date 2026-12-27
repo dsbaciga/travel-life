@@ -382,7 +382,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
                           {companion.email && (
                             <div>
                               <span className="font-medium text-slate dark:text-dusk-400">Email: </span>
-                              <a href={`mailto:${companion.email}`} className="text-primary-600 dark:text-teal-300 hover:underline break-all">
+                              <a href={`mailto:${companion.email}`} className="text-primary-600 dark:text-gold hover:underline break-all">
                                 {companion.email}
                               </a>
                             </div>
@@ -390,7 +390,7 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
                           {companion.phone && (
                             <div>
                               <span className="font-medium text-slate dark:text-dusk-400">Phone: </span>
-                              <a href={`tel:${companion.phone}`} className="text-primary-600 dark:text-teal-300 hover:underline break-all">
+                              <a href={`tel:${companion.phone}`} className="text-primary-600 dark:text-gold hover:underline break-all">
                                 {companion.phone}
                               </a>
                             </div>

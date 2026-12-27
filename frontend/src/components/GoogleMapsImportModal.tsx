@@ -322,7 +322,7 @@ export default function GoogleMapsImportModal({
                           new Set(places.filter((p) => !p.isDuplicate).map((p) => p.index))
                         )
                       }
-                      className="focus-ring rounded font-medium text-primary-600 hover:underline dark:text-teal-300"
+                      className="focus-ring rounded font-medium text-primary-600 hover:underline dark:text-gold"
                     >
                       Select new
                     </button>

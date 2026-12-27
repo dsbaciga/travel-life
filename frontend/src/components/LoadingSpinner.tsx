@@ -15,7 +15,7 @@ const sizeClasses = {
 };
 
 const colorClasses = {
-  primary: 'border-primary-500 dark:border-sky',
+  primary: 'border-primary-500 dark:border-gold',
   white: 'border-white',
   current: 'border-current',
 };

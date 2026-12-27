@@ -186,7 +186,7 @@ export default function MultiSelectDropdown({
               onClick={selectAll}
               tabIndex={-1}
               aria-label="Select all options"
-              className="text-primary-600 dark:text-sky hover:underline font-medium focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 focus-visible:outline-none rounded"
+              className="text-primary-600 dark:text-gold hover:underline font-medium focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:focus-visible:ring-gold/50 focus-visible:outline-none rounded"
             >
               Select all
             </button>
@@ -239,7 +239,7 @@ export default function MultiSelectDropdown({
                   <span
                     className={`flex items-center justify-center w-4 h-4 rounded border flex-shrink-0 ${
                       isSelected
-                        ? 'bg-primary-600 dark:bg-sky border-primary-600 dark:border-sky'
+                        ? 'bg-primary-600 dark:bg-gold border-primary-600 dark:border-gold'
                         : 'border-gray-300 dark:border-navy-600'
                     }`}
                   >

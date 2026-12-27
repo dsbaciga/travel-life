@@ -122,7 +122,7 @@ function PlaceCard({
             type="button"
             onClick={() => onEdit(place.id)}
             aria-label={`Edit ${place.name}`}
-            className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-teal-300 dark:hover:bg-navy-700 sm:min-h-[36px] sm:min-w-[36px]"
+            className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-gold dark:hover:bg-navy-700 sm:min-h-[36px] sm:min-w-[36px]"
           >
             <Icon name="edit" size={18} />
           </button>

@@ -509,7 +509,7 @@ export default function TagsAndCategoriesSection({
                   ) : (
                     <button
                       type="button"
-                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
+                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-gold bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
                       onClick={() => handleStartRenameCategory(category.name)}
                       title="Click to rename"
                     >
@@ -652,7 +652,7 @@ export default function TagsAndCategoriesSection({
                   ) : (
                     <button
                       type="button"
-                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-teal-300 bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
+                      className="focus-ring rounded text-sm text-charcoal dark:text-warm-gray cursor-pointer hover:text-primary-700 dark:hover:text-gold bg-transparent border-none p-0 text-left font-inherit min-w-0 max-w-full break-words [overflow-wrap:anywhere]"
                       onClick={() => handleStartRenameTripType(tripType.name)}
                       title="Click to rename"
                     >

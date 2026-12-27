@@ -106,7 +106,7 @@ export default function ComparisonTable({ comparison }: ComparisonTableProps) {
                   </span>
                   <Link
                     to={`/trips/${trip.id}`}
-                    className="min-w-0 break-words [overflow-wrap:anywhere] text-primary-600 dark:text-teal-300 hover:underline"
+                    className="min-w-0 break-words [overflow-wrap:anywhere] text-primary-600 dark:text-gold hover:underline"
                   >
                     {trip.title}
                   </Link>

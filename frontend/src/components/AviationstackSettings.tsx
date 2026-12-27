@@ -147,11 +147,11 @@ export default function AviationstackSettings() {
       </div>
 
       <details className="mt-4 text-sm">
-        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
           How to get a key
         </summary>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
-          <li>Go to <a href="https://aviationstack.com/product" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-teal-300 underline">aviationstack.com</a></li>
+          <li>Go to <a href="https://aviationstack.com/product" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-gold underline">aviationstack.com</a></li>
           <li>Click "Sign up" or "Get Free API Key"</li>
           <li>Complete the registration process</li>
           <li>Navigate to your dashboard</li>

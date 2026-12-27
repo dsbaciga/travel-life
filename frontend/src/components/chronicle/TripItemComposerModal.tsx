@@ -1367,7 +1367,7 @@ export default function TripItemComposerModal({
               role="status"
               className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-gray-200 bg-cream px-3 py-2 text-sm text-charcoal dark:border-dusk-700 dark:bg-navy-900 dark:text-warm-gray"
             >
-              <Icon name="schedule" size={16} className="flex-shrink-0 text-teal-700 dark:text-teal-300" />
+              <Icon name="schedule" size={16} className="flex-shrink-0 text-primary-600 dark:text-gold" />
               <span className="min-w-0">
                 <span className="font-semibold tabular-nums">{rangeLabel(quick.start, quickEnd)}</span>{' '}
                 from your title, set as the time.

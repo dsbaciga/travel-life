@@ -197,7 +197,7 @@ export function ExpenseViewRows({ tripId, expense }: { tripId: number; expense: 
           <dd className="mt-0.5">
             <Link
               to={tripLinks.itemUrl(tripId, { type: LINKED_ENTITY_ITEM_TYPES[linked.type], id: linked.id })}
-              className="font-semibold text-primary-600 hover:underline dark:text-teal-300"
+              className="font-semibold text-primary-600 hover:underline dark:text-gold"
               title={`This is the cost of ${linked.name}. Edit the ${LINKED_ENTITY_LABELS[linked.type].toLowerCase()} to change its details.`}
               data-testid="linked-booking-badge"
             >

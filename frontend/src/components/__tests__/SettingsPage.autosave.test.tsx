@@ -86,4 +86,26 @@ describe('SettingsPage autosave', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByLabelText('New category name')).toBeInTheDocument();
   });
+
+  it('SPA-005: grouped desktop sidebar renders all groups, marks active section, and switches tabs', async () => {
+    const user = userEvent.setup();
+    renderPage('account');
+    await screen.findByRole('combobox', { name: 'Timezone' });
+
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(nav).toHaveTextContent('Profile');
+    expect(nav).toHaveTextContent('Travel data');
+    expect(nav).toHaveTextContent('Connections');
+    expect(nav).toHaveTextContent('System & storage');
+
+    const accountBtn = screen.getByRole('button', { name: 'Account' });
+    expect(accountBtn).toHaveAttribute('aria-current', 'page');
+
+    const tagsBtn = screen.getByRole('button', { name: 'Tags and categories' });
+    expect(tagsBtn).not.toHaveAttribute('aria-current');
+
+    await user.click(tagsBtn);
+    expect(tagsBtn).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByLabelText('New category name')).toBeInTheDocument();
+  });
 });

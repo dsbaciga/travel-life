@@ -64,7 +64,7 @@ const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 /** Only send people to a Drive link that is plain https. */
 const safeLink = (url: string | null | undefined) => (url && url.startsWith('https://') ? url : null);
 
-const LINK_CLASSES = 'focus-ring font-semibold text-primary-700 underline dark:text-teal-300';
+const LINK_CLASSES = 'focus-ring font-semibold text-primary-700 underline dark:text-gold';
 
 export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPanelProps) {
   const resolveTz = useTimezoneResolver();

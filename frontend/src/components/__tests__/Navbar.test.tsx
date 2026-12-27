@@ -102,3 +102,23 @@ describe('Navbar capture button', () => {
     expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
   });
 });
+
+describe('Navbar theme toggle', () => {
+  it('NAV-005: toggles theme from both the desktop user dropdown and mobile drawer', () => {
+    renderNavbar();
+
+    // Open desktop user dropdown and click Light mode (default theme is dark)
+    fireEvent.click(screen.getByRole('button', { name: 'Daniel' }));
+    const desktopToggle = screen.getAllByRole('button', { name: 'Light mode' })[0];
+    fireEvent.click(desktopToggle);
+
+    // Label flips to Dark mode after toggling to light
+    expect(screen.getAllByRole('button', { name: 'Dark mode' }).length).toBeGreaterThanOrEqual(1);
+
+    // Open mobile drawer and toggle back to dark mode
+    openMenu();
+    const drawerToggles = screen.getAllByRole('button', { name: 'Dark mode' });
+    fireEvent.click(drawerToggles[drawerToggles.length - 1]);
+    expect(screen.getAllByRole('button', { name: 'Light mode' }).length).toBeGreaterThanOrEqual(1);
+  });
+});

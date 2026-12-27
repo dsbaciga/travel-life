@@ -714,7 +714,7 @@ export default function TripsPage() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-sm text-primary-600 dark:text-teal-300 hover:underline font-medium flex items-center gap-1"
+                  className="text-sm text-primary-600 dark:text-gold hover:underline font-medium flex items-center gap-1"
                 >
                   <CloseIcon className="w-4 h-4" />
                   Clear all filters

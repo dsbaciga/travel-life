@@ -413,7 +413,7 @@ export default function TripFormPage() {
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate(-1)}
-            className="focus-ring inline-flex items-center gap-1 min-h-[44px] rounded-lg text-primary-600 dark:text-teal-300 hover:underline"
+            className="focus-ring inline-flex items-center gap-1 min-h-[44px] rounded-lg text-primary-600 dark:text-gold hover:underline"
           >
             <Icon name="back" size={16} />
             Back
