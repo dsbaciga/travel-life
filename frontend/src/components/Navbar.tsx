@@ -250,7 +250,7 @@ const Navbar = memo(function Navbar() {
                     onClick={() => setOpenGroup(groupOpen ? null : link.path)}
                     aria-haspopup="true"
                     aria-expanded={groupOpen}
-                    className={`px-3.5 py-2 text-sm rounded-lg font-body font-medium transition-colors flex items-center gap-1.5 ${
+                    className={`px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px] rounded-lg font-body font-medium transition-colors flex items-center gap-1.5 ${
                       groupActive
                         ? "text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 font-semibold"
                         : "text-slate dark:text-warm-gray hover:text-charcoal dark:hover:text-white hover:bg-parchment/70 dark:hover:bg-navy-800/60"
@@ -343,7 +343,7 @@ const Navbar = memo(function Navbar() {
               <button
                 type="button"
                 onClick={() => setShowDropdown(!showDropdown)}
-                className="flex items-center space-x-2 px-3.5 py-2 text-sm font-body font-medium text-charcoal dark:text-warm-gray hover:bg-parchment/80 dark:hover:bg-navy-800 rounded-lg transition-colors"
+                className="flex items-center space-x-2 px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px] font-body font-medium text-charcoal dark:text-warm-gray hover:bg-parchment/80 dark:hover:bg-navy-800 rounded-lg transition-colors"
                 {...(dropdownExpanded === "true"
                   ? { "aria-expanded": "true" }
                   : { "aria-expanded": "false" })}

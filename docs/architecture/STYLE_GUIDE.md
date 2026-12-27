@@ -770,12 +770,12 @@ Always pair light/dark classes:
 | Element | Light | Dark |
 |---------|-------|------|
 | Page background | `bg-cream` | `bg-gradient-to-br from-navy-900 to-navy-800` |
-| Card background | `bg-white/80` | `bg-navy-800/90` |
+| Card background | `bg-white/95` | `dark:bg-navy-800` |
 | Secondary text | `text-slate` or `text-gray-600` | `dark:text-dusk-400` |
 | Neutral borders | `border-charcoal/10` | `dark:border-dusk-700` |
 | Primary accent | `text-primary-600` | `text-gold` |
-| Borders | `border-primary-100` | `border-gold/20` |
-| Shadows | Standard shadows | Gold glow shadows |
+| Accent borders (hover / active) | `border-primary-300/60` | `dark:border-gold/35` |
+| Shadows | `shadow-sm` (subtle) | `shadow-sm` (gold glow on `.btn-primary` hover only) |
 | Focus rings | `ring-primary-500` | `ring-gold` |
 | Text links and text-only actions | `text-primary-600` | `dark:text-gold` |
 | Hairline borders on new surfaces | `border-charcoal/10` | `dark:border-dusk-700` |

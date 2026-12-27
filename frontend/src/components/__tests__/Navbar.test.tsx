@@ -126,9 +126,13 @@ describe('Navbar theme toggle', () => {
 });
 
 describe('Navbar touch targets', () => {
-  it('NAV-006: top bar links are at least 44px tall on a touch screen', () => {
+  it('NAV-006: top bar links and triggers are at least 44px tall on a touch screen', () => {
     renderNavbar();
     const home = screen.getAllByRole('link', { name: 'Home' })[0];
+    const library = screen.getByRole('button', { name: 'Library' });
+    const userMenu = screen.getByRole('button', { name: 'Daniel' });
     expect(home.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
+    expect(library.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
+    expect(userMenu.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
   });
 });
