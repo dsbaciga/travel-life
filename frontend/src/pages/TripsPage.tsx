@@ -693,7 +693,7 @@ export default function TripsPage() {
                         onClick={() => toggleTagFilter(tag.id)}
                         className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors tag-colored ${
                           selectedTags.includes(tag.id)
-                            ? 'ring-2 ring-offset-2 ring-primary-500 dark:ring-sky'
+                            ? 'ring-2 ring-offset-2 ring-primary-500 dark:ring-gold'
                             : 'opacity-70 hover:opacity-100'
                         }`}
                         // Dynamic tag colors require CSS variables - cannot be moved to static CSS
@@ -714,7 +714,7 @@ export default function TripsPage() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-sm text-primary-600 dark:text-teal-300 hover:underline font-medium flex items-center gap-1"
+                  className="text-sm text-primary-600 dark:text-gold hover:underline font-medium flex items-center gap-1"
                 >
                   <CloseIcon className="w-4 h-4" />
                   Clear all filters

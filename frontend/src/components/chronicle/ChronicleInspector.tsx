@@ -1283,7 +1283,7 @@ function InspectorBody({
                     href={safeHref(block.raw?.bookingUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-primary-600 dark:text-teal-300 hover:underline"
+                    className="font-semibold text-primary-600 dark:text-gold hover:underline"
                   >
                     {block.raw?.bookingUrl}
                   </a>

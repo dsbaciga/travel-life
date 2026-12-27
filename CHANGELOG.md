@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Inbox takes up less room.** Saving a link is one row, and each saved link has its trip picker beside it.
 - **Map pins and groups are gold everywhere.** Some maps still used blue pins and green circles.
 - **Cards have a thinner, quieter border across the app.** Only cards you can click react when you point at them.
+- **Settings sections are in a list on the left on a wide screen,** grouped into Profile, Travel data, Connections, and System & storage. Phones keep the tabs across the top.
+- **Light mode has a warmer background, and links and highlights are gold everywhere in dark mode.** Some were teal or blue. Secondary text is also a little darker in light mode, so it is easier to read.
+- **Buttons, cards and the search box are lighter.** They have thinner borders and smaller shadows, and no longer jump when you point at them. Page titles are larger.
+- **Home is easier to scan.** Your inbox, deadlines and expiring documents sit together, and your stats and trips have their own heading below them.
 
 ### Fixed
 

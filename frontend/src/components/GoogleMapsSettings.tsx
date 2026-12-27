@@ -408,7 +408,7 @@ export default function GoogleMapsSettings() {
         </div>
 
         <details className="mt-4 text-sm">
-          <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+          <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
             APIs to enable &amp; billing notes
           </summary>
           <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-slate dark:text-dusk-400">

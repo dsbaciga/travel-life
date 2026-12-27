@@ -155,11 +155,11 @@ export default function WeatherSettings() {
       </div>
 
       <details className="mt-4 text-sm">
-        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
           How to get a key
         </summary>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
-          <li>Go to <a href="https://openweathermap.org/api/one-call-3" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-teal-300 underline">openweathermap.org/api/one-call-3</a></li>
+          <li>Go to <a href="https://openweathermap.org/api/one-call-3" target="_blank" rel="noopener noreferrer" className="text-primary-700 dark:text-gold underline">openweathermap.org/api/one-call-3</a></li>
           <li>Click "Subscribe" and select the One Call API 3.0 plan</li>
           <li>Complete the subscription process (1,000 free daily calls included)</li>
           <li>Navigate to "API keys" in your account dashboard</li>

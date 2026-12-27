@@ -435,7 +435,7 @@ export default function LoyaltyProgramManager() {
                         <button
                           type="button"
                           onClick={() => toggleReveal(program.id)}
-                          className="focus-ring rounded text-xs font-semibold text-primary-700 hover:underline dark:text-teal-300"
+                          className="focus-ring rounded text-xs font-semibold text-primary-700 hover:underline dark:text-gold"
                           aria-label={`${revealed ? 'Hide' : 'Show'} membership number for ${program.name}`}
                         >
                           {revealed ? 'Hide' : 'Show'}

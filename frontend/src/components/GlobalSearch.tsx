@@ -553,7 +553,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
                   w-full text-left px-3 py-2.5 rounded-lg transition-colors duration-150
                   ${
                     index === selectedIndex
-                      ? 'bg-primary-50 dark:bg-primary-900/20 border-l-4 border-primary-500 dark:border-sky'
+                      ? 'bg-primary-50 dark:bg-primary-900/20 border-l-4 border-primary-500 dark:border-gold'
                       : 'hover:bg-gray-100 dark:hover:bg-dusk-700'
                   }
                 `}
@@ -564,7 +564,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
                     flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center
                     ${
                       index === selectedIndex
-                        ? 'bg-primary-100 dark:bg-primary-800 text-primary-600 dark:text-sky'
+                        ? 'bg-primary-100 dark:bg-primary-800 text-primary-600 dark:text-gold'
                         : 'bg-gray-100 dark:bg-dusk-700 text-gray-600 dark:text-dusk-400'
                     }
                   `}
@@ -646,20 +646,19 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           placeholder="Search trips, places, bookings, photos…"
           aria-label="Search trips, places, bookings, photos"
           className={`
-            w-full pl-10 pr-12 py-3
-            border-2 border-gray-300 dark:border-dusk-600
-            bg-white dark:bg-dusk-800
+            w-full pl-10 pr-12 ${compact ? 'py-2 text-base lg:text-sm' : 'py-3 text-base'}
+            border border-charcoal/15 dark:border-dusk-600
+            bg-cream/60 dark:bg-dusk-800
             text-gray-900 dark:text-white
             rounded-xl
-            focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-sky
-            focus:border-transparent
-            transition-colors duration-200
-            ${compact ? 'text-base lg:text-sm' : 'text-base'}
+            focus:outline-none focus:bg-white dark:focus:bg-dusk-800 focus:ring-2 focus:ring-primary-500/50 dark:focus:ring-gold/50
+            focus:border-primary-500 dark:focus:border-gold
+            transition-colors duration-150
           `}
         />
         <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
           {isBusy ? (
-            <div className="w-5 h-5 border-2 border-primary-500 dark:border-sky border-t-transparent rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-primary-500 dark:border-gold border-t-transparent rounded-full animate-spin" />
           ) : query ? (
             <button
               type="button"
@@ -675,7 +674,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
               <Icon name="close" />
             </button>
           ) : (
-            <kbd className="[@media(pointer:coarse)]:hidden px-2 py-1 text-xs font-semibold text-gray-600 dark:text-dusk-300 bg-gray-100 dark:bg-dusk-700 border border-gray-300 dark:border-dusk-600 rounded">
+            <kbd className="[@media(pointer:coarse)]:hidden px-2 py-0.5 text-[11px] font-semibold text-slate dark:text-dusk-300 bg-white dark:bg-dusk-700 border border-charcoal/15 dark:border-dusk-600 rounded-md">
               ⌘K
             </kbd>
           )}
@@ -688,7 +687,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           ref={resultsRef}
           className={`${
             embedded ? 'relative' : 'absolute top-full left-0 right-0 max-h-96 overflow-y-auto z-[70]'
-          } mt-2 bg-white dark:bg-dusk-800 border-2 border-gray-200 dark:border-dusk-700 rounded-xl shadow-2xl animate-slide-in`}
+          } mt-2 bg-white dark:bg-dusk-800 border border-charcoal/10 dark:border-dusk-700 rounded-xl shadow-xl animate-slide-in`}
         >
           {/* Recent Searches */}
           {!query && recentSearches.length > 0 && (

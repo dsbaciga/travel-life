@@ -348,12 +348,12 @@ function EventCard({ event }: { event: ItineraryEvent }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           {time && !isAllDay && (
-            <span className="text-sm font-semibold text-primary-700 dark:text-teal-300 tabular-nums">
+            <span className="text-sm font-semibold text-primary-700 dark:text-gold tabular-nums">
               {time}
             </span>
           )}
           {isAllDay && (
-            <span className="eyebrow text-primary-700 dark:text-teal-300">
+            <span className="eyebrow text-primary-700 dark:text-gold">
               All day
             </span>
           )}

@@ -81,7 +81,7 @@ export default function LoginPage() {
     <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-cream via-parchment to-warm-gray dark:from-navy-900 dark:via-navy-900 dark:to-navy-800">
       {/* Decorative compass rose - top right */}
       <div className="absolute top-8 right-8 w-32 h-32 opacity-5 dark:opacity-10 animate-float">
-        <svg viewBox="0 0 100 100" fill="currentColor" className="text-primary-500 dark:text-sky" aria-hidden="true">
+        <svg viewBox="0 0 100 100" fill="currentColor" className="text-primary-500 dark:text-gold" aria-hidden="true">
           <circle cx="50" cy="50" r="2" />
           <path d="M50 10 L52 48 L50 50 L48 48 Z" />
           <path d="M90 50 L52 52 L50 50 L52 48 Z" />
@@ -107,8 +107,8 @@ export default function LoginPage() {
           </div>
 
           {/* Form card with refined styling */}
-          <div className="bg-white/90 dark:bg-navy-800/90 backdrop-blur-sm rounded-2xl shadow-[0_8px_32px_rgba(43,90,127,0.12)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-gray-200 dark:border-dusk-700 p-4 sm:p-6 md:p-8">
-            <h2 className="text-2xl font-display font-semibold text-center mb-8 text-charcoal dark:text-white">
+          <div className="bg-white/95 dark:bg-navy-800/95 backdrop-blur-sm rounded-2xl shadow-md border border-charcoal/10 dark:border-dusk-700 p-5 sm:p-7 md:p-8">
+            <h2 className="text-2xl font-display font-bold text-center mb-8 text-charcoal dark:text-white">
               Welcome back
             </h2>
 
@@ -197,7 +197,7 @@ export default function LoginPage() {
                 Don't have an account?{' '}
                 <Link
                   to={`/register${redirectQuery(redirectParam)}`}
-                  className="text-primary-600 dark:text-sky font-semibold hover:text-accent-500 dark:hover:text-accent-400 transition-colors underline decoration-2 underline-offset-2"
+                  className="text-primary-600 dark:text-gold font-semibold hover:text-primary-700 dark:hover:text-accent-300 transition-colors underline decoration-2 underline-offset-2"
                 >
                   Register
                 </Link>

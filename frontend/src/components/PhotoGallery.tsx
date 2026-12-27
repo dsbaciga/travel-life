@@ -1503,7 +1503,7 @@ export default function PhotoGallery({
               <button
                 type="button"
                 onClick={() => setShowCreateAlbumForm(true)}
-                className="focus-ring mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-cream p-3 text-sm font-semibold text-primary-700 transition-colors hover:border-primary-300 dark:border-dusk-600 dark:bg-navy-900 dark:text-teal-300 dark:hover:border-dusk-500"
+                className="focus-ring mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-cream p-3 text-sm font-semibold text-primary-700 transition-colors hover:border-primary-300 dark:border-dusk-600 dark:bg-navy-900 dark:text-gold dark:hover:border-dusk-500"
               >
                 <Icon name="add" size={16} />
                 Create new album

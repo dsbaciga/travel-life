@@ -380,7 +380,7 @@ The main nav uses `dark:bg-navy-900/95`; the trip sub-header directly beneath it
 
 **Recommendation:** use `dark:bg-navy-800/95` for the sub-header.
 
-### 27. `slate` on `parchment` is 4.34:1
+### 27. `slate` on `parchment` is 4.34:1 — Fixed
 
 The filter control labels ("All Statuses") pair the `slate` text token with the `parchment`
 surface token, landing at 4.34:1 against a 4.5:1 requirement. The same `slate` on white passes
@@ -388,6 +388,8 @@ at 4.76:1, so this is specifically the token *pair*.
 
 **Recommendation:** darken `slate` slightly (around `#5b6472` clears 5:1 on `parchment`), or
 avoid `slate` on `parchment` for text. Left alone here because it changes a core token.
+
+**Fixed:** `slate` is now `#526071`, which is 5.6:1 on the new `parchment` (`#f2efe9`).
 
 ### 28. Trip detail header has four co-equal buttons and no primary
 

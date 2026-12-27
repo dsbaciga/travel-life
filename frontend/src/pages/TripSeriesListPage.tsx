@@ -139,7 +139,7 @@ export default function TripSeriesListPage() {
                   {/* Stats */}
                   <div className="flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-dusk-700">
                     <div className="flex items-center gap-1.5 text-xs tabular-nums text-slate dark:text-dusk-400">
-                      <Icon name="globe" size={16} className="text-primary-600 dark:text-teal-300" />
+                      <Icon name="globe" size={16} className="text-primary-600 dark:text-gold" />
                       <span>
                         {series._count?.trips ?? series.trips?.length ?? 0} trip{(series._count?.trips ?? series.trips?.length ?? 0) !== 1 ? 's' : ''}
                       </span>

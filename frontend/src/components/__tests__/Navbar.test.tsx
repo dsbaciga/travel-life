@@ -6,6 +6,8 @@
  * - NAV-002: The drawer and its overlay are not inside the backdrop-blurred <nav>
  * - NAV-003: Choosing Settings or the overlay closes the menu
  * - NAV-004: One desktop button, labelled Log, opens the capture sheet (no second Add button)
+ * - NAV-005: The theme can be switched from the user menu and the phone menu
+ * - NAV-006: Top bar links are at least 44px tall on a touch screen
  *
  * NAV-002 is the regression guard. A backdrop-filter makes an element the
  * containing block for position:fixed descendants, so a drawer inside the nav is
@@ -100,5 +102,37 @@ describe('Navbar capture button', () => {
     expect(log).toHaveAttribute('aria-haspopup', 'dialog');
     expect(log.className).toContain('min-h-[44px]');
     expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+  });
+});
+
+describe('Navbar theme toggle', () => {
+  it('NAV-005: toggles theme from both the desktop user dropdown and mobile drawer', () => {
+    renderNavbar();
+
+    // Open desktop user dropdown and click Light mode (default theme is dark)
+    fireEvent.click(screen.getByRole('button', { name: 'Daniel' }));
+    const desktopToggle = screen.getAllByRole('button', { name: 'Light mode' })[0];
+    fireEvent.click(desktopToggle);
+
+    // Label flips to Dark mode after toggling to light
+    expect(screen.getAllByRole('button', { name: 'Dark mode' }).length).toBeGreaterThanOrEqual(1);
+
+    // Open mobile drawer and toggle back to dark mode
+    openMenu();
+    const drawerToggles = screen.getAllByRole('button', { name: 'Dark mode' });
+    fireEvent.click(drawerToggles[drawerToggles.length - 1]);
+    expect(screen.getAllByRole('button', { name: 'Light mode' }).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Navbar touch targets', () => {
+  it('NAV-006: top bar links and triggers are at least 44px tall on a touch screen', () => {
+    renderNavbar();
+    const home = screen.getAllByRole('link', { name: 'Home' })[0];
+    const library = screen.getByRole('button', { name: 'Library' });
+    const userMenu = screen.getByRole('button', { name: 'Daniel' });
+    expect(home.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
+    expect(library.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
+    expect(userMenu.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
   });
 });

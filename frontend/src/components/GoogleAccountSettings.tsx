@@ -392,7 +392,7 @@ export default function GoogleAccountSettings() {
                     {driveConnected && (
                       <Link
                         to="/settings?tab=backup"
-                        className="focus-ring text-sm font-semibold text-primary-700 dark:text-teal-300"
+                        className="focus-ring text-sm font-semibold text-primary-700 dark:text-gold"
                       >
                         Manage backups and schedule
                       </Link>
@@ -426,7 +426,7 @@ export default function GoogleAccountSettings() {
             )}
 
             <details className="mt-4 text-sm">
-              <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+              <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
                 How to set up Google in Google Cloud
               </summary>
               <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">

@@ -242,7 +242,7 @@ export default function AlbumsSidebar({
                         closeDrawer();
                         onEditAlbum(album);
                       }}
-                      className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-teal-300 dark:hover:bg-navy-700"
+                      className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg text-primary-700 hover:bg-primary-50 dark:text-gold dark:hover:bg-navy-700"
                       title="Edit album"
                       aria-label={`Edit album ${album.name}`}
                     >

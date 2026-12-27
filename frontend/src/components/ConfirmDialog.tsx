@@ -107,7 +107,7 @@ export default function ConfirmDialog({
     },
     info: {
       icon: (
-        <Icon name="info" size={24} className="text-primary-600 dark:text-sky" />
+        <Icon name="info" size={24} className="text-primary-600 dark:text-gold" />
       ),
       iconBg: 'bg-primary-100 dark:bg-navy-800',
       confirmButton: 'bg-gradient-to-r from-primary-500 to-primary-600 dark:from-accent-400 dark:to-accent-600 hover:from-primary-600 hover:to-primary-700 text-white shadow-lg shadow-primary-500/20',

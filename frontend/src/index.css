@@ -65,45 +65,43 @@
      white-on-gold; update it when this is reviewed. */
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2
-           px-6 py-3 rounded-lg font-semibold tracking-wide font-body
+           px-5 py-2.5 rounded-lg font-semibold tracking-wide font-body
            bg-gradient-to-r from-primary-600 to-primary-700
-           dark:from-accent-400 dark:to-accent-600
-           text-white dark:text-navy-900 shadow-lg shadow-primary-500/20 dark:shadow-accent-400/20
-           hover:shadow-xl hover:shadow-primary-500/30
-           transform hover:-translate-y-0.5 active:translate-y-0
-           transition-all duration-200
+           dark:from-accent-400 dark:to-accent-500
+           text-white dark:text-navy-900 shadow-sm shadow-primary-600/15 dark:shadow-accent-400/15
+           hover:from-primary-700 hover:to-primary-800 dark:hover:from-accent-300 dark:hover:to-accent-400
+           hover:shadow-md hover:shadow-primary-600/20
+           transition-all duration-150
            whitespace-nowrap
-           disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none;
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
-  /* Enhanced gold glow on hover in dark mode */
+  /* Subtle gold glow on primary CTA hover in dark mode */
   .dark .btn-primary:hover:not(:disabled) {
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.25), 0 10px 25px -5px rgba(251, 191, 36, 0.2);
+    box-shadow: 0 0 16px rgba(251, 191, 36, 0.2), 0 6px 16px -4px rgba(251, 191, 36, 0.15);
   }
 
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2
-           px-6 py-3 rounded-lg font-semibold tracking-wide font-body
-           bg-parchment dark:bg-navy-800
-           text-primary-600 dark:text-gold
-           border-2 border-primary-100 dark:border-navy-700
-           hover:bg-primary-50 dark:hover:bg-navy-700
-           transform hover:-translate-y-0.5 active:translate-y-0
-           transition-all duration-200
+           px-5 py-2.5 rounded-lg font-semibold tracking-wide font-body
+           bg-white dark:bg-navy-800
+           text-charcoal dark:text-warm-gray
+           border border-charcoal/15 dark:border-dusk-600
+           hover:bg-parchment hover:border-primary-300 dark:hover:bg-navy-700 dark:hover:border-gold/40
+           transition-colors duration-150
            whitespace-nowrap
-           disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none;
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-danger {
     @apply inline-flex items-center justify-center gap-2
-           px-6 py-3 rounded-lg font-semibold tracking-wide font-body
-           bg-gradient-to-r from-red-600 to-red-700
-           text-white shadow-lg shadow-red-600/20
-           hover:shadow-xl hover:shadow-red-600/30
-           transform hover:-translate-y-0.5 active:translate-y-0
-           transition-all duration-200
+           px-5 py-2.5 rounded-lg font-semibold tracking-wide font-body
+           bg-red-600 hover:bg-red-700
+           text-white shadow-sm shadow-red-600/15
+           hover:shadow-md hover:shadow-red-600/20
+           transition-all duration-150
            whitespace-nowrap
-           disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none;
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .input {
@@ -175,23 +173,17 @@
   /* Hairline, soft shadow. A card only reacts to the pointer when it is itself
      clickable (.card-interactive), so a hover always means "you can press this". */
   .card {
-    @apply bg-white
-           rounded-2xl shadow-sm p-6
-           border border-gray-200 dark:border-dusk-700
-           dark:bg-navy-800
-           transition-all duration-300;
+    @apply bg-white/95 dark:bg-navy-800
+           rounded-2xl shadow-sm p-5 sm:p-6
+           border border-charcoal/10 dark:border-dusk-700
+           transition-colors duration-200;
   }
 
-  /* Interactive card with lift effect */
+  /* Interactive card with subtle hover elevation */
   .card-interactive {
     @apply card cursor-pointer
-           hover:-translate-y-1 active:translate-y-0
-           hover:shadow-xl hover:border-primary-300 dark:hover:border-gold/40;
-  }
-
-  /* Gold glow on interactive cards in dark mode */
-  .dark .card-interactive:hover {
-    box-shadow: 0 0 30px rgba(251, 191, 36, 0.15), 0 25px 50px -15px rgba(0, 0, 0, 0.3);
+           transition-all duration-200
+           hover:shadow-md hover:border-primary-300/60 dark:hover:border-gold/35;
   }
 
   /* Badge animations */
@@ -1164,7 +1156,7 @@ html.offline-banner-top main {
            hover:underline
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60
            disabled:cursor-not-allowed disabled:opacity-50
-           dark:text-teal-300 dark:focus-visible:ring-gold/60;
+           dark:text-gold dark:focus-visible:ring-gold/60;
   }
 
   /* The one Delete treatment: a text action that opens a confirm dialog, whose button is .btn-danger. */

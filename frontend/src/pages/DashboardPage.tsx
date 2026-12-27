@@ -381,38 +381,60 @@ export default function DashboardPage() {
               </section>
             )}
 
-            {/* Always-present attention items (independent of travel phase) */}
-            {linkCount + importCount > 0 && (
-              <Link
-                to="/inbox"
-                className="card flex items-center justify-between gap-4 hover:border-primary-300 dark:hover:border-gold/40 transition-colors"
-              >
-                <span className="min-w-0">
-                  <span className="block font-display font-bold text-charcoal dark:text-white">Inbox</span>
-                  <span className="block text-sm text-slate dark:text-dusk-400 tabular-nums">
-                    {[
-                      linkCount > 0 && `${linkCount} saved ${linkCount === 1 ? 'link' : 'links'} to file`,
-                      importCount > 0 &&
-                        `${importCount} imported ${importCount === 1 ? 'booking' : 'bookings'} to review`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+            {/* Always-present attention items grouped together (collapses cleanly when empty) */}
+            <div className="space-y-3 empty:hidden">
+              {linkCount + importCount > 0 && (
+                <Link
+                  to="/inbox"
+                  className="card-interactive flex items-center justify-between gap-4 py-4"
+                >
+                  <span className="min-w-0">
+                    <span className="block eyebrow text-primary-700 dark:text-gold mb-0.5">
+                      Needs attention
+                    </span>
+                    <span className="block font-display font-bold text-charcoal dark:text-white">
+                      Inbox
+                    </span>
+                    <span className="block text-sm text-slate dark:text-dusk-400 tabular-nums">
+                      {[
+                        linkCount > 0 && `${linkCount} saved ${linkCount === 1 ? 'link' : 'links'} to file`,
+                        importCount > 0 &&
+                          `${importCount} imported ${importCount === 1 ? 'booking' : 'bookings'} to review`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
                   </span>
-                </span>
-                <span className="flex-none text-sm font-medium text-primary-600 dark:text-gold">Open</span>
-              </Link>
-            )}
+                  <span className="flex-none text-sm font-medium text-primary-600 dark:text-gold">
+                    Open
+                  </span>
+                </Link>
+              )}
 
-            {/* Renders nothing when there are no deadlines. */}
-            <DeadlinesWidget />
+              {/* Renders nothing when there are no deadlines. */}
+              <DeadlinesWidget />
 
-            {/* Renders nothing when there are no expiring documents. */}
-            <DocumentAlertsCard />
+              {/* Renders nothing when there are no expiring documents. */}
+              <DocumentAlertsCard />
+            </div>
           </div>
         </div>
 
         {/* Always-present Travel Hub below the fold */}
-        <div className="mt-8 space-y-6">
+        <section
+          aria-labelledby="travel-hub-heading"
+          className="mt-10 pt-8 border-t border-charcoal/10 dark:border-dusk-700 space-y-6"
+        >
+          <div>
+            <p className="eyebrow text-slate dark:text-dusk-400">Overview</p>
+            <h2
+              id="travel-hub-heading"
+              className="text-xl sm:text-2xl font-display font-bold text-charcoal dark:text-white tracking-tight"
+            >
+              Your travel hub
+            </h2>
+          </div>
+
           {/* Nothing to count yet: an all-zero strip says nothing. */}
           {allTrips.length > 0 && <HomeStatsStrip trips={allTrips} />}
 
@@ -436,7 +458,7 @@ export default function DashboardPage() {
             <OnThisDayWidget />
             <YearInReviewWidget />
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

@@ -5,6 +5,8 @@
  * - SPA-002: an account without a timezone says so, and nothing is saved for it
  * - SPA-003: adding a category saves the whole list
  * - SPA-004: when settings did not load, nothing can be edited (a save would replace the saved lists)
+ * - SPA-005: the desktop sidebar shows every group, marks the active section and switches sections
+ * - SPA-006: every section change from the sidebar starts at the top of the page
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -85,5 +87,39 @@ describe('SettingsPage autosave', () => {
     expect(screen.queryByLabelText('New category name')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByLabelText('New category name')).toBeInTheDocument();
+  });
+
+  it('SPA-005: grouped desktop sidebar renders all groups, marks active section, and switches tabs', async () => {
+    const user = userEvent.setup();
+    renderPage('account');
+    await screen.findByRole('combobox', { name: 'Timezone' });
+
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(nav).toHaveTextContent('Profile');
+    expect(nav).toHaveTextContent('Travel data');
+    expect(nav).toHaveTextContent('Connections');
+    expect(nav).toHaveTextContent('System & storage');
+
+    const accountBtn = screen.getByRole('button', { name: 'Account' });
+    expect(accountBtn).toHaveAttribute('aria-current', 'page');
+
+    const tagsBtn = screen.getByRole('button', { name: 'Tags and categories' });
+    expect(tagsBtn).not.toHaveAttribute('aria-current');
+
+    await user.click(tagsBtn);
+    expect(tagsBtn).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByLabelText('New category name')).toBeInTheDocument();
+  });
+
+  it('SPA-006: every section change from the sidebar starts at the top of the page', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderPage('account');
+    await screen.findByRole('combobox', { name: 'Timezone' });
+
+    await user.click(screen.getByRole('button', { name: 'Tags and categories' }));
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    expect(scrollTo.mock.calls).toEqual([[0, 0], [0, 0]]);
+    scrollTo.mockRestore();
   });
 });

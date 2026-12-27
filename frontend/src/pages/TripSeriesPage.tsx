@@ -351,7 +351,7 @@ export default function TripSeriesPage() {
                   <div className="flex-1 min-w-0">
                     <Link
                       to={`/trips/${trip.id}`}
-                      className="focus-ring inline-block py-3 -my-3 text-base font-display font-semibold break-words [overflow-wrap:anywhere] text-charcoal dark:text-white hover:text-primary-700 dark:hover:text-teal-300 transition-colors rounded"
+                      className="focus-ring inline-block py-3 -my-3 text-base font-display font-semibold break-words [overflow-wrap:anywhere] text-charcoal dark:text-white hover:text-primary-700 dark:hover:text-gold transition-colors rounded"
                     >
                       {trip.tripTypeEmoji && <span className="mr-1">{trip.tripTypeEmoji}</span>}
                       {trip.title}
@@ -417,7 +417,7 @@ export default function TripSeriesPage() {
             {availableTrips.length === 0 ? (
               <p className="text-sm text-slate dark:text-dusk-400">
                 All your trips are already in this series, or you have no other trips.{' '}
-                <Link to="/trips/new" className="text-primary-700 dark:text-teal-300 hover:underline">
+                <Link to="/trips/new" className="text-primary-700 dark:text-gold hover:underline">
                   Create a new trip
                 </Link>
               </p>

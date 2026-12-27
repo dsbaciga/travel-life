@@ -132,13 +132,13 @@ export default {
           800: '#92400e',
           900: '#78350f',
         },
-        // Neutrals
-        cream: '#f8fafc',
-        parchment: '#f1f5f9',
+        // Neutrals (warm paper tones in light mode to harmonize with Compass Gold)
+        cream: '#faf8f5',
+        parchment: '#f2efe9',
         // dusk-200. Dark-mode body text and light-mode hairline borders.
         'warm-gray': DUSK[200],
         charcoal: '#1e293b',
-        slate: '#64748b',
+        slate: '#526071',
         // Dark-mode neutrals. Every `dark:*-dusk-N` class and the `navy`
         // surface tokens below read from this one ramp, so the warmth of the
         // whole dark theme is tuned here.

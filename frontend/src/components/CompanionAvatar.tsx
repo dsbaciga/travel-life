@@ -181,7 +181,7 @@ export default function CompanionAvatar({
     <span
       className={
         companion.isMyself
-          ? "text-primary-600 dark:text-teal-300"
+          ? "text-primary-600 dark:text-gold"
           : "text-slate dark:text-dusk-400"
       }
     >

@@ -357,7 +357,7 @@ export default function YearInReviewPage() {
                         title={trip.title}
                       />
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-teal-300 transition-colors">
+                        <h3 className="font-display text-base font-semibold text-charcoal dark:text-white truncate group-hover:text-primary-700 dark:group-hover:text-gold transition-colors">
                           {trip.title}
                         </h3>
                         <p className="text-xs text-slate dark:text-dusk-400 mt-0.5 tabular-nums">

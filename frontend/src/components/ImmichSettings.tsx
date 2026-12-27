@@ -204,7 +204,7 @@ export default function ImmichSettings() {
       </div>
 
       <details className="mt-4 text-sm">
-        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-teal-300">
+        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
           How to get a key
         </summary>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">

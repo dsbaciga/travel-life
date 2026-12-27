@@ -158,7 +158,7 @@ export default function TripCompactHeader({
               onClick={toggleDetails}
               aria-expanded={detailsOpen}
               aria-controls="trip-details-panel"
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded font-medium ${coverPhotoUrl ? "text-white" : "text-primary-600 dark:text-teal-300"} hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]`}
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded font-medium ${coverPhotoUrl ? "text-white" : "text-primary-600 dark:text-gold"} hover:underline min-h-[28px] [@media(pointer:coarse)]:min-h-[44px]`}
             >
               <Icon
                 name="chevronRight"
@@ -233,7 +233,7 @@ export default function TripCompactHeader({
                 <Link
                   key={checklist.id}
                   to={`/checklists/${checklist.id}`}
-                  className="px-3 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg text-sm font-medium text-blue-700 dark:text-blue-300 transition-colors"
+                  className="px-3 py-1 bg-parchment hover:bg-primary-50 dark:bg-navy-700 dark:hover:bg-navy-600 border border-charcoal/10 dark:border-dusk-600 rounded-lg text-sm font-medium text-charcoal dark:text-warm-gray transition-colors"
                 >
                   <Icon name="checklist" size={16} className="mr-1.5 inline-block align-text-bottom" />
                   {checklist.name}

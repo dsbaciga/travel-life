@@ -71,11 +71,11 @@ Light mode primary palette - warm amber tones:
 
 | Token | Hex | Usage |
 |-------|-----|-------|
-| `cream` | `#f8fafc` | Light mode background |
-| `parchment` | `#f1f5f9` | Secondary light background |
+| `cream` | `#faf8f5` | Light mode background (warm paper) |
+| `parchment` | `#f2efe9` | Secondary light background (warm). Text links on it use `primary-700`: `primary-600` is only 4.38:1 |
 | `warm-gray` | `#e3e5ea` | Borders, dividers (light). Same value as `dusk-200` |
 | `charcoal` | `#1e293b` | Primary text (light mode) |
-| `slate` | `#64748b` | Secondary text |
+| `slate` | `#526071` | Secondary text (5.6:1 on `parchment`) |
 
 ### Dark Mode Colors
 
@@ -287,11 +287,10 @@ Responsive grids for card displays:
 <button class="btn-primary">Save Trip</button>
 ```
 
-- Gradient: `from-primary-600 to-primary-700` (light) / `from-accent-400 to-accent-600` (dark)
+- Gradient: `from-primary-600 to-primary-700` (light) / `from-accent-400 to-accent-500` (dark)
 - Text: white (light) / `navy-900` (dark)
-- Shadow with color-matched glow
-- Hover: lift effect (`-translate-y-0.5`) + enhanced shadow
-- Dark mode hover: gold glow (`0 0 20px rgba(251,191,36,0.25)`)
+- Small shadow (`shadow-sm`), slightly deeper on hover. The button does not move
+- Hover: the gradient goes one step darker (light) or lighter (dark), plus a faint gold glow in dark mode
 
 The gradient starts at `primary-600`, not `primary-500`, and dark mode puts dark text on
 gold rather than white: white on `primary-500` is 3.19:1 and white on `accent-400` is
@@ -304,11 +303,11 @@ gold rather than white: white on `primary-500` is 3.19:1 and white on `accent-40
 <button class="btn-secondary">Cancel</button>
 ```
 
-- Light: `bg-parchment`, `text-primary-600`, `border-2 border-primary-100`
-- Dark: `bg-navy-800`, `text-gold`, `border-navy-700`
-- Hover: `bg-primary-50` / `dark:bg-navy-700` + subtle lift
+- Light: `bg-white`, `text-charcoal`, `border border-charcoal/15`
+- Dark: `bg-navy-800`, `text-warm-gray`, `border-dusk-600`
+- Hover: `bg-parchment` / `dark:bg-navy-700` and a gold-tinted border. No lift
 
-All three variants are `px-6 py-3 rounded-lg`, not `rounded-xl`. A bare `.btn` class
+All three variants are `px-5 py-2.5 rounded-lg`, not `rounded-xl`. A bare `.btn` class
 (`px-4 py-2 rounded-lg`, no colours) is the base for buttons that bring their own
 variant, as in `PageHeader` (`btn btn-primary`).
 
@@ -318,9 +317,9 @@ variant, as in `PageHeader` (`btn btn-primary`).
 <button class="btn-danger">Delete</button>
 ```
 
-- Gradient: `from-red-600 to-red-700`
+- Flat `bg-red-600`, `bg-red-700` on hover
 - White text
-- Red shadow
+- Small red-tinted shadow
 
 ### Inputs
 
@@ -387,7 +386,7 @@ variant, as in `PageHeader` (`btn btn-primary`).
 </div>
 ```
 
-- `rounded-2xl`, `p-6`, a 1px neutral border (`border-gray-200`, `border-dusk-700` in dark) and a soft shadow
+- `rounded-2xl`, `p-5 sm:p-6`, a 1px neutral border (`border-charcoal/10`, `border-dusk-700` in dark) and a soft shadow
 - No hover effect: a card that reacts to the pointer reads as clickable. Use `.card-interactive` for one that is
 
 **Interactive Card** (`.card-interactive`):
@@ -399,7 +398,7 @@ variant, as in `PageHeader` (`btn btn-primary`).
 ```
 
 - Same as `.card` with `cursor-pointer`
-- Hover: a deeper shadow, a gold border and a `-translate-y-1` lift effect, `active:translate-y-0`
+- Hover: a slightly deeper shadow and a gold-tinted border. No lift
 
 ### Modals
 
@@ -493,7 +492,7 @@ choices instead of `window.confirm`:
 `PageHeader` (`src/components/PageHeader.tsx`) is the standard page title block:
 `title`, `subtitle`, `backLink` (`{ label, href }`), `action` and `secondaryActions`
 (each `{ label, onClick | href, variant: 'primary' | 'secondary' | 'danger', icon, disabled, title }`)
-and `rightContent`. The title is the trip header's size (`text-xl sm:text-2xl font-semibold`, display face); actions render as
+and `rightContent`. The title is `text-2xl sm:text-3xl font-bold` in the display face; actions render as
 `btn btn-primary` / `btn-secondary` / `btn-danger`. `PageHeader.Section` is the compact
 variant for cards and sections.
 
@@ -501,7 +500,7 @@ variant for cards and sections.
 
 `Breadcrumbs` (`src/components/Breadcrumbs.tsx`) takes `items: { label, href?, onClick? }[]`.
 The last item is plain text with `aria-current="page"`; earlier items with an `href` are
-links (`text-primary-600 dark:text-sky`). The row scrolls horizontally instead of wrapping.
+links (`text-primary-600 dark:text-gold`). The row scrolls horizontally instead of wrapping.
 `useTripBreadcrumbs(tripId, tripTitle, extraItems)` builds the usual `Trips > Trip > ...` chain.
 
 ### Currency Picker
@@ -602,7 +601,7 @@ Features:
 | Prop | Values | Default |
 |------|--------|---------|
 | `size` | `'sm'`, `'md'`, `'lg'`, `'xl'` | `'md'` |
-| `color` | `'primary'`, `'white'`, `'current'` | `'primary'` (`primary-500`, `dark:sky`) |
+| `color` | `'primary'`, `'white'`, `'current'` | `'primary'` (`primary-500`, `dark:gold`) |
 | `label` | string | undefined |
 
 **Skeleton Loaders** (`src/components/Skeleton.tsx`). The base `Skeleton` takes `className` and `animate`:
@@ -676,7 +675,7 @@ are denser than the rest of the app. The rules:
 | `.panel`, `.panel-tight` | Flat bordered surface; the tight one has `p-3` |
 | `.btn-sm` | Shrinks `.btn-primary`, `.btn-secondary` or `.btn-danger` to workspace size (36px minimum height). Put it last in the class list |
 | `.btn-ghost-sm` | Neutral bordered small button for secondary actions in toolbars and rows |
-| `.btn-link-sm` | Text-only action (teal in dark mode) |
+| `.btn-link-sm` | Text-only action (gold in dark mode) |
 | `.btn-link-danger-sm` | The one Delete treatment: a red text action that opens a confirm dialog whose button is `.btn-danger` |
 | `.chip`, `.chip-active` | Rounded-full filter chip; the active state is a tint, not a fill |
 | `.focus-ring` | The shared visible keyboard focus ring. Put it on any custom clickable element |
@@ -772,22 +771,22 @@ Always pair light/dark classes:
 | Element | Light | Dark |
 |---------|-------|------|
 | Page background | `bg-cream` | `bg-gradient-to-br from-navy-900 to-navy-800` |
-| Card background | `bg-white/80` | `bg-navy-800/90` |
+| Card background | `bg-white/95` | `dark:bg-navy-800` |
 | Secondary text | `text-slate` or `text-gray-600` | `dark:text-dusk-400` |
-| Neutral borders | `border-gray-200` | `dark:border-dusk-700` |
+| Neutral borders | `border-charcoal/10` | `dark:border-dusk-700` |
 | Primary accent | `text-primary-600` | `text-gold` |
-| Borders | `border-primary-100` | `border-gold/20` |
-| Shadows | Standard shadows | Gold glow shadows |
+| Accent borders (hover / active) | `border-primary-300/60` | `dark:border-gold/35` |
+| Shadows | `shadow-sm` (subtle) | `shadow-sm` (gold glow on `.btn-primary` hover only) |
 | Focus rings | `ring-primary-500` | `ring-gold` |
-| Text links and text-only actions | `text-primary-600` | `dark:text-teal-300` |
-| Hairline borders on new surfaces | `border-primary-500/10` | `dark:border-navy-700` |
+| Text links and text-only actions | `text-primary-600` | `dark:text-gold` |
+| Hairline borders on new surfaces | `border-charcoal/10` | `dark:border-dusk-700` |
 
 **Where gold goes in dark mode.** Gold is for the brand mark, the active
-navigation item or tab, numbered map pins, and one primary action per screen
-(`btn-primary`). It is not a link colour: text links and text-only actions use
-`dark:text-teal-300`, and hover on inactive navigation goes to white, not gold.
-Older screens still use gold for links and `border-gold/20` for card borders;
-move them over when you are working in that area rather than in a sweep.
+navigation item or tab, numbered map pins, text links and text-only actions
+(`dark:text-gold`), and one solid gold primary action per screen (`btn-primary`).
+Hover on inactive navigation goes to white, not gold, and card borders are neutral.
+Do not add `teal` or `sky` as an accent: they are kept for meaning, such as a trip
+status, an entity type, the weather or an info notice.
 
 ### Gold Glow Effects
 
@@ -842,8 +841,8 @@ shadow-glow-gold-lg: 0 0 30px rgba(251, 191, 36, 0.2)
 properties and `transition-shadow` only `box-shadow`; neither covers `transform`. A lift
 or shadow declared under one of those does not animate — it snaps, with no warning at
 build time. If a hover changes more than colour, use `transition-all`. This caught
-`.btn-primary`, `.btn-secondary`, `.btn-danger` and `.card`, all of which declared a lift
-they never animated.
+the shared button and card classes, which once declared a lift they never animated. They no
+longer move at all, so keep lifts for one-off elements.
 
 ### Stagger Delays
 
@@ -1045,8 +1044,8 @@ Two habits break this repeatedly, and both have in this codebase:
   lands between 1.8:1 and 4:1 — `amber-500` is 2.15:1, `green-500` 2.28:1, `primary-500`
   3.19:1. For white text on a solid fill, start at `-700`. For gold (`accent-400`,
   1.67:1 against white) use `navy-900` text instead.
-- **Opacity on a text colour silently breaks it.** `text-slate` is 4.76:1 on white but
-  `text-slate/70` is 2.72:1, and `text-white/80` on `primary-600` drops to 3.80:1. Get
+- **Opacity on a text colour silently breaks it.** `text-slate` is 6.42:1 on white but
+  `text-slate/70` is 3.25:1, and `text-white/80` on `primary-600` drops to 3.80:1. Get
   de-emphasis from size and weight, or pick a lighter token — not from an alpha suffix on
   text that still has to be read.
 

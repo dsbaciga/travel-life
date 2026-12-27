@@ -123,7 +123,7 @@ export default function PageHeader({
       )}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight leading-tight text-charcoal dark:text-warm-gray break-words">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-charcoal dark:text-warm-gray break-words">
             {title}
           </h1>
           {subtitle && (

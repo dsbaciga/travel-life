@@ -591,8 +591,14 @@ Filter trips by:
 
 ## Settings
 
-Settings has six tabs: **Account**, **Tags & Categories**, **Documents** (travel
-documents), **Integrations**, **Invites** and **Backup**.
+On a wide screen, the sections are in a list on the left:
+
+- **Profile:** Account
+- **Travel data:** Tags and categories, Travel documents
+- **Connections:** Integrations, Invite users
+- **System & storage:** Backup and restore, Offline & storage
+
+On a phone or small tablet, the same sections are tabs across the top.
 
 ### Account
 

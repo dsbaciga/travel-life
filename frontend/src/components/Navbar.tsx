@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, memo } from "react";
-import { useIsDarkMode, useToggleTheme } from "../store/themeStore";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useUser, useLogout } from "../store/authStore";
 import { useClearPosition } from "../store/scrollStore";
+import { useIsDarkMode, useToggleTheme } from "../store/themeStore";
 import GlobalSearch from "./GlobalSearch";
 import CaptureSheet from "./CaptureSheet";
 import BrandLogo from "./BrandLogo";
@@ -51,11 +51,11 @@ function NavLink({
     <Link
       to={path}
       className={`${
-        mobile ? "block w-full px-4 py-2.5 text-base" : "px-4 py-2.5"
-      } rounded-lg font-body font-medium relative group transition-colors ${
+        mobile ? "block w-full px-4 py-2.5 text-base" : "inline-flex items-center px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px]"
+      } rounded-lg font-body font-medium transition-colors ${
         isActive
-          ? "text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800"
-          : "text-slate dark:text-warm-gray hover:text-primary-600 dark:hover:text-white hover:bg-primary-50/50 dark:hover:bg-navy-800/50"
+          ? "text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 font-semibold"
+          : "text-slate dark:text-warm-gray hover:text-charcoal dark:hover:text-white hover:bg-parchment/70 dark:hover:bg-navy-800/60"
       }`}
       aria-current={isActive ? "page" : undefined}
       onClick={() => {
@@ -82,25 +82,18 @@ function NavLink({
           />
         )}
       </span>
-      {!mobile && (
-        <div
-          className={`absolute inset-x-2 bottom-1 h-0.5 bg-gradient-to-r from-primary-500 to-accent-400 dark:from-gold dark:to-accent-400 transition-transform origin-left ${
-            isActive ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
-          }`}
-        />
-      )}
     </Link>
   );
 }
 
 const Navbar = memo(function Navbar() {
-  const isDarkMode = useIsDarkMode();
-  const toggleTheme = useToggleTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const user = useUser();
   const logout = useLogout();
   const clearPosition = useClearPosition();
+  const isDarkMode = useIsDarkMode();
+  const toggleTheme = useToggleTheme();
   const [showDropdown, setShowDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -257,22 +250,17 @@ const Navbar = memo(function Navbar() {
                     onClick={() => setOpenGroup(groupOpen ? null : link.path)}
                     aria-haspopup="true"
                     aria-expanded={groupOpen}
-                    className={`px-4 py-2.5 rounded-lg font-body font-medium relative group transition-colors flex items-center gap-1.5 ${
+                    className={`px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px] rounded-lg font-body font-medium transition-colors flex items-center gap-1.5 ${
                       groupActive
-                        ? "text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800"
-                        : "text-slate dark:text-warm-gray hover:text-primary-600 dark:hover:text-white hover:bg-primary-50/50 dark:hover:bg-navy-800/50"
+                        ? "text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 font-semibold"
+                        : "text-slate dark:text-warm-gray hover:text-charcoal dark:hover:text-white hover:bg-parchment/70 dark:hover:bg-navy-800/60"
                     }`}
                   >
                     {link.label}
                     <Icon name="expand" size={16} className={`transition-transform ${groupOpen ? "rotate-180" : ""}`} />
-                    <div
-                      className={`absolute inset-x-2 bottom-1 h-0.5 bg-gradient-to-r from-primary-500 to-accent-400 dark:from-gold dark:to-accent-400 transition-transform origin-left ${
-                        groupActive ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
-                      }`}
-                    />
                   </button>
                   {groupOpen && (
-                    <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-2 border border-primary-500/10 dark:border-navy-700">
+                    <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-2 border border-charcoal/10 dark:border-dusk-700">
                       {link.children.map((child, idx) => {
                         const childActive = isEntryActive(child);
                         const prevSection = idx > 0 ? link.children?.[idx - 1]?.section : undefined;
@@ -282,7 +270,7 @@ const Navbar = memo(function Navbar() {
                             {showSection && (
                               <div
                                 className={`${
-                                  idx > 0 ? "mt-1.5 pt-2 border-t border-primary-500/10 dark:border-navy-700" : ""
+                                  idx > 0 ? "mt-1.5 pt-2 border-t border-charcoal/10 dark:border-navy-700" : ""
                                 } px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate/80 dark:text-dusk-400`}
                               >
                                 {child.section}
@@ -294,8 +282,8 @@ const Navbar = memo(function Navbar() {
                               onClick={() => setOpenGroup(null)}
                               className={`block px-4 py-2 text-sm font-body transition-colors ${
                                 childActive
-                                  ? "text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-700"
-                                  : "text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white"
+                                  ? "text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-700 font-medium"
+                                  : "text-slate dark:text-warm-gray hover:bg-parchment/70 dark:hover:bg-navy-700 hover:text-charcoal dark:hover:text-white"
                               }`}
                             >
                               {child.label}
@@ -303,11 +291,11 @@ const Navbar = memo(function Navbar() {
                           </div>
                         );
                       })}
-                      <div className="my-1 border-t border-primary-500/10 dark:border-navy-700" />
+                      <div className="my-1 border-t border-charcoal/10 dark:border-navy-700" />
                       <Link
                         to={link.path}
                         onClick={() => setOpenGroup(null)}
-                        className="block px-4 py-2 text-sm font-body text-slate dark:text-warm-gray/70 hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-white transition-colors"
+                        className="block px-4 py-2 text-sm font-body text-slate dark:text-warm-gray/70 hover:bg-parchment/70 dark:hover:bg-navy-700 hover:text-charcoal dark:hover:text-white transition-colors"
                       >
                         All of {link.label}
                       </Link>
@@ -330,6 +318,7 @@ const Navbar = memo(function Navbar() {
               type="button"
               onClick={() => setShowCapture(true)}
               aria-haspopup="dialog"
+              title="Quick log: note, expense, place, or booking"
               className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
             >
               <Icon name="add" size={18} />
@@ -354,7 +343,7 @@ const Navbar = memo(function Navbar() {
               <button
                 type="button"
                 onClick={() => setShowDropdown(!showDropdown)}
-                className="flex items-center space-x-2 px-4 py-2 text-sm font-body font-medium text-primary-600 dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-800 rounded-lg transition-colors"
+                className="flex items-center space-x-2 px-3.5 py-2 text-sm [@media(pointer:coarse)]:min-h-[44px] font-body font-medium text-charcoal dark:text-warm-gray hover:bg-parchment/80 dark:hover:bg-navy-800 rounded-lg transition-colors"
                 {...(dropdownExpanded === "true"
                   ? { "aria-expanded": "true" }
                   : { "aria-expanded": "false" })}
@@ -365,28 +354,30 @@ const Navbar = memo(function Navbar() {
               </button>
 
               {showDropdown && (
-                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-2 z-50 border-2 border-primary-500/10 dark:border-gold/20 backdrop-blur-sm">
+                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-navy-800 rounded-xl shadow-xl py-1.5 z-50 border border-charcoal/10 dark:border-dusk-700">
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="flex items-center justify-between w-full text-left px-4 py-2.5 text-sm font-body text-charcoal dark:text-warm-gray hover:bg-parchment/70 dark:hover:bg-navy-700 transition-colors"
+                  >
+                    <span>{isDarkMode ? "Light mode" : "Dark mode"}</span>
+                    <Icon name="twilight" size={16} className="text-primary-600 dark:text-gold" />
+                  </button>
                   <Link
                     to="/settings"
-                    className="flex items-center justify-between px-4 py-2.5 text-sm font-body text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-gold transition-colors"
+                    className="flex items-center justify-between px-4 py-2.5 text-sm font-body text-charcoal dark:text-warm-gray hover:bg-parchment/70 dark:hover:bg-navy-700 transition-colors"
                     onClick={() => setShowDropdown(false)}
                   >
                     Settings
                   </Link>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-body text-slate dark:text-warm-gray hover:bg-primary-50 dark:hover:bg-navy-700 hover:text-primary-600 dark:hover:text-gold transition-colors"
-                  >
-                    {isDarkMode ? "Light mode" : "Dark mode"}
-                  </button>
+                  <div className="my-1 border-t border-charcoal/10 dark:border-dusk-700" />
                   <button
                     type="button"
                     onClick={() => {
                       setShowDropdown(false);
                       handleLogout();
                     }}
-                    className="block w-full text-left px-4 py-2.5 text-sm font-body text-slate dark:text-warm-gray hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                    className="block w-full text-left px-4 py-2.5 text-sm font-body text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                   >
                     Logout
                   </button>
@@ -545,6 +536,14 @@ const Navbar = memo(function Navbar() {
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-lg font-medium text-charcoal dark:text-warm-gray bg-parchment dark:bg-navy-800 hover:bg-primary-50 dark:hover:bg-navy-700 transition-colors mb-2"
+            >
+              <Icon name="twilight" size={18} className="text-primary-600 dark:text-gold" />
+              <span>{isDarkMode ? "Light mode" : "Dark mode"}</span>
+            </button>
             <Link
               to="/settings"
               className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-lg font-medium text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors mb-2"
@@ -552,13 +551,6 @@ const Navbar = memo(function Navbar() {
             >
               Settings
             </Link>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="block w-full px-4 py-3 mb-2 text-center rounded-lg font-medium text-primary-600 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
-            >
-              {isDarkMode ? "Light mode" : "Dark mode"}
-            </button>
             <button
               type="button"
               onClick={() => {
