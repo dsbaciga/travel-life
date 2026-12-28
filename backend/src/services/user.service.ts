@@ -551,6 +551,8 @@ class UserService {
     // Update password and increment passwordVersion to invalidate existing tokens.
     // Browser extension tokens do not carry passwordVersion, so they are deleted
     // here, in the same transaction, so a new password also shuts them out.
+    // Keep the user update FIRST: it locks the user row, which makes a concurrent
+    // browserExtension createConnection wait and then see the new version.
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
