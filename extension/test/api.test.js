@@ -126,3 +126,11 @@ test('reports an unreachable server and a slow one differently', async () => {
   });
   await assert.rejects(slow.getContext(), { kind: 'timeout' });
 });
+
+test('sends nothing when the browser knows it is offline', async (t) => {
+  Object.defineProperty(globalThis.navigator, 'onLine', { value: false, configurable: true });
+  t.after(() => delete globalThis.navigator.onLine);
+  const { server, api } = client({ 'POST links': () => success({ id: 1 }, 201) });
+  await assert.rejects(api.saveLink(link), { kind: 'offline', message: /Can't reach your server/ });
+  assert.equal(server.calls.length, 0);
+});
