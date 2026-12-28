@@ -63,6 +63,24 @@ jobs:
           docker compose build
           docker compose config
 
+  extension-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      # No dependencies, so nothing to install.
+      - name: Run tests (extension)
+        run: |
+          cd extension
+          npm test
+
   lint-and-test:
     runs-on: ubuntu-latest
 

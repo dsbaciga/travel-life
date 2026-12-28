@@ -630,8 +630,9 @@ Configure the following (several are typically set up by the administrator):
 
 - **Email (SMTP)**
 - **Maps app** preference
-- **Link Ingest**, **Calendar Feed**, **Mobile App** and **Push Notifications**, described
-  in their own sections below
+- **Link Ingest**, **Browser Extension** (see
+  [Saving links from Chrome](#saving-links-from-chrome)), **Calendar Feed**, **Mobile App**
+  and **Push Notifications**, described in their own sections below
 
 External services:
 

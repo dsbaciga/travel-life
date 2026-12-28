@@ -1,7 +1,7 @@
 # Travel Life browser extension
 
 Save links to your Travel Life Inbox, or straight to a trip, as you find them. It works in
-Chrome 116 or newer and other Chromium browsers. It is not in the Chrome Web Store: you load
+Chrome 123 or newer and other Chromium browsers. It is not in the Chrome Web Store: you load
 it from this folder.
 
 ## Install
@@ -22,6 +22,9 @@ To update, replace the folder's contents and click the reload arrow on `chrome:/
    **Connect**.
 3. Chrome asks to let the extension reach your server. Choose **Allow**.
 
+Your server has to be at the root of its address. A server under a sub-path, such as
+`https://example.com/travel`, is not supported.
+
 The code is a password for adding links to your account, so don't share it. **Disconnect** in
 the options page turns it off.
 
@@ -38,11 +41,21 @@ every way of saving uses it until you change it. The right-click menu names it.
 
 If you save without the popup, the toolbar button shows a tick when the server has the link,
 or **!** when it doesn't. A link that couldn't be saved waits in the popup under
-**Not saved yet**, with **Try again** and **Dismiss**. If the remembered trip is deleted, archived
+**Not saved yet**, with its note and **Try again** and **Dismiss**, and **!** stays on the
+button until none are left. Up to 50 links can wait; after that, new ones are refused until
+you send or dismiss some.
+
+If the connection dropped after a link was sent, it may have been saved anyway, so check
+Travel Life before trying again. A second try can add it twice.
+
+If the remembered trip is deleted, archived
 or no longer shared with you, the extension asks you to choose again instead of picking for you.
 
 Only web pages (`http` and `https`) can be saved. Browser pages, local files and the Chrome
 Web Store can't.
+
+If you remove the extension's access to your server in Chrome, open its options and click
+**Allow access**. Don't disconnect: that removes waiting links and your trip choice.
 
 If the shortcut does nothing, another extension may have it. Set it at
 `chrome://extensions/shortcuts`.
