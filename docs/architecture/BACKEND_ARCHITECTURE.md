@@ -129,6 +129,7 @@ backend/
       ...                        # One route file per resource
     middleware/
       auth.ts                    # JWT authentication (async, blacklist + passwordVersion check)
+      browserExtensionAuth.ts    # The browser extension's own token scheme
       errorHandler.ts            # Global error handling
       rateLimit.ts               # Rate limiters (general, auth, AI, backup, per-user keyed)
     auth/
@@ -149,6 +150,7 @@ backend/
       prismaIncludes.ts          # Shared Prisma include/select patterns
     security/
       csrf.ts                    # CSRF protection
+      tokenHash.ts               # SHA-256 of secret tokens, for storage and lookup
       encryption.ts              # AES-256 at-rest encryption for stored API keys / SMTP passwords
       urlValidation.ts           # URL validation / SSRF guards
       integrationRequestGuard.ts # Request-time SSRF guard (DNS rebinding) for user-configured URLs
@@ -851,6 +853,26 @@ export const authenticate = async (
   }
 };
 ```
+
+### Browser Extension Tokens
+
+**File**: `src/middleware/browserExtensionAuth.ts`
+
+A second bearer scheme, for the save-a-link browser extension, which has to stay
+connected for months without holding a session. A `tlx_` token is random, does
+not expire, and is stored only as its SHA-256 in
+`browser_extension_connections`. It can list trips and save links, nothing else.
+
+`authenticateBrowserExtension` sets `req.browserExtension`
+(`{ connectionId, userId }`) and never `req.user`, so no other code can mistake
+it for a signed-in user. `authenticate` refuses these tokens, and this
+middleware refuses access tokens. In `routes/browserExtension.routes.ts` each
+route names its own scheme (no `router.use`), and the router is mounted ahead of
+the routers on the bare `/api` prefix.
+
+Because the token carries no `passwordVersion`, a password change deletes the
+user's connections in the same transaction, and creating one rechecks the
+session's version under a lock on the user row.
 
 ### JWT Utilities
 

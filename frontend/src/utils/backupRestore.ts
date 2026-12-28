@@ -1,4 +1,6 @@
 import type { RestoreOptions, RestoreStats } from '../types/backup';
+import { getQueryClient } from '../lib/queryClientSetup';
+import { clearPersistedCache } from '../lib/queryPersister';
 
 /** The confirm dialog shown before any restore, from a file or from Google Drive. */
 export function getRestoreConfirmation(options: RestoreOptions, backupLabel?: string) {
@@ -24,9 +26,28 @@ export function formatRestoreSuccess(stats: RestoreStats): string {
   );
 }
 
+/** How long clearing the caches may take before the page reloads anyway. */
+const CLEAR_CACHE_TIMEOUT_MS = 3000;
+
+/** Drops the cached data from before the restore, in memory and then on disk. */
+async function clearQueryCaches(): Promise<void> {
+  try {
+    // Memory first: the persister saves on every cache change, so a later save can only hold the
+    // emptied cache, and saves already started finish before the clear below.
+    getQueryClient().clear();
+    await clearPersistedCache();
+  } catch (error) {
+    console.error('Failed to clear cached data after a restore:', error);
+  }
+}
+
 /** Reloads so every page shows the restored data, after the toast has had a moment on screen. */
 export function reloadAfterRestore(): void {
-  setTimeout(() => {
+  setTimeout(async () => {
+    await Promise.race([
+      clearQueryCaches(),
+      new Promise<void>((resolve) => setTimeout(resolve, CLEAR_CACHE_TIMEOUT_MS)),
+    ]);
     window.location.reload();
   }, 2000);
 }

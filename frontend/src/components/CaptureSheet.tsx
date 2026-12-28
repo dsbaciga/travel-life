@@ -12,8 +12,10 @@ import { useAddAnythingStore } from '../store/addAnythingStore';
 import {
   describeParsedCapture,
   parseQuickCapture,
+  withoutCost,
   type QuickCapturePrefill,
 } from '../utils/quickCaptureParser';
+import { useShowBudget } from '../hooks/useShowBudget';
 import quickCaptureService from '../services/quickCapture.service';
 import savedLinkService from '../services/savedLink.service';
 import { getApiErrorMessage } from '../lib/errors';
@@ -113,6 +115,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
+  const showCosts = useShowBudget();
   const [inlineComposerType, setInlineComposerType] = useState<ComposerItemType | null>(null);
   const [inlinePrefill, setInlinePrefill] = useState<QuickCapturePrefill | null>(null);
   const [quickInput, setQuickInput] = useState('');
@@ -135,8 +138,13 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
   );
 
   const parsedQuick = useMemo(
-    () => parseQuickCapture(quickInput, { todayKey, defaultCurrency: entryCurrency }),
-    [quickInput, todayKey, entryCurrency]
+    () => {
+      const parsed = parseQuickCapture(quickInput, { todayKey, defaultCurrency: entryCurrency });
+      return parsed?.kind === 'item' && !showCosts
+        ? { ...parsed, prefill: withoutCost(parsed.prefill, quickInput) }
+        : parsed;
+    },
+    [quickInput, todayKey, entryCurrency, showCosts]
   );
 
   // Fetch the composer while the traveller is choosing, so picking an item opens it at once.
@@ -267,7 +275,8 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
           defaultCurrency: entryCurrency,
         });
         if (res.parsed) {
-          openInlineComposer(res.parsed.type, res.parsed);
+          const prefill = showCosts ? res.parsed : withoutCost(res.parsed, trimmed);
+          openInlineComposer(prefill.type, prefill);
           return;
         }
       } catch {
@@ -302,7 +311,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
 
       <div
         ref={sheetRef}
-        className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom lg:inset-auto lg:left-1/2 lg:top-1/2 lg:w-full lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-2xl"
+        className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white shadow-xl border-t lg:border border-charcoal/10 dark:border-dusk-700 dark:bg-navy-800 safe-area-inset-bottom lg:inset-auto lg:left-1/2 lg:top-1/2 lg:w-full lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-2xl"
       >
         {/* Drag handle — mobile only */}
         <div className="flex justify-center pt-3 lg:hidden" aria-hidden="true">
@@ -350,7 +359,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
                 value={quickInput}
                 onChange={(e) => setQuickInput(e.target.value)}
                 disabled={isParsingQuick}
-                placeholder='Type e.g. "ramen ¥1400 today" or paste a link…'
+                placeholder={`Type e.g. "${showCosts ? 'ramen ¥1400 today' : 'gallery 10:15 today'}" or paste a link…`}
                 className="input flex-1 py-2 text-sm"
               />
               <button
@@ -392,7 +401,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
           </button>
           {trip ? (
             <ul className="flex flex-col">
-              {CAPTURE_OPTIONS.map((option) => (
+              {CAPTURE_OPTIONS.filter((option) => showCosts || option.id !== 'expense').map((option) => (
                 <li key={option.id}>
                   <button
                     type="button"

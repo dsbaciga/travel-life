@@ -28,6 +28,11 @@ const options: swaggerJsdoc.Options = {
           scheme: 'bearer',
           bearerFormat: 'JWT',
         },
+        // The browser extension's own token: lists trips and saves links, nothing else.
+        browserExtensionToken: {
+          type: 'http',
+          scheme: 'bearer',
+        },
       },
     },
     security: [

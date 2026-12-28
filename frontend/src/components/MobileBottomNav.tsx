@@ -119,10 +119,10 @@ const MobileBottomNav = memo(function MobileBottomNav() {
   return (
     <>
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-navy-900 border-t-2 border-primary-200 dark:border-navy-700 z-30 safe-area-inset-bottom"
+        className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-navy-900/95 backdrop-blur-md border-t border-charcoal/10 dark:border-dusk-700 z-30 safe-area-inset-bottom"
         aria-label="Main navigation"
       >
-        <div className="flex justify-around items-center h-16">
+        <div className="flex justify-around items-center h-16 px-1">
           {navItems.map((item) => {
             if (item.kind === 'capture') {
               return (
@@ -132,12 +132,15 @@ const MobileBottomNav = memo(function MobileBottomNav() {
                   onClick={() => setIsCaptureOpen(true)}
                   aria-haspopup="dialog"
                   aria-expanded={isCaptureOpen}
-                  className="flex flex-col items-center justify-center flex-1 h-full min-w-[44px] text-primary-600 dark:text-gold transition-colors duration-200 active:scale-95"
+                  className="flex flex-col items-center justify-center flex-1 h-full min-w-[44px] text-primary-700 dark:text-gold transition-transform duration-150 active:scale-95"
                 >
-                  <div aria-hidden="true">
-                    <Icon name="add" size={24} />
+                  <div
+                    className="flex items-center justify-center w-11 h-7 rounded-full bg-primary-600 dark:bg-gold text-white dark:text-navy-900 shadow-sm"
+                    aria-hidden="true"
+                  >
+                    <Icon name="add" size={20} />
                   </div>
-                  <span className="text-xs font-semibold mt-1">{item.label}</span>
+                  <span className="text-[11px] font-semibold mt-0.5">{item.label}</span>
                 </button>
               );
             }
@@ -150,27 +153,32 @@ const MobileBottomNav = memo(function MobileBottomNav() {
                 to={item.path}
                 onClick={item.onClick}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center flex-1 h-full min-w-[44px] transition-colors duration-200 ${
+                className={`flex flex-col items-center justify-center flex-1 h-full min-w-[44px] transition-[color,transform] duration-150 ${
                   active
-                    ? 'text-primary-600 dark:text-white'
-                    : 'text-gray-600 dark:text-dusk-400 active:scale-95'
+                    ? 'text-primary-700 dark:text-gold'
+                    : 'text-slate dark:text-dusk-400 active:scale-95'
                 }`}
               >
-                <div className={`relative transition-transform duration-200 ${active ? 'scale-110' : ''}`} aria-hidden="true">
+                <div
+                  className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors duration-150 ${
+                    active ? 'bg-primary-50 dark:bg-gold/15' : ''
+                  }`}
+                  aria-hidden="true"
+                >
                   {item.icon}
                   {badge > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 text-[10px] font-semibold rounded-full bg-primary-600 dark:bg-gold text-white dark:text-navy-900">
+                    <span className="absolute -top-1 -right-0.5 inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 text-[10px] font-semibold rounded-full bg-primary-600 dark:bg-gold text-white dark:text-navy-900">
                       {badge > 99 ? '99+' : badge}
                     </span>
                   )}
                   {item.busy && (
                     <span
                       data-testid="nav-busy"
-                      className="absolute -bottom-1 -right-2 w-3.5 h-3.5 rounded-full border-2 border-primary-600 dark:border-gold border-t-transparent bg-white dark:bg-navy-900 animate-spin motion-reduce:animate-none"
+                      className="absolute -bottom-0.5 right-0 w-3.5 h-3.5 rounded-full border-2 border-primary-600 dark:border-gold border-t-transparent bg-white dark:bg-navy-900 animate-spin motion-reduce:animate-none"
                     />
                   )}
                 </div>
-                <span className={`text-xs font-medium mt-1 ${active ? 'font-semibold' : ''}`}>
+                <span className={`text-[11px] mt-0.5 ${active ? 'font-semibold' : 'font-medium'}`}>
                   {item.label}
                   {badge > 0 && <span className="sr-only">, {badge} waiting</span>}
                   {item.busy && <span className="sr-only">, reading a booking</span>}

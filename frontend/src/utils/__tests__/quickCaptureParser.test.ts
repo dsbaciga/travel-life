@@ -3,6 +3,7 @@ import {
   describeParsedCapture,
   isLlmQuickCaptureCandidate,
   parseQuickCapture,
+  withoutCost,
 } from '../quickCaptureParser';
 
 describe('parseQuickCapture', () => {
@@ -125,5 +126,41 @@ describe('parseQuickCapture time reading (shared with the composer)', () => {
 
   it('still reads a time next to a price', () => {
     expect(prefillOf('dinner ¥3000 8:30')).toMatchObject({ type: 'food', cost: 3000, time: '20:30', title: 'dinner' });
+  });
+});
+
+describe('withoutCost', () => {
+  it('turns an expense into an activity and keeps the typed text in the notes', () => {
+    expect(withoutCost({ type: 'expense', title: 'Souvenirs', cost: 12.3, currency: 'USD' }, ' Souvenirs $12.30 ')).toEqual({
+      type: 'activity',
+      title: 'Souvenirs',
+      notes: 'Souvenirs $12.30',
+    });
+  });
+
+  it('adds the typed text to notes that are already there', () => {
+    const res = withoutCost({ type: 'lodging', title: 'Ryokan', notes: 'Late arrival', cost: 90 }, 'ryokan 90 late arrival');
+    expect(res.notes).toBe('Late arrival\n\nryokan 90 late arrival');
+    expect(res).not.toHaveProperty('cost');
+  });
+
+  it('keeps a priced meal a logged meal, not a reservation', () => {
+    const parsed = parseQuickCapture('dinner ¥3000 8:30', { todayKey: '2026-10-14', defaultCurrency: 'USD' });
+    if (parsed?.kind !== 'item') throw new Error('expected an item');
+    const prefill = withoutCost(parsed.prefill, 'dinner ¥3000 8:30');
+    expect(prefill).toMatchObject({ type: 'food', title: 'dinner', notes: 'dinner ¥3000 8:30' });
+    expect(describeParsedCapture({ kind: 'item', prefill })).toContain('Log Meal');
+  });
+
+  it('titles a bare amount with what was typed, not "Expense"', () => {
+    expect(withoutCost({ type: 'expense', title: 'Expense', cost: 12.3 }, '$12.30')).toMatchObject({
+      type: 'activity',
+      title: '$12.30',
+    });
+  });
+
+  it('leaves a capture with no cost alone', () => {
+    const prefill = { type: 'activity' as const, title: 'Gallery', time: '10:15' };
+    expect(withoutCost(prefill, 'Gallery 10:15 am')).toBe(prefill);
   });
 });

@@ -334,3 +334,26 @@ export function describeParsedCapture(parsed: ParsedQuickCapture): string {
   }
   return parts.join(' · ');
 }
+
+/**
+ * A capture for a user who hides costs (Settings, Account): an expense becomes an activity and the
+ * amount is not used. What they typed is kept in the notes, so the amount is not silently lost.
+ */
+export function withoutCost(prefill: QuickCapturePrefill, typedText: string): QuickCapturePrefill {
+  if (prefill.cost === undefined && prefill.type !== 'expense') return prefill;
+  const typed = typedText.trim();
+  const wasExpense = prefill.type === 'expense';
+  const kept: QuickCapturePrefill = {
+    ...prefill,
+    type: wasExpense ? 'activity' : prefill.type,
+    // "Expense" is only the parser's stand-in for text with nothing but an amount in it.
+    title: wasExpense && prefill.title === TYPE_LABELS.expense ? typed : prefill.title,
+    notes: [prefill.notes, typed].filter(Boolean).join('\n\n'),
+  };
+  delete kept.cost;
+  delete kept.currency;
+  // A priced meal was eaten. Without its price a time would make it a reservation (isTimedMealPlan),
+  // and a logged meal has no time to lose.
+  if (kept.type === 'food') delete kept.time;
+  return kept;
+}

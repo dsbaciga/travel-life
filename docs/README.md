@@ -11,6 +11,7 @@ Welcome to the Travel Life documentation. This guide will help you navigate the 
 | **Understand the codebase** | [Backend Architecture](architecture/BACKEND_ARCHITECTURE.md), [Frontend Architecture](architecture/FRONTEND_ARCHITECTURE.md) |
 | **Find where a feature lives / what to reuse** | [Feature Map](architecture/FEATURE_MAP.md) |
 | **Work on the mobile app or shared code** | [Mobile and Shared](architecture/MOBILE_AND_SHARED.md) |
+| **Install or work on the browser extension** | [Extension README](../extension/README.md) |
 | **Write code that fits** | [Code Conventions](architecture/CODE_CONVENTIONS.md) |
 | **Use the API** | [API Reference](api/README.md) |
 | **Work on the UI** | [Style Guide](architecture/STYLE_GUIDE.md) |
@@ -68,7 +69,8 @@ docs/
 
 Outside `docs/`: [CHANGELOG.md](../CHANGELOG.md) (authoritative history),
 [backend/CLAUDE.md](../backend/CLAUDE.md) (every backend environment variable),
-[frontend/CLAUDE.md](../frontend/CLAUDE.md), [mobile/README.md](../mobile/README.md) and
+[frontend/CLAUDE.md](../frontend/CLAUDE.md), [extension/README.md](../extension/README.md),
+[mobile/README.md](../mobile/README.md) and
 [mobile/AGENTS.md](../mobile/AGENTS.md). `conductor/` is a separate planning workspace
 (product/tech-stack notes and track plans), not the source of truth for the code.
 

@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router';
 import AppToaster from './components/AppToaster';
-import React, { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense, type ReactNode } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -12,6 +12,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaStatusLayer from './components/pwa/PwaStatusLayer';
 import { debugLogger } from './utils/debugLogger';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import { migrateFromLocalStorage } from './utils/authMigration';
 import { cleanupExpiredDrafts } from './utils/draftStorage';
 import {
@@ -27,91 +28,60 @@ import {
   dehydrateQueryFilter,
 } from './lib/queryClientSetup';
 
-const CHUNK_RELOAD_SESSION_KEY = 'travel_life_chunk_reload';
-
-function isChunkLoadError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const name = 'name' in err ? String(err.name) : '';
-  const message = 'message' in err ? String(err.message) : '';
-  return (
-    name === 'ChunkLoadError' ||
-    message.includes('Loading chunk') ||
-    message.includes('Failed to fetch dynamically imported module') ||
-    message.includes('Importing a module script failed') ||
-    message.includes('error loading dynamically imported module') ||
-    message.includes('Load failed')
-  );
-}
-
-/**
- * Wrap React.lazy so a stale chunk hash after a deploy triggers at most one
- * full-page reload per session (guarded by sessionStorage), then retries.
- */
-function lazyWithRetry<T extends React.ComponentType<Record<string, unknown>>>(
-  importFn: () => Promise<{ default: T }>
-): React.LazyExoticComponent<T> {
-  return React.lazy(() =>
-    importFn()
-      .then((mod) => {
-        try {
-          sessionStorage.removeItem(CHUNK_RELOAD_SESSION_KEY);
-        } catch {
-          // Ignore storage access errors in restricted browsing contexts
-        }
-        return mod;
-      })
-      .catch((err: unknown) => {
-        if (isChunkLoadError(err) && typeof window !== 'undefined') {
-          try {
-            if (!sessionStorage.getItem(CHUNK_RELOAD_SESSION_KEY)) {
-              sessionStorage.setItem(CHUNK_RELOAD_SESSION_KEY, '1');
-              window.location.reload();
-            }
-          } catch {
-            // Avoid an infinite reload loop if sessionStorage is unavailable
-          }
-        }
-        return importFn();
-      })
-  );
-}
-
 // Lazy-loaded authenticated global chrome (kept out of the entry chunk for public/login routes)
-const PdfImportWatcher = lazyWithRetry(() => import('./components/PdfImportWatcher'));
-const AddAnythingSheet = lazyWithRetry(() => import('./components/AddAnythingSheet'));
-const GlobalDropTarget = lazyWithRetry(() => import('./components/GlobalDropTarget'));
-const KeyboardShortcutsHelp = lazyWithRetry(() => import('./components/KeyboardShortcutsHelp'));
+const PdfImportWatcher = lazyWithRetry('PdfImportWatcher', () => import('./components/PdfImportWatcher'));
+const AddAnythingSheet = lazyWithRetry('AddAnythingSheet', () => import('./components/AddAnythingSheet'));
+const GlobalDropTarget = lazyWithRetry('GlobalDropTarget', () => import('./components/GlobalDropTarget'));
+const KeyboardShortcutsHelp = lazyWithRetry('KeyboardShortcutsHelp', () => import('./components/KeyboardShortcutsHelp'));
 
 // Lazy-loaded page components for route-level code splitting
-const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
-const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'));
-const AcceptInvitePage = lazyWithRetry(() => import('./pages/AcceptInvitePage'));
-const TripInvitePage = lazyWithRetry(() => import('./pages/TripInvitePage'));
-const PublicTripPage = lazyWithRetry(() => import('./pages/PublicTripPage'));
-const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
-const TripsPage = lazyWithRetry(() => import('./pages/TripsPage'));
-const TripFormPage = lazyWithRetry(() => import('./pages/TripFormPage'));
-const TripDetailPage = lazyWithRetry(() => import('./pages/TripDetailPage'));
-const TripStoryPage = lazyWithRetry(() => import('./pages/TripStoryPage'));
-const PublicTripStoryPage = lazyWithRetry(() => import('./pages/PublicTripStoryPage'));
-const AlbumDetailPage = lazyWithRetry(() => import('./pages/AlbumDetailPage'));
-const GlobalAlbumsPage = lazyWithRetry(() => import('./pages/GlobalAlbumsPage'));
-const CompanionsPage = lazyWithRetry(() => import('./pages/CompanionsPage'));
-const CompanionDossierPage = lazyWithRetry(() => import('./pages/CompanionDossierPage'));
-const PlacesVisitedPage = lazyWithRetry(() => import('./pages/PlacesVisitedPage'));
-const TripComparisonPage = lazyWithRetry(() => import('./pages/TripComparisonPage'));
-const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
-const LibraryPage = lazyWithRetry(() => import('./pages/LibraryPage'));
-const TravelStatsPage = lazyWithRetry(() => import('./pages/TravelStatsPage'));
-const TripCalendarPage = lazyWithRetry(() => import('./pages/TripCalendarPage'));
-const ChecklistsPage = lazyWithRetry(() => import('./pages/ChecklistsPage'));
-const SavedLinksInboxPage = lazyWithRetry(() => import('./pages/SavedLinksInboxPage'));
-const ShareTargetPage = lazyWithRetry(() => import('./pages/ShareTargetPage'));
-const FoodLogPage = lazyWithRetry(() => import('./pages/FoodLogPage'));
-const YearInReviewPage = lazyWithRetry(() => import('./pages/YearInReviewPage'));
-const ChecklistDetailPage = lazyWithRetry(() => import('./pages/ChecklistDetailPage'));
-const TripSeriesListPage = lazyWithRetry(() => import('./pages/TripSeriesListPage'));
-const TripSeriesPage = lazyWithRetry(() => import('./pages/TripSeriesPage'));
+const LoginPage = lazyWithRetry('LoginPage', () => import('./pages/LoginPage'));
+const RegisterPage = lazyWithRetry('RegisterPage', () => import('./pages/RegisterPage'));
+const AcceptInvitePage = lazyWithRetry('AcceptInvitePage', () => import('./pages/AcceptInvitePage'));
+const TripInvitePage = lazyWithRetry('TripInvitePage', () => import('./pages/TripInvitePage'));
+const PublicTripPage = lazyWithRetry('PublicTripPage', () => import('./pages/PublicTripPage'));
+const DashboardPage = lazyWithRetry('DashboardPage', () => import('./pages/DashboardPage'));
+const TripsPage = lazyWithRetry('TripsPage', () => import('./pages/TripsPage'));
+const TripFormPage = lazyWithRetry('TripFormPage', () => import('./pages/TripFormPage'));
+const TripDetailPage = lazyWithRetry('TripDetailPage', () => import('./pages/TripDetailPage'));
+const TripStoryPage = lazyWithRetry('TripStoryPage', () => import('./pages/TripStoryPage'));
+const PublicTripStoryPage = lazyWithRetry('PublicTripStoryPage', () => import('./pages/PublicTripStoryPage'));
+const AlbumDetailPage = lazyWithRetry('AlbumDetailPage', () => import('./pages/AlbumDetailPage'));
+const GlobalAlbumsPage = lazyWithRetry('GlobalAlbumsPage', () => import('./pages/GlobalAlbumsPage'));
+const CompanionsPage = lazyWithRetry('CompanionsPage', () => import('./pages/CompanionsPage'));
+const CompanionDossierPage = lazyWithRetry('CompanionDossierPage', () => import('./pages/CompanionDossierPage'));
+const PlacesVisitedPage = lazyWithRetry('PlacesVisitedPage', () => import('./pages/PlacesVisitedPage'));
+const TripComparisonPage = lazyWithRetry('TripComparisonPage', () => import('./pages/TripComparisonPage'));
+const SettingsPage = lazyWithRetry('SettingsPage', () => import('./pages/SettingsPage'));
+const LibraryPage = lazyWithRetry('LibraryPage', () => import('./pages/LibraryPage'));
+const TravelStatsPage = lazyWithRetry('TravelStatsPage', () => import('./pages/TravelStatsPage'));
+const TripCalendarPage = lazyWithRetry('TripCalendarPage', () => import('./pages/TripCalendarPage'));
+const ChecklistsPage = lazyWithRetry('ChecklistsPage', () => import('./pages/ChecklistsPage'));
+const SavedLinksInboxPage = lazyWithRetry('SavedLinksInboxPage', () => import('./pages/SavedLinksInboxPage'));
+const ShareTargetPage = lazyWithRetry('ShareTargetPage', () => import('./pages/ShareTargetPage'));
+const FoodLogPage = lazyWithRetry('FoodLogPage', () => import('./pages/FoodLogPage'));
+const YearInReviewPage = lazyWithRetry('YearInReviewPage', () => import('./pages/YearInReviewPage'));
+const ChecklistDetailPage = lazyWithRetry('ChecklistDetailPage', () => import('./pages/ChecklistDetailPage'));
+const TripSeriesListPage = lazyWithRetry('TripSeriesListPage', () => import('./pages/TripSeriesListPage'));
+const TripSeriesPage = lazyWithRetry('TripSeriesPage', () => import('./pages/TripSeriesPage'));
+
+/** One piece of global chrome: if it fails, it disappears and the others keep working. */
+function ChromeBoundary({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <ErrorBoundary
+      fallback={null}
+      onError={(error, errorInfo) => {
+        debugLogger.error(`${name} failed`, error, {
+          component: 'App',
+          operation: 'ErrorBoundary',
+          data: { componentStack: errorInfo.componentStack },
+        });
+      }}
+    >
+      <Suspense fallback={null}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
 
 const STATIC_ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Home — Travel Life',
@@ -297,6 +267,8 @@ function App() {
         maxAge,
         dehydrateOptions: {
           shouldDehydrateQuery: dehydrateQueryFilter,
+          // A paused mutation saved to disk comes back without its function and can't be replayed.
+          shouldDehydrateMutation: () => false,
         },
       }}
       onSuccess={() => {
@@ -322,14 +294,20 @@ function App() {
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
           {isAuthenticated && (
-            <ErrorBoundary fallback={null}>
-              <Suspense fallback={null}>
+            <>
+              <ChromeBoundary name="PdfImportWatcher">
                 <PdfImportWatcher />
+              </ChromeBoundary>
+              <ChromeBoundary name="AddAnythingSheet">
                 <AddAnythingSheet />
+              </ChromeBoundary>
+              <ChromeBoundary name="GlobalDropTarget">
                 <GlobalDropTarget />
+              </ChromeBoundary>
+              <ChromeBoundary name="KeyboardShortcutsHelp">
                 <KeyboardShortcutsHelp />
-              </Suspense>
-            </ErrorBoundary>
+              </ChromeBoundary>
+            </>
           )}
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">

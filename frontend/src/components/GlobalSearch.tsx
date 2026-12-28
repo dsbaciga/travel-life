@@ -30,6 +30,7 @@ import { dayKeyInTimezone } from '../utils/timezone';
 import { useOfflineSearch, type UnifiedSearchResult } from '../hooks/useOfflineSearch';
 import searchService, { type SearchResult } from '../services/search.service';
 import savedLinkService from '../services/savedLink.service';
+import { useShowBudget } from '../hooks/useShowBudget';
 import quickCaptureService from '../services/quickCapture.service';
 import OfflineSearchResults from './OfflineSearchResults';
 import Icon, { type IconName } from './ui/Icon';
@@ -41,6 +42,7 @@ import {
   describeParsedCapture,
   isLlmQuickCaptureCandidate,
   parseQuickCapture,
+  withoutCost,
 } from '../utils/quickCaptureParser';
 import {
   groupResults,
@@ -116,6 +118,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
   const postTripCommand = useTripCommandStore((state) => state.post);
   const openAddAnything = useAddAnythingStore((state) => state.open);
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency) || 'USD';
+
+  const showCosts = useShowBudget();
 
   const { isOnline } = useNetworkStatus();
   const {
@@ -209,7 +213,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         if (generation !== requestGenerationRef.current) return;
         setIsUsingOfflineSearch(false);
         clearOfflineResults();
-        setResults(response.results);
+        setResults(showCosts ? response.results : response.results.filter((r) => r.type !== 'expense'));
       } catch (error) {
         if (generation !== requestGenerationRef.current) return;
         if (isNetworkOrOfflineError(error)) {
@@ -227,7 +231,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
         }
       }
     },
-    [isOnline, runOfflineSearch, clearOfflineResults]
+    [isOnline, runOfflineSearch, clearOfflineResults, showCosts]
   );
 
   // Debounced search
@@ -332,10 +336,10 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
           },
         });
       } else if (onChronicleTrip && openTripId !== null) {
-        const { prefill } = parsedCapture;
+        const prefill = showCosts ? parsedCapture.prefill : withoutCost(parsedCapture.prefill, query);
         captureActions.push({
           id: 'quick-capture-item',
-          label: describeParsedCapture(parsedCapture),
+          label: describeParsedCapture({ kind: 'item', prefill }),
           hint: 'Quick capture',
           icon: 'sparkle',
           run: () =>
@@ -360,7 +364,8 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
             .parseWithLlm({ text: rawText, todayKey, defaultCurrency: entryCurrency })
             .then((res) => {
               toast.dismiss(toastId);
-              const prefill = res.parsed ?? { type: 'activity' as const, title: rawText };
+              const parsed = res.parsed ?? { type: 'activity' as const, title: rawText };
+              const prefill = showCosts ? parsed : withoutCost(parsed, rawText);
               if (!res.llmConfigured) {
                 toast('No AI model is set up. Opened the form with your text.');
               }
@@ -403,6 +408,7 @@ export default function GlobalSearch({ compact = false, onClose, embedded = fals
     postTripCommand,
     openAddAnything,
     entryCurrency,
+    showCosts,
     tripTimezone,
     isOnline,
   ]);

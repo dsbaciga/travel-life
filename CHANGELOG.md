@@ -17,9 +17,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Hide costs if you don't use them.** Turn off "Show costs and budget" in Settings, under Account, and the web app no longer shows you the Budget tab, expenses, or what bookings cost, and no longer asks for a cost when you add something. It changes only your own view: nothing is deleted, and people you share trips with still see costs.
+
+### Fixed
+
+- **The day map pins where each trip leg ends, not just where it starts.** The last flight of the day now ends at a pin for its arrival airport. The dashed line to your next stop starts from there too. Legs that end at the same place share one pin with all their numbers.
+- **The Home map leaves out places marked "Exclude from map" under Today and This trip.** Their pins and the travel lines to them no longer show there. All trips still includes them.
+
+## [9.2.2] - 2026-12-28
+
+### Added
+
+- **Save links from your browser.** A Chrome extension saves the page or link you are looking at to your inbox, or to one trip that stays selected until you change it. Connect a browser in Settings, under Integrations. Changing your password disconnects every browser.
+
 ### Changed
 
 - **The app opens faster, most of all on a phone or a slow connection.** The first page downloads about 40% less. Maps, the text editor and the CSV importer now load when you need them, and less has to be downloaded again after an update.
+
+### Upgrade notes
+
+- **Back up the database before deploying.** This release adds one migration, `20261228000000_add_browser_extension_connections`. It creates one new table and changes nothing else. The backend applies it as soon as the new image starts.
+- **Deploy both images.** The browser extension needs the new backend, and you connect it from the new Settings page.
+- **Install the extension yourself.** It is not in the Chrome Web Store. Download this release's source code, unzip it, and load the `extension` folder in Chrome 123 or newer. The steps are in `extension/README.md`.
+- **No new settings.**
 
 ## [9.2.1] - 2026-12-27
 

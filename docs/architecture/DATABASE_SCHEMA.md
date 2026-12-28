@@ -122,6 +122,7 @@ Display and behaviour preferences, one row per user (same key and lifecycle as `
 | dietaryPreferences | Json | The user's own dietary preferences (`[]`) |
 | linkIngestSenders | Json | Extra From addresses trusted to forward links to the ingest mailbox |
 | useCustomMapStyle | Boolean | Default `true` |
+| showBudget | Boolean | Default `true`; `false` hides the budget, expenses and all costs for this user only (web app; display only, the API still returns them) |
 | mapProvider | String | `openstreetmap` (default) or `google` |
 | googleMapType | String | `roadmap` (default), `satellite`, `terrain` or `hybrid` |
 | geocodingProvider | String | `nominatim` (default) or `google` |
@@ -863,6 +864,26 @@ Two correctness notes:
   the common `toZonedTime` + system-local-getters approach misreports across DST.
 - There is **no UTC fallback**. A location with no timezone yields `UNKNOWN`,
   never a comparison against the wrong clock.
+
+## Browser Extension
+
+### BrowserExtensionConnection (`browser_extension_connections`)
+
+A browser connected to the save-a-link extension. Its token is long-lived and
+revocable, and can only list trips and save links.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| id | Int | Primary key |
+| userId | Int | Owner (Cascade on delete), indexed |
+| name | String | VarChar(100), e.g. "Chrome on Windows" |
+| tokenHash | String | Unique. SHA-256 (hex) of the token; the token itself is never stored |
+| createdAt | DateTime | When the browser was connected |
+| lastUsedAt | DateTime? | Updated at most about once a minute |
+
+A password change deletes the user's connections in the same transaction (the
+`passwordVersion` bump on refresh token reuse does not). Connections are not part
+of backups, and a restore leaves them in place.
 
 ## Saved Links
 

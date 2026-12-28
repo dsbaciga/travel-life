@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Travel Life extension options</title>
+    <link rel="icon" href="../../icons/icon-32.png" />
+    <link rel="stylesheet" href="../ui.css" />
+    <style>
+      main {
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+
+      h1 {
+        font-size: 28px;
+      }
+
+      section.card,
+      form.card {
+        padding: 20px;
+      }
+
+      section button,
+      form button {
+        align-self: flex-start;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stack">
+      <div class="header">
+        <img src="../../icons/icon-48.png" width="36" height="36" alt="" />
+        <h1>Travel Life</h1>
+      </div>
+
+      <section class="card stack" id="connected" hidden>
+        <h2>Connected</h2>
+        <p>Signed in as <strong id="username"></strong> on <strong id="server"></strong>.</p>
+        <div class="stack" id="access" hidden>
+          <p class="error">
+            Chrome no longer lets the extension reach your server, so nothing can be saved. Your trip choice and
+            waiting links are safe.
+          </p>
+          <button type="button" class="primary" id="allow">Allow access</button>
+        </div>
+        <p class="muted">
+          Save from the toolbar button, the right-click menu, or Alt+Shift+S. You can change the shortcut at
+          chrome://extensions/shortcuts.
+        </p>
+        <p class="muted" id="unsaved-warning" hidden></p>
+        <button type="button" id="disconnect">Disconnect</button>
+      </section>
+
+      <form class="card stack" id="form" hidden novalidate>
+        <h2>Connect to your server</h2>
+        <p class="error" id="revoked" hidden></p>
+        <div class="field">
+          <label for="code">Connection code</label>
+          <input id="code" type="password" autocomplete="off" spellcheck="false" aria-describedby="code-hint" />
+          <p class="hint" id="code-hint">
+            Create it in Travel Life Settings, then paste it here. Chrome will ask to let the extension reach your
+            server.
+          </p>
+        </div>
+        <button type="submit" class="primary" id="connect">Connect</button>
+      </form>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

@@ -5,7 +5,8 @@ import 'leaflet/dist/leaflet.css';
 import MapTouchGuard from '../map/MapTouchGuard';
 import MapUnmountGuard from '../map/MapUnmountGuard';
 import AppTileLayer from '../AppTileLayer';
-import type { AgendaItem } from '../../utils/dayAgenda';
+import type { AgendaItem, AgendaPoint } from '../../utils/dayAgenda';
+import { roundedPointKey } from '../../utils/dayGaps';
 
 interface AgendaMapProps {
   items: AgendaItem[];
@@ -35,6 +36,24 @@ function numberedIcon(number: number, active: boolean): L.DivIcon {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
+}
+
+/** Where legs end: their row numbers again, as a smaller outlined pin so it reads as the far end. */
+function arrivalIcon(numbers: number[], active: boolean): L.DivIcon {
+  const size = active ? 28 : 22;
+  const text = numbers.join(', ');
+  // A pill when several legs end here; one number keeps it a circle.
+  const width = numbers.length > 1 ? Math.max(size, text.length * 7 + 12) : size;
+  return L.divIcon({
+    className: 'agenda-arrival-pin',
+    html: `<div style="box-sizing:border-box;width:${width}px;height:${size}px;border-radius:9999px;background:#fff;color:${PIN_TEXT};border:3px solid ${LEG_COLOR};box-shadow:0 1px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;white-space:nowrap;font:700 11px/1 system-ui,sans-serif;">${text}</div>`,
+    iconSize: [width, size],
+    iconAnchor: [width / 2, size / 2],
+  });
+}
+
+function arrivalLabel(item: AgendaItem): string {
+  return `${item.number}. ${item.toName ? `Arrive at ${item.toName}` : `${item.title} (arrival)`}`;
 }
 
 /** Fits the view to the pins whenever the set of pinned places changes. */
@@ -74,12 +93,15 @@ function InvalidateOnResize() {
 /**
  * A map of one day's agenda. Each item with coordinates gets a pin carrying
  * the same number as its row in the list. Transport legs are drawn from
- * their start to their end; a faint dashed line joins the pins in order.
+ * their start to their end, with an outlined pin at the end unless another
+ * item is already pinned there (a connection, or the way back). Legs that end
+ * at the same place share one pin with all their numbers. A faint dashed line joins the
+ * pins in order.
  */
 export default function AgendaMap({ items, activeKey, onSelect, className = 'h-full', children }: AgendaMapProps) {
 
   // Untimed items have number 0: they are listed under "Also today" and have no pin.
-  const pinned = useMemo(() => items.filter((item) => item.point !== null && item.number > 0), [items]);
+  const pinned = useMemo(() => items.filter((item) => (item.point !== null || item.endPoint !== null) && item.number > 0), [items]);
 
   const points = useMemo<[number, number][]>(() => {
     const all: [number, number][] = [];
@@ -90,13 +112,20 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
     return all;
   }, [pinned]);
 
-  const order = useMemo<[number, number][]>(
-    () =>
-      pinned.flatMap((item) =>
-        item.point ? [[item.point.latitude, item.point.longitude] as [number, number]] : []
-      ),
-    [pinned]
-  );
+  // Where legs end, unless an item already starts there. Legs ending at one place share a pin.
+  const arrivals = useMemo(() => {
+    const startKeys = new Set(pinned.flatMap((item) => (item.point ? [roundedPointKey(item.point)] : [])));
+    const byPlace = new Map<string, { point: AgendaPoint; items: AgendaItem[] }>();
+    for (const item of pinned) {
+      if (!item.endPoint) continue;
+      const placeKey = roundedPointKey(item.endPoint);
+      if (startKeys.has(placeKey)) continue;
+      const group = byPlace.get(placeKey);
+      if (group) group.items.push(item);
+      else byPlace.set(placeKey, { point: item.endPoint, items: [item] });
+    }
+    return [...byPlace.entries()].map(([placeKey, group]) => ({ placeKey, ...group }));
+  }, [pinned]);
 
   if (pinned.length === 0 && !children) {
     return (
@@ -127,9 +156,9 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
         <MapTouchGuard />
         <MapUnmountGuard />
 
-        {order.length > 1 && (
+        {points.length > 1 && (
           <Polyline
-            positions={order}
+            positions={points}
             pathOptions={{ color: LEG_COLOR, weight: 2, opacity: 0.55, dashArray: '2 8', lineCap: 'round' }}
           />
         )}
@@ -146,6 +175,27 @@ export default function AgendaMap({ items, activeKey, onSelect, className = 'h-f
             />
           ) : null
         )}
+
+        {arrivals.map(({ placeKey, point, items: legs }) => {
+          const label = legs.map(arrivalLabel).join(', ');
+          const activeIndex = legs.findIndex((leg) => leg.key === activeKey);
+          const active = activeIndex >= 0;
+          return (
+            <Marker
+              key={`arrival-${placeKey}`}
+              position={[point.latitude, point.longitude]}
+              icon={arrivalIcon(legs.map((leg) => leg.number), active)}
+              zIndexOffset={active ? 900 : -100}
+              // Clicking a shared pin again moves on to the next leg that ends here.
+              eventHandlers={{ click: () => onSelect?.(legs[(activeIndex + 1) % legs.length].key) }}
+              title={label}
+            >
+              <Tooltip direction="top" offset={[0, -12]}>
+                {label}
+              </Tooltip>
+            </Marker>
+          );
+        })}
 
         {pinned.map((item) =>
           item.point ? (

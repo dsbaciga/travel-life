@@ -33,7 +33,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { MemoryRouter } from 'react-router';
@@ -702,6 +702,65 @@ describe('RoutePlanner', () => {
       expect(leg).toHaveTextContent(/~.*drive \(est\.\)/);
       expect(leg.getAttribute('aria-label')).toMatch(/^Straight-line estimate, .*about .* by road/);
       expect(screen.getByText(/^Travel/).parentElement).not.toHaveTextContent('plus');
+    });
+  });
+
+  describe('kept road figures', () => {
+    // Munich to Salzburg by road; 999 km can only be the server's figure.
+    const routed = {
+      profile: 'driving-car',
+      legs: [{ fromStopId: 1, toStopId: 2, distanceKm: 999, durationMinutes: 600, mode: 'drive' as const, routed: true }],
+    };
+    const firstLeg = () => screen.getByLabelText(/from Munich to Salzburg/);
+
+    function setup() {
+      mocks.getStopsByTrip.mockResolvedValue(regional());
+      mocks.getLegs.mockResolvedValueOnce(routed).mockReturnValue(new Promise(() => {}));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const view = (tripId: number) => (
+        <MemoryRouter>
+          <QueryClientProvider client={client}>
+            <RoutePlanner tripId={tripId} tripStartDate={null} tripEndDate={null} />
+          </QueryClientProvider>
+        </MemoryRouter>
+      );
+      return { client, view, ...render(view(TRIP_ID)) };
+    }
+
+    it('RPL-029: an unchanged pair keeps its road figures while a new order loads', async () => {
+      mocks.reorderStops.mockReturnValue(new Promise(() => {}));
+      setup();
+      await waitFor(() => expect(firstLeg()).toHaveTextContent('999 km'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Move Budapest later' }));
+
+      await waitFor(() => expect(mocks.getLegs).toHaveBeenCalledTimes(2));
+      expect(firstLeg()).toHaveTextContent('999 km');
+    });
+
+    it('RPL-030: a moved stop drops its kept road figures', async () => {
+      const { client } = setup();
+      await waitFor(() => expect(firstLeg()).toHaveTextContent('999 km'));
+
+      const moved = regional().map((s) => (s.id === 2 ? { ...s, latitude: 47.0 } : s));
+      act(() => {
+        client.setQueryData(['tripStops', TRIP_ID], moved);
+      });
+
+      await waitFor(() => expect(mocks.getLegs).toHaveBeenCalledTimes(2));
+      expect(firstLeg()).not.toHaveTextContent('999 km');
+    });
+
+    it('RPL-031: another trip never shows them', async () => {
+      const { view, rerender } = setup();
+      await waitFor(() => expect(firstLeg()).toHaveTextContent('999 km'));
+
+      // The same ids and coordinates, so only the trip check can keep the figures out.
+      rerender(view(2));
+
+      await waitFor(() => expect(mocks.getLegs).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(firstLeg()).toBeInTheDocument());
+      expect(firstLeg()).not.toHaveTextContent('999 km');
     });
   });
 });
