@@ -88,14 +88,16 @@ router.delete(
  *   get:
  *     summary: The account and the trips the extension can save links to
  *     description: >
- *       Trips you own or can edit, not archived. Trips happening now or coming up
- *       first, then undated trips, then past ones.
+ *       Trips you own or can edit, not archived. The trip you are on first (in
+ *       progress, or planned with today in its dates), then upcoming by start
+ *       date, undated, past (newest first) and cancelled last. `userId` is the
+ *       stable identifier of the account.
  *     tags: [Browser Extension]
  *     security:
  *       - browserExtensionToken: []
  *     responses:
  *       200:
- *         description: "{ username, trips: [{ id, title, startDate, endDate, status }] }"
+ *         description: "{ userId, username, trips: [{ id, title, startDate, endDate, status }] }"
  *       401:
  *         description: Unknown or revoked token
  */

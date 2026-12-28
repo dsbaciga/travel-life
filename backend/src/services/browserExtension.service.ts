@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import prisma from '../config/database';
 import logger from '../config/logger';
 import { AppError } from '../errors/errors';
+import { hashToken } from '../security/tokenHash';
 import {
   BrowserExtensionConnectionSummary,
   BrowserExtensionPrincipal,
@@ -10,9 +11,15 @@ import {
   ExtensionTrip,
   MAX_CONNECTIONS_PER_USER,
 } from '../types/browserExtension.types';
+import { TripStatus } from '../types/trip.types';
 import { PERMISSION_HIERARCHY, toSafePermissionLevel } from './_shared/tripPermissions';
 import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
-import { todayKeyInTimezone } from './_shared/tripListOrder';
+import {
+  isCurrentTrip,
+  OrderableTrip,
+  todayKeyInTimezone,
+  tripGroupRank,
+} from './_shared/tripListOrder';
 
 const TOKEN_PREFIX = 'tlx_';
 const TOKEN_PATTERN = /^tlx_[a-f0-9]{64}$/;
@@ -21,9 +28,6 @@ const TOKEN_PATTERN = /^tlx_[a-f0-9]{64}$/;
 const LAST_USED_INTERVAL_MS = 60_000;
 
 const summarySelect = { id: true, name: true, createdAt: true, lastUsedAt: true } as const;
-
-const hashToken = (token: string): string =>
-  crypto.createHash('sha256').update(token).digest('hex');
 
 const invalidToken = (): AppError =>
   new AppError(
@@ -35,23 +39,46 @@ const invalidToken = (): AppError =>
 const dateOnly = (date: Date | null): string | null =>
   date ? date.toISOString().slice(0, 10) : null;
 
+interface PickerTrip extends OrderableTrip {
+  title: string;
+}
+
+/** Which block of the picker a trip belongs to; lower comes first. */
+const PICKER_GROUP = { current: 0, upcoming: 1, undated: 2, past: 3, cancelled: 4 } as const;
+
+function pickerGroup(trip: PickerTrip, todayKey: string): number {
+  // The trip list's own idea of "the trip you are on" and of what is closed.
+  const rank = tripGroupRank(trip.status, isCurrentTrip(trip, todayKey));
+  if (rank === tripGroupRank(TripStatus.IN_PROGRESS)) return PICKER_GROUP.current;
+  if (rank === tripGroupRank(TripStatus.CANCELLED)) return PICKER_GROUP.cancelled;
+
+  const lastDay = dateOnly(trip.endDate ?? trip.startDate);
+  if (lastDay === null) return PICKER_GROUP.undated;
+  return lastDay >= todayKey ? PICKER_GROUP.upcoming : PICKER_GROUP.past;
+}
+
 /**
- * Orders the extension's trip picker: trips happening now or still to come
- * (soonest start first), then undated trips, then past trips (latest first).
+ * Orders the extension's trip picker: the trip you are on, then upcoming trips
+ * (soonest start first), undated trips, past trips (latest first) and cancelled
+ * ones last. Within any block an undated trip goes after the dated ones.
  */
-function sortForPicker(trips: ExtensionTrip[], todayKey: string): ExtensionTrip[] {
-  const group = (trip: ExtensionTrip): number => {
-    const lastDay = trip.endDate ?? trip.startDate;
-    if (lastDay === null) return 1;
-    return lastDay >= todayKey ? 0 : 2;
-  };
-  const start = (trip: ExtensionTrip): string => trip.startDate ?? trip.endDate ?? '';
+function sortForPicker<T extends PickerTrip>(trips: T[], todayKey: string): T[] {
+  const start = (trip: PickerTrip): string | null => dateOnly(trip.startDate ?? trip.endDate);
 
   return [...trips].sort((a, b) => {
-    const rank = group(a) - group(b);
-    if (rank !== 0) return rank;
-    const byStart = start(a).localeCompare(start(b));
-    return (group(a) === 2 ? -byStart : byStart) || b.id - a.id;
+    const group = pickerGroup(a, todayKey);
+    const byGroup = group - pickerGroup(b, todayKey);
+    if (byGroup !== 0) return byGroup;
+
+    const startA = start(a);
+    const startB = start(b);
+    if (startA !== startB) {
+      if (startA === null) return 1;
+      if (startB === null) return -1;
+      const newestFirst = group === PICKER_GROUP.past || group === PICKER_GROUP.cancelled;
+      return newestFirst ? startB.localeCompare(startA) : startA.localeCompare(startB);
+    }
+    return b.id - a.id;
   });
 }
 
@@ -171,8 +198,13 @@ class BrowserExtensionService {
     }
   }
 
-  /** What the extension shows: who it saves for, and the trips it can save to. */
-  async getContext(userId: number): Promise<{ username: string; trips: ExtensionTrip[] }> {
+  /**
+   * What the extension shows: who it saves for, and the trips it can save to.
+   * `userId` identifies the account, since a username can change.
+   */
+  async getContext(
+    userId: number
+  ): Promise<{ userId: number; username: string; trips: ExtensionTrip[] }> {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { username: true },
@@ -191,6 +223,7 @@ class BrowserExtensionService {
         startDate: true,
         endDate: true,
         status: true,
+        createdAt: true,
         collaborators: { where: { userId }, select: { permissionLevel: true } },
       },
     });
@@ -209,17 +242,15 @@ class BrowserExtensionService {
     const todayKey = todayKeyInTimezone(resolveTimezone(await getUserTimezone(userId)));
 
     return {
+      userId,
       username: user.username,
-      trips: sortForPicker(
-        editable.map((trip) => ({
-          id: trip.id,
-          title: trip.title,
-          startDate: dateOnly(trip.startDate),
-          endDate: dateOnly(trip.endDate),
-          status: trip.status,
-        })),
-        todayKey
-      ),
+      trips: sortForPicker(editable, todayKey).map((trip) => ({
+        id: trip.id,
+        title: trip.title,
+        startDate: dateOnly(trip.startDate),
+        endDate: dateOnly(trip.endDate),
+        status: trip.status,
+      })),
     };
   }
 }

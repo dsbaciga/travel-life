@@ -12,10 +12,14 @@
  * - BEXT-008: A failed lastUsedAt write does not fail authentication
  * - BEXT-009: Malformed and unknown tokens are refused with 401
  * - BEXT-010: Context lists only trips the user owns or can edit
- * - BEXT-011: Trips are ordered current and upcoming, undated, then past
+ * - BEXT-011: Trips are ordered current, upcoming, undated, past, then cancelled
  * - BEXT-012: "Today" is the calendar day in the user's timezone
  * - BEXT-013: The user row is locked, inside one transaction, before counting and creating
  * - BEXT-014: A session from before a password change, or a deleted user, gets 401
+ * - BEXT-015: In Progress trips come first whatever their dates
+ * - BEXT-016: A planned trip covering today comes before trips still ahead
+ * - BEXT-017: Cancelled trips come last
+ * - BEXT-018: Context identifies the account by userId
  */
 import crypto from 'crypto';
 
@@ -34,6 +38,12 @@ const mockPrisma = {
   $transaction: jest.fn(),
 };
 
+// Separate from mockPrisma, so a query made outside the transaction is caught.
+const mockTx = {
+  browserExtensionConnection: { count: jest.fn(), create: jest.fn() },
+  $queryRaw: jest.fn(),
+};
+
 jest.mock('../../config/database', () => ({ __esModule: true, default: mockPrisma }));
 jest.mock('../../config/logger', () => ({
   __esModule: true,
@@ -44,6 +54,7 @@ import browserExtensionService from '../browserExtension.service';
 import logger from '../../config/logger';
 
 const table = mockPrisma.browserExtensionConnection;
+const txTable = mockTx.browserExtensionConnection;
 const TOKEN = `tlx_${'ab'.repeat(32)}`;
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -53,13 +64,18 @@ function trip(
   id: number,
   startDate: string | null,
   endDate: string | null,
-  extra: { userId?: number; collaborators?: Array<{ permissionLevel: string }> } = {}
+  extra: {
+    userId?: number;
+    status?: string;
+    collaborators?: Array<{ permissionLevel: string }>;
+  } = {}
 ) {
   return {
     id,
     userId: 1,
     title: `Trip ${id}`,
     status: 'Planning',
+    createdAt: day('2026-01-01'),
     startDate: startDate ? day(startDate) : null,
     endDate: endDate ? day(endDate) : null,
     collaborators: [],
@@ -76,9 +92,9 @@ describe('BrowserExtensionService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPrisma.$transaction.mockImplementation(
-      async (callback: (tx: typeof mockPrisma) => unknown) => callback(mockPrisma)
+      async (callback: (tx: typeof mockTx) => unknown) => callback(mockTx)
     );
-    mockPrisma.$queryRaw.mockResolvedValue([{ password_version: 0 }]);
+    mockTx.$queryRaw.mockResolvedValue([{ password_version: 0 }]);
   });
 
   afterEach(() => {
@@ -86,8 +102,8 @@ describe('BrowserExtensionService', () => {
   });
 
   it('BEXT-001: returns a tlx_ token once and stores only its SHA-256', async () => {
-    table.count.mockResolvedValue(0);
-    table.create.mockImplementation(async () => ({
+    txTable.count.mockResolvedValue(0);
+    txTable.create.mockImplementation(async () => ({
       id: 5,
       name: 'Edge on Windows',
       createdAt: day('2026-01-01'),
@@ -101,59 +117,65 @@ describe('BrowserExtensionService', () => {
     );
 
     expect(result.token).toMatch(/^tlx_[a-f0-9]{64}$/);
-    const { data, select } = table.create.mock.calls[0][0];
+    const { data, select } = txTable.create.mock.calls[0][0];
     expect(data).toEqual({ userId: 1, name: 'Edge on Windows', tokenHash: sha256(result.token) });
-    expect(JSON.stringify(table.create.mock.calls)).not.toContain(result.token);
+    expect(JSON.stringify(txTable.create.mock.calls)).not.toContain(result.token);
     expect(select).not.toHaveProperty('tokenHash');
     expect(JSON.stringify((logger.warn as jest.Mock).mock.calls)).not.toContain(result.token);
   });
 
   it('BEXT-002: names the connection "Chrome" when none is given', async () => {
-    table.count.mockResolvedValue(0);
-    table.create.mockResolvedValue({ id: 1 });
+    txTable.count.mockResolvedValue(0);
+    txTable.create.mockResolvedValue({ id: 1 });
 
     await browserExtensionService.createConnection(1, { name: '' }, 0);
 
-    expect(table.create.mock.calls[0][0].data.name).toBe('Chrome');
+    expect(txTable.create.mock.calls[0][0].data.name).toBe('Chrome');
   });
 
   it('BEXT-003: refuses an eleventh connection', async () => {
-    table.count.mockResolvedValue(10);
+    txTable.count.mockResolvedValue(10);
 
     await expect(browserExtensionService.createConnection(1, {}, 0)).rejects.toMatchObject({
       statusCode: 400,
       message: 'You already have 10 browsers connected. Disconnect one first.',
     });
-    expect(table.count).toHaveBeenCalledWith({ where: { userId: 1 } });
-    expect(table.create).not.toHaveBeenCalled();
+    expect(txTable.count).toHaveBeenCalledWith({ where: { userId: 1 } });
+    expect(txTable.create).not.toHaveBeenCalled();
   });
 
   it('BEXT-013: locks the user row before counting and creating', async () => {
-    table.count.mockResolvedValue(0);
-    table.create.mockResolvedValue({ id: 1 });
-    mockPrisma.$queryRaw.mockResolvedValue([{ password_version: 3 }]);
+    txTable.count.mockResolvedValue(0);
+    txTable.create.mockResolvedValue({ id: 1 });
+    mockTx.$queryRaw.mockResolvedValue([{ password_version: 3 }]);
 
     await browserExtensionService.createConnection(7, {}, 3);
 
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    const [sql, ...values] = mockPrisma.$queryRaw.mock.calls[0];
-    expect(sql.join('?')).toMatch(/FROM users WHERE id = \? FOR UPDATE/);
+    const [sql, ...values] = mockTx.$queryRaw.mock.calls[0];
+    expect(sql.join('?').trim()).toBe(
+      'SELECT password_version FROM users WHERE id = ? FOR UPDATE'
+    );
     expect(values).toEqual([7]);
     const order = (fn: jest.Mock) => fn.mock.invocationCallOrder[0];
-    expect(order(mockPrisma.$queryRaw)).toBeLessThan(order(table.count));
-    expect(order(table.count)).toBeLessThan(order(table.create));
+    expect(order(mockTx.$queryRaw)).toBeLessThan(order(txTable.count));
+    expect(order(txTable.count)).toBeLessThan(order(txTable.create));
+    // Nothing may run outside the transaction that holds the lock.
+    expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+    expect(table.count).not.toHaveBeenCalled();
+    expect(table.create).not.toHaveBeenCalled();
   });
 
   it.each([
     ['the password changed', [{ password_version: 1 }]],
     ['the user is gone', []],
   ])('BEXT-014: refuses to connect when %s', async (_reason, rows) => {
-    mockPrisma.$queryRaw.mockResolvedValue(rows);
+    mockTx.$queryRaw.mockResolvedValue(rows);
 
     await expect(browserExtensionService.createConnection(1, {}, 0)).rejects.toMatchObject({
       statusCode: 401,
     });
-    expect(table.create).not.toHaveBeenCalled();
+    expect(txTable.create).not.toHaveBeenCalled();
   });
 
   it('BEXT-004: lists newest first without the token hash', async () => {
@@ -262,7 +284,7 @@ describe('BrowserExtensionService', () => {
     });
   });
 
-  it('BEXT-011: orders current and upcoming, then undated, then past', async () => {
+  it('BEXT-011: orders current, upcoming, undated, then past', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-06-15T12:00:00.000Z'));
     givenUser();
     mockPrisma.trip.findMany.mockResolvedValue([
@@ -300,5 +322,61 @@ describe('BrowserExtensionService', () => {
     givenUser('UTC');
     const utc = await browserExtensionService.getContext(1);
     expect(utc.trips.map((t) => t.id)).toEqual([2, 1]);
+  });
+  const orderOf = async (trips: Array<ReturnType<typeof trip>>) => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-15T12:00:00.000Z'));
+    givenUser();
+    mockPrisma.trip.findMany.mockResolvedValue(trips);
+    return (await browserExtensionService.getContext(1)).trips.map((t) => t.id);
+  };
+
+  it.each([
+    ['undated', null, null],
+    ['open-ended and started long ago', '2025-01-01', null],
+    ['past its end date', '2026-05-01', '2026-05-10'],
+  ])('BEXT-015: an In Progress trip that is %s comes first', async (_case, start, end) => {
+    const ids = await orderOf([
+      trip(1, '2026-06-20', '2026-06-25'),
+      trip(2, start, end, { status: 'In Progress' }),
+    ]);
+    expect(ids).toEqual([2, 1]);
+  });
+
+  it.each(['Planning', 'Planned'])(
+    'BEXT-016: a %s trip covering today comes before one still ahead',
+    async (status) => {
+      const ids = await orderOf([
+        trip(1, '2026-06-16', '2026-06-18'),
+        trip(2, '2026-06-14', '2026-06-20', { status }),
+      ]);
+      expect(ids).toEqual([2, 1]);
+    }
+  );
+
+  it('BEXT-017: puts cancelled trips last, even ones covering today', async () => {
+    const ids = await orderOf([
+      trip(1, '2026-06-14', '2026-06-20', { status: 'Cancelled' }),
+      trip(2, '2027-01-01', '2027-01-05', { status: 'Cancelled' }),
+      trip(3, null, null, { status: 'Cancelled' }),
+      trip(4, '2020-01-01', '2020-01-05', { status: 'Completed' }),
+      trip(5, null, null),
+      trip(6, '2026-07-01', '2026-07-05'),
+    ]);
+    expect(ids).toEqual([6, 5, 4, 2, 1, 3]);
+  });
+
+  it('BEXT-018: identifies the account and reads only its own collaborator rows', async () => {
+    givenUser();
+    mockPrisma.trip.findMany.mockResolvedValue([]);
+
+    await expect(browserExtensionService.getContext(7)).resolves.toEqual({
+      userId: 7,
+      username: 'sam',
+      trips: [],
+    });
+    expect(mockPrisma.trip.findMany.mock.calls[0][0].select.collaborators).toEqual({
+      where: { userId: 7 },
+      select: { permissionLevel: true },
+    });
   });
 });

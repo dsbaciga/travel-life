@@ -9,7 +9,8 @@ import { invalidatePasswordVersionCache } from '../middleware/auth';
 import logger from '../config/logger';
 import { RegisterInput, LoginInput, AuthResponse } from '../types/auth.types';
 import { companionService } from './companion.service';
-import { claimToken, hashToken } from './tokenBlacklist.service';
+import { claimToken } from './tokenBlacklist.service';
+import { hashToken } from '../security/tokenHash';
 import { defaultUserSettingsCreate, getUserPreferences } from './_shared/userSettings';
 
 /**
