@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import LibraryBackLink from "../components/LibraryBackLink";
 import locationService from "../services/location.service";
 import transportationService from "../services/transportation.service";
+import { queryKeys } from "../lib/queryKeys";
 import type { Location } from "../types/location";
-import type { Transportation } from "../types/transportation";
 import toast from "react-hot-toast";
 import "leaflet/dist/leaflet.css";
 
@@ -18,15 +19,10 @@ import { CloseIcon } from "../components/icons";
 import PlacesVisitedMapContainer from "../components/PlacesVisitedMapContainer";
 import Icon from "../components/ui/Icon";
 
+const PLACES_STALE_TIME = 5 * 60 * 1000;
+
 export default function PlacesVisitedPage() {
-  const [visitedLocations, setVisitedLocations] = useState<Location[]>([]);
   const [searchParams] = useSearchParams();
-  // Places from every non-cancelled trip; loaded only when it is first needed.
-  const [allLocations, setAllLocations] = useState<Location[] | null>(null);
-  const [allLoading, setAllLoading] = useState(false);
-  const [allLoadFailed, setAllLoadFailed] = useState(false);
-  const [transportation, setTransportation] = useState<Transportation[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedLocation, setSelectedLocation] = useState<Location | null>(
     null
   );
@@ -34,66 +30,79 @@ export default function PlacesVisitedPage() {
     () => searchParams.get("scope") === "all"
   );
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favorites, setFavorites] = useState<Location[] | null>(null);
-  const [favoritesLoading, setFavoritesLoading] = useState(false);
 
-  useEffect(() => {
-    loadVisitedLocations();
-  }, []);
+  const visitedQuery = useQuery({
+    queryKey: queryKeys.placesVisited.locations(),
+    queryFn: () => locationService.getAllVisitedLocations(),
+    staleTime: PLACES_STALE_TIME,
+  });
+
+  const transportationQuery = useQuery({
+    queryKey: queryKeys.placesVisited.transportation(),
+    queryFn: () => transportationService.getAllTransportation(),
+    staleTime: PLACES_STALE_TIME,
+  });
+
+  const visitedLocations = visitedQuery.data ?? [];
+  const transportation = transportationQuery.data ?? [];
+  const loading = visitedQuery.isLoading || transportationQuery.isLoading;
 
   // Lazily load favorites the first time the filter is enabled
-  useEffect(() => {
-    if (!showFavoritesOnly || favorites !== null) return;
-    let cancelled = false;
-    setFavoritesLoading(true);
-    locationService
-      .getFavoriteLocations()
-      .then((data) => {
-        if (!cancelled) setFavorites(data);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          toast.error("Couldn't load favorite places. Try again.");
-          setShowFavoritesOnly(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setFavoritesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [showFavoritesOnly, favorites]);
+  const favoritesQuery = useQuery({
+    queryKey: queryKeys.placesVisited.favorites(),
+    queryFn: () => locationService.getFavoriteLocations(),
+    enabled: showFavoritesOnly,
+    staleTime: PLACES_STALE_TIME,
+  });
+  const favorites = favoritesQuery.data ?? null;
+  const favoritesLoading = favoritesQuery.isFetching;
 
   // Completed-trips list came back empty: the all-trips list is the useful one.
   const needsAllTrips =
-    showAllTrips || (!loading && visitedLocations.length === 0);
+    showAllTrips || (!loading && visitedQuery.isSuccess && visitedLocations.length === 0);
 
   // Lazily load the all-trips list the first time it is needed
+  const allLocationsQuery = useQuery({
+    queryKey: queryKeys.placesVisited.allTrips(),
+    queryFn: () => locationService.getAllTripLocations(),
+    enabled: needsAllTrips,
+    staleTime: PLACES_STALE_TIME,
+  });
+  const allLocations = allLocationsQuery.data ?? null;
+  const allLoading = allLocationsQuery.isFetching;
+
+  // Surface load errors via toast and revert failed lazy toggles
+  const lastVisitedErrorRef = useRef(0);
   useEffect(() => {
-    if (!needsAllTrips || allLocations !== null || allLoadFailed) return;
-    let cancelled = false;
-    setAllLoading(true);
-    locationService
-      .getAllTripLocations()
-      .then((data) => {
-        if (cancelled) return;
-        setAllLocations(data);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          toast.error("Couldn't load places from all trips. Try again.");
-          setAllLoadFailed(true);
-          setShowAllTrips(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setAllLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [needsAllTrips, allLocations, allLoadFailed]);
+    const errAt = Math.max(visitedQuery.errorUpdatedAt, transportationQuery.errorUpdatedAt);
+    if ((visitedQuery.isError || transportationQuery.isError) && errAt > lastVisitedErrorRef.current) {
+      lastVisitedErrorRef.current = errAt;
+      toast.error("Couldn't load visited places. Try again.");
+    }
+  }, [
+    visitedQuery.isError,
+    visitedQuery.errorUpdatedAt,
+    transportationQuery.isError,
+    transportationQuery.errorUpdatedAt,
+  ]);
+
+  const lastFavoritesErrorRef = useRef(0);
+  useEffect(() => {
+    if (favoritesQuery.isError && favoritesQuery.errorUpdatedAt > lastFavoritesErrorRef.current) {
+      lastFavoritesErrorRef.current = favoritesQuery.errorUpdatedAt;
+      toast.error("Couldn't load favorite places. Try again.");
+      setShowFavoritesOnly(false);
+    }
+  }, [favoritesQuery.isError, favoritesQuery.errorUpdatedAt]);
+
+  const lastAllErrorRef = useRef(0);
+  useEffect(() => {
+    if (allLocationsQuery.isError && allLocationsQuery.errorUpdatedAt > lastAllErrorRef.current) {
+      lastAllErrorRef.current = allLocationsQuery.errorUpdatedAt;
+      toast.error("Couldn't load places from all trips. Try again.");
+      setShowAllTrips(false);
+    }
+  }, [allLocationsQuery.isError, allLocationsQuery.errorUpdatedAt]);
 
   // No completed-trip places yet but places on other trips: default to showing
   // all trips once, so the map is immediately useful.
@@ -115,22 +124,6 @@ export default function PlacesVisitedPage() {
         (loc) => loc.latitude != null && loc.longitude != null
       )
     : baseLocations;
-
-  const loadVisitedLocations = async () => {
-    try {
-      setLoading(true);
-      const [visitedData, transportationData] = await Promise.all([
-        locationService.getAllVisitedLocations(),
-        transportationService.getAllTransportation(),
-      ]);
-      setVisitedLocations(visitedData);
-      setTransportation(transportationData);
-    } catch {
-      toast.error("Couldn't load visited places. Try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -171,7 +164,9 @@ export default function PlacesVisitedPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setAllLoadFailed(false);
+                  if (allLocationsQuery.isError) {
+                    void allLocationsQuery.refetch();
+                  }
                   if (showFavoritesOnly) {
                     // Favorites hide the chip's state, so it reads as off: turn it on.
                     setShowFavoritesOnly(false);

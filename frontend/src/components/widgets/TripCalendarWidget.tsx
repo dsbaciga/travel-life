@@ -6,8 +6,10 @@
 
 import Icon from '../ui/Icon';
 import SegmentedControl from '../ui/SegmentedControl';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import tripService from '../../services/trip.service';
+import { queryKeys } from '../../lib/queryKeys';
 import { Skeleton } from '../Skeleton';
 import {
   assignTripColors,
@@ -16,7 +18,6 @@ import {
   getTripsForMonth,
   getTripsForYear,
   canNavigateToYear,
-  type TripWithColor,
 } from './calendar/calendarUtils';
 import MonthlyCalendarView from './calendar/MonthlyCalendarView';
 import YearlyCalendarView from './calendar/YearlyCalendarView';
@@ -24,31 +25,21 @@ import YearlyCalendarView from './calendar/YearlyCalendarView';
 type ViewMode = 'monthly' | 'yearly';
 
 export default function TripCalendarWidget() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [trips, setTrips] = useState<TripWithColor[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('monthly');
 
   const today = new Date();
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
 
-  useEffect(() => {
-    loadTrips();
-  }, []);
+  const { data: tripsResponse, isLoading } = useQuery({
+    queryKey: queryKeys.trips.list({ limit: 1000 }),
+    queryFn: () => tripService.getTrips({ limit: 1000 }),
+  });
 
-  const loadTrips = async () => {
-    try {
-      // Fetch all trips (no pagination limit for calendar)
-      const response = await tripService.getTrips({ limit: 1000 });
-      const visibleTrips = filterVisibleTrips(response.trips);
-      const tripsWithColors = assignTripColors(visibleTrips);
-      setTrips(tripsWithColors);
-    } catch (error) {
-      console.error('Failed to load trips:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const trips = useMemo(() => {
+    const visibleTrips = filterVisibleTrips(tripsResponse?.trips ?? []);
+    return assignTripColors(visibleTrips);
+  }, [tripsResponse?.trips]);
 
   const legendTrips = useMemo(() => {
     return viewMode === 'monthly'

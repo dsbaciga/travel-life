@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { LIBRARY_BACK_LINK } from "../components/LibraryBackLink";
 import { Link } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import companionService from "../services/companion.service";
 import tripService from "../services/trip.service";
 import immichService from "../services/immich.service";
+import { queryKeys } from "../lib/queryKeys";
 import type { Companion } from "../types/companion";
 import type { Trip } from "../types/trip";
 import toast from "react-hot-toast";
@@ -49,8 +50,14 @@ export default function CompanionsPage() {
   // Shared-travel dossiers count trips and places, so any companion change makes them stale.
   const invalidateDossiers = () =>
     queryClient.invalidateQueries({ queryKey: ["companion-dossier"] });
-  const [companions, setCompanions] = useState<Companion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const invalidateCompanions = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.companions.all });
+
+  const { data: companions = [], isLoading: loading } = useQuery({
+    queryKey: queryKeys.companions.all,
+    queryFn: () => companionService.getCompanionsByUser(),
+  });
+
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -93,22 +100,6 @@ export default function CompanionsPage() {
     checkImmich();
   }, []);
 
-  useEffect(() => {
-    loadCompanions();
-  }, []);
-
-  const loadCompanions = async () => {
-    try {
-      setLoading(true);
-      const allCompanions = await companionService.getCompanionsByUser();
-      setCompanions(allCompanions);
-    } catch {
-      toast.error("Couldn't load companions. Try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleCreateCompanion = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -121,7 +112,7 @@ export default function CompanionsPage() {
       });
       toast.success("Companion created");
       resetForm();
-      await loadCompanions();
+      await invalidateCompanions();
     } catch {
       toast.error("Couldn't create companion. Try again.");
     }
@@ -142,7 +133,7 @@ export default function CompanionsPage() {
       toast.success("Companion updated");
       void invalidateDossiers();
       resetForm();
-      loadCompanions();
+      void invalidateCompanions();
     } catch {
       toast.error("Couldn't update companion. Try again.");
     }
@@ -161,7 +152,7 @@ export default function CompanionsPage() {
       await companionService.deleteCompanion(companionId);
       toast.success("Companion deleted");
       void invalidateDossiers();
-      loadCompanions();
+      void invalidateCompanions();
     } catch {
       toast.error("Couldn't delete companion. Try again.");
     }
@@ -214,9 +205,12 @@ export default function CompanionsPage() {
       setShowAddToTripModal(true);
       setSelectedCompanionForTrip(companion);
 
-      // Fetch all trips and companion details to filter out already assigned trips
+      // Fetch all trips (reusing cached trip list) and companion details to filter out already assigned trips
       const [tripsData, companionWithTrips] = await Promise.all([
-        tripService.getTrips({ limit: 1000 }),
+        queryClient.fetchQuery({
+          queryKey: queryKeys.trips.list({ limit: 1000 }),
+          queryFn: () => tripService.getTrips({ limit: 1000 }),
+        }),
         companionService.getCompanionById(
           companion.id
         ) as Promise<CompanionWithTrips>,
@@ -251,11 +245,12 @@ export default function CompanionsPage() {
       );
       toast.success("Companion added to trip");
       void invalidateDossiers();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.companions(tripId) });
       setShowAddToTripModal(false);
       setSelectedCompanionForTrip(null);
       setAllTrips([]);
       // Refresh companions to update counts
-      loadCompanions();
+      void invalidateCompanions();
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       if (error.response?.data?.message?.includes("already linked")) {
@@ -287,9 +282,9 @@ export default function CompanionsPage() {
       );
       toast.success("Avatar updated from Immich");
       void invalidateDossiers();
-      // Update companion in list
-      setCompanions((prev) =>
-        prev.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c))
+      // Update companion in cache
+      queryClient.setQueryData<Companion[]>(queryKeys.companions.all, (prev) =>
+        prev?.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c)) ?? []
       );
     } catch {
       toast.error("Couldn't set avatar. Try again.");
@@ -301,8 +296,8 @@ export default function CompanionsPage() {
 
   const handleAvatarUpdate = (updated: Companion) => {
     void invalidateDossiers();
-    setCompanions((prev) =>
-      prev.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c))
+    queryClient.setQueryData<Companion[]>(queryKeys.companions.all, (prev) =>
+      prev?.map((c) => (c.id === updated.id ? { ...c, avatarUrl: updated.avatarUrl } : c)) ?? []
     );
   };
 
@@ -326,6 +321,7 @@ export default function CompanionsPage() {
       await companionService.unlinkCompanionFromTrip(tripId, companionId);
       toast.success("Companion removed from trip");
       void invalidateDossiers();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.companions(tripId) });
 
       // Refresh the companion's trips in the modal
       if (selectedCompanionTrips) {
@@ -336,7 +332,7 @@ export default function CompanionsPage() {
       }
 
       // Refresh companions list to update counts
-      loadCompanions();
+      void invalidateCompanions();
     } catch {
       toast.error("Couldn't remove companion from trip. Try again.");
     }

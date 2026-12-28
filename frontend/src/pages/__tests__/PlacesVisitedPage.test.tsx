@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PlacesVisitedPage from '../PlacesVisitedPage';
 import type { Location } from '../../types/location';
 
@@ -37,10 +38,15 @@ function place(id: number): Location {
 }
 
 function renderPage(url = '/places-visited') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <MemoryRouter initialEntries={[url]}>
-      <PlacesVisitedPage />
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[url]}>
+        <PlacesVisitedPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 

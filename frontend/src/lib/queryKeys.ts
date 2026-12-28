@@ -96,4 +96,32 @@ export const queryKeys = {
     search: (filters: Record<string, unknown>) =>
       [QUERY_KEY_ROOTS.foodLog, 'search', filters] as const,
   },
+
+  checklists: {
+    all: [QUERY_KEY_ROOTS.checklists] as const,
+    defaultsStatus: () => [QUERY_KEY_ROOTS.checklists, 'defaults-status'] as const,
+    detail: (checklistId: number) => [QUERY_KEY_ROOTS.checklist, checklistId] as const,
+  },
+
+  companions: {
+    all: [QUERY_KEY_ROOTS.companions] as const,
+    detail: (companionId: number) => [QUERY_KEY_ROOTS.companions, 'detail', companionId] as const,
+  },
+
+  albums: {
+    all: [QUERY_KEY_ROOTS.albums] as const,
+    globalPage: (params: Record<string, unknown>) =>
+      [QUERY_KEY_ROOTS.albums, 'global', params] as const,
+    detail: (albumId: number, params?: Record<string, unknown>) =>
+      params
+        ? ([QUERY_KEY_ROOTS.album, albumId, params] as const)
+        : ([QUERY_KEY_ROOTS.album, albumId] as const),
+  },
+
+  placesVisited: {
+    locations: () => [QUERY_KEY_ROOTS.locations, 'visited'] as const,
+    allTrips: () => [QUERY_KEY_ROOTS.locations, 'all-trips'] as const,
+    favorites: () => [QUERY_KEY_ROOTS.locations, 'favorites'] as const,
+    transportation: () => [QUERY_KEY_ROOTS.transportation, 'all'] as const,
+  },
 } as const;
