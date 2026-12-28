@@ -3,22 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import FormModal from '../FormModal';
 import FormModalFooter from '../shared/FormModalFooter';
-import { CollapsibleSection } from '../FormSection';
 import CurrencySelect from '../CurrencySelect';
 import MarkdownEditor from '../MarkdownEditor';
 import BookingDeadlinesSection from '../BookingDeadlinesSection';
 import AlsoCreatePlaceOption from '../forms/AlsoCreatePlaceOption';
-import ManageItemTypesButton from './ManageItemTypesButton';
 import PlacePicker from '../PlacePicker';
-import TimezoneSelect from '../TimezoneSelect';
-import Icon, { type IconName } from '../ui/Icon';
+import Icon from '../ui/Icon';
 import Notice from '../ui/Notice';
-import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
-import { foodLogService } from '../../services/foodLog.service';
-import { expenseService } from '../../services/expense.service';
-import journalEntryService from '../../services/journalEntry.service';
 import customItemService from '../../services/customItem.service';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
@@ -29,7 +22,7 @@ import { useInvalidatePlaces, usePlaces } from '../../hooks/usePlaces';
 import { useSaveAndAddAnother } from '../../hooks/useSaveAndAddAnother';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
-import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
+import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import { formatClockLabel, parseQuickTime } from '../../utils/quickAddParse';
 import { useShowBudget } from '../../hooks/useShowBudget';
@@ -40,13 +33,11 @@ import type { DeadlineEntityType } from '../../types/bookingDeadline';
 import { isTransportationType, type Transportation, type TransportationType } from '../../types/transportation';
 import { isLodgingType, type Lodging, type LodgingType } from '../../types/lodging';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../../types/expense';
-import { ActivityCategoryField } from './InspectorExtraFields';
 import { ExpenseReceiptField, ExpenseSplitSection } from './ExpenseDetailFields';
 import { useParticipantKeys } from '../../hooks/useExpenseParticipants';
 import { MealActivityField, MealPhotosField } from './MealDetailFields';
 import ReceiptScanButton, { ScanBadge } from '../ReceiptScanButton';
-import { useMealPhotos, mealPhotoFailureMessage } from '../../hooks/useMealPhotos';
-import { invalidateTripItems } from '../../lib/invalidateTripItems';
+import { useMealPhotos } from '../../hooks/useMealPhotos';
 import { buildSplitInput, emptySplitState, type SplitFormState } from '../../utils/expenseSplit';
 import { receiptToExpenseForm, type ScannedField } from '../../utils/receiptPrefill';
 import type { ReceiptScanResult } from '../../services/receiptScan.service';
@@ -60,15 +51,33 @@ import {
   TRANSPORT_TYPE_OPTIONS,
   friendlyZoneLabel,
 } from './chronicleOptions';
+import {
+  CAN_SKIP_DAY,
+  DEFAULT_START_TIME,
+  DINING_CATEGORY,
+  ERROR_FIELD_IDS,
+  FORM_ID,
+  NOTES_PLACEHOLDERS,
+  TITLE_PLACEHOLDERS,
+  addDays,
+  getModalTitle,
+  getSecondaryLabel,
+  getTitleLabel,
+  rangeLabel,
+  validateComposerForm,
+  type ComposerErrors,
+  type ComposerItemType,
+} from './chronicleComposerConfig';
+import { createComposerItem } from './chronicleComposerSubmit';
+import {
+  ComposerCustomFields,
+  ComposerLodgingCheckOut,
+  ComposerMoreDetails,
+  ComposerTransportArrival,
+  ComposerTypeSwitcher,
+} from './ComposerExtraSections';
 
-export type ComposerItemType =
-  | 'activity'
-  | 'transportation'
-  | 'lodging'
-  | 'food'
-  | 'expense'
-  | 'journal'
-  | 'custom';
+export type { ComposerItemType };
 
 interface TripItemComposerModalProps {
   isOpen: boolean;
@@ -95,90 +104,6 @@ interface TripItemComposerModalProps {
   defaultCurrency?: string;
   /** Reports whether the open form holds edits that are not saved, so the page can guard leaving. */
   onDirtyChange?: (dirty: boolean) => void;
-}
-
-const FORM_ID = 'chronicle-composer-form';
-
-/** The start time a new item opens with. A chained time only replaces it while it is untouched. */
-const DEFAULT_START_TIME = '10:00';
-
-/** The activity category a reservation is saved under (a default category every account starts with). */
-const DINING_CATEGORY = 'Dining';
-
-const ITEM_TYPES: Array<{ id: ComposerItemType; label: string; icon: IconName }> = [
-  { id: 'activity', label: 'Activity', icon: 'activity' },
-  { id: 'transportation', label: 'Transport', icon: 'transportation' },
-  { id: 'lodging', label: 'Stay', icon: 'lodging' },
-  { id: 'food', label: 'Meal', icon: 'foodLog' },
-  { id: 'expense', label: 'Expense', icon: 'wallet' },
-  { id: 'journal', label: 'Journal', icon: 'journal' },
-  { id: 'custom', label: 'Custom', icon: 'custom' },
-];
-
-/**
- * Types that can be saved with no day yet and scheduled later from the Triage tray. Only where the
- * database day is nullable and the create path keeps it empty: a stay's check-in and check-out are
- * required (the backend would default them to now), so a stay always needs a day. A journal entry
- * with no day is a whole-trip entry.
- */
-const CAN_SKIP_DAY: ComposerItemType[] = [
-  'activity',
-  'transportation',
-  'custom',
-  'food',
-  'expense',
-  'journal',
-];
-
-const TITLE_PLACEHOLDERS: Record<ComposerItemType, string> = {
-  activity: 'e.g. Fushimi Inari sunrise walk',
-  transportation: 'e.g. Tokyo Station',
-  lodging: 'e.g. Hotel The Mitsui Kyoto',
-  food: 'e.g. Nishiki Market',
-  expense: 'e.g. Shinkansen bento and tea',
-  journal: 'e.g. Evening along Shirakawa Canal',
-  custom: 'e.g. Tea ceremony',
-};
-
-/** What the notes box invites, for each type. */
-const NOTES_PLACEHOLDERS: Record<ComposerItemType, string> = {
-  activity: 'Tips, what to bring, or who is coming',
-  transportation: 'Seat, platform, baggage, or how to get to the station',
-  lodging: 'Check-in instructions, door codes, or the host contact',
-  food: 'What stood out, who you were with, or what to order next time',
-  expense: 'What it was for, or who paid',
-  journal: 'Write about your day…',
-  custom: 'Details, reminders, or what to bring',
-};
-
-/** Validation messages, shown under the field they belong to. */
-interface ComposerErrors {
-  title?: string;
-  date?: string;
-  endTime?: string;
-  checkOut?: string;
-  arrival?: string;
-}
-
-/** The id of the input each error belongs to, so focus can move to the first problem. */
-const ERROR_FIELD_IDS: Record<keyof ComposerErrors, string> = {
-  title: 'composer-title',
-  date: 'composer-date',
-  endTime: 'composer-end-time',
-  checkOut: 'composer-checkout-date',
-  arrival: 'composer-arrival-time',
-};
-
-/** "8:30 PM", or "7:30 PM to 9:30 PM" for a range. */
-function rangeLabel(start: string, end: string | null): string {
-  return end ? `${formatClockLabel(start)} to ${formatClockLabel(end)}` : formatClockLabel(start);
-}
-
-/** Calendar-day arithmetic on a YYYY-MM-DD string (no timezone involved). */
-function addDays(dayKey: string, days: number): string {
-  const [y, m, d] = dayKey.split('-').map(Number);
-  if (!y || !m || !d) return dayKey;
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 /**
@@ -783,44 +708,23 @@ export default function TripItemComposerModal({
     e?.preventDefault();
     addAnother.beginSubmit();
 
-    const found: ComposerErrors = {};
-    if (!cleanTitle) found.title = 'Add a title to save this.';
-    if (!skipDay && !date) found.date = 'Pick a day to save this.';
-
-    // Times are read in the item's zone; they can only be compared once there is a day.
-    const hasDay = !skipDay && Boolean(date);
-    // An activity or custom item is all day when the box is ticked or it has no time. Saved as the
-    // full form does: the start at 00:00 of its day, and no end time.
-    const supportsEnd = itemType === 'activity' || itemType === 'custom';
-    const dayAllDay = supportsEnd && (allDay || !time);
-    const isoStart = hasDay
-      ? convertDateTimeLocalToISO(`${date}T${dayAllDay ? '00:00' : time || '09:00'}`, zone)
-      : '';
-    const startIso =
-      hasDay && supportsEnd && !dayAllDay
-        ? convertDateTimeLocalToISO(`${date}T${time}`, zone)
-        : undefined;
-    const endIso =
-      startIso && endTime ? convertDateTimeLocalToISO(`${date}T${endTime}`, zone) : undefined;
-    if (startIso && endIso && endIso <= startIso) {
-      found.endTime = 'The end time has to be after the start.';
-    }
-    const isoCheckOut =
-      hasDay && itemType === 'lodging'
-        ? convertDateTimeLocalToISO(`${checkOutDate}T${checkOutTime || '11:00'}`, zone)
-        : '';
-    if (hasDay && itemType === 'lodging' && (!checkOutDate || isoCheckOut <= isoStart)) {
-      found.checkOut = 'Check-out has to be after check-in.';
-    }
-    // Transport: the arrival is read in its own zone (the departure's when none is picked).
-    const arrivalZone = arrivalTimezone ? resolveTz(arrivalTimezone, tripTimezone) : zone;
-    const isoArrival =
-      hasDay && itemType === 'transportation' && arrivalTime
-        ? convertDateTimeLocalToISO(`${arrivalDate || date}T${arrivalTime}`, arrivalZone)
-        : undefined;
-    if (isoArrival && isoArrival < isoStart) {
-      found.arrival = "The arrival can't be before the departure.";
-    }
+    const { errors: found, computed } = validateComposerForm({
+      itemType,
+      cleanTitle,
+      skipDay,
+      date,
+      time,
+      endTime,
+      allDay,
+      zone,
+      tripTimezone,
+      checkOutDate,
+      checkOutTime,
+      arrivalDate,
+      arrivalTime,
+      arrivalTimezone,
+      resolveTz,
+    });
     if (Object.keys(found).length > 0) {
       failWith(found);
       return;
@@ -839,158 +743,44 @@ export default function TripItemComposerModal({
 
     return run(async () => {
       try {
-        // A place picked from the list wins over creating a new one.
-        let locationId = placeId;
-        if (alsoCreatePlace && !locationId && (itemType === 'activity' || itemType === 'lodging')) {
-          const place = await createPlaceNamed(cleanTitle);
-          if (place) {
-            locationId = place.id;
-            // Pick it in the form too, so a retry after a failed save links this place
-            // instead of creating a second one.
-            setPlaceId(place.id);
+        await createComposerItem({
+          tripId,
+          itemType,
+          cleanTitle,
+          secondary,
+          notes,
+          date,
+          skipDay,
+          zone,
+          computed,
+          placeId,
+          endPlaceId,
+          alsoCreatePlace,
+          createPlaceNamed,
+          onCreatedPlace: (newPlaceId) => {
+            setPlaceId(newPlaceId);
             setAlsoCreatePlace(false);
-          }
-        }
-        const numericCost = cost.trim() ? Number(cost) : undefined;
-        const costCurrency = numericCost != null ? currency : undefined;
-
-        if (itemType === 'activity') {
-          const created = await activityService.createActivity({
-            tripId,
-            name: cleanTitle,
-            ...(skipDay
-              ? {}
-              : {
-                  startTime: isoStart,
-                  endTime: endIso,
-                  timezone: zone,
-                  allDay: dayAllDay,
-                }),
-            locationId,
-            category: category || undefined,
-            bookingReference: reference.trim() || undefined,
-            cost: numericCost,
-            currency: costCurrency,
-            notes: notes.trim() || undefined,
-          });
-          await deadlines.apply(created.id, created.timezone ?? zone);
-          await queryClient.invalidateQueries({ queryKey: ['activities', tripId] });
-        } else if (itemType === 'transportation') {
-          const created = await transportationService.createTransportation({
-            tripId,
-            type: transportType,
-            fromLocationName: cleanTitle,
-            toLocationName: secondary.trim() || undefined,
-            fromLocationId: placeId,
-            toLocationId: endPlaceId,
-            ...(skipDay ? {} : { departureTime: isoStart, startTimezone: zone }),
-            ...(isoArrival ? { arrivalTime: isoArrival, endTimezone: arrivalZone } : {}),
-            confirmationNumber: reference.trim() || undefined,
-            cost: numericCost,
-            currency: costCurrency,
-            notes: notes.trim() || undefined,
-          });
-          await deadlines.apply(created.id, created.startTimezone ?? zone);
-          await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
-        } else if (itemType === 'lodging') {
-          const created = await lodgingService.createLodging({
-            tripId,
-            type: lodgingType,
-            name: cleanTitle,
-            address: secondary.trim() || undefined,
-            locationId,
-            checkInDate: isoStart,
-            checkOutDate: isoCheckOut,
-            timezone: zone,
-            confirmationNumber: reference.trim() || undefined,
-            cost: numericCost,
-            currency: costCurrency,
-            notes: notes.trim() || undefined,
-          });
-          await deadlines.apply(created.id, created.timezone ?? zone);
-          await queryClient.invalidateQueries({ queryKey: ['lodging', tripId] });
-        } else if (itemType === 'custom') {
-          await customItemService.createCustomItem({
-            tripId,
-            typeId: customTypeId,
-            name: cleanTitle,
-            ...(skipDay
-              ? {}
-              : { startTime: isoStart, endTime: endIso, allDay: dayAllDay, timezone: zone }),
-            locationId: placeId,
-            cost: numericCost,
-            currency: costCurrency,
-            url: url.trim() || undefined,
-            confirmationNumber: confirmation.trim() || undefined,
-            notes: notes.trim() || undefined,
-          });
-          await queryClient.invalidateQueries({ queryKey: ['customItems', tripId] });
-        } else if (itemType === 'food') {
-          // The meal belongs to the selected day (a calendar date, not an instant).
-          const meal = await foodLogService.createEntry(tripId, {
-            restaurantName: cleanTitle,
-            dish: secondary.trim() || cleanTitle,
-            rating,
-            orderAgain,
-            ...(skipDay ? {} : { date }),
-            activityId,
-            locationId: placeId,
-            notes: notes.trim() || undefined,
-          });
-          // The meal is saved by now; a photo that fails is reported and does not undo it.
-          if (mealPhotos.dirty) {
-            const failures = await mealPhotos.sync(tripId, meal.id);
-            if (failures > 0) toast.error(mealPhotoFailureMessage(failures));
-          }
-          await queryClient.invalidateQueries({ queryKey: ['food-log'] });
-        } else if (itemType === 'expense') {
-          const created = await expenseService.createExpense(tripId, {
-            description: cleanTitle,
-            category: expenseCategory,
-            amount: numericCost ?? 0,
-            currency,
-            ...(skipDay ? {} : { date }),
-            notes: notes.trim() || undefined,
-          });
-          // Each follow-up runs on its own: one failing never skips the other or loses the expense.
-          if (splitInput) {
-            try {
-              await expenseService.setExpenseSplit(tripId, created.id, splitInput);
-            } catch {
-              toast.error("The expense was saved, but the split couldn't be saved. Edit the expense and try again.");
-            }
-          }
-          if (receiptFile) {
-            try {
-              await expenseService.uploadReceipt(tripId, created.id, receiptFile);
-            } catch {
-              toast.error("The expense was saved, but the receipt photo wasn't attached. Edit the expense and try again.");
-            }
-          }
-          await queryClient.invalidateQueries({ queryKey: ['expenses', tripId] });
-        } else if (itemType === 'journal') {
-          await journalEntryService.createJournalEntry({
-            tripId,
-            title: cleanTitle,
-            content: notes.trim() || cleanTitle,
-            entryDate: skipDay ? null : date,
-            entryType: 'daily',
-            locationId: placeId,
-          });
-          await queryClient.invalidateQueries({ queryKey: ['journal', tripId] });
-        }
-
-        if (itemType !== 'expense') invalidatePlaces();
-        // Every new item refreshes everything that reads it: the Chronicle, opening-hours checks,
-        // validation, the Budget view and totals. Meals and expenses also feed settle-up.
-        await invalidateTripItems(queryClient, tripId);
-        if (itemType === 'food' || itemType === 'expense') {
-          await queryClient.invalidateQueries({ queryKey: ['settle-up', tripId] });
-        }
-
-        if (numericCost != null || itemType === 'expense') {
-          await queryClient.invalidateQueries({ queryKey: ['budget-summary', tripId] });
-        }
+          },
+          cost,
+          currency,
+          category,
+          reference,
+          transportType,
+          lodgingType,
+          customTypeId,
+          url,
+          confirmation,
+          rating,
+          orderAgain,
+          activityId,
+          expenseCategory,
+          splitInput,
+          receiptFile,
+          deadlines,
+          mealPhotos,
+          invalidatePlaces,
+          queryClient,
+        });
 
         toast.success(
           skipDay
@@ -1015,39 +805,14 @@ export default function TripItemComposerModal({
     });
   };
 
-  const titleLabel =
-    itemType === 'transportation'
-      ? 'From (origin, station or airport)'
-      : itemType === 'food'
-        ? 'Restaurant or cafe'
-        : itemType === 'expense'
-          ? 'Expense description'
-          : itemType === 'lodging'
-            ? 'Property name'
-            : 'Title';
-
-  const secondaryLabel =
-    itemType === 'transportation'
-      ? 'To (destination)'
-      : itemType === 'food'
-        ? 'Dish ordered'
-        : itemType === 'lodging'
-          ? 'Address (optional)'
-          : null;
-
-  const modalTitle =
-    itemType === 'food'
-      ? 'Log a meal'
-      : dayKey && !skipDay
-        ? `Add to ${dayLabel || formatDateOnly(dayKey)}`
-        : 'Add to trip';
+  const titleLabel = getTitleLabel(itemType);
+  const secondaryLabel = getSecondaryLabel(itemType);
+  const modalTitle = getModalTitle(itemType, dayKey, skipDay, dayLabel);
 
   const labelClass = 'label mb-1';
   const titleError = fieldErrorProps('composer-title-error', errors.title);
   const dateError = fieldErrorProps('composer-date-error', errors.date);
   const endTimeError = fieldErrorProps('composer-end-time-error', errors.endTime);
-  const checkOutError = fieldErrorProps('composer-checkout-error', errors.checkOut);
-  const arrivalError = fieldErrorProps('composer-arrival-error', errors.arrival);
 
   const supportsAllDay = itemType === 'activity' || itemType === 'custom';
   const isTimed =
@@ -1126,31 +891,7 @@ export default function TripItemComposerModal({
       >
         <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Type switcher grid (clean on both mobile and desktop) */}
-          <div
-            role="group"
-            aria-label="Item type"
-            className={`grid grid-cols-4 ${showCosts ? 'sm:grid-cols-7' : 'sm:grid-cols-6'} gap-1.5`}
-          >
-            {ITEM_TYPES.filter((t) => showCosts || t.id !== 'expense').map((t) => {
-              const active = t.id === itemType;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => changeType(t.id)}
-                  aria-pressed={active}
-                  className={`focus-ring flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'border-primary-500/50 bg-primary-50 text-primary-700 dark:border-gold/40 dark:bg-gold/15 dark:text-gold'
-                      : 'border-gray-200 bg-cream text-slate hover:border-primary-300 dark:border-dusk-700 dark:bg-navy-900 dark:text-dusk-300 dark:hover:border-dusk-500'
-                  }`}
-                >
-                  <Icon name={t.icon} size={16} />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <ComposerTypeSwitcher itemType={itemType} showCosts={showCosts} onChangeType={changeType} />
 
           {itemType === 'expense' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -1428,46 +1169,21 @@ export default function TripItemComposerModal({
 
           {/* Transport arrival: optional, read in the arrival zone */}
           {itemType === 'transportation' && !skipDay && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="composer-arrival-date" className={labelClass}>
-                  Arrival day
-                </label>
-                <input
-                  id="composer-arrival-date"
-                  type="date"
-                  min={date || undefined}
-                  value={arrivalDate || date}
-                  onChange={(e) => {
-                    setArrivalDate(e.target.value);
-                    clearError('arrival');
-                  }}
-                  className={`input w-full ${arrivalError.errorClass}`}
-                  aria-invalid={arrivalError['aria-invalid']}
-                  aria-describedby={arrivalError['aria-describedby']}
-                />
-              </div>
-              <div>
-                <label htmlFor="composer-arrival-time" className={labelClass}>
-                  Arrival time (optional)
-                </label>
-                <input
-                  id="composer-arrival-time"
-                  type="time"
-                  value={arrivalTime}
-                  onChange={(e) => {
-                    setArrivalTime(e.target.value);
-                    clearError('arrival');
-                  }}
-                  className={`input w-full tabular-nums ${arrivalError.errorClass}`}
-                  aria-invalid={arrivalError['aria-invalid']}
-                  aria-describedby={arrivalError['aria-describedby']}
-                />
-              </div>
-              <div className="sm:col-span-2 -mt-2">
-                <FieldError id="composer-arrival-error" message={errors.arrival} />
-              </div>
-            </div>
+            <ComposerTransportArrival
+              date={date}
+              arrivalDate={arrivalDate}
+              arrivalTime={arrivalTime}
+              arrivalErrorMsg={errors.arrival}
+              labelClass={labelClass}
+              onArrivalDateChange={(val) => {
+                setArrivalDate(val);
+                clearError('arrival');
+              }}
+              onArrivalTimeChange={(val) => {
+                setArrivalTime(val);
+                clearError('arrival');
+              }}
+            />
           )}
 
           {/* Activity and custom item: all-day flag (a custom item also takes its end time here) */}
@@ -1492,90 +1208,32 @@ export default function TripItemComposerModal({
 
           {/* Stay check-out */}
           {itemType === 'lodging' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="composer-checkout-date" className={labelClass}>
-                  Check-out day
-                </label>
-                <input
-                  id="composer-checkout-date"
-                  type="date"
-                  min={date ? addDays(date, 1) : undefined}
-                  value={checkOutDate}
-                  onChange={(e) => {
-                    setCheckOutDate(e.target.value);
-                    clearError('checkOut');
-                  }}
-                  className={`input w-full ${checkOutError.errorClass}`}
-                  aria-invalid={checkOutError['aria-invalid']}
-                  aria-describedby={checkOutError['aria-describedby']}
-                />
-                <FieldError id="composer-checkout-error" message={errors.checkOut} />
-              </div>
-              <div>
-                <label htmlFor="composer-checkout-time" className={labelClass}>
-                  Check-out time
-                </label>
-                <input
-                  id="composer-checkout-time"
-                  type="time"
-                  value={checkOutTime}
-                  onChange={(e) => setCheckOutTime(e.target.value)}
-                  className="input w-full tabular-nums"
-                />
-              </div>
-            </div>
+            <ComposerLodgingCheckOut
+              date={date}
+              checkOutDate={checkOutDate}
+              checkOutTime={checkOutTime}
+              checkOutErrorMsg={errors.checkOut}
+              labelClass={labelClass}
+              onCheckOutDateChange={(val) => {
+                setCheckOutDate(val);
+                clearError('checkOut');
+              }}
+              onCheckOutTimeChange={setCheckOutTime}
+            />
           )}
 
           {/* Custom item: its type, link and confirmation */}
           {itemType === 'custom' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="composer-custom-type" className={labelClass}>
-                  Custom item type
-                </label>
-                <select
-                  id="composer-custom-type"
-                  value={customTypeId ?? ''}
-                  onChange={(e) => setCustomTypeId(e.target.value ? Number(e.target.value) : null)}
-                  className="input w-full"
-                >
-                  <option value="">No type</option>
-                  {customTypes.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                    </option>
-                  ))}
-                </select>
-                <ManageItemTypesButton className="btn-link-sm mt-1" />
-              </div>
-              <div>
-                <label htmlFor="composer-confirmation" className={labelClass}>
-                  Confirmation number
-                </label>
-                <input
-                  id="composer-confirmation"
-                  type="text"
-                  value={confirmation}
-                  onChange={(e) => setConfirmation(e.target.value)}
-                  className="input w-full"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="composer-url" className={labelClass}>
-                  Link
-                </label>
-                <input
-                  id="composer-url"
-                  type="url"
-                  inputMode="url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://"
-                  className="input w-full"
-                />
-              </div>
-            </div>
+            <ComposerCustomFields
+              customTypes={customTypes}
+              customTypeId={customTypeId}
+              confirmation={confirmation}
+              url={url}
+              labelClass={labelClass}
+              onCustomTypeChange={setCustomTypeId}
+              onConfirmationChange={setConfirmation}
+              onUrlChange={setUrl}
+            />
           )}
 
           {referenceUp && referenceField}
@@ -1684,45 +1342,24 @@ export default function TripItemComposerModal({
 
           {/* The less common fields, the same ones the Inspector offers */}
           {showMoreDetails && (
-            <CollapsibleSection
-              title="More details"
+            <ComposerMoreDetails
               isExpanded={showMore}
               onToggle={() => setShowMore((open) => !open)}
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {hasActivityEnd && endTimeField}
-                {hasZone && (
-                  <TimezoneSelect
-                    id="composer-timezone"
-                    value={timezone}
-                    onChange={setTimezone}
-                    label={itemType === 'transportation' ? 'Departure time zone' : 'Time zone'}
-                    helpText=""
-                    compact
-                  />
-                )}
-                {hasZone && itemType === 'transportation' && (
-                  <TimezoneSelect
-                    id="composer-arrival-timezone"
-                    value={arrivalTimezone}
-                    onChange={setArrivalTimezone}
-                    label="Arrival time zone"
-                    emptyLabel="Same as the departure"
-                    helpText=""
-                    compact
-                  />
-                )}
-                {hasActivityExtras && (
-                  <ActivityCategoryField
-                    id="composer-activity-category"
-                    value={category}
-                    onChange={setCategory}
-                    compact={false}
-                  />
-                )}
-                {hasReference && !referenceUp && referenceField}
-              </div>
-            </CollapsibleSection>
+              itemType={itemType}
+              hasActivityEnd={hasActivityEnd}
+              hasZone={hasZone}
+              hasActivityExtras={hasActivityExtras}
+              hasReference={hasReference}
+              referenceUp={referenceUp}
+              timezone={timezone}
+              arrivalTimezone={arrivalTimezone}
+              category={category}
+              onTimezoneChange={setTimezone}
+              onArrivalTimezoneChange={setArrivalTimezone}
+              onCategoryChange={setCategory}
+              endTimeField={endTimeField}
+              referenceField={referenceField}
+            />
           )}
 
           {/* Notes / journal content */}
