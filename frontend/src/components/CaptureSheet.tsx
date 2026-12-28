@@ -302,7 +302,7 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
 
       <div
         ref={sheetRef}
-        className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-navy-800 safe-area-inset-bottom lg:inset-auto lg:left-1/2 lg:top-1/2 lg:w-full lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-2xl"
+        className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white shadow-xl border-t lg:border border-charcoal/10 dark:border-dusk-700 dark:bg-navy-800 safe-area-inset-bottom lg:inset-auto lg:left-1/2 lg:top-1/2 lg:w-full lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-2xl"
       >
         {/* Drag handle — mobile only */}
         <div className="flex justify-center pt-3 lg:hidden" aria-hidden="true">

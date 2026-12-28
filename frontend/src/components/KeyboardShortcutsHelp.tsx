@@ -95,7 +95,7 @@ function ShortcutsDialog() {
     >
       <div
         ref={dialogRef}
-        className="bg-white dark:bg-navy-800 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-auto"
+        className="bg-white dark:bg-navy-800 rounded-2xl shadow-xl border border-charcoal/10 dark:border-dusk-700 max-w-2xl w-full max-h-[80vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

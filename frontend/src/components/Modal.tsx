@@ -87,7 +87,7 @@ export default function Modal({
   zIndex = 80,
   formId,
   focusFirstInput = false,
-  animate = false,
+  animate = true,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const hasFocusedRef = useRef(false);
@@ -250,7 +250,7 @@ export default function Modal({
       <div
         ref={modalRef}
         tabIndex={-1}
-        className={`modal-panel relative bg-white dark:bg-navy-800 rounded-t-2xl sm:rounded-xl shadow-2xl ${maxWidthClasses[maxWidth]} w-full overflow-hidden flex flex-col ${animate ? 'modal-panel-animate' : ''} ${className}`}
+        className={`modal-panel relative bg-white dark:bg-navy-800 rounded-t-2xl sm:rounded-2xl shadow-xl border-t sm:border border-charcoal/10 dark:border-dusk-700 ${maxWidthClasses[maxWidth]} w-full overflow-hidden flex flex-col ${animate ? 'modal-panel-animate' : ''} ${className}`}
       >
         {/* Drag-handle affordance (phones only) — signals the bottom-sheet gesture */}
         <div className="sm:hidden flex justify-center pt-3 pb-1 flex-shrink-0" aria-hidden="true">
@@ -258,7 +258,7 @@ export default function Modal({
         </div>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 sm:p-6 [@media(max-height:480px)]:sm:px-4 [@media(max-height:480px)]:sm:py-1 border-b border-primary-100 dark:border-gold/20 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 sm:p-6 [@media(max-height:480px)]:sm:px-4 [@media(max-height:480px)]:sm:py-1 border-b border-charcoal/10 dark:border-dusk-700 flex-shrink-0">
           <h2
             id={titleId}
             className="text-lg sm:text-xl font-bold text-charcoal dark:text-warm-gray flex items-center gap-2 min-w-0 break-words"
@@ -271,7 +271,7 @@ export default function Modal({
               onClick={onClose}
               type="button"
               aria-label="Close modal"
-              className="text-slate/50 hover:text-slate dark:hover:text-gold transition-colors p-2 rounded-lg hover:bg-primary-50 dark:hover:bg-navy-700 min-w-[44px] min-h-[44px] flex items-center justify-center flex-shrink-0"
+              className="text-slate hover:text-charcoal dark:text-dusk-400 dark:hover:text-gold transition-colors p-2 rounded-lg hover:bg-parchment dark:hover:bg-navy-700 min-w-[44px] min-h-[44px] flex items-center justify-center flex-shrink-0"
             >
               <CloseIcon className="w-6 h-6" />
             </button>
@@ -289,7 +289,7 @@ export default function Modal({
 
         {/* Footer */}
         {footer && (
-          <div className="flex flex-wrap justify-center sm:justify-end gap-2 sm:gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 [@media(max-height:480px)]:sm:px-4 [@media(max-height:480px)]:sm:py-2 border-t border-primary-100 dark:border-gold/20 flex-shrink-0 bg-parchment dark:bg-navy-800/50">
+          <div className="flex flex-wrap justify-center sm:justify-end gap-2 sm:gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 [@media(max-height:480px)]:sm:px-4 [@media(max-height:480px)]:sm:py-2 border-t border-charcoal/10 dark:border-dusk-700 flex-shrink-0 bg-parchment/70 dark:bg-navy-800/50">
             {footer}
           </div>
         )}
@@ -310,7 +310,8 @@ Modal.Simple = function SimpleModal({
   className = '',
   zIndex = 80,
   ariaLabel = 'Dialog',
-}: Pick<ModalProps, 'isOpen' | 'onClose' | 'children' | 'maxWidth' | 'className' | 'zIndex'> & { ariaLabel?: string }) {
+  animate = true,
+}: Pick<ModalProps, 'isOpen' | 'onClose' | 'children' | 'maxWidth' | 'className' | 'zIndex' | 'animate'> & { ariaLabel?: string }) {
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const modalStackIdRef = useRef<number | null>(null);
@@ -431,7 +432,7 @@ Modal.Simple = function SimpleModal({
       <div
         ref={modalRef}
         tabIndex={-1}
-        className={`modal-panel relative bg-white dark:bg-navy-800 rounded-xl shadow-2xl ${maxWidthClasses[maxWidth]} w-full overflow-auto overscroll-contain ${className}`}
+        className={`modal-panel ${animate ? 'animate-scale-in' : ''} relative bg-white dark:bg-navy-800 rounded-2xl shadow-xl border border-charcoal/10 dark:border-dusk-700 ${maxWidthClasses[maxWidth]} w-full overflow-auto overscroll-contain ${className}`}
       >
         {children}
       </div>

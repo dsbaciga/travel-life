@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import AppToaster from '../AppToaster';
+import { useThemeStore } from '../../store/themeStore';
 
 function pointerDown(pointerType: string) {
   const event = new Event('pointerdown', { bubbles: true });
@@ -25,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => toast.remove());
+  useThemeStore.getState().setTheme('dark');
   vi.useRealTimers();
 });
 
@@ -79,5 +81,24 @@ describe('AppToaster', () => {
       vi.advanceTimersByTime(1500);
     });
     expect(screen.queryByText('Updated')).not.toBeInTheDocument();
+  });
+
+  it('ATS-004: styles toasts to match dark and light theme', () => {
+    useThemeStore.getState().setTheme('dark');
+    const { rerender } = render(<AppToaster />);
+    act(() => {
+      toast.success('Dark mode toast');
+    });
+    const darkToastBar = screen.getByText('Dark mode toast').parentElement as HTMLElement;
+    expect(darkToastBar.style.background).toBe('rgb(36, 40, 48)');
+
+    act(() => toast.remove());
+    useThemeStore.getState().setTheme('light');
+    rerender(<AppToaster />);
+    act(() => {
+      toast.success('Light mode toast');
+    });
+    const lightToastBar = screen.getByText('Light mode toast').parentElement as HTMLElement;
+    expect(lightToastBar.style.background).toBe('rgb(255, 255, 255)');
   });
 });
