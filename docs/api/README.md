@@ -878,6 +878,23 @@ this — it is cron-driven — but the trusted-sender list is managed here:
 | GET | `/api/users/link-ingest` | Get the ingest mailbox and trusted sender list | Yes |
 | PUT | `/api/users/link-ingest` | Replace the trusted sender list (max 20) | Yes |
 
+### Browser Extension (`/api/browser-extension`)
+
+Two kinds of credential share this prefix. The web app manages connections with
+the normal signed-in session. The extension uses its own `Authorization: Bearer
+tlx_...` token, which the rest of the API refuses, and these routes refuse an
+access token. The token does not expire; it stops working when the browser is
+disconnected or the password changes.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/connections` | Connected browsers, newest first: `[{ id, name, createdAt, lastUsedAt }]` | Session |
+| POST | `/connections` | Connect a browser: `{ name? }` (max 100, default "Chrome"). Returns the `token`, this once only. At most 10 | Session |
+| DELETE | `/connections/:id` | Disconnect a browser | Session |
+| GET | `/context` | `{ username, trips: [{ id, title, startDate, endDate, status }] }`: trips you own or can edit, not archived; current and upcoming first, then undated, then past | Extension token |
+| POST | `/links` | Save a link, same body as `POST /api/saved-links` | Extension token |
+| DELETE | `/connection` | The extension disconnects itself | Extension token |
+
 ### Flight Tracking
 
 Flight tracking endpoints are mounted under `/api` and scoped to transportation or trips. They use the AviationStack API.

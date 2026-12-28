@@ -50,6 +50,7 @@ model User {
   mobilePushTokens        MobilePushToken[]
   trackPoints             TripTrackPoint[]
   savedLinks              SavedLink[]
+  browserExtensionConnections BrowserExtensionConnection[]
   emailIngests            EmailIngest[]
   customItemTypes         CustomItemType[]
 
@@ -1696,4 +1697,25 @@ model TripTrackPoint {
   @@index([tripId, recordedAt])
   @@index([userId])
   @@map("trip_track_points")
+}
+
+// =============================================================================
+// BROWSER EXTENSION
+// =============================================================================
+
+// A browser signed in to the save-a-link extension. The token is long-lived and
+// revocable, and only lists trips and saves links: it is not an account session.
+// Only its SHA-256 is stored. Never included in backups.
+model BrowserExtensionConnection {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  name       String    @db.VarChar(100)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("browser_extension_connections")
 }
