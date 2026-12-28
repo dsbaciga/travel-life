@@ -32,6 +32,16 @@ export function accountOf(connection) {
   return connection ? `${connection.origin}|${connection.username}` : null;
 }
 
+/**
+ * A kept link, notes included, is only for the account it was saved under, the
+ * Inbox as much as a trip. One saved before any account was connected has no owner.
+ * @param {Unsaved} entry
+ * @param {Connection | undefined} connection
+ */
+export function isForAnotherAccount(entry, connection) {
+  return entry.account !== null && entry.account !== accountOf(connection);
+}
+
 /** @param {unknown} error */
 function failure(error) {
   const known = error instanceof ApiError ? error : new ApiError('server');
@@ -152,8 +162,8 @@ export function createController({
     };
 
     if (!connection?.token) return fail(new ApiError(connection ? 'revoked' : 'not_connected'));
-    const foreignTrip = entry.tripId !== null && entry.account !== accountOf(connection);
-    if (foreignTrip || !hasTrip(entry.tripId, trips)) return fail(new ApiError('trip_unavailable'));
+    if (isForAnotherAccount(entry, connection)) return fail(new ApiError('other_account'));
+    if (!hasTrip(entry.tripId, trips)) return fail(new ApiError('trip_unavailable'));
 
     const { token } = connection;
     try {

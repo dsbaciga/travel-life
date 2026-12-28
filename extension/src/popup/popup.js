@@ -1,6 +1,6 @@
 // @ts-check
 import { chromeStore } from '../lib/chromeStore.js';
-import { accountOf } from '../lib/controller.js';
+import { accountOf, isForAnotherAccount } from '../lib/controller.js';
 import {
   INBOX,
   destinationFromValue,
@@ -150,12 +150,12 @@ function renderUnsaved() {
       const name = entry.title || entry.url;
       const item = element('li', 'card', '');
       item.append(element('p', 'clamp', name));
+      const foreign = isForAnotherAccount(entry, state.connection);
       const to = destinationName({ tripId: entry.tripId, title: entry.tripTitle });
-      item.append(element('p', 'muted', `For ${to}`), element('p', 'error', entry.message));
+      item.append(element('p', 'muted', foreign ? `For ${to} on another account` : `For ${to}`), element('p', 'error', entry.message));
 
       const actions = element('div', 'actions', '');
-      const originalWorks =
-        entry.tripId === null || (entry.account === account && hasTrip(entry.tripId, state.trips ?? []));
+      const originalWorks = !foreign && hasTrip(entry.tripId, state.trips ?? []);
       if (connected && originalWorks) {
         actions.append(actionButton('Try again', () => void retry({ type: 'retry', id: entry.id }), name));
       } else if (connected && current) {

@@ -191,17 +191,37 @@ test('keeps the trip on reconnecting, but not for another account', async () => 
   }
 });
 
-test('never sends a kept trip link to another account', async () => {
-  const routes = {};
-  const { controller, server, store } = setup({ state: connected({ destination: JAPAN }), routes });
-  await controller.save(PAGE);
-  routes['GET context'] = context(TRIPS, 'sam');
-  routes['POST links'] = saved;
-  await controller.connect({ origin: 'https://other.example', token: TOKEN });
+for (const [name, state] of [
+  ['trip', connected({ destination: JAPAN })],
+  ['Inbox', connected()],
+]) {
+  test(`never sends a kept ${name} link to another account unless it is moved there`, async () => {
+    const routes = {};
+    const { controller, server, store } = setup({ state, routes });
+    await controller.save(PAGE);
+    routes['GET context'] = context(TRIPS, 'sam');
+    routes['POST links'] = saved;
+    await controller.connect({ origin: 'https://other.example', token: TOKEN });
+    const sentToOther = () => server.calls.filter((call) => call.method === 'POST' && call.url.includes('other')).length;
 
-  assert.equal((await controller.retry('id1')).kind, 'trip_unavailable');
-  assert.equal(server.calls.filter((call) => call.method === 'POST' && call.url.includes('other')).length, 0);
-  assert.equal((await store.read()).unsaved.length, 1);
+    assert.equal((await controller.retry('id1')).kind, 'other_account');
+    assert.equal(sentToOther(), 0);
+    assert.equal((await store.read()).unsaved.length, 1);
+
+    assert.equal((await controller.retry('id1', { tripId: null, title: null })).ok, true);
+    assert.equal(sentToOther(), 1);
+    assert.deepEqual((await store.read()).unsaved, []);
+  });
+}
+
+test('sends a link kept before any account was connected', async () => {
+  const routes = {};
+  const { controller } = setup({ state: {}, routes });
+  assert.equal((await controller.save(PAGE)).kind, 'not_connected');
+  routes['GET context'] = context();
+  routes['POST links'] = saved;
+  await controller.connect({ origin: ORIGIN, token: TOKEN });
+  assert.equal((await controller.retry('id1')).ok, true);
 });
 
 test('always clears this browser on disconnect', async () => {

@@ -1,7 +1,7 @@
 // @ts-check
 
 /**
- * @typedef {'offline' | 'timeout' | 'revoked' | 'trip_unavailable' | 'invalid_url'
+ * @typedef {'offline' | 'timeout' | 'revoked' | 'trip_unavailable' | 'other_account' | 'invalid_url'
  *   | 'rate_limited' | 'outdated_server' | 'server' | 'not_connected' | 'no_permission'
  *   | 'unsupported_page'} ErrorKind
  */
@@ -12,6 +12,7 @@ export const MESSAGES = {
   timeout: 'Your server took too long to answer. Check Travel Life before trying again.',
   revoked: 'The connection was turned off in Travel Life. Connect again in the extension options.',
   trip_unavailable: "That trip isn't available any more. Choose where to save.",
+  other_account: 'This link was kept for a different account. Choose where to save it.',
   invalid_url: "Travel Life can't save this address.",
   rate_limited: 'Too many tries at once. Wait a few minutes, then try again.',
   outdated_server: "Your server can't take links from the extension yet. Update Travel Life.",
