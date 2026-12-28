@@ -50,6 +50,7 @@ import {
   parseChronicleUrlState,
   removeChronicleParams,
   resolveItemBlockKey,
+  type ChronicleUrlState,
   type EssentialsSection,
 } from '../../utils/chronicleUrlState';
 import {
@@ -60,7 +61,7 @@ import {
 import { computeDayPacing } from '../../utils/chroniclePacing';
 import { findWeatherSwapSuggestions, type WeatherSwapSuggestion } from '../../utils/chroniclePlanB';
 import { buildDayRailSummaries } from '../../utils/chronicleDaySummary';
-import { splitAlsoToday, CHRONICLE_TYPES } from './chronicleTypes';
+import { CHRONICLE_TYPES } from './chronicleTypes';
 import ChronicleDraggable from './ChronicleDraggable';
 import ChroniclePacingBar from './ChroniclePacingBar';
 import ChronicleWeatherSwapBanner from './ChronicleWeatherSwapBanner';
@@ -109,7 +110,6 @@ import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleView
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
 import { useOpeningChecks } from '../../hooks/useOpeningChecks';
-import ChronicleWeatherChip from './ChronicleWeatherChip';
 import { checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
 import { buildReplayKeyframes } from '../../utils/routeReplay';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
@@ -121,10 +121,12 @@ import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
 import {
-  BROWSE_OPTIONS,
-  CONTEXT_TABS,
   DayStreamWithTimeline,
   GoHeroCard,
+} from './ChronicleStreamParts';
+import {
+  BROWSE_OPTIONS,
+  CONTEXT_TABS,
   MAP_SCOPES,
   QUICK_LENS_LINKS,
   STICKY_TOP,
@@ -138,7 +140,7 @@ import {
   type MapScope,
   type MobileSurface,
   type PhoneOption,
-} from './ChronicleStreamParts';
+} from './chronicleStreamUtils';
 import { useChronicleQueries } from './useChronicleQueries';
 import { useChronicleDnd } from './useChronicleDnd';
 
@@ -1497,7 +1499,6 @@ export default function TripChronicleView({
 
   const {
     activeDrag,
-    setActiveDrag,
     moveBusy,
     dndSensors,
     dragAnnouncements,

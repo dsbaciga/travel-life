@@ -37,7 +37,7 @@ export function normalizePhotoSortOrder(value: string | undefined): PhotoSortOrd
   return value === 'asc' ? 'asc' : 'desc';
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Fetches a URL with exponential backoff retry logic for handling rate limiting.

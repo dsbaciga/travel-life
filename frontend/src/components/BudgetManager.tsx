@@ -8,20 +8,12 @@ import { formatCurrency as sharedFormatCurrency } from "../utils/formatCurrency"
 import expenseService from "../services/expense.service";
 import tripService from "../services/trip.service";
 import {
-  EXPENSE_CATEGORIES,
-  EXPENSE_CATEGORY_LABELS,
-  type ExpenseCategory,
   type TripExpense,
   type CreateExpenseInput,
   type UpdateExpenseInput,
 } from "../types/expense";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
-import EmptyState from "./EmptyState";
-import { ListItemSkeleton } from "./SkeletonLoader";
 import { formatDateOnly } from "../utils/timezone";
-import ExpenseSplitFields from "./ExpenseSplitFields";
-import FormModal from "./FormModal";
-import FormModalFooter from "./shared/FormModalFooter";
 import SettleUpPanel from "./SettleUpPanel";
 import {
   buildSplitInput,
@@ -29,14 +21,15 @@ import {
   splitStateFromExpense,
   type SplitFormState,
 } from "../utils/expenseSplit";
-import ReceiptScanButton, { ScanBadge } from "./ReceiptScanButton";
+import ReceiptScanButton from "./ReceiptScanButton";
 import ReceiptViewer from "./ReceiptViewer";
 import { getFullAssetUrl } from "../lib/config";
 import type { ReceiptScanResult } from "../services/receiptScan.service";
 import { receiptToExpenseForm, type ScannedField } from "../utils/receiptPrefill";
 import Icon from "./ui/Icon";
-import { tripLinks } from "../utils/tripLinks";
-import { LINKED_ENTITY_ITEM_TYPES, LINKED_ENTITY_LABELS } from "../utils/expenseLinks";
+import { LINKED_ENTITY_LABELS } from "../utils/expenseLinks";
+import BudgetExpenseFormModal, { type ExpenseFormState } from "./budget/BudgetExpenseFormModal";
+import BudgetExpenseList from "./budget/BudgetExpenseList";
 
 /**
  * BudgetManager handles the trip budget and expense tracking tab.
@@ -63,15 +56,6 @@ interface BudgetManagerProps {
   onUpdate?: () => void;
 }
 
-interface ExpenseFormState {
-  description: string;
-  category: ExpenseCategory;
-  amount: string;
-  currency: string;
-  date: string;
-  notes: string;
-}
-
 const EMPTY_EXPENSE_FORM: ExpenseFormState = {
   description: "",
   category: "food",
@@ -80,10 +64,6 @@ const EMPTY_EXPENSE_FORM: ExpenseFormState = {
   date: "",
   notes: "",
 };
-
-function isExpenseCategory(value: string): value is ExpenseCategory {
-  return EXPENSE_CATEGORIES.some((category) => category === value);
-}
 
 export default function BudgetManager({
   tripId,
@@ -361,10 +341,6 @@ export default function BudgetManager({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-
-  const isScanned = (field: ScannedField) => scannedFields.includes(field);
-  const scannedRing = (field: ScannedField) =>
-    isScanned(field) ? " ring-2 ring-gold/60" : "";
 
   const handleSubmitExpense = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -791,314 +767,43 @@ export default function BudgetManager({
       <SettleUpPanel tripId={tripId} />
 
       {/* Expense Form */}
-      <FormModal
+      <BudgetExpenseFormModal
         isOpen={showExpenseForm}
+        editingExpenseId={editingExpenseId}
+        expenseForm={expenseForm}
+        onExpenseFormChange={setExpenseForm}
+        isSavingExpense={isSavingExpense}
+        scannedFields={scannedFields}
+        currencyDefaulted={currencyDefaulted}
+        participants={participants}
+        splitForm={splitForm}
+        onSplitFormChange={setSplitForm}
+        formerLabels={formerLabels}
+        shownReceiptUrl={shownReceiptUrl}
+        pendingReceipt={pendingReceipt}
+        formatExpenseDate={formatExpenseDate}
+        onReceiptPicked={handleReceiptPicked}
+        onRemoveReceipt={handleRemoveReceipt}
         onClose={closeExpenseForm}
-        title={editingExpenseId ? "Edit expense" : "Add expense"}
-        icon="expense"
-        formId="expense-form"
-        maxWidth="2xl"
-        footer={
-          <FormModalFooter
-            onCancel={closeExpenseForm}
-            formId="expense-form"
-            isSubmitting={isSavingExpense}
-            submitLabel={editingExpenseId ? "Update expense" : "Add expense"}
-            isEditMode={!!editingExpenseId}
-          />
-        }
-      >
-        <form id="expense-form" onSubmit={handleSubmitExpense} className="space-y-4">
-          {scannedFields.length > 0 && (
-            <p
-              role="status"
-              className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-charcoal dark:text-warm-gray"
-            >
-              Filled in from your receipt. Fields marked &quot;From receipt&quot; were read
-              automatically and can be wrong, so check them before saving.
-              {currencyDefaulted && " The receipt showed no currency, so check the currency too."}
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label htmlFor="expense-description" className="label label-required">
-                Description{isScanned("description") && <ScanBadge />}
-              </label>
-              <input
-                id="expense-description"
-                type="text"
-                required
-                maxLength={500}
-                value={expenseForm.description}
-                onChange={(e) =>
-                  setExpenseForm({ ...expenseForm, description: e.target.value })
-                }
-                className={`input w-full${scannedRing("description")}`}
-                placeholder="e.g. Dinner at trattoria"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="expense-category" className="label">
-                Category{isScanned("category") && <ScanBadge />}
-              </label>
-              <select
-                id="expense-category"
-                value={expenseForm.category}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (isExpenseCategory(value)) {
-                    setExpenseForm({ ...expenseForm, category: value });
-                  }
-                }}
-                className={`input w-full${scannedRing("category")}`}
-              >
-                {EXPENSE_CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {EXPENSE_CATEGORY_LABELS[category]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="expense-amount" className="label label-required">
-                  Amount{isScanned("amount") && <ScanBadge />}
-                </label>
-                <input
-                  id="expense-amount"
-                  type="number"
-                  required
-                  min="0"
-                  step="0.01"
-                  value={expenseForm.amount}
-                  onChange={(e) =>
-                    setExpenseForm({ ...expenseForm, amount: e.target.value })
-                  }
-                  className={`input w-full${scannedRing("amount")}`}
-                  placeholder="0.00"
-                />
-              </div>
-              <div>
-                <label htmlFor="expense-currency" className="label">
-                  Currency{isScanned("currency") && <ScanBadge />}
-                </label>
-                <CurrencySelect
-                  id="expense-currency"
-                  value={expenseForm.currency}
-                  onChange={(currency) => setExpenseForm({ ...expenseForm, currency })}
-                  className={`input w-full${scannedRing("currency")}`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="expense-date" className="label">
-                Date
-                {isScanned("date") && (
-                  <ScanBadge detail={formatExpenseDate(expenseForm.date) ?? undefined} />
-                )}
-              </label>
-              <input
-                id="expense-date"
-                type="date"
-                value={expenseForm.date}
-                onChange={(e) =>
-                  setExpenseForm({ ...expenseForm, date: e.target.value })
-                }
-                className={`input w-full${scannedRing("date")}`}
-              />
-            </div>
-
-            {participants.length > 1 && (
-              <ExpenseSplitFields
-                participants={participants}
-                state={splitForm}
-                onChange={setSplitForm}
-                total={Number(expenseForm.amount) || 0}
-                currency={expenseForm.currency}
-                formerLabels={formerLabels}
-              />
-            )}
-
-            <div className="sm:col-span-2">
-              <label htmlFor="expense-notes" className="label">
-                Notes
-              </label>
-              <textarea
-                id="expense-notes"
-                rows={2}
-                value={expenseForm.notes}
-                onChange={(e) =>
-                  setExpenseForm({ ...expenseForm, notes: e.target.value })
-                }
-                className="input w-full"
-                placeholder="Optional notes"
-              />
-            </div>
-          </div>
-
-          <div>
-            <span className="label">Receipt photo</span>
-            <div className="flex flex-wrap items-center gap-3">
-              {shownReceiptUrl && (
-                <img
-                  src={shownReceiptUrl}
-                  alt="Receipt thumbnail"
-                  className="h-16 w-16 rounded-lg border border-primary-100 object-cover dark:border-gold/20"
-                />
-              )}
-              <label className="btn-secondary cursor-pointer">
-                {shownReceiptUrl ? "Replace receipt" : "Attach receipt"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  data-testid="expense-receipt-input"
-                  onChange={handleReceiptPicked}
-                />
-              </label>
-              {shownReceiptUrl && (
-                <button type="button" className="btn-secondary" onClick={handleRemoveReceipt}>
-                  Remove receipt
-                </button>
-              )}
-            </div>
-            {pendingReceipt && (
-              <p className="mt-1 text-xs text-slate dark:text-warm-gray/70">
-                The photo is attached when you save.
-              </p>
-            )}
-          </div>
-
-        </form>
-      </FormModal>
+        onSubmit={handleSubmitExpense}
+      />
 
       {/* Expense List */}
-      <div>
-        <h3 className="font-body font-semibold text-lg text-charcoal dark:text-warm-gray mb-3">
-          Expenses{expenses.length > 0 ? ` (${expenses.length})` : ""}
-        </h3>
-
-        {isExpensesLoading ? (
-          <ListItemSkeleton count={3} />
-        ) : expenses.length === 0 ? (
-          <EmptyState
-            icon="expense"
-            message="No expenses recorded yet"
-            subMessage="Add expenses to track your trip spending."
-            actionLabel="Add expense"
-            onAction={openCreateExpenseForm}
-          />
-        ) : (
-          <div className="space-y-3">
-            {expenses.map((expense) => (
-              <div
-                key={expense.id}
-                className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 bg-white dark:bg-navy-700/50 rounded-xl border border-primary-100 dark:border-gold/20 p-4 hover:shadow-md transition-shadow duration-200"
-              >
-                <div className="min-w-0 sm:flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-charcoal dark:text-warm-gray break-words">
-                      {expense.description}
-                    </span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary-700 dark:bg-navy-900 dark:text-gold capitalize">
-                      {EXPENSE_CATEGORY_LABELS[expense.category] ?? expense.category}
-                    </span>
-                    {expense.linkedEntity && (
-                      <Link
-                        to={tripLinks.itemUrl(tripId, {
-                          type: LINKED_ENTITY_ITEM_TYPES[expense.linkedEntity.type],
-                          id: expense.linkedEntity.id,
-                        })}
-                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-primary-200 text-primary-700 hover:bg-primary-50 dark:border-gold/30 dark:text-gold dark:hover:bg-navy-900"
-                        title={`This is the cost of ${expense.linkedEntity.name}. Edit the ${LINKED_ENTITY_LABELS[expense.linkedEntity.type]} to change its details.`}
-                        data-testid="linked-booking-badge"
-                      >
-                        {LINKED_ENTITY_LABELS[expense.linkedEntity.type]}: {expense.linkedEntity.name}
-                      </Link>
-                    )}
-                  </div>
-                  <div className="mt-1 text-sm text-slate dark:text-warm-gray/70 flex items-center gap-2 flex-wrap">
-                    {expense.date && <span>{formatExpenseDate(expense.date)}</span>}
-                    {expense.paidBy && (
-                      <span>
-                        Paid by {participantLabels.get(expense.paidBy) ?? "someone"}
-                        {expense.splits.length > 1 && ` · split ${expense.splits.length} ways`}
-                      </span>
-                    )}
-                    {expense.notes && (
-                      <button
-                        type="button"
-                        onClick={() => toggleNotes(expense.id)}
-                        aria-expanded={expandedNotes.has(expense.id)}
-                        title={expense.notes}
-                        className={`touch-compact w-full min-w-0 text-left break-words [overflow-wrap:anywhere] sm:w-auto sm:max-w-xs sm:truncate ${
-                          expandedNotes.has(expense.id) ? "sm:whitespace-normal" : "line-clamp-2 sm:line-clamp-none"
-                        }`}
-                      >
-                        {expense.notes}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-3 sm:justify-end sm:flex-shrink-0">
-                  <div className="text-right">
-                    <span className="block font-semibold tabular-nums text-charcoal dark:text-warm-gray whitespace-nowrap">
-                      {formatCurrency(expense.amount, expense.currency)}
-                    </span>
-                    {expense.currency &&
-                      expense.currency !== displayCurrency &&
-                      (expense.baseAmount !== null &&
-                      expense.baseCurrency === displayCurrency ? (
-                        <span className="block text-xs tabular-nums text-slate dark:text-warm-gray/60 whitespace-nowrap">
-                          ≈ {formatCurrency(expense.baseAmount, expense.baseCurrency)}
-                        </span>
-                      ) : (
-                        <span className="block text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                          not converted
-                        </span>
-                      ))}
-                  </div>
-                  <div className="flex gap-1">
-                    {expense.receiptPath && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setViewingReceipt({ path: expense.receiptPath as string, title: expense.description })
-                        }
-                        className="p-1.5 rounded-lg text-slate hover:text-primary-600 dark:text-warm-gray/50 dark:hover:text-gold hover:bg-primary-50 dark:hover:bg-navy-700 transition-colors"
-                        aria-label={`View receipt for ${expense.description}`}
-                        title="View receipt"
-                      >
-                        <Icon name="receipt" size={16} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openEditExpenseForm(expense)}
-                      className="p-1.5 rounded-lg text-slate hover:text-primary-600 dark:text-warm-gray/50 dark:hover:text-gold hover:bg-primary-50 dark:hover:bg-navy-700 transition-colors"
-                      aria-label={`Edit ${expense.description}`}
-                    >
-                      <Icon name="edit" size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteExpense(expense)}
-                      className="p-1.5 rounded-lg text-slate hover:text-red-600 dark:text-warm-gray/50 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                      aria-label={`Delete ${expense.description}`}
-                    >
-                      <Icon name="delete" size={16} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <BudgetExpenseList
+        tripId={tripId}
+        expenses={expenses}
+        isLoading={isExpensesLoading}
+        displayCurrency={displayCurrency}
+        participantLabels={participantLabels}
+        expandedNotes={expandedNotes}
+        formatCurrency={formatCurrency}
+        formatExpenseDate={formatExpenseDate}
+        onToggleNotes={toggleNotes}
+        onAddExpense={openCreateExpenseForm}
+        onEditExpense={openEditExpenseForm}
+        onDeleteExpense={handleDeleteExpense}
+        onViewReceipt={setViewingReceipt}
+      />
 
       {viewingReceipt && (
         <ReceiptViewer
