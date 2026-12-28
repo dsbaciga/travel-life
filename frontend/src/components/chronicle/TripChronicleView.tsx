@@ -92,7 +92,6 @@ import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
 import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import formatCurrency from '../../utils/formatCurrency';
-import AgendaMap from '../agenda/AgendaMap';
 import Modal from '../Modal';
 import Icon from '../ui/Icon';
 import SegmentedControl from '../ui/SegmentedControl';
@@ -100,6 +99,7 @@ import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
 import EmptyState from '../EmptyState';
 import LoadingSpinner from '../LoadingSpinner';
 import ErrorBoundary from '../ErrorBoundary';
+import DayMap from './DayMap';
 import ChronicleDayList from './ChronicleDayList';
 import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
@@ -2168,14 +2168,15 @@ export default function TripChronicleView({
       );
     }
     return (
-      <AgendaMap
+      <DayMap
+        heightClass={heightClass}
         items={agendaItems}
         activeKey={selectedBlock?.key ?? null}
         onSelect={handleSelectBlock}
         className="h-full"
       >
         {recordedRoute.layer}
-      </AgendaMap>
+      </DayMap>
     );
   };
 

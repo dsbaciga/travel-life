@@ -6,7 +6,7 @@
 
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
 import collaborationService from '../services/collaboration.service';
 import tripComparisonService from '../services/tripComparison.service';
@@ -81,6 +81,7 @@ export default function TripComparisonPage() {
     queryFn: () => tripComparisonService.compare(selectedIds),
     enabled: canCompare,
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const toggle = (id: number) => {

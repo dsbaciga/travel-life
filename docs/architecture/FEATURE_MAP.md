@@ -64,7 +64,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 
 | Feature | Backend | Frontend |
 | ------- | ------- | -------- |
-| Photos, albums, EXIF, thumbnails | `photo`, `photoAlbum`, `albumSuggestion` (uses `sharp`, `exifr`) | `PhotoGallery`, `PhotoUpload`, `PhotoLightbox`, `AlbumsPage`, `GlobalAlbumsPage`, `PhotosMapView` |
+| Photos, albums, EXIF, thumbnails | `photo`, `photoAlbum`, `albumSuggestion` (uses `sharp`, `exifr`) | `PhotoGallery`, `PhotoUpload`, `PhotoLightbox`, `GlobalAlbumsPage`, `PhotosMapView` |
 | Auto-link photos to activities by capture time (review, then apply) | `photoAutoLink`, `services/_shared/photoActivityMatch`; all-trips backfill with no review: `src/scripts/backfillPhotoActivityLinks.ts` (run as `node dist/scripts/backfillPhotoActivityLinks.js [--dry-run]`) | `PhotoActivityAutoLinkModal` (opened from `trip-detail/TripPhotosTab`) |
 | Photo favorites and trip highlights | `photo` (`isFavorite`, `favoritesOnly`) | `FavoriteStarButton`, `trip-detail/TripHighlights`, `useTripEditAccess` |
 | Immich integration (filters, smart search, bulk link, album sync, export) | `immich`, `immichSync` | `ImmichBrowser`, `ImmichBulkImportDialog`, `ImmichAlbumPanel`, `ImmichSettings`, `useImmichThumbnail` |
@@ -170,6 +170,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | An icon (any entity type, transport mode, weather, status) | `Icon` (`name` is a semantic `IconName`; Material Symbols outlined; registry in `iconRegistry.ts`) | `components/ui/Icon.tsx` |
 | Manager component CRUD state | `useManagerCRUD`, `useFormReset` | `hooks/` |
 | Stop double-submit | `useSubmitLock` | `hooks/` |
+| Load a component on demand and survive a failed chunk (one reload per chunk name; `{ reload: false }` where a reload would lose edits) | `lazyWithRetry` | `lib/lazyWithRetry.ts` |
 | Load something only when it is near the screen | `useNearViewport` (true at once without IntersectionObserver) | `hooks/` |
 | How a new person can get an account (password sign-up, SSO that creates accounts, or closed) | `useSignupAccess` | `hooks/` |
 | "Save & Add Another" | `useSaveAndAddAnother` | `hooks/` |

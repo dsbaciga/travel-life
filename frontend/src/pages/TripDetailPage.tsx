@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, Suspense, lazy } from "react";
 import { useParams, useNavigate, useLocation, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import userService from "../services/user.service";
+import { useCurrentUser } from "../hooks/useCurrentUser";
 import checklistService from "../services/checklist.service";
 import TripSeriesNav from "../components/TripSeriesNav";
 import LoadingSpinner from "../components/LoadingSpinner";
@@ -28,7 +28,8 @@ export default function TripDetailPage() {
   const [searchParams] = useSearchParams();
   const clearTripsPageState = useClearPosition();
 
-  const [userTimezone, setUserTimezone] = useState<string>("");
+  const { data: currentUser } = useCurrentUser();
+  const userTimezone = currentUser?.timezone || "";
 
   // An old `?tab=` link (or the `#locations` hash) becomes the Chronicle's own params before the page
   // decides what to show, so nothing renders for the old URL. The hash is cleared with it, or the
@@ -68,21 +69,6 @@ export default function TripDetailPage() {
 
   // Ref for floating header observation
   const tripHeaderRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    userService
-      .getMe()
-      .then((user) => {
-        if (!cancelled) setUserTimezone(user.timezone || "");
-      })
-      .catch(() => {
-        if (!cancelled) console.error("Failed to load user timezone");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const handleToggleChecklistItem = async (
     _checklistId: number,

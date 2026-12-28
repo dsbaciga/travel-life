@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import userService from "../../services/user.service";
+import { useInvalidateCurrentUser } from "../../hooks/useCurrentUser";
 import { useUpdateUser } from "../../store/authStore";
 import { useUnits } from "../../hooks/useUnits";
 import type { MeasurementSystem } from "../../utils/units";
@@ -19,6 +20,7 @@ const OPTIONS: Array<{ value: MeasurementSystem; label: string; hint: string }> 
 export default function UnitsSetting() {
   const { system } = useUnits();
   const updateUser = useUpdateUser();
+  const invalidateCurrentUser = useInvalidateCurrentUser();
   const [saving, setSaving] = useState(false);
 
   const choose = async (next: MeasurementSystem) => {
@@ -27,6 +29,7 @@ export default function UnitsSetting() {
     try {
       await userService.updateSettings({ measurementSystem: next });
       updateUser({ measurementSystem: next });
+      invalidateCurrentUser();
       toast.success(next === "imperial" ? "Using imperial units" : "Using metric units");
     } catch {
       toast.error("Couldn't save units. Try again.");

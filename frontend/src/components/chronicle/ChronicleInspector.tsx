@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import type { EntityType } from '../../types/entityLink';
@@ -50,7 +50,7 @@ import LinkedEntitiesDisplay from '../LinkedEntitiesDisplay';
 import BookingDeadlinesSection from '../BookingDeadlinesSection';
 import DietaryBadges from '../DietaryBadges';
 import MarkdownEditor from '../MarkdownEditor';
-import userService from '../../services/user.service';
+import { useCurrentUser } from '../../hooks/useCurrentUser';
 import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
 import type { DeadlineEntityType } from '../../types/bookingDeadline';
 import CurrencySelect from '../CurrencySelect';
@@ -435,9 +435,7 @@ function InspectorBody({
   const support = getFieldSupport(block);
   const fields = { ...support, cost: support.cost && showCosts };
   // The viewer's dietary preferences lift matching badges first, as the activity list does.
-  const { data: viewer } = useQuery({
-    queryKey: ['user', 'me'],
-    queryFn: () => userService.getMe(),
+  const { data: viewer } = useCurrentUser({
     enabled: block.entityType === 'activity' && Boolean(block.raw?.dietaryTags?.length),
   });
   const userDietaryPreferences = viewer?.dietaryPreferences ?? [];

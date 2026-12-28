@@ -5,10 +5,9 @@ import tripService from '../services/trip.service';
 /** Derived from the service so the two can never drift apart. */
 type TripQueryParams = NonNullable<Parameters<typeof tripService.getTrips>[0]>;
 import tagService from '../services/tag.service';
-import userService from '../services/user.service';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 import type { Trip, TripListResponse, TripStatusType } from '../types/trip';
 import type { TripTag } from '../types/tag';
-import type { TripTypeCategory } from '../types/user';
 import { TripStatus } from '../types/trip';
 import toast from 'react-hot-toast';
 import { resolveTripCoverUrl } from '../lib/tripCover';
@@ -89,7 +88,8 @@ export default function TripsPage() {
   const savedPage = shouldRestore ? getPageNumber('trips-page') : 1;
 
   const [allTags, setAllTags] = useState<TripTag[]>([]);
-  const [allTripTypes, setAllTripTypes] = useState<TripTypeCategory[]>([]);
+  const { data: currentUser } = useCurrentUser();
+  const allTripTypes = useMemo(() => currentUser?.tripTypes ?? [], [currentUser?.tripTypes]);
   const [statusFilter, setStatusFilter] = useState<string[]>(savedState?.statusFilter ?? DEFAULT_STATE.statusFilter);
   const [tripTypeFilter, setTripTypeFilter] = useState<string[]>(savedState?.tripTypeFilter ?? DEFAULT_STATE.tripTypeFilter);
   const [searchQuery, setSearchQuery] = useState(savedState?.searchQuery ?? DEFAULT_STATE.searchQuery);
@@ -220,7 +220,8 @@ export default function TripsPage() {
     mutationFn: tripService.deleteTrip,
     onMutate: async (deletedTripId: number) => {
       await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const previousTripsData = queryClient.getQueryData<TripListResponse>(['trips', queryParams]);
+      const tripsKey = ['trips', queryParams] as const;
+      const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
       queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
@@ -231,11 +232,11 @@ export default function TripsPage() {
         };
       });
 
-      return { previousTripsData };
+      return { tripsKey, previousTripsData };
     },
     onError: (_err, _variables, context) => {
       if (context?.previousTripsData) {
-        queryClient.setQueryData(['trips', queryParams], context.previousTripsData);
+        queryClient.setQueryData(context.tripsKey, context.previousTripsData);
       }
       toast.error("Couldn't delete trip. Try again.");
     },
@@ -256,7 +257,8 @@ export default function TripsPage() {
     },
     onMutate: async ({ tripId, status }) => {
       await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const previousTripsData = queryClient.getQueryData<TripListResponse>(['trips', queryParams]);
+      const tripsKey = ['trips', queryParams] as const;
+      const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
       queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
@@ -268,11 +270,11 @@ export default function TripsPage() {
         };
       });
 
-      return { previousTripsData };
+      return { tripsKey, previousTripsData };
     },
     onError: (_err, _variables, context) => {
       if (context?.previousTripsData) {
-        queryClient.setQueryData(['trips', queryParams], context.previousTripsData);
+        queryClient.setQueryData(context.tripsKey, context.previousTripsData);
       }
       toast.error("Couldn't update trip status. Try again.");
     },
@@ -312,7 +314,7 @@ export default function TripsPage() {
     archiveTripMutation.mutate({ tripId: trip.id, archived: !trip.archived });
   };
 
-  // Load tags and trip types once on mount
+  // Load tags once on mount
   useEffect(() => {
     const loadTags = async () => {
       try {
@@ -322,16 +324,7 @@ export default function TripsPage() {
         console.error('Failed to load tags');
       }
     };
-    const loadTripTypes = async () => {
-      try {
-        const user = await userService.getMe();
-        setAllTripTypes(user.tripTypes || []);
-      } catch {
-        console.error('Failed to load trip types');
-      }
-    };
     loadTags();
-    loadTripTypes();
   }, []);
 
   // Load cover images (uploaded covers, local photos, or authenticated Immich fetches)

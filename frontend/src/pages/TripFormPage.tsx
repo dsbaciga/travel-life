@@ -10,9 +10,10 @@ import type { Companion } from '../types/companion';
 import { TripStatus, PrivacyLevel } from '../types/trip';
 import type { Trip, TripStatusType, PrivacyLevelType } from '../types/trip';
 import type { TripCoverSource } from '../lib/tripCover';
-import type { TravelPartnerSettings, TripTypeCategory } from '../types/user';
+import type { TravelPartnerSettings } from '../types/user';
 import toast from 'react-hot-toast';
 import { useConfetti } from '../hooks/useConfetti';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useSetSkipNextScrollToTop } from '../store/scrollStore';
 import { useUser } from '../store/authStore';
 import MarkdownEditor from '../components/MarkdownEditor';
@@ -61,7 +62,8 @@ export default function TripFormPage() {
   const [excludeFromAutoShare, setExcludeFromAutoShare] = useState(false);
   const [tripType, setTripType] = useState<string>('');
   const [tripTypeEmoji, setTripTypeEmoji] = useState<string>('');
-  const [userTripTypes, setUserTripTypes] = useState<TripTypeCategory[]>([]);
+  const { data: me } = useCurrentUser();
+  const userTripTypes = me?.tripTypes ?? [];
   const [travelPartnerSettings, setTravelPartnerSettings] = useState<TravelPartnerSettings | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [cover, setCover] = useState<TripCoverSource>({});
@@ -106,15 +108,6 @@ export default function TripFormPage() {
 
   // Block in-app navigation when form is dirty
   const blocker = useNavigationBlock(isDirty() && !formSavedRef.current);
-
-  const loadUserTripTypes = useCallback(async () => {
-    try {
-      const user = await userService.getMe();
-      setUserTripTypes(user.tripTypes || []);
-    } catch (error) {
-      console.error('Failed to load trip types:', error);
-    }
-  }, []);
 
   const loadTravelPartnerSettings = useCallback(async () => {
     try {
@@ -206,8 +199,7 @@ export default function TripFormPage() {
     if (!isEdit) {
       loadTravelPartnerSettings();
     }
-    loadUserTripTypes();
-  }, [id, isEdit, loadTrip, loadTravelPartnerSettings, loadUserTripTypes]);
+  }, [id, isEdit, loadTrip, loadTravelPartnerSettings]);
 
   useEffect(() => {
     setCompanionBannerDismissed(false);

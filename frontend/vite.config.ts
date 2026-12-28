@@ -207,6 +207,9 @@ export default defineConfig({
     },
   },
   build: {
+    // Fonts stay separate files: small subsets inlined into the CSS would reach every visitor,
+    // where unicode-range downloads only the ones a page uses.
+    assetsInlineLimit: (filePath) => (/\.woff2?$/.test(filePath) ? false : undefined),
     rollupOptions: {
       output: {
         // Add hash to filenames for cache busting

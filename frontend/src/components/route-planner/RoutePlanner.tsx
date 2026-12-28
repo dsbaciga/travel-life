@@ -256,6 +256,8 @@ function StopRow({
 
 const legsKey = (tripId: number) => ['tripStopLegs', tripId] as const;
 
+const stopPoint = (stop: TripStop) => `${stop.latitude},${stop.longitude}`;
+
 /** One leg as shown: road figures from the server when available, else the browser's own estimate. */
 interface PlannerLeg {
   km: number;
@@ -312,7 +314,14 @@ export default function RoutePlanner({ tripId, tripStartDate, tripEndDate, locat
   const { data: serverLegs } = useQuery({
     // The signature (order and coordinates) is in the key, so a reorder asks again.
     queryKey: [...legsKey(tripId), signature],
-    queryFn: () => tripStopService.getLegs(tripId),
+    // Each answer remembers where the stops were, so a kept leg is not reused after one moves.
+    queryFn: async () => ({
+      ...(await tripStopService.getLegs(tripId)),
+      stopPoints: new Map(stops.map((s) => [s.id, stopPoint(s)])),
+    }),
+    // Keep road figures for unchanged pairs while a new order loads, within this trip only.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === tripId ? previous : undefined,
     enabled: stops.length >= 2,
     staleTime: 5 * 60 * 1000,
     retry: false,
@@ -331,7 +340,15 @@ export default function RoutePlanner({ tripId, tripStartDate, tripEndDate, locat
   );
   const legs: PlannerLeg[] = useMemo(() => {
     const serverByPair = new Map<string, TripStopLeg>();
-    for (const leg of serverLegs?.legs ?? []) serverByPair.set(`${leg.fromStopId}>${leg.toStopId}`, leg);
+    const unmoved = (id: number) => {
+      const stop = byId.get(id);
+      return !!stop && serverLegs?.stopPoints.get(id) === stopPoint(stop);
+    };
+    for (const leg of serverLegs?.legs ?? []) {
+      if (unmoved(leg.fromStopId) && unmoved(leg.toStopId)) {
+        serverByPair.set(`${leg.fromStopId}>${leg.toStopId}`, leg);
+      }
+    }
     return straightLegs.map((estimate, i): PlannerLeg => {
       const server = serverByPair.get(legPairs[i]);
       // The server's classification wins when it has one; flights are never replaced by a road time.
@@ -342,7 +359,7 @@ export default function RoutePlanner({ tripId, tripStartDate, tripEndDate, locat
       }
       return { km: estimate.km, minutes: estimateDriveMinutes(estimate.km), mode, routed: false };
     });
-  }, [straightLegs, serverLegs, legPairs]);
+  }, [straightLegs, serverLegs, legPairs, byId]);
   const totalKm = legs.reduce((sum, leg) => sum + leg.km, 0);
   // Travel time covers drive legs only; flights are counted, never given an invented time.
   const flightLegCount = legs.filter((leg) => leg.mode === 'flight').length;

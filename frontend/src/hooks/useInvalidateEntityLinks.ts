@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../lib/queryKeys';
 
 /**
  * Returns a function that refreshes every cached entity-link query for a trip.
@@ -27,8 +28,8 @@ export function useInvalidateEntityLinks() {
 
   return useCallback(
     (tripId: number) => {
-      queryClient.invalidateQueries({ queryKey: ['entityLinks', tripId] });
-      queryClient.invalidateQueries({ queryKey: ['tripLinkSummary', tripId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.entityLinks.byTrip(tripId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.linkSummary(tripId) });
     },
     [queryClient]
   );

@@ -2,6 +2,7 @@ import { useState, useId, Suspense, lazy } from "react";
 import { getBrowserTimezone, timezoneOptionsFor } from "../../utils/timezone";
 import toast from "react-hot-toast";
 import userService from "../../services/user.service";
+import { useInvalidateCurrentUser } from "../../hooks/useCurrentUser";
 import { useUpdateUser } from "../../store/authStore";
 import { useTheme, useToggleTheme } from "../../store/themeStore";
 import DietaryTagSelector from "../DietaryTagSelector";
@@ -40,6 +41,7 @@ export default function AccountSettingsSection({
   onCustomMapStyleChange,
 }: AccountSettingsSectionProps) {
   const updateUser = useUpdateUser();
+  const invalidateCurrentUser = useInvalidateCurrentUser();
   const showCosts = useShowBudget();
   const theme = useTheme();
   const toggleTheme = useToggleTheme();
@@ -65,6 +67,7 @@ export default function AccountSettingsSection({
       onUsernameChange(result.username);
       setNewUsername(result.username);
       updateUser({ username: result.username });
+      invalidateCurrentUser();
       toast.success(result.message);
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, "Couldn't update username. Try again."));
@@ -111,6 +114,7 @@ export default function AccountSettingsSection({
         useCustomMapStyle: newValue,
       });
       updateUser({ useCustomMapStyle: newValue });
+      invalidateCurrentUser();
       toast.success(
         newValue ? "Custom map style enabled" : "Custom map style disabled"
       );

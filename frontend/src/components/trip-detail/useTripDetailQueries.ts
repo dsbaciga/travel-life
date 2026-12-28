@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../lib/queryKeys";
 import tripService from "../../services/trip.service";
 import locationService from "../../services/location.service";
 import photoService from "../../services/photo.service";
@@ -24,67 +25,67 @@ export function useTripDetailQueries(tripId: number) {
   const showBudget = useShowBudget();
 
   const { data: trip, isLoading: isTripLoading } = useQuery({
-    queryKey: ["trip", tripId],
+    queryKey: queryKeys.trips.detail(tripId),
     queryFn: () => tripService.getTripById(tripId),
     enabled,
   });
 
   const { data: locations = [] } = useQuery({
-    queryKey: ["locations", tripId],
+    queryKey: queryKeys.tripItems.locations(tripId),
     queryFn: () => locationService.getLocationsByTrip(tripId),
     enabled,
   });
 
   const { data: activitiesData } = useQuery({
-    queryKey: ["activities", tripId],
+    queryKey: queryKeys.tripItems.activities(tripId),
     queryFn: () => activityService.getActivitiesByTrip(tripId),
     enabled,
   });
 
   const { data: transportationData } = useQuery({
-    queryKey: ["transportation", tripId],
+    queryKey: queryKeys.tripItems.transportation(tripId),
     queryFn: () => transportationService.getTransportationByTrip(tripId),
     enabled,
   });
 
   const { data: lodgingData } = useQuery({
-    queryKey: ["lodging", tripId],
+    queryKey: queryKeys.tripItems.lodging(tripId),
     queryFn: () => lodgingService.getLodgingByTrip(tripId),
     enabled,
   });
 
   const { data: journalData } = useQuery({
-    queryKey: ["journal", tripId],
+    queryKey: queryKeys.tripItems.journal(tripId),
     queryFn: () => journalService.getJournalEntriesByTrip(tripId),
     enabled,
   });
 
   const { data: tags = [] } = useQuery({
-    queryKey: ["tags", tripId],
+    queryKey: queryKeys.tripItems.tags(tripId),
     queryFn: () => tagService.getTagsByTrip(tripId),
     enabled,
   });
 
   const { data: checklists = [] } = useQuery({
-    queryKey: ["checklists", tripId],
+    queryKey: queryKeys.tripItems.checklists(tripId),
     queryFn: () => checklistService.getChecklistsByTripId(tripId),
     enabled,
   });
 
   const { data: companionsData } = useQuery({
-    queryKey: ["companions", tripId],
+    queryKey: queryKeys.tripItems.companions(tripId),
     queryFn: () => companionService.getCompanionsByTrip(tripId),
     enabled,
   });
 
   const { data: albumsData } = useQuery({
-    queryKey: ["albums", tripId],
+    queryKey: queryKeys.tripItems.albums(tripId),
     queryFn: () => photoService.getAlbumsByTrip(tripId),
     enabled,
   });
 
   const { data: budgetSummary } = useQuery({
-    queryKey: ["budget-summary", tripId],
+    queryKey: queryKeys.tripItems.budgetSummary(tripId),
     queryFn: () => expenseService.getBudgetSummary(tripId),
     enabled: enabled && showBudget,
   });

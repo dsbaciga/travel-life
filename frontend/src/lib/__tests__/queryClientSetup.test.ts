@@ -31,6 +31,12 @@ describe('queryClientSetup', () => {
     expect(retry(3, new Error('Network Error'))).toBe(false);
   });
 
+  it('QCS-006: mutations do not auto-retry and queries do not set global placeholderData', () => {
+    const defaults = createQueryClient().getDefaultOptions();
+    expect(defaults.mutations?.retry).toBe(0);
+    expect(defaults.queries?.placeholderData).toBeUndefined();
+  });
+
   it('QCS-001: PERSISTABLE_QUERY_KEYS includes all core and offline-critical query keys', () => {
     const requiredKeys = [
       'trips',
