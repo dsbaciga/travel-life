@@ -66,13 +66,18 @@ export default function EmojiPicker({ value, onChange, className = "" }: EmojiPi
       </button>
       {showPicker && (
         <div
-          className={`fixed inset-0 z-[95] flex items-center justify-center bg-black/40 sm:absolute sm:inset-auto sm:block sm:bg-transparent ${verticalClass} ${horizontalClass}`}
+          role="dialog"
+          aria-label="Emoji picker"
+          className={`fixed inset-0 z-[95] flex items-center justify-center sm:absolute sm:inset-auto sm:block ${verticalClass} ${horizontalClass}`}
           style={!isPhone && position.maxHeight ? { maxHeight: position.maxHeight } : undefined}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowPicker(false);
-          }}
         >
-          <Suspense
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 bg-black/40 sm:hidden"
+            onClick={() => setShowPicker(false)}
+          />
+          <div className="relative z-10">
+            <Suspense
             fallback={
               <div className="w-[min(300px,calc(100vw-2rem))] h-[400px] bg-gray-100 dark:bg-dusk-800 rounded-lg animate-pulse" />
             }
@@ -90,7 +95,8 @@ export default function EmojiPicker({ value, onChange, className = "" }: EmojiPi
                     : 400
               }
             />
-          </Suspense>
+            </Suspense>
+          </div>
         </div>
       )}
     </div>

@@ -350,10 +350,11 @@ export default function ChecklistDetailPage() {
               className="mb-6 rounded-xl border border-gray-200 bg-cream p-3 dark:border-dusk-700 dark:bg-navy-900"
             >
               <div className="mb-3">
-                <label className="label">
+                <label htmlFor="checklist-new-item-name" className="label">
                   Item name*
                 </label>
                 <input
+                  id="checklist-new-item-name"
                   type="text"
                   value={newItemName}
                   onChange={(e) => setNewItemName(e.target.value)}
@@ -363,10 +364,11 @@ export default function ChecklistDetailPage() {
                 />
               </div>
               <div className="mb-3">
-                <label className="label">
+                <label htmlFor="checklist-new-item-description" className="label">
                   Description
                 </label>
                 <input
+                  id="checklist-new-item-description"
                   type="text"
                   value={newItemDescription}
                   onChange={(e) => setNewItemDescription(e.target.value)}

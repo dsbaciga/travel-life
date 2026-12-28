@@ -153,7 +153,7 @@ export function MealPhotosField({
           })}
           {previews.map(({ file, url }) => (
             <li key={`new-${file.name}-${file.size}-${file.lastModified}`} className="relative">
-              <img src={url} alt={`New photo ${file.name}`} className={stagedThumbClass} />
+              <img src={url} alt={`Staged upload ${file.name}`} className={stagedThumbClass} />
               <button
                 type="button"
                 onClick={() => photos.removeFile(file)}

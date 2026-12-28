@@ -115,9 +115,9 @@ export default function AlbumModal({
           {/* Entity Linking Section */}
           {isEdit ? (
             <div>
-              <label className="label">
+              <span className="label">
                 Links
-              </label>
+              </span>
               <div className="flex items-center gap-2">
                 <LinkButton
                   tripId={tripId}

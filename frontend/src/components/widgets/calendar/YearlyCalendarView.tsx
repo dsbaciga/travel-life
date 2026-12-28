@@ -57,7 +57,7 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
 
   const handleDayClick = (
     dayTrips: TripWithColor[],
-    event: React.MouseEvent,
+    event: React.MouseEvent<HTMLElement>,
     day: string | null = null
   ) => {
     if (dayTrips.length === 0) return;
@@ -65,7 +65,12 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
 
     // If multiple trips, show the first one (user can navigate from popup)
     setSelectedTrip(dayTrips[0]);
-    setPopupPosition({ x: event.clientX, y: event.clientY });
+    if (event.clientX === 0 && event.clientY === 0) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setPopupPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    } else {
+      setPopupPosition({ x: event.clientX, y: event.clientY });
+    }
   };
 
   const dayKeyFor = (monthIndex: number, day: number): string | null =>
@@ -112,65 +117,47 @@ export default function YearlyCalendarView({ year, trips }: YearlyCalendarViewPr
               const tripColor = hasTrips ? cell.trips[0].color : undefined;
               const multipleTrips = cell.trips.length > 1;
 
+              if (cell.day === 0) {
+                return <div key={cellIndex} className="aspect-square" aria-hidden="true" />;
+              }
+
+              if (!hasTrips) {
+                return (
+                  <div
+                    key={cellIndex}
+                    className={`relative aspect-square flex items-center justify-center text-[10px] tabular-nums rounded-sm ${
+                      isToday(monthIndex, cell.day)
+                        ? 'bg-primary-500 text-white font-bold'
+                        : 'text-slate dark:text-dusk-400'
+                    }`}
+                  >
+                    <span>{cell.day}</span>
+                  </div>
+                );
+              }
+
               return (
-                <div
+                <button
                   key={cellIndex}
-                  className={`
-                    focus-ring relative aspect-square flex items-center justify-center text-[10px] tabular-nums rounded-sm
-                    ${cell.day === 0 ? '' : 'cursor-pointer'}
-                    ${hasTrips ? 'hover:ring-1 hover:ring-white/50' : ''}
-                    ${isToday(monthIndex, cell.day) && !hasTrips
-                      ? 'bg-primary-500 text-white font-bold'
-                      : ''
-                    }
-                    ${!hasTrips && cell.day !== 0
-                      ? 'text-slate dark:text-dusk-400 hover:bg-gray-100 dark:hover:bg-navy-800'
-                      : ''
-                    }
-                  `}
-                  style={
-                    hasTrips
-                      ? {
-                          backgroundColor: tripColor,
-                          color: 'white',
-                        }
-                      : undefined
-                  }
-                  tabIndex={hasTrips ? 0 : -1}
-                  {...(hasTrips && { role: 'button' })}
-                  aria-label={hasTrips ? `${cell.day}: ${cell.trips.map(t => t.title).join(', ')}` : undefined}
-                  onClick={(e) => cell.day !== 0 && handleDayClick(cell.trips, e, dayKeyFor(monthIndex, cell.day))}
-                  onKeyDown={(e) => {
-                    if (hasTrips && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      handleDayClick(
-                        cell.trips,
-                        {
-                          clientX: rect.left + rect.width / 2,
-                          clientY: rect.top + rect.height / 2,
-                        } as React.MouseEvent,
-                        dayKeyFor(monthIndex, cell.day)
-                      );
-                    }
+                  type="button"
+                  className="focus-ring relative aspect-square flex items-center justify-center text-[10px] tabular-nums rounded-sm cursor-pointer hover:ring-1 hover:ring-white/50"
+                  style={{
+                    backgroundColor: tripColor,
+                    color: 'white',
                   }}
-                  title={
-                    hasTrips
-                      ? cell.trips.map((t) => t.title).join(', ')
-                      : undefined
-                  }
+                  aria-label={`${cell.day}: ${cell.trips.map(t => t.title).join(', ')}`}
+                  onClick={(e) => handleDayClick(cell.trips, e, dayKeyFor(monthIndex, cell.day))}
+                  title={cell.trips.map((t) => t.title).join(', ')}
                 >
-                  {cell.day !== 0 && (
-                    <span className={multipleTrips ? 'font-bold' : ''}>
-                      {cell.day}
-                    </span>
-                  )}
+                  <span className={multipleTrips ? 'font-bold' : ''}>
+                    {cell.day}
+                  </span>
                   {multipleTrips && (
                     <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-white dark:bg-navy-200 rounded-full text-[6px] text-charcoal dark:text-navy-900 flex items-center justify-center">
                       {cell.trips.length}
                     </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>

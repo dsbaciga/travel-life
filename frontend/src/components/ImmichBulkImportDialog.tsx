@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Modal from "./Modal";
 import immichService from "../services/immich.service";
 import type {
   ImmichBulkPreview,
@@ -115,149 +116,137 @@ export default function ImmichBulkImportDialog({
       : 0;
   const running = phase === "running";
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !running) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [running, onClose]);
+  const footer = (
+    <div className="flex justify-end gap-2 w-full">
+      {running ? (
+        <button
+          type="button"
+          onClick={() => {
+            stopRef.current = true;
+          }}
+          className="btn btn-secondary"
+        >
+          Stop after this batch
+        </button>
+      ) : phase === "done" || phase === "error" ? (
+        <button type="button" onClick={onClose} className="btn btn-primary">
+          Close
+        </button>
+      ) : (
+        <>
+          <button type="button" onClick={onClose} className="btn btn-secondary">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleStart}
+            disabled={phase !== "confirm" || !preview || preview.toLink === 0}
+            className="btn btn-primary"
+          >
+            {preview && preview.toLink > 0
+              ? `Link ${preview.toLink.toLocaleString()} photos`
+              : "Link"}
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[95] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="immich-bulk-title"
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Link all matching photos"
+      maxWidth="md"
+      zIndex={95}
+      showCloseButton={!running}
+      closeOnBackdropClick={!running}
+      closeOnEscape={!running}
+      footer={footer}
     >
-      <div className="bg-white dark:bg-dusk-800 rounded-lg shadow-xl w-full max-w-md p-6">
-        <h3
-          id="immich-bulk-title"
-          className="text-lg font-bold text-gray-900 dark:text-white mb-3"
-        >
-          Link all matching photos
-        </h3>
+      {phase === "counting" && (
+        <p className="text-gray-600 dark:text-dusk-400">
+          Counting matching photos in Immich
+        </p>
+      )}
 
-        {phase === "counting" && (
-          <p className="text-gray-600 dark:text-dusk-400">
-            Counting matching photos in Immich
-          </p>
-        )}
+      {phase === "error" && (
+        <p role="alert" className="text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
 
-        {phase === "error" && (
-          <p role="alert" className="text-red-600 dark:text-red-400">
-            {error}
-          </p>
-        )}
-
-        {phase === "confirm" && preview && (
-          <div className="space-y-2 text-sm text-gray-700 dark:text-dusk-300">
-            {preview.toLink === 0 ? (
-              <p>
-                {preview.matching === 0
-                  ? "No photos match the current filters."
-                  : `All ${plural(preview.matching, "matching photo")} are already linked to this trip.`}
-              </p>
-            ) : (
-              <>
-                <p className="text-base text-gray-900 dark:text-white">
-                  Link {plural(preview.toLink, "photo")} to this trip?
-                </p>
-                <p>
-                  {plural(preview.matching, "photo")} match the current filters
-                  {preview.alreadyLinked > 0 &&
-                    `; ${preview.alreadyLinked.toLocaleString()} already linked will be skipped`}
-                  .
-                </p>
-              </>
-            )}
-            {preview.capped && (
-              <p className="text-amber-700 dark:text-amber-400">
-                More than {preview.cap.toLocaleString()} photos match. Only the
-                newest {preview.cap.toLocaleString()} will be linked; narrow the
-                filters to import the rest.
-              </p>
-            )}
-          </div>
-        )}
-
-        {running && (
-          <div>
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress}
-              aria-label="Linking photos"
-              className="h-2 w-full rounded bg-gray-200 dark:bg-dusk-700 overflow-hidden"
-            >
-              <div
-                className="h-full bg-blue-600 transition-all"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <p className="mt-2 text-sm text-gray-600 dark:text-dusk-400">
-              Linking photos ({pagesDone} of {preview?.pages ?? 0} batches)
+      {phase === "confirm" && preview && (
+        <div className="space-y-2 text-sm text-gray-700 dark:text-dusk-300">
+          {preview.toLink === 0 ? (
+            <p>
+              {preview.matching === 0
+                ? "No photos match the current filters."
+                : `All ${plural(preview.matching, "matching photo")} are already linked to this trip.`}
             </p>
-          </div>
-        )}
-
-        {phase === "done" && summary && (
-          <div className="space-y-2 text-sm text-gray-700 dark:text-dusk-300">
-            <p className="text-base text-gray-900 dark:text-white">
-              {summary.stopped ? "Import stopped" : "Import complete"}
-            </p>
-            <ul className="list-disc pl-5">
-              <li>{plural(summary.linked, "photo")} linked</li>
-              <li>{summary.alreadyLinked.toLocaleString()} already linked</li>
-              <li>{summary.failed.toLocaleString()} failed</li>
-            </ul>
-            {summary.errors.length > 0 && (
-              <p role="alert" className="text-red-600 dark:text-red-400">
-                {summary.errors[0]}
-                {summary.errors.length > 1 &&
-                  ` (and ${summary.errors.length - 1} more)`}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-6 flex justify-end gap-2">
-          {running ? (
-            <button
-              type="button"
-              onClick={() => {
-                stopRef.current = true;
-              }}
-              className="btn btn-secondary"
-            >
-              Stop after this batch
-            </button>
-          ) : phase === "done" || phase === "error" ? (
-            <button type="button" onClick={onClose} className="btn btn-primary">
-              Close
-            </button>
           ) : (
             <>
-              <button type="button" onClick={onClose} className="btn btn-secondary">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleStart}
-                disabled={phase !== "confirm" || !preview || preview.toLink === 0}
-                className="btn btn-primary"
-              >
-                {preview && preview.toLink > 0
-                  ? `Link ${preview.toLink.toLocaleString()} photos`
-                  : "Link"}
-              </button>
+              <p className="text-base text-gray-900 dark:text-white">
+                Link {plural(preview.toLink, "photo")} to this trip?
+              </p>
+              <p>
+                {plural(preview.matching, "photo")} match the current filters
+                {preview.alreadyLinked > 0 &&
+                  `; ${preview.alreadyLinked.toLocaleString()} already linked will be skipped`}
+                .
+              </p>
             </>
           )}
+          {preview.capped && (
+            <p className="text-amber-700 dark:text-amber-400">
+              More than {preview.cap.toLocaleString()} photos match. Only the
+              newest {preview.cap.toLocaleString()} will be linked; narrow the
+              filters to import the rest.
+            </p>
+          )}
         </div>
-      </div>
-    </div>
+      )}
+
+      {running && (
+        <div>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            aria-label="Linking photos"
+            className="h-2 w-full rounded bg-gray-200 dark:bg-dusk-700 overflow-hidden"
+          >
+            <div
+              className="h-full bg-blue-600 transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p className="mt-2 text-sm text-gray-600 dark:text-dusk-400">
+            Linking photos ({pagesDone} of {preview?.pages ?? 0} batches)
+          </p>
+        </div>
+      )}
+
+      {phase === "done" && summary && (
+        <div className="space-y-2 text-sm text-gray-700 dark:text-dusk-300">
+          <p className="text-base text-gray-900 dark:text-white">
+            {summary.stopped ? "Import stopped" : "Import complete"}
+          </p>
+          <ul className="list-disc pl-5">
+            <li>{plural(summary.linked, "photo")} linked</li>
+            <li>{summary.alreadyLinked.toLocaleString()} already linked</li>
+            <li>{summary.failed.toLocaleString()} failed</li>
+          </ul>
+          {summary.errors.length > 0 && (
+            <p role="alert" className="text-red-600 dark:text-red-400">
+              {summary.errors[0]}
+              {summary.errors.length > 1 &&
+                ` (and ${summary.errors.length - 1} more)`}
+            </p>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }

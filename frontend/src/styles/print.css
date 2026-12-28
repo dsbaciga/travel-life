@@ -1,0 +1,536 @@
+/* ========================================
+   PRINTABLE ITINERARY STYLES
+   ======================================== */
+
+/* Hide print itinerary on screen - both wrapper and content */
+.print-itinerary-wrapper {
+  display: none;
+  visibility: hidden;
+  position: absolute;
+  left: -9999px;
+}
+
+.print-itinerary {
+  display: none;
+}
+
+/* Hide the emergency card's paper version on screen (feature #111) */
+.print-emg-wrapper {
+  display: none;
+  visibility: hidden;
+  position: absolute;
+  left: -9999px;
+}
+
+.print-emg {
+  display: none;
+}
+
+/* Print-specific styles */
+@media print {
+  /* Force white background on everything - override dark mode */
+  html,
+  body,
+  .dark body {
+    background: #fff !important;
+    background-image: none !important;
+    background-color: #fff !important;
+    color: #000 !important;
+    /* The app runs with color-scheme: dark (set inline on <html> and in
+       main.tsx). In print, Chrome paints the page-margin backdrop with the
+       dark canvas colour (~#121212), which frames every sheet in black even
+       though the body background is forced white. Force a light scheme so the
+       margins print white. */
+    color-scheme: light !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide everything except a print wrapper. Every printable surface portals its
+     paper version to document.body under one of these classes; anything else at
+     body level (the app root, toast containers, modal roots) is hidden. */
+  body > *:not(.print-itinerary-wrapper):not(.print-emg-wrapper) {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Hide the main React app root */
+  #root {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Show the print itinerary */
+  .print-itinerary-wrapper {
+    display: block !important;
+    visibility: visible !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: #fff !important;
+  }
+
+  .print-itinerary {
+    display: block !important;
+    visibility: visible !important;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-size: 11pt;
+    line-height: 1.4;
+    color: #000 !important;
+    background: #fff !important;
+    padding: 0.5in;
+    max-width: none;
+  }
+
+  /* Header styles */
+  .print-header {
+    text-align: center;
+    margin-bottom: 24pt;
+    padding-bottom: 12pt;
+    border-bottom: 2pt solid #333;
+  }
+
+  .print-title {
+    font-size: 24pt;
+    font-weight: bold;
+    margin: 0 0 6pt 0;
+    color: #000;
+  }
+
+  .print-dates {
+    font-size: 12pt;
+    color: #333;
+    margin: 0 0 4pt 0;
+  }
+
+  .print-timezone {
+    font-size: 10pt;
+    color: #666;
+    margin: 0;
+    font-style: italic;
+  }
+
+  /* Weather info for single day print */
+  .print-weather {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8pt;
+    margin-bottom: 16pt;
+    padding: 8pt 16pt;
+    background: #f8f9fa !important;
+    border-radius: 4pt;
+    font-size: 11pt;
+    color: #333 !important;
+  }
+
+  .print-weather-icon {
+    font-size: 18pt;
+  }
+
+  .print-weather-temp {
+    font-weight: bold;
+  }
+
+  .print-weather-conditions {
+    color: #666;
+  }
+
+  .print-unscheduled-note {
+    font-size: 9pt;
+    color: #666;
+    font-style: italic;
+    margin: 4pt 0 8pt 0;
+  }
+
+  /* Day section styles */
+  .print-day {
+    margin-bottom: 18pt;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .print-day-header {
+    background: #f0f0f0 !important;
+    padding: 8pt 12pt;
+    margin-bottom: 8pt;
+    border-left: 4pt solid #333;
+    color: #000 !important;
+    /* Never stranded at the foot of a page: it stays with the item after it. */
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  /* The Timeline's printout keeps each whole day together; the Chronicle's days may span pages. */
+  .print-itinerary:not(.print-chronicle) .print-day {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .print-also-today {
+    font-size: 10pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #555;
+    margin: 4pt 0 6pt 0;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .print-day-number {
+    font-weight: bold;
+    font-size: 12pt;
+    margin-right: 12pt;
+  }
+
+  .print-day-date {
+    font-size: 11pt;
+  }
+
+  .print-day-items {
+    padding-left: 12pt;
+  }
+
+  .print-day-empty {
+    padding: 8pt 12pt;
+    color: #666;
+    font-style: italic;
+    font-size: 10pt;
+  }
+
+  /* Individual item styles */
+  .print-item {
+    margin-bottom: 10pt;
+    padding: 8pt;
+    border: 1pt solid #ddd;
+    border-radius: 4pt;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .print-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4pt;
+  }
+
+  .print-item-type {
+    font-size: 9pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #666 !important;
+    background: #f5f5f5 !important;
+    padding: 2pt 6pt;
+    border-radius: 2pt;
+  }
+
+  .print-item-time {
+    font-size: 10pt;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .print-item-title {
+    font-size: 12pt;
+    font-weight: bold;
+    margin-bottom: 4pt;
+    color: #000;
+  }
+
+  .print-item-subtitle {
+    font-size: 10pt;
+    color: #444;
+    margin-bottom: 4pt;
+  }
+
+  .print-item-detail {
+    font-size: 10pt;
+    color: #333;
+    margin-bottom: 2pt;
+  }
+
+  .print-item-notes {
+    font-size: 10pt;
+    color: #444;
+    margin-top: 4pt;
+    padding-top: 4pt;
+    border-top: 1pt dashed #ddd;
+  }
+
+  /* A day's map, as wide as the page (sized in PrintMiniMap) */
+  .print-item-map {
+    margin: 8pt 0;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Unscheduled section styles */
+  .print-unscheduled {
+    margin-top: 24pt;
+    padding-top: 12pt;
+    border-top: 2pt solid #333;
+    page-break-before: auto;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .print-section-header {
+    font-size: 16pt;
+    font-weight: bold;
+    margin-bottom: 12pt;
+    color: #000;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .print-unscheduled li {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* ========================================
+     EMERGENCY CARD (feature #111)
+     ========================================
+     Deliberately black-on-white with no fills or icons: this page exists to be
+     printed on whatever printer is to hand, folded into a wallet, and read by a
+     stranger. Everything is sized in points and kept off page breaks so the card
+     lands on one sheet. */
+
+  .print-emg-wrapper {
+    display: block !important;
+    visibility: visible !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: #fff !important;
+  }
+
+  .print-emg {
+    display: block !important;
+    visibility: visible !important;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-size: 11pt;
+    line-height: 1.35;
+    color: #000 !important;
+    background: #fff !important;
+    padding: 0.4in;
+    max-width: none;
+  }
+
+  .print-emg-header {
+    border-bottom: 2pt solid #000;
+    padding-bottom: 8pt;
+    margin-bottom: 12pt;
+  }
+
+  .print-emg-title {
+    font-size: 22pt;
+    font-weight: bold;
+    margin: 0;
+    letter-spacing: 0.5pt;
+  }
+
+  .print-emg-trip {
+    font-size: 13pt;
+    margin: 2pt 0 0;
+  }
+
+  .print-emg-country {
+    font-size: 11pt;
+    margin: 1pt 0 0;
+  }
+
+  .print-emg-section {
+    margin-bottom: 12pt;
+    page-break-inside: avoid;
+  }
+
+  .print-emg-section-title {
+    font-size: 10pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.6pt;
+    margin: 0 0 5pt;
+    padding-bottom: 2pt;
+    border-bottom: 1pt solid #000;
+  }
+
+  /* The numbers are the reason the card exists, so they get the most ink. */
+  .print-emg-numbers {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6pt 24pt;
+  }
+
+  .print-emg-number {
+    display: flex;
+    align-items: baseline;
+    gap: 6pt;
+    min-width: 45%;
+  }
+
+  .print-emg-number-label {
+    font-size: 10pt;
+  }
+
+  .print-emg-number-value {
+    font-size: 20pt;
+    font-weight: bold;
+  }
+
+  .print-emg-warning {
+    margin: 0;
+    padding: 4pt 6pt;
+    border: 1pt solid #000;
+    font-size: 10pt;
+  }
+
+  .print-emg-fields {
+    margin: 0;
+    padding: 0;
+  }
+
+  .print-emg-field {
+    display: flex;
+    gap: 6pt;
+    margin-bottom: 2pt;
+  }
+
+  .print-emg-field dt {
+    font-weight: bold;
+    min-width: 90pt;
+    margin: 0;
+  }
+
+  .print-emg-field dd {
+    margin: 0;
+  }
+
+  .print-emg-traveller {
+    margin-bottom: 7pt;
+    page-break-inside: avoid;
+  }
+
+  .print-emg-traveller-name {
+    font-weight: bold;
+    margin: 0;
+  }
+
+  .print-emg-traveller-relationship {
+    font-weight: normal;
+  }
+
+  .print-emg-traveller-line {
+    margin: 0;
+    font-size: 10pt;
+  }
+
+  /* Underlined rather than coloured: this has to read on a mono printer. */
+  .print-emg-allergies {
+    font-weight: bold;
+    text-decoration: underline;
+  }
+
+  .print-emg-notes {
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: 10pt;
+  }
+
+  .print-emg-footer {
+    margin-top: 14pt;
+    padding-top: 6pt;
+    border-top: 1pt solid #000;
+    font-size: 8pt;
+  }
+
+  .print-emg-footer p {
+    margin: 0;
+  }
+
+  /* Markdown prose print overrides */
+  .prose {
+    color: black !important;
+  }
+  .prose a {
+    color: black !important;
+    text-decoration: underline !important;
+  }
+  .prose pre {
+    border: 1px solid #ccc;
+    background: #f5f5f5 !important;
+  }
+
+  /* General print optimizations */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    margin: 0.5in;
+    size: letter;
+  }
+}
+
+/* ========================================
+   MAPS (LEAFLET) IN DARK MODE
+   Leaflet ships light-only chrome. Screen only: printed maps stay light.
+   ======================================== */
+
+@media screen {
+  /* Leaflet's default #ddd shows through while tiles load, which flashes
+     light grey on a dark page. */
+  .dark .leaflet-container {
+    background: theme('colors.navy.900');
+  }
+
+  /* There is no dark basemap: dark mode shows full-colour map tiles
+     (see utils/mapConfig.ts). Only the chrome around the map is darkened. */
+
+  .dark .leaflet-bar,
+  .dark .leaflet-control-layers {
+    border-color: theme('colors.navy.700');
+  }
+
+  .dark .leaflet-bar a,
+  .dark .leaflet-control-layers {
+    background-color: theme('colors.navy.800');
+    color: theme('colors.warm-gray');
+    border-bottom-color: theme('colors.navy.700');
+  }
+
+  .dark .leaflet-bar a:hover,
+  .dark .leaflet-bar a:focus {
+    background-color: theme('colors.navy.700');
+    color: theme('colors.gold');
+  }
+
+  .dark .leaflet-bar a.leaflet-disabled {
+    background-color: theme('colors.navy.800');
+    color: theme('colors.navy.500');
+  }
+
+  .dark .leaflet-container .leaflet-control-attribution {
+    background-color: theme('colors.navy.900 / 80%');
+    color: theme('colors.navy.300');
+  }
+
+  .dark .leaflet-container .leaflet-control-attribution a {
+    color: theme('colors.sky.DEFAULT');
+  }
+
+  /* Popups and tooltips deliberately stay light. Their contents are written
+     for a white card (text-gray-900 with no dark variant, in 8 components),
+     so a dark popup makes that text unreadable. Darkening them means giving
+     every popup body dark variants first. */
+}

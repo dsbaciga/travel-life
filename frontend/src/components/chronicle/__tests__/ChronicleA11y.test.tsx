@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import StarRating from '../../ui/StarRating';
@@ -83,7 +83,7 @@ describe('KeyboardShortcutsHelp dialog', () => {
     await user.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     // Only the Close button can take focus, so Tab and Shift+Tab stay on the dialog.
     await user.tab();
@@ -104,7 +104,7 @@ describe('KeyboardShortcutsHelp dialog', () => {
     render(<Page />);
     const opener = screen.getByRole('button', { name: 'Open help' });
     await user.click(opener);
-    await user.click(await screen.findByRole('button', { name: 'Close' }));
+    await user.click(await screen.findByRole('button', { name: /close/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });

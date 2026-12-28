@@ -57,22 +57,25 @@ export default function ReceiptViewer({ path, title, onClose }: ReceiptViewerPro
       role="dialog"
       aria-modal="true"
       aria-label={`Receipt for ${title}`}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
     >
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-black/80"
+        onClick={onClose}
+      />
       <button
         ref={closeRef}
         type="button"
         onClick={onClose}
-        className="absolute right-4 top-4 rounded-lg bg-white/90 px-3 py-2 text-sm font-medium text-charcoal"
+        className="absolute right-4 top-4 z-20 rounded-lg bg-white/90 px-3 py-2 text-sm font-medium text-charcoal"
       >
         Close
       </button>
       <img
         src={getFullAssetUrl(path) ?? undefined}
         alt={`Receipt for ${title}`}
-        className="max-h-full max-w-full object-contain"
-        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 max-h-full max-w-full object-contain"
       />
     </div>,
     overlayRoot

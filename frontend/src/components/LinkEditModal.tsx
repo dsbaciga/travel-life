@@ -177,10 +177,11 @@ export default function LinkEditModal({
 
           {/* Relationship type */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+            <label htmlFor="link-edit-relationship" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
               Relationship type
             </label>
             <select
+              id="link-edit-relationship"
               value={relationship}
               onChange={(e) => setRelationship(e.target.value as LinkRelationship)}
               className="input w-full"
@@ -195,10 +196,11 @@ export default function LinkEditModal({
 
           {/* Notes */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
+            <label htmlFor="link-edit-notes" className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-1">
               Notes (optional)
             </label>
             <textarea
+              id="link-edit-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add a note about this link…"

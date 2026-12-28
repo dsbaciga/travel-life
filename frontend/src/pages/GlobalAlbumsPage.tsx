@@ -721,6 +721,7 @@ export default function GlobalAlbumsPage() {
 
                                 {/* Link Button */}
                                 <div
+                                  role="presentation"
                                   className="absolute top-2 left-2"
                                   onClick={(e) => e.stopPropagation()}
                                 >

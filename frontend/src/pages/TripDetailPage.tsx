@@ -7,6 +7,8 @@ import checklistService from "../services/checklist.service";
 import { queryKeys } from "../lib/queryKeys";
 import TripSeriesNav from "../components/TripSeriesNav";
 import LoadingSpinner from "../components/LoadingSpinner";
+import EmptyState from "../components/EmptyState";
+import { Skeleton, SkeletonText, SkeletonTitle } from "../components/Skeleton";
 import ErrorBoundary from "../components/ErrorBoundary";
 import FloatingTripHeader from "../components/FloatingTripHeader";
 import { useRecordTripView } from "../hooks/useRecordTripView";
@@ -103,19 +105,61 @@ export default function TripDetailPage() {
 
   if (isTripLoading || legacyRedirectSearch !== null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream dark:bg-navy-900">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 dark:border-gold mx-auto"></div>
-          <p className="mt-4 text-gray-600 dark:text-dusk-400">
-            Loading trip…
-          </p>
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading trip"
+        className="min-h-screen bg-cream dark:bg-navy-900"
+      >
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 sm:py-6 space-y-5">
+          <Skeleton className="h-4 w-32" />
+          <div className="panel space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Skeleton className="h-8 w-64" />
+              <div className="flex gap-2">
+                <Skeleton className="h-9 w-24 rounded-lg" />
+                <Skeleton className="h-9 w-24 rounded-lg" />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <SkeletonText width="w-40" />
+              <SkeletonText width="w-28" />
+              <SkeletonText width="w-24" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4">
+            <div className="panel space-y-2.5 hidden lg:block">
+              <Skeleton className="h-8 w-full rounded-lg" />
+              <Skeleton className="h-8 w-full rounded-lg" />
+              <Skeleton className="h-8 w-full rounded-lg" />
+              <Skeleton className="h-8 w-3/4 rounded-lg" />
+            </div>
+            <div className="panel space-y-4">
+              <SkeletonTitle width="w-48" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
   if (!trip) {
-    return <div className="text-gray-900 dark:text-white">Trip not found</div>;
+    return (
+      <div className="min-h-screen bg-cream dark:bg-navy-900">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
+          <EmptyState
+            icon="trip"
+            message="Trip not found"
+            subMessage="This trip doesn't exist, may have been deleted, or you don't have access to it."
+            actionLabel="Back to trips"
+            actionHref="/trips"
+          />
+        </div>
+      </div>
+    );
   }
 
   return (

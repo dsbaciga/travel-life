@@ -126,6 +126,7 @@ export default function PhotoDetailsPanel({ photo, isOpen, onClose }: PhotoDetai
     <>
       {/* Backdrop */}
       <div
+        aria-hidden="true"
         className={`fixed inset-0 bg-black/50 z-[101] transition-opacity duration-300 ${
           isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
