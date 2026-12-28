@@ -1,3 +1,4 @@
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { useNow } from '../../hooks/useNow';
 import { formatTimeInTimezone } from '../../utils/timezone';
 import Icon from '../ui/Icon';
@@ -14,6 +15,7 @@ interface ChronicleNowLineProps {
  * during Go phase. Isolates its 30s clock tick so the rest of the day stream stays still.
  */
 export default function ChronicleNowLine({ tripTimezone, onCompose }: ChronicleNowLineProps) {
+  const showCosts = useShowBudget();
   const now = useNow(30_000);
   const clock = formatTimeInTimezone(now.toISOString(), tripTimezone, null, false);
 
@@ -31,14 +33,16 @@ export default function ChronicleNowLine({ tripTimezone, onCompose }: ChronicleN
       <span className="h-px min-w-[2rem] flex-1 bg-primary-500/60 dark:bg-gold/60" aria-hidden="true" />
       {onCompose && (
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onCompose('expense')}
-          className="btn-ghost-sm !min-h-[28px] !px-2 !py-0.5 text-xs"
-        >
-          <Icon name="add" size={14} />
-          Expense
-        </button>
+        {showCosts && (
+          <button
+            type="button"
+            onClick={() => onCompose('expense')}
+            className="btn-ghost-sm !min-h-[28px] !px-2 !py-0.5 text-xs"
+          >
+            <Icon name="add" size={14} />
+            Expense
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onCompose('food')}

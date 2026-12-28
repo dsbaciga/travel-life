@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Hide costs if you don't use them.** Turn off "Show costs and budget" in Settings, under Account, and the web app no longer shows you the Budget tab, expenses, or what bookings cost, and no longer asks for a cost when you add something. It changes only your own view: nothing is deleted, and people you share trips with still see costs.
+
 ### Fixed
 
 - **The day map pins where each trip leg ends, not just where it starts.** The last flight of the day now ends at a pin for its arrival airport. The dashed line to your next stop starts from there too. Legs that end at the same place share one pin with all their numbers.

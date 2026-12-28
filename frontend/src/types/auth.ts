@@ -16,6 +16,8 @@ export type User = {
   routingProvider?: 'openrouteservice' | 'google';
   /** Home currency (ISO 4217) budget totals are reported in; null = unset. */
   baseCurrency?: string | null;
+  /** False hides the budget, expenses and all costs for this user. Absent means shown. */
+  showBudget?: boolean;
   /**
    * Imperial or metric display units. Carried in the session payload like `timezone`;
    * null/absent means the user never chose (see DEFAULT_MEASUREMENT_SYSTEM and useUnits).

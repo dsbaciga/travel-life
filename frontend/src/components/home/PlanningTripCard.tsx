@@ -6,6 +6,7 @@ import HeroTripSwitcher, { type HeroTripSwitcherProps } from './HeroTripSwitcher
 import checklistService from '../../services/checklist.service';
 import tripService from '../../services/trip.service';
 import { TripStatus, type Trip } from '../../types/trip';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { getTripLength } from '../../hooks/useActiveTrip';
 import { formatDateOnly } from '../../utils/timezone';
 import { formatTripDates } from '../../utils/dateFormat';
@@ -65,6 +66,7 @@ function countdownLine(trip: Trip, countdown: number | null): string {
 export default function PlanningTripCard({ trip, countdown, switcher }: PlanningTripCardProps) {
   const tripLength = getTripLength(trip);
   const counts = trip._count;
+  const showsBudget = useShowBudget() && trip.budget != null;
 
   const { data: checklists } = useQuery({
     queryKey: ['checklists', 'trip', trip.id],
@@ -266,7 +268,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
       </div>
 
       {/* Optional heads-up row: validation issues or budget */}
-      {(activeIssues > 0 || trip.budget != null) && (
+      {(activeIssues > 0 || showsBudget) && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           {activeIssues > 0 && (
             <Link
@@ -279,7 +281,7 @@ export default function PlanningTripCard({ trip, countdown, switcher }: Planning
               </span>
             </Link>
           )}
-          {trip.budget != null && (
+          {showsBudget && trip.budget != null && (
             <Link
               to={buildTripViewUrl(trip.id, 'budget')}
               className="inline-flex items-center gap-1.5 text-slate dark:text-dusk-300 hover:text-primary-600 dark:hover:text-gold"

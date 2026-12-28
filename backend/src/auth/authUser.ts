@@ -27,5 +27,6 @@ export function buildAuthUser(user: AuthUserRow, prefs: UserPreferences): AuthRe
     geocodingProvider: prefs.geocodingProvider,
     routingProvider: prefs.routingProvider,
     baseCurrency: prefs.baseCurrency,
+    showBudget: prefs.showBudget,
   };
 }

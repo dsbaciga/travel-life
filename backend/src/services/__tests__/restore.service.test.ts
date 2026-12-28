@@ -1195,6 +1195,7 @@ describe('RestoreService', () => {
           ...minimalBackup.user,
           dietaryPreferences: ['vegan'],
           useCustomMapStyle: false,
+          showBudget: false,
           baseCurrency: 'EUR',
           preferredMapsApp: 'apple',
         },
@@ -1305,6 +1306,7 @@ describe('RestoreService', () => {
           update: expect.objectContaining({
             dietaryPreferences: ['vegan'],
             useCustomMapStyle: false,
+            showBudget: false,
             baseCurrency: 'EUR',
             preferredMapsApp: 'apple',
           }),

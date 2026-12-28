@@ -4,10 +4,16 @@ import type { TripComparison, TripComparisonTrip } from '../../types/tripCompari
 import { formatDateOnly } from '../../utils/timezone';
 import formatCurrency from '../../utils/formatCurrency';
 import { tripColor } from '../../utils/tripComparison';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { useUnits } from '../../hooks/useUnits';
 
 interface ComparisonTableProps {
   comparison: TripComparison;
+}
+
+interface ComparisonRow {
+  label: string;
+  render: (trip: TripComparisonTrip) => ReactNode;
 }
 
 function formatRange(trip: TripComparisonTrip): string {
@@ -50,8 +56,22 @@ function CostNotes({ trip }: { trip: TripComparisonTrip }) {
 export default function ComparisonTable({ comparison }: ComparisonTableProps) {
   const { trips, currency } = comparison;
   const { formatDistance } = useUnits();
+  const showCosts = useShowBudget();
 
-  const rows: Array<{ label: string; render: (trip: TripComparisonTrip) => ReactNode }> = [
+  const costRows: ComparisonRow[] = [
+    {
+      label: `Total spend (${currency})`,
+      render: (t) =>
+        t.cost.spent === null ? 'Not available' : formatCurrency(t.cost.spent, t.cost.currency),
+    },
+    {
+      label: `Cost per day (${currency})`,
+      render: (t) =>
+        t.cost.costPerDay === null ? '—' : formatCurrency(t.cost.costPerDay, t.cost.currency),
+    },
+    { label: 'Cost notes', render: (t) => <CostNotes trip={t} /> },
+  ];
+  const rows: ComparisonRow[] = [
     { label: 'Dates', render: formatRange },
     { label: 'Length', render: (t) => (t.days === null ? '—' : `${t.days} ${t.days === 1 ? 'day' : 'days'}`) },
     { label: 'Status', render: (t) => t.status },
@@ -65,17 +85,7 @@ export default function ComparisonTable({ comparison }: ComparisonTableProps) {
       render: (t) =>
         t.totalDistanceKm === null ? '—' : formatDistance(t.totalDistanceKm),
     },
-    {
-      label: `Total spend (${currency})`,
-      render: (t) =>
-        t.cost.spent === null ? 'Not available' : formatCurrency(t.cost.spent, t.cost.currency),
-    },
-    {
-      label: `Cost per day (${currency})`,
-      render: (t) =>
-        t.cost.costPerDay === null ? '—' : formatCurrency(t.cost.costPerDay, t.cost.currency),
-    },
-    { label: 'Cost notes', render: (t) => <CostNotes trip={t} /> },
+    ...(showCosts ? costRows : []),
   ];
 
   return (

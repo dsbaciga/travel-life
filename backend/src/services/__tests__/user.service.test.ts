@@ -152,6 +152,7 @@ describe('UserService', () => {
     baseCurrency: 'EUR',
     preferredMapsApp: null,
     measurementSystem: 'metric',
+    showBudget: false,
     defaultPartnerPermission: 'edit',
   };
 
@@ -181,10 +182,11 @@ describe('UserService', () => {
       expect(Object.keys(result)).toEqual([
         'id', 'username', 'email', 'avatarUrl', 'timezone', 'activityCategories', 'tripTypes',
         'dietaryPreferences', 'useCustomMapStyle', 'mapProvider', 'googleMapType',
-        'geocodingProvider', 'routingProvider', 'baseCurrency', 'measurementSystem', 'createdAt', 'updatedAt',
+        'geocodingProvider', 'routingProvider', 'baseCurrency', 'showBudget', 'measurementSystem', 'createdAt', 'updatedAt',
       ]);
       expect(result.baseCurrency).toBe('EUR');
       expect(result.measurementSystem).toBe('metric');
+      expect(result.showBudget).toBe(false);
       // No secret ever travels with the profile.
       expect(mockPrisma.userIntegrations.findUnique).not.toHaveBeenCalled();
     });

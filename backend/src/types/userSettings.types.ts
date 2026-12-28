@@ -19,6 +19,8 @@ export const updateUserSettingsSchema = z.object({
   timezone: z.string().min(1).max(100).optional(),
   dietaryPreferences: z.array(z.string()).optional(),
   useCustomMapStyle: z.boolean().optional(),
+  // False hides the budget, expenses and all costs, for this user only.
+  showBudget: z.boolean().optional(),
   // Units shown for distance and temperature. Null clears the choice (back to the app default).
   measurementSystem: z.enum(['imperial', 'metric']).nullable().optional(),
   // Home currency that mixed-currency budget totals are reported in.

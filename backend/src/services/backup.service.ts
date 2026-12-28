@@ -827,6 +827,7 @@ export async function createBackup(userId: number): Promise<BackupData> {
       tripTypes: preferences.tripTypes as BackupData['user']['tripTypes'],
       dietaryPreferences: (preferences.dietaryPreferences as string[]) ?? [],
       useCustomMapStyle: preferences.useCustomMapStyle,
+      showBudget: preferences.showBudget,
       mapProvider:
         preferences.mapProvider === 'google' || preferences.mapProvider === 'openstreetmap'
           ? preferences.mapProvider

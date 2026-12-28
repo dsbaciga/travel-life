@@ -32,6 +32,7 @@ import type { JournalEntry } from '../types/journalEntry';
 import type { Photo, AlbumWithPhotos } from '../types/photo';
 import MarkdownRenderer from './MarkdownRenderer';
 import { formatDate } from '../utils/dateFormat';
+import { useShowBudget } from '../hooks/useShowBudget';
 import { formatCurrency } from '../utils/formatCurrency';
 import { useUnits } from '../hooks/useUnits';
 import { safeHref } from '../utils/safeUrl';
@@ -205,6 +206,7 @@ function LocationDetails({ entity }: { entity: Location }) {
 }
 
 function CustomItemDetails({ entity }: { entity: CustomItem }) {
+  const showCosts = useShowBudget();
   const formatDateTime = useFormatDateTime();
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
@@ -219,7 +221,7 @@ function CustomItemDetails({ entity }: { entity: CustomItem }) {
         </>
       )}
       <DetailRow label="Place" value={entity.location?.name} />
-      {entity.cost != null && (
+      {showCosts && entity.cost != null && (
         <DetailRow label="Cost" value={formatCurrency(entity.cost, entity.currency)} />
       )}
       <DetailRow label="Confirmation number" value={entity.confirmationNumber} />
@@ -270,6 +272,7 @@ function PdfImportDetails({ entity }: { entity: PdfImport }) {
 }
 
 function ActivityDetails({ entity }: { entity: Activity }) {
+  const showCosts = useShowBudget();
   const formatDateTime = useFormatDateTime();
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
@@ -284,7 +287,7 @@ function ActivityDetails({ entity }: { entity: Activity }) {
           <DetailRow label="End time" value={formatDateTime(entity.endTime, entity.timezone)} />
         </>
       )}
-      {entity.cost != null && (
+      {showCosts && entity.cost != null && (
         <DetailRow label="Cost" value={formatCurrency(entity.cost, entity.currency)} />
       )}
       <DetailRow label="Booking reference" value={entity.bookingReference} />
@@ -309,6 +312,7 @@ function ActivityDetails({ entity }: { entity: Activity }) {
 }
 
 function LodgingDetails({ entity }: { entity: Lodging }) {
+  const showCosts = useShowBudget();
   const typeIcon = LODGING_ICONS[entity.type] || LODGING_ICONS.other;
   return (
     <dl className="divide-y divide-gray-200 dark:divide-dusk-700">
@@ -326,7 +330,7 @@ function LodgingDetails({ entity }: { entity: Lodging }) {
       <DetailRow label="Check-in" value={formatDate(entity.checkInDate, 'full', '')} />
       <DetailRow label="Check-out" value={formatDate(entity.checkOutDate, 'full', '')} />
       <DetailRow label="Confirmation #" value={entity.confirmationNumber} />
-      {entity.cost != null && (
+      {showCosts && entity.cost != null && (
         <DetailRow label="Cost" value={formatCurrency(entity.cost, entity.currency)} />
       )}
       {entity.bookingUrl && (
@@ -350,6 +354,7 @@ function LodgingDetails({ entity }: { entity: Lodging }) {
 }
 
 function TransportationDetails({ entity }: { entity: Transportation }) {
+  const showCosts = useShowBudget();
   const formatDateTime = useFormatDateTime();
   const { formatDistance } = useUnits();
   const typeIcon = TRANSPORT_ICONS[entity.type] || TRANSPORT_ICONS.other;
@@ -405,7 +410,7 @@ function TransportationDetails({ entity }: { entity: Transportation }) {
         />
       )}
       <DetailRow label="Confirmation #" value={entity.confirmationNumber} />
-      {entity.cost != null && (
+      {showCosts && entity.cost != null && (
         <DetailRow label="Cost" value={formatCurrency(entity.cost, entity.currency)} />
       )}
       {entity.flightTracking && (

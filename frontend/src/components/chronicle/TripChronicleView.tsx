@@ -15,6 +15,7 @@ import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
 import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
+import type { TripExpense } from '../../types/expense';
 import entityLinkService from '../../services/entityLink.service';
 import savedLinkService from '../../services/savedLink.service';
 import customItemService from '../../services/customItem.service';
@@ -24,6 +25,7 @@ import photoService from '../../services/photo.service';
 import type { Photo } from '../../types/photo';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
 import { useNow } from '../../hooks/useNow';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -246,6 +248,7 @@ function GoHeroCard({
   weather: WeatherDisplay | undefined;
   onCompose: (type: ComposerItemType) => void;
 }) {
+  const showCosts = useShowBudget();
   const now = useNow(30_000);
   const nextUp = findChronicleNextUp(blocks, now.getTime(), isToday);
   const nextUpDestination = nextUp.state === 'next' ? chronicleDirectionsDestination(nextUp.block) : null;
@@ -277,10 +280,12 @@ function GoHeroCard({
         />
       )}
       <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
-        <button type="button" onClick={() => onCompose('expense')} className="btn-ghost-sm">
-          <Icon name="add" size={16} />
-          Expense
-        </button>
+        {showCosts && (
+          <button type="button" onClick={() => onCompose('expense')} className="btn-ghost-sm">
+            <Icon name="add" size={16} />
+            Expense
+          </button>
+        )}
         <button type="button" onClick={() => onCompose('food')} className="btn-ghost-sm">
           <Icon name="add" size={16} />
           Meal
@@ -293,6 +298,9 @@ function GoHeroCard({
     </div>
   );
 }
+
+/** One stable empty list, so the memos built from it hold while there is nothing to show. */
+const NO_EXPENSES: TripExpense[] = [];
 
 /** Stands in for the gap renderer while items are being selected. */
 const hideGapLines = (): React.ReactNode => null;
@@ -465,7 +473,10 @@ export default function TripChronicleView({
     onChange: (next, defaultPhase) => updateUrl({ phase: next === defaultPhase ? null : next }),
   });
 
-  const [lens, setLens] = useState<ChronicleLens>('all');
+  // Off when this user hides costs in Settings: no budget, expenses or amounts anywhere on the trip.
+  const showBudget = useShowBudget();
+  const [selectedLens, setLens] = useState<ChronicleLens>('all');
+  const lens: ChronicleLens = !showBudget && selectedLens === 'money' ? 'all' : selectedLens;
   const [rightTab, setRightTab] = useState<ContextTab>('map');
   const [mapScope, setMapScope] = useState<MapScope>('day');
   const [replayOpen, setReplayOpen] = useState(false);
@@ -478,13 +489,14 @@ export default function TripChronicleView({
   const [mobileSurface, setMobileSurface] = useState<MobileSurface>('stream');
   // Browse by day (the stream), or one of the other views in its place: Places, Photos, Budget or
   // Essentials. The browse switch on desktop and the surface switch on a phone both pick it.
-  const activeView: BrowseView = urlState.view ?? 'days';
+  // An old `view=budget` link lands on the days.
+  const activeView: BrowseView = (urlState.view === 'budget' && !showBudget ? null : urlState.view) ?? 'days';
   const isDaysView = activeView === 'days';
   const showPlaces = activeView === 'places';
   // Photos, Budget and Essentials have their own primary action and use the full width: no day list, no "Add to Day".
   const isFullWidthView = activeView === 'photos' || activeView === 'budget' || activeView === 'essentials';
   // The view switch in the toolbar carries the photo count the old Photos button showed.
-  const browseOptions = BROWSE_OPTIONS.map((option) =>
+  const browseOptions = BROWSE_OPTIONS.filter((option) => showBudget || option.value !== 'budget').map((option) =>
     option.value === 'photos' && totalPhotosCount > 0 ? { ...option, label: `Photos (${totalPhotosCount})` } : option
   );
   const openView = (view: BrowseView, section: EssentialsSection | null = null) =>
@@ -578,6 +590,7 @@ export default function TripChronicleView({
   const expensesQuery = useQuery({
     queryKey: ['expenses', trip.id],
     queryFn: () => expenseService.getExpensesByTrip(trip.id),
+    enabled: showBudget,
   });
   const savedLinksQuery = useQuery({
     queryKey: ['savedLinks', trip.id],
@@ -599,7 +612,7 @@ export default function TripChronicleView({
   const { data: locationLinks = [] } = locationLinksQuery;
   const { data: activityLinks = [] } = activityLinksQuery;
   const { data: foodLogs = [] } = foodLogsQuery;
-  const { data: expenses = [] } = expensesQuery;
+  const expenses = (showBudget ? expensesQuery.data : undefined) ?? NO_EXPENSES;
   const { data: savedLinks = [] } = savedLinksQuery;
   const { data: customItems = [] } = customItemsQuery;
   const { data: deadlines = [] } = deadlinesQuery;
@@ -610,7 +623,8 @@ export default function TripChronicleView({
   const dataQueries = [
     locationLinksQuery,
     foodLogsQuery,
-    expensesQuery,
+    // While costs are hidden its request is off, but a cached failure would still count.
+    ...(showBudget ? [expensesQuery] : []),
     savedLinksQuery,
     customItemsQuery,
     deadlinesQuery,
@@ -722,6 +736,9 @@ export default function TripChronicleView({
     if (urlState.section !== null && urlState.view !== 'essentials') remove.add('section');
     // A lens narrows the Days stream, so it means nothing beside another view.
     if (urlState.lens !== null && urlState.view !== null) remove.add('lens');
+    // Links to what this user hides: the page shows the days, so the URL says so too.
+    if (!showBudget && urlState.view === 'budget') remove.add('view');
+    if (!showBudget && urlState.lens === 'money') remove.add('lens');
     const hasLegacyView = searchParams.get('view') === 'cities';
     if (remove.size > 0 || hasLegacyView) {
       // Also rewrites an old `view=cities` to `view=places`.
@@ -729,7 +746,7 @@ export default function TripChronicleView({
         replace: true,
       });
     }
-  }, [parsedUrl, urlState, searchParams, setSearchParams]);
+  }, [parsedUrl, urlState, searchParams, setSearchParams, showBudget]);
 
   // `?lens=` arrives (or changes): show the whole trip narrowed to that lens, as the Essentials quick
   // links do. Read once per value, so picking another lens by hand is not undone by the old URL.
@@ -738,12 +755,13 @@ export default function TripChronicleView({
     if (urlState.lens === appliedUrlLens.current) return;
     appliedUrlLens.current = urlState.lens;
     if (urlState.lens === null || urlState.view !== null) return;
+    if (urlState.lens === 'money' && !showBudget) return;
     setViewMode('trip');
     setLens(urlState.lens);
     setSelectMode(false);
     setSelectedBulkKeys(new Set());
     setMobileSurface('stream');
-  }, [urlState.lens, urlState.view]);
+  }, [urlState.lens, urlState.view, showBudget]);
 
   // ...and the other way: while a lens is on in the whole-trip stream it stays in the URL, and
   // choosing another lens or view mode updates or clears it. Only a change made here writes, so the
@@ -2475,7 +2493,8 @@ export default function TripChronicleView({
     </button>
   ) : null;
   // The side panel's tab on screen: on a phone the Map surface shows the map, on desktop the tabs pick.
-  const activeContextTab: ContextTab = mobileSurface === 'map' ? 'map' : rightTab;
+  const activeContextTab: ContextTab =
+    mobileSurface === 'map' ? 'map' : !showBudget && rightTab === 'spend' ? 'map' : rightTab;
   const canJumpToToday = Boolean(todayKey && days.includes(todayKey) && todayKey !== selectedDay);
   const bulkStickyTop = `top-[calc(7.5rem+var(--trip-floating-header-h,0px))] sm:top-[calc(8.5rem+var(--trip-floating-header-h,0px))] lg:top-[calc(5rem+var(--trip-floating-header-h,0px))]`;
 
@@ -2516,7 +2535,7 @@ export default function TripChronicleView({
               { closeInline: true, sidePanel: true }
             );
           }}
-          options={
+          options={(
             [
               { value: 'days', label: 'Days' },
               { value: 'places', label: 'Places' },
@@ -2526,7 +2545,7 @@ export default function TripChronicleView({
               { value: 'phase', label: phaseSurfaceLabel },
               { value: 'map', label: 'Map' },
             ] as Array<{ value: PhoneOption; label: string }>
-          }
+          ).filter((option) => showBudget || option.value !== 'budget')}
         />
       </div>
 
@@ -3056,7 +3075,7 @@ export default function TripChronicleView({
         {/* RIGHT PANE: the side panel (desktop) and the phone's map surface */}
         {isDaysView && !isBoardView && (
           <aside
-            aria-label="Details, map, spend and checklists"
+            aria-label={showBudget ? 'Details, map, spend and checklists' : 'Details, map and checklists'}
             className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
               mobileSurface === 'map' ? '' : 'hidden lg:block'
             }`}
@@ -3080,7 +3099,7 @@ export default function TripChronicleView({
                     { sidePanel: activeContextTab === 'inspector' }
                   );
                 }}
-                options={CONTEXT_TABS}
+                options={CONTEXT_TABS.filter((tab) => showBudget || tab.value !== 'spend')}
               />
             </div>
 
