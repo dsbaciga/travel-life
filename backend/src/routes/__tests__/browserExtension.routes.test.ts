@@ -9,6 +9,8 @@
  * - BEXT-RT-005: Saving a link goes through savedLinkService for the token's user
  * - BEXT-RT-006: An invalid link is rejected before the service
  * - BEXT-RT-007: Self-revoke deletes the connection the token belongs to
+ * - BEXT-RT-008: Context is read for the token's user
+ * - BEXT-RT-009: The app mounts the router ahead of every bare /api router
  */
 const mockSessionAuth = jest.fn();
 const mockExtensionAuth = jest.fn();
@@ -34,6 +36,8 @@ jest.mock('../../services/savedLink.service', () => ({
   default: { createSavedLink: mockCreateSavedLink },
 }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { Request, Response, NextFunction, Router } from 'express';
 import routes from '../browserExtension.routes';
 import {
@@ -157,5 +161,33 @@ describe('browser extension routes', () => {
 
     expect(mockExtensionService.deleteConnection).toHaveBeenCalledWith(1, 5);
     expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { success: true } });
+  });
+  it('BEXT-RT-008: reads the context of the token user, not the connection', async () => {
+    mockExtensionService.getContext.mockResolvedValue({ userId: 1, username: 'sam', trips: [] });
+
+    const { res } = await call(browserExtensionController.getContext, extensionRequest());
+
+    expect(mockExtensionService.getContext).toHaveBeenCalledWith(1);
+    expect(res.json).toHaveBeenCalledWith({
+      status: 'success',
+      data: { userId: 1, username: 'sam', trips: [] },
+    });
+  });
+
+  // Read as text: importing index.ts would start the server.
+  it('BEXT-RT-009: is mounted ahead of every bare /api router', () => {
+    const source = readFileSync(join(__dirname, '../../index.ts'), 'utf-8');
+    expect(source).toMatch(
+      /^import browserExtensionRoutes from '\.\/routes\/browserExtension\.routes';/m
+    );
+
+    const mounted = source.search(
+      /^app\.use\('\/api\/browser-extension', browserExtensionRoutes\);/m
+    );
+    const bareRouters = [...source.matchAll(/^app\.use\('\/api', \w+Routes\);/gm)];
+
+    expect(mounted).toBeGreaterThan(-1);
+    expect(bareRouters.length).toBeGreaterThan(0);
+    for (const router of bareRouters) expect(mounted).toBeLessThan(router.index);
   });
 });

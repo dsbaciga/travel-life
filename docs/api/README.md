@@ -891,7 +891,7 @@ disconnected or the password changes.
 | GET | `/connections` | Connected browsers, newest first: `[{ id, name, createdAt, lastUsedAt }]` | Session |
 | POST | `/connections` | Connect a browser: `{ name? }` (max 100, default "Chrome"). Returns the `token`, this once only. At most 10 | Session |
 | DELETE | `/connections/:id` | Disconnect a browser | Session |
-| GET | `/context` | `{ username, trips: [{ id, title, startDate, endDate, status }] }`: trips you own or can edit, not archived; current and upcoming first, then undated, then past | Extension token |
+| GET | `/context` | `{ userId, username, trips: [{ id, title, startDate, endDate, status }] }` (`userId` identifies the account, since a username can change): trips you own or can edit, not archived; the trip you are on first, then upcoming by start date, undated, past (newest first), cancelled last | Extension token |
 | POST | `/links` | Save a link, same body as `POST /api/saved-links` | Extension token |
 | DELETE | `/connection` | The extension disconnects itself | Extension token |
 

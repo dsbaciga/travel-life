@@ -8,6 +8,7 @@ import { getServerOrigin } from '../lib/config';
 import { getApiErrorMessage } from '../lib/errors';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import { formatDateInTimezone } from '../utils/timezone';
 import { describeBrowser } from '../utils/browserName';
 import SettingsPanel from './settings/SettingsPanel';
@@ -22,7 +23,9 @@ export default function BrowserExtensionSettings() {
   const resolveTz = useTimezoneResolver();
   const [connections, setConnections] = useState<BrowserExtensionConnection[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isWorking, setIsWorking] = useState(false);
+  // A double click must not create two credentials.
+  const { isSubmitting: isConnecting, run } = useSubmitLock();
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [created, setCreated] = useState<NewBrowserExtensionConnection | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,22 +47,20 @@ export default function BrowserExtensionSettings() {
   const connectionCode = created ? `${getServerOrigin()}#${created.token}` : null;
   const formatDay = (value: string) => formatDateInTimezone(value, resolveTz());
 
-  const handleConnect = async () => {
-    setIsWorking(true);
-    setError(null);
-    setCopied(false);
-    try {
-      const connection = await browserExtensionService.createConnection(
-        describeBrowser(navigator.userAgent)
-      );
-      setCreated(connection);
-      await loadConnections();
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Couldn't connect a browser. Try again."));
-    } finally {
-      setIsWorking(false);
-    }
-  };
+  const handleConnect = () =>
+    run(async () => {
+      setError(null);
+      setCopied(false);
+      try {
+        const connection = await browserExtensionService.createConnection(
+          describeBrowser(navigator.userAgent)
+        );
+        setCreated(connection);
+        await loadConnections();
+      } catch (err: unknown) {
+        setError(getApiErrorMessage(err, "Couldn't connect a browser. Try again."));
+      }
+    });
 
   const handleDisconnect = async (connection: BrowserExtensionConnection) => {
     const confirmed = await confirm({
@@ -71,7 +72,7 @@ export default function BrowserExtensionSettings() {
     });
     if (!confirmed) return;
 
-    setIsWorking(true);
+    setIsDisconnecting(true);
     setError(null);
     try {
       await browserExtensionService.deleteConnection(connection.id);
@@ -81,7 +82,7 @@ export default function BrowserExtensionSettings() {
     } finally {
       // Reload either way: the extension may have disconnected itself meanwhile.
       await loadConnections();
-      setIsWorking(false);
+      setIsDisconnecting(false);
     }
   };
 
@@ -141,8 +142,9 @@ export default function BrowserExtensionSettings() {
           </div>
           <Notice tone="warning" className="mt-2">
             <p>
-              <strong>Copy it now. It is shown only once.</strong> Treat it like a password, though
-              it can only see your trip names and dates and save links.
+              <strong>Copy it now. It is shown only once.</strong> Treat it like a password. It can
+              see your username and your trips’ names, dates and status, and save links. Nothing
+              else.
             </p>
           </Notice>
         </div>
@@ -166,7 +168,7 @@ export default function BrowserExtensionSettings() {
               <button
                 type="button"
                 onClick={() => handleDisconnect(connection)}
-                disabled={isWorking}
+                disabled={isDisconnecting}
                 aria-label={`Disconnect ${connection.name}`}
                 className="btn-link-danger-sm flex-shrink-0"
               >
@@ -180,14 +182,14 @@ export default function BrowserExtensionSettings() {
       <button
         type="button"
         onClick={handleConnect}
-        disabled={isWorking}
+        disabled={isConnecting}
         className="btn btn-primary btn-sm"
       >
-        {isWorking ? 'Working…' : 'Connect a browser'}
+        {isConnecting ? 'Connecting…' : 'Connect a browser'}
       </button>
 
       <details className="mt-4 text-sm">
-        <summary className="focus-ring cursor-pointer font-semibold text-primary-700 dark:text-gold">
+        <summary className="focus-ring min-h-[44px] cursor-pointer py-3 font-semibold text-primary-700 dark:text-gold">
           How to set it up
         </summary>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-slate dark:text-dusk-400">
@@ -201,7 +203,7 @@ export default function BrowserExtensionSettings() {
           <li>
             Choose Load unpacked and pick the <code>extension</code> folder.
           </li>
-          <li>Open the extension’s settings and paste a connection code from this page.</li>
+          <li>Open the extension’s options, paste the code, choose Connect, then Allow.</li>
         </ol>
         <p className="mt-2 text-slate dark:text-dusk-400">
           Changing your password disconnects every browser.

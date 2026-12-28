@@ -81,6 +81,18 @@ jest.mock('../../config/database', () => ({
   default: mockPrisma,
 }));
 
+// The password change's transaction client, separate from mockPrisma so that a
+// write made outside the transaction is caught.
+const mockPasswordTx = {
+  user: { update: jest.fn() },
+  browserExtensionConnection: { deleteMany: jest.fn() },
+};
+
+const useSeparatePasswordTx = () =>
+  mockPrisma.$transaction.mockImplementationOnce((callback: unknown) =>
+    (callback as (tx: typeof mockPasswordTx) => unknown)(mockPasswordTx)
+  );
+
 // Mock bcrypt
 jest.mock('bcrypt', () => ({
   compare: jest.fn(),
@@ -414,7 +426,7 @@ describe('UserService', () => {
       });
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$newhash');
-      mockPrisma.user.update.mockResolvedValue({});
+      useSeparatePasswordTx();
 
       await userService.updatePassword(1, 'oldpass', 'newpass');
 
@@ -422,7 +434,7 @@ describe('UserService', () => {
       // Hashing routes through the shared hashPassword() helper, whose cost
       // factor is 12 (raised from 10).
       expect(bcrypt.hash).toHaveBeenCalledWith('newpass', 12);
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      expect(mockPasswordTx.user.update).toHaveBeenCalledWith({
         where: { id: 1 },
         data: {
           passwordHash: '$2b$10$newhash',
@@ -441,22 +453,24 @@ describe('UserService', () => {
     beforeEach(() => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: 1, passwordHash: 'old-hash' });
       (bcrypt.hash as jest.Mock).mockResolvedValue('new-hash');
-      mockPrisma.user.update.mockResolvedValue({});
     });
 
     it('should delete the connections inside the password transaction', async () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      useSeparatePasswordTx();
 
       await userService.updatePassword(1, 'oldpass', 'newpass');
 
       expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.browserExtensionConnection.deleteMany).toHaveBeenCalledWith({
+      expect(mockPasswordTx.browserExtensionConnection.deleteMany).toHaveBeenCalledWith({
         where: { userId: 1 },
       });
       // The update takes the user row lock createConnection waits on, so it goes first.
-      expect(mockPrisma.user.update.mock.invocationCallOrder[0]).toBeLessThan(
-        mockPrisma.browserExtensionConnection.deleteMany.mock.invocationCallOrder[0]
+      expect(mockPasswordTx.user.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPasswordTx.browserExtensionConnection.deleteMany.mock.invocationCallOrder[0]
       );
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      expect(mockPrisma.browserExtensionConnection.deleteMany).not.toHaveBeenCalled();
     });
 
     it('should keep the connections when the current password is wrong', async () => {
@@ -464,7 +478,7 @@ describe('UserService', () => {
 
       await expect(userService.updatePassword(1, 'wrong', 'newpass')).rejects.toThrow();
 
-      expect(mockPrisma.browserExtensionConnection.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

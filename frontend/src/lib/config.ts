@@ -21,9 +21,9 @@ export function getAssetBaseUrl(): string {
 }
 
 /**
- * The origin this server is reached at, with no path or trailing slash, for addresses that leave the
- * browser (calendar feed URL, browser extension connection code). The API's own origin when
- * VITE_API_URL is absolute, otherwise the current page's (production proxies relative URLs).
+ * The origin this server is reached at, with no path or trailing slash, for the browser extension
+ * connection code. The API's own origin when VITE_API_URL is absolute, otherwise the current page's
+ * (production proxies relative URLs).
  */
 export function getServerOrigin(): string {
   const base = getAssetBaseUrl();

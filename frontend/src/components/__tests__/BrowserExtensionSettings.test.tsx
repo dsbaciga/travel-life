@@ -11,9 +11,17 @@
  * - BEXT-UI-007: A refused connection shows the server's message
  * - BEXT-UI-008: describeBrowser names common browsers
  * - BEXT-UI-009: getServerOrigin has no path or trailing slash
+ * - BEXT-UI-010: A double click connects once, showing "Connecting…"
+ * - BEXT-UI-011: Disconnecting leaves the Connect button alone
+ * - BEXT-UI-012: The code does not come back after the panel is remounted
+ * - BEXT-UI-013: Hide code removes it
+ * - BEXT-UI-014: A failed load, disconnect or copy says so
+ * - BEXT-UI-015: Disconnecting another browser keeps the new code
+ * - BEXT-UI-016: The setup steps and the permission sentence
+ * - BEXT-UI-017: A sub-path VITE_API_URL gives a bare origin in the code
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../services/browserExtension.service', () => {
   const mockService = {
@@ -168,5 +176,122 @@ describe('BrowserExtensionSettings', () => {
 
     vi.stubEnv('VITE_API_URL', '/api');
     expect(getServerOrigin()).toBe(window.location.origin);
+  });
+  const disconnect = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `Disconnect ${name}` }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
+  };
+
+  it('BEXT-UI-010: connects once on a double click', async () => {
+    service.createConnection.mockReturnValue(new Promise(() => {}));
+    render(<BrowserExtensionSettings />);
+    const button = await screen.findByRole('button', { name: 'Connect a browser' });
+
+    // Both clicks land before React re-renders, so `disabled` cannot help.
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    expect(service.createConnection).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
+  });
+
+  it('BEXT-UI-011: leaves the Connect button alone while disconnecting', async () => {
+    service.getConnections.mockResolvedValue([CONNECTION]);
+    service.deleteConnection.mockReturnValue(new Promise(() => {}));
+    render(<BrowserExtensionSettings />);
+
+    await disconnect(CONNECTION.name);
+    await waitFor(() => expect(service.deleteConnection).toHaveBeenCalled());
+
+    expect(screen.getByRole('button', { name: 'Connect a browser' })).toBeEnabled();
+  });
+
+  it('BEXT-UI-012: does not show the code again after a remount', async () => {
+    const first = render(<BrowserExtensionSettings />);
+    await connect();
+    first.unmount();
+
+    service.getConnections.mockResolvedValue([CONNECTION]);
+    render(<BrowserExtensionSettings />);
+
+    expect(await screen.findByText('On')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Connection code')).not.toBeInTheDocument();
+  });
+
+  it('BEXT-UI-013: hides the code', async () => {
+    render(<BrowserExtensionSettings />);
+    await connect();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide code' }));
+
+    expect(screen.queryByLabelText('Connection code')).not.toBeInTheDocument();
+  });
+
+  it('BEXT-UI-014: says when loading fails, and shows no on/off status', async () => {
+    service.getConnections.mockRejectedValue(new Error('offline'));
+    render(<BrowserExtensionSettings />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load your connected browsers."
+    );
+    expect(screen.queryByText('Off')).not.toBeInTheDocument();
+  });
+
+  it('BEXT-UI-014: says when disconnecting fails', async () => {
+    service.getConnections.mockResolvedValue([CONNECTION]);
+    service.deleteConnection.mockRejectedValue(new Error('offline'));
+    render(<BrowserExtensionSettings />);
+
+    await disconnect(CONNECTION.name);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't disconnect that browser."
+    );
+  });
+
+  it('BEXT-UI-014: says when copying fails', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    render(<BrowserExtensionSettings />);
+    await connect();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't copy the code.");
+  });
+
+  it('BEXT-UI-015: keeps the new code when another browser is disconnected', async () => {
+    const other = { ...CONNECTION, id: 2, name: 'Edge on Mac' };
+    service.getConnections.mockResolvedValue([CONNECTION, other]);
+    render(<BrowserExtensionSettings />);
+    await connect();
+
+    await disconnect(other.name);
+    await waitFor(() => expect(service.deleteConnection).toHaveBeenCalledWith(2));
+    await waitFor(() => expect(service.getConnections).toHaveBeenCalledTimes(3));
+
+    expect(screen.getByLabelText('Connection code')).toBeInTheDocument();
+  });
+
+  it('BEXT-UI-016: explains the setup and what the code can do', async () => {
+    render(<BrowserExtensionSettings />);
+    await connect();
+
+    expect(
+      screen.getByText('Open the extension’s options, paste the code, choose Connect, then Allow.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/your username and your trips’ names, dates and status, and save links/)
+    ).toBeInTheDocument();
+    expect(screen.getByText('How to set it up')).toHaveClass('min-h-[44px]');
+  });
+
+  it('BEXT-UI-017: leaves a VITE_API_URL sub-path out of the code', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://host.example/travel/api');
+    render(<BrowserExtensionSettings />);
+
+    expect((await connect()).value).toBe(`https://host.example#${TOKEN}`);
   });
 });
