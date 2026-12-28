@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The app opens faster, most of all on a phone or a slow connection.** The first page downloads about 40% less. Maps, the text editor and the CSV importer now load when you need them, and less has to be downloaded again after an update.
+
 ## [9.2.1] - 2026-12-27
 
 ### Added

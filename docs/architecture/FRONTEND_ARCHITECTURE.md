@@ -635,6 +635,14 @@ for protected pages — each protected route is individually wrapped in a
 `<ProtectedRoute>` component, and every page is also wrapped in an
 `<ErrorBoundary>`.
 
+Anything `App.tsx` renders outside a route (navbar, bottom bar, capture sheet, Add anything)
+is in the bundle every page loads, sign-in included, along with everything it imports
+statically. Load a heavy dialog opened from there with `React.lazy`, wrap it in
+`components/shared/LazyDialog` and start the import when its surface opens; `CaptureSheet`
+is the example. Vendor chunks are defined in `vite.config.ts`. To check the effect of a
+change, run `npm run build` and look at the scripts `dist/index.html` references, or use
+`npm run analyze`.
+
 **Route Structure**:
 ```tsx
 <Routes>
@@ -1498,7 +1506,7 @@ function FormField() {
 **DO**:
 - Use React.memo for expensive components
 - Debounce search inputs
-- Lazy load routes with React.lazy()
+- Lazy load routes with React.lazy(), and heavy dialogs with React.lazy() inside `LazyDialog`
 - Use callback refs for DOM manipulation
 
 **DON'T**:

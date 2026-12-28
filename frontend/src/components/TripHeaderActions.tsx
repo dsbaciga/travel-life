@@ -1,5 +1,5 @@
 import Icon from './ui/Icon';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -7,9 +7,12 @@ import tripService from '../services/trip.service';
 import { EllipsisVerticalIcon } from './icons';
 import { useAddAnythingStore } from '../store/addAnythingStore';
 import { useTripEditAccess } from '../hooks/useTripEditAccess';
-import BulkImportModal from './BulkImportModal';
+import LazyDialog from './shared/LazyDialog';
 import OfflineDownloadButton from './pwa/OfflineDownloadButton';
 import OfflineDownloadModal from './pwa/OfflineDownloadModal';
+
+const importCsvWizard = () => import('./BulkImportModal');
+const BulkImportModal = lazy(importCsvWizard);
 
 interface TripHeaderActionsProps {
   tripId: number;
@@ -80,6 +83,9 @@ export default function TripHeaderActions({
   useEffect(() => {
     if (!isMenuOpen) return;
 
+    // Fetch the CSV wizard while the menu is open. A failure is reported when it is chosen.
+    importCsvWizard().catch(() => {});
+
     const handlePointerDown = (event: MouseEvent | TouchEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsMenuOpen(false);
@@ -113,7 +119,9 @@ export default function TripHeaderActions({
           closes, and choosing an item closes it. A dialog owned by something inside the menu was
           unmounted by the same tap that opened it. */}
       {isCsvImportOpen && (
-        <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
+        <LazyDialog onError={() => setIsCsvImportOpen(false)}>
+          <BulkImportModal isOpen={isCsvImportOpen} onClose={() => setIsCsvImportOpen(false)} tripId={tripId} />
+        </LazyDialog>
       )}
 
       {/* Same reason: owned here, outside the menu, so choosing "Offline copy" keeps the modal open. */}
