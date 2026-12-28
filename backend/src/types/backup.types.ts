@@ -732,6 +732,7 @@ export const BackupDataSchema = z.object({
     })).optional(),
     dietaryPreferences: z.array(z.string()).optional(),
     useCustomMapStyle: z.boolean().optional(),
+    showBudget: z.boolean().optional(),
     mapProvider: z.enum(['openstreetmap', 'google']).optional(),
     googleMapType: z.enum(['roadmap', 'satellite', 'terrain', 'hybrid']).optional(),
     geocodingProvider: z.enum(['nominatim', 'google']).optional(),

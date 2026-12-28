@@ -116,6 +116,7 @@ export class AuthService {
         geocodingProvider: 'nominatim',
         routingProvider: 'openrouteservice',
         baseCurrency: null,
+        showBudget: true,
       },
       accessToken,
       refreshToken,
@@ -334,6 +335,7 @@ export class AuthService {
       geocodingProvider: prefs.geocodingProvider,
       routingProvider: prefs.routingProvider,
       baseCurrency: prefs.baseCurrency,
+      showBudget: prefs.showBudget,
       createdAt: user.createdAt,
     };
   }

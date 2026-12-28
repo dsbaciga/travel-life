@@ -5,7 +5,9 @@ import userService from "../../services/user.service";
 import { useUpdateUser } from "../../store/authStore";
 import { useTheme, useToggleTheme } from "../../store/themeStore";
 import DietaryTagSelector from "../DietaryTagSelector";
+import { useShowBudget } from "../../hooks/useShowBudget";
 import UnitsSetting from "./UnitsSetting";
+import BudgetVisibilitySetting from "./BudgetVisibilitySetting";
 import LoadingSpinner from "../LoadingSpinner";
 import ErrorBoundary from "../ErrorBoundary";
 import { CONVERTIBLE_CURRENCIES } from "../../constants/currencies";
@@ -38,6 +40,7 @@ export default function AccountSettingsSection({
   onCustomMapStyleChange,
 }: AccountSettingsSectionProps) {
   const updateUser = useUpdateUser();
+  const showCosts = useShowBudget();
   const theme = useTheme();
   const toggleTheme = useToggleTheme();
 
@@ -246,29 +249,33 @@ export default function AccountSettingsSection({
 
       <UnitsSetting />
 
-      {/* Home Currency Setting */}
-      <SettingsPanel
-        split
-        title="Home currency"
-        description="Trip budgets and expenses recorded in other currencies are converted to this currency, using the exchange rate from the day each amount was spent. New costs start in it too, unless the trip has its own currency (set that when you edit the trip). Leave it unset to report each trip in its own currency."
-      >
-        <label htmlFor={baseCurrencySelectId} className="sr-only">
-          Home currency
-        </label>
-        <select
-          id={baseCurrencySelectId}
-          value={baseCurrency.value}
-          onChange={(e) => baseCurrency.change(() => e.target.value)}
-          className="input w-full max-w-md"
+      <BudgetVisibilitySetting />
+
+      {/* Home Currency Setting: only used by costs */}
+      {showCosts && (
+        <SettingsPanel
+          split
+          title="Home currency"
+          description="Trip budgets and expenses recorded in other currencies are converted to this currency, using the exchange rate from the day each amount was spent. New costs start in it too, unless the trip has its own currency (set that when you edit the trip). Leave it unset to report each trip in its own currency."
         >
-          <option value="">No home currency (use each trip&apos;s)</option>
-          {CONVERTIBLE_CURRENCIES.map((currency) => (
-            <option key={currency.code} value={currency.code}>
-              {currency.code} — {currency.label}
-            </option>
-          ))}
-        </select>
-      </SettingsPanel>
+          <label htmlFor={baseCurrencySelectId} className="sr-only">
+            Home currency
+          </label>
+          <select
+            id={baseCurrencySelectId}
+            value={baseCurrency.value}
+            onChange={(e) => baseCurrency.change(() => e.target.value)}
+            className="input w-full max-w-md"
+          >
+            <option value="">No home currency (use each trip&apos;s)</option>
+            {CONVERTIBLE_CURRENCIES.map((currency) => (
+              <option key={currency.code} value={currency.code}>
+                {currency.code} — {currency.label}
+              </option>
+            ))}
+          </select>
+        </SettingsPanel>
+      )}
 
       {/* Dietary Preferences */}
       <SettingsPanel

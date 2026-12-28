@@ -29,6 +29,7 @@ import { safeHref } from '../../utils/safeUrl';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import formatCurrency from '../../utils/formatCurrency';
 import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
@@ -429,7 +430,10 @@ function InspectorBody({
     if (isEditing) captureInitialValues({ form: seed, clearDay: false, deadlines: false, extras: false });
   }, [isEditing, seed, captureInitialValues]);
 
-  const fields = getFieldSupport(block);
+  const showCosts = useShowBudget();
+  // A hidden cost keeps its loaded value in the form, so saving never changes it.
+  const support = getFieldSupport(block);
+  const fields = { ...support, cost: support.cost && showCosts };
   // The viewer's dietary preferences lift matching badges first, as the activity list does.
   const { data: viewer } = useQuery({
     queryKey: ['user', 'me'],
@@ -1240,13 +1244,15 @@ function InspectorBody({
                 </dd>
               </div>
             )}
-            <div>
-              <dt className="text-slate dark:text-dusk-400">Cost</dt>
-              <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
-                {displayCost != null ? formatCurrency(displayCost, displayCurrency) : 'Not set'}
-                {expense && <ExpenseConvertedAmount expense={expense} displayCurrency={defaultCurrency} />}
-              </dd>
-            </div>
+            {showCosts && (
+              <div>
+                <dt className="text-slate dark:text-dusk-400">Cost</dt>
+                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
+                  {displayCost != null ? formatCurrency(displayCost, displayCurrency) : 'Not set'}
+                  {expense && <ExpenseConvertedAmount expense={expense} displayCurrency={defaultCurrency} />}
+                </dd>
+              </div>
+            )}
             {block.entityType === 'food' && block.rating != null && (
               <div>
                 <dt className="text-slate dark:text-dusk-400">Rating</dt>

@@ -21,6 +21,7 @@ export interface User {
   tripTypes: TripTypeCategory[];
   dietaryPreferences: string[];
   useCustomMapStyle: boolean;
+  showBudget?: boolean;
   /** Home currency (ISO 4217) mixed-currency budget totals are reported in. */
   baseCurrency?: string | null;
   measurementSystem?: 'imperial' | 'metric' | null;
@@ -34,6 +35,7 @@ export interface UpdateUserSettingsInput {
   timezone?: string;
   dietaryPreferences?: string[];
   useCustomMapStyle?: boolean;
+  showBudget?: boolean;
   /** Null clears the home currency, reverting to the per-trip fallback. */
   baseCurrency?: string | null;
   /** Null clears the choice, reverting to the app default. */

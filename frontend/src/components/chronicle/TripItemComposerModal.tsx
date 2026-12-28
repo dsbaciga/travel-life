@@ -32,6 +32,7 @@ import { useAuthStore } from '../../store/authStore';
 import { convertDateTimeLocalToISO, dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
 import { formatClockLabel, parseQuickTime } from '../../utils/quickAddParse';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { isTimedMealPlan } from '../../utils/quickCaptureParser';
 import { formatMinutes, suggestEnd } from '../../utils/suggestedDuration';
 import { chainedStayDefaults, chainedTransportDefaults, dayOfLocal } from '../../utils/itemChaining';
@@ -193,10 +194,10 @@ export default function TripItemComposerModal({
   tripTimezone,
   dayKey,
   dayLabel,
-  initialType = 'activity',
+  initialType: requestedType = 'activity',
   initialTitle = '',
   initialNotes = '',
-  initialCost,
+  initialCost: requestedCost,
   initialCurrency,
   initialTime,
   initialTransportType,
@@ -204,6 +205,10 @@ export default function TripItemComposerModal({
   defaultCurrency,
   onDirtyChange,
 }: TripItemComposerModalProps) {
+  // A user who hides costs is never offered an expense or a cost, however the composer was opened.
+  const showCosts = useShowBudget();
+  const initialType = requestedType === 'expense' && !showCosts ? 'activity' : requestedType;
+  const initialCost = showCosts ? requestedCost : undefined;
   const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
   const baseCurrency = useAuthStore((state) => state.user?.baseCurrency);
@@ -1126,7 +1131,7 @@ export default function TripItemComposerModal({
             aria-label="Item type"
             className="grid grid-cols-4 sm:grid-cols-7 gap-1.5"
           >
-            {ITEM_TYPES.map((t) => {
+            {ITEM_TYPES.filter((t) => showCosts || t.id !== 'expense').map((t) => {
               const active = t.id === itemType;
               return (
                 <button
@@ -1621,7 +1626,7 @@ export default function TripItemComposerModal({
               </div>
             )}
 
-            {itemType !== 'journal' && itemType !== 'food' && (
+            {showCosts && itemType !== 'journal' && itemType !== 'food' && (
               <>
                 <div>
                   <label htmlFor="composer-cost" className={labelClass}>

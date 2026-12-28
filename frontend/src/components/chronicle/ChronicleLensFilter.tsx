@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Icon from '../ui/Icon';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import type { ChronicleBlock, ChronicleLens } from '../../utils/dayChronicle';
 
 interface ChronicleLensFilterProps {
@@ -37,6 +38,8 @@ export default function ChronicleLensFilter({
   activeLens,
   onChange,
 }: ChronicleLensFilterProps) {
+  const showCosts = useShowBudget();
+  const options = LENS_OPTIONS.filter((opt) => showCosts || opt.id !== 'money');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const activeOption = LENS_OPTIONS.find((opt) => opt.id === activeLens) ?? LENS_OPTIONS[0];
@@ -89,7 +92,7 @@ export default function ChronicleLensFilter({
             aria-label="Filter by kind"
             className="grid grid-cols-2 gap-2 rounded-2xl border border-gray-200 bg-cream p-2.5 dark:border-dusk-700 dark:bg-navy-900"
           >
-            {LENS_OPTIONS.map((opt) => {
+            {options.map((opt) => {
               const selected = opt.id === activeLens;
               const count = countForLens(blocks, opt.id);
               return (
@@ -115,7 +118,7 @@ export default function ChronicleLensFilter({
         aria-label="Filter by kind"
         className="hidden md:flex flex-wrap gap-1.5"
       >
-        {LENS_OPTIONS.map((opt) => {
+        {options.map((opt) => {
           const selected = opt.id === activeLens;
           const count = countForLens(blocks, opt.id);
           return (

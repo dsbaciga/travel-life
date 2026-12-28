@@ -5,6 +5,7 @@ import photoService from '../services/photo.service';
 import expenseService from '../services/expense.service';
 import checklistService from '../services/checklist.service';
 import collaborationService from '../services/collaboration.service';
+import { useShowBudget } from './useShowBudget';
 import { usePlaces } from './usePlaces';
 import {
   countUndismissedAlbumSuggestions,
@@ -20,6 +21,7 @@ import {
  * rather than showing it broken.
  */
 export function useWrapUpPlan(tripId: number, enabled: boolean) {
+  const showCosts = useShowBudget();
   const opts = { enabled, staleTime: 0, gcTime: 0, retry: false } as const;
 
   const photos = useQuery({
@@ -36,6 +38,7 @@ export function useWrapUpPlan(tripId: number, enabled: boolean) {
     queryKey: ['settle-up', tripId],
     queryFn: () => expenseService.getSettleUp(tripId),
     ...opts,
+    enabled: enabled && showCosts,
   });
   const permission = useQuery({
     queryKey: ['trip-permission', tripId],
@@ -76,11 +79,11 @@ export function useWrapUpPlan(tripId: number, enabled: boolean) {
           ? countUndismissedAlbumSuggestions(tripId, albums.data)
           : undefined,
         unratedPlaces: places.data?.filter((p) => p.rating == null).length,
-        openPayments: settle.data?.transfers.length,
+        openPayments: showCosts ? settle.data?.transfers.length : 0,
         hasChecklists: isOwner && checklists.data ? hasAutoCheckChecklists(checklists.data) : false,
       })
     );
-  }, [ready, steps, photos.data, albums.data, places.data, settle.data, checklists.data, isOwner, tripId]);
+  }, [ready, steps, photos.data, albums.data, places.data, settle.data, checklists.data, isOwner, showCosts, tripId]);
 
   return { steps, isLoading: steps === null, isOwner };
 }

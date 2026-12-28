@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
 import { rowTime } from '../../utils/chronicleRowTime';
 import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import formatCurrency from '../../utils/formatCurrency';
 import MarkdownRenderer from '../MarkdownRenderer';
 import Icon from '../ui/Icon';
@@ -188,7 +189,7 @@ export default function ChronicleBlockRow({
   const time = rowTime(block, tripTimezone, homeTimezone);
   const subtitle = chronicleSubtitle(block);
   const arrival = chronicleArrival(block, tripTimezone);
-  const hasCost = block.cost != null && block.cost > 0;
+  const hasCost = useShowBudget() && block.cost != null && block.cost > 0;
   const showPin = showNumber && (block.point !== null || block.endPoint !== null);
   const inlineId = `inline-details-${dayKey}-${block.key}`;
   // Where Details opens decides what the row announces: under the row (a phone) it is a disclosure

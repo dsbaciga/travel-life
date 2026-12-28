@@ -127,6 +127,7 @@ model UserPreferences {
   // a global list cannot say which user an address belongs to.
   linkIngestSenders        Json    @default("[]") @map("link_ingest_senders")
   useCustomMapStyle        Boolean @default(true) @map("use_custom_map_style")
+  showBudget               Boolean @default(true) @map("show_budget") // false hides the budget, expenses and all costs, for this user only
   // Google Maps provider toggles (each independently opt-in once googleMapsApiKey is saved).
   // CHECK constraints in migration 20261213010000_add_google_integrations.
   mapProvider              String  @default("openstreetmap") @map("map_provider") @db.VarChar(30) // 'openstreetmap' | 'google'
