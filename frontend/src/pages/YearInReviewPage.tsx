@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import LibraryBackLink from '../components/LibraryBackLink';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import memoriesService from '../services/memories.service';
 import type { YearInReview } from '../services/memories.service';
 import locationService from '../services/location.service';
@@ -58,9 +58,11 @@ export default function YearInReviewPage() {
   const year = selectedYear ?? currentYear;
   const [includePlanning, setIncludePlanning] = useState(false);
 
-  const { data: review, isLoading, isError } = useQuery<YearInReview>({
+  const { data: review, isLoading, isError, isPlaceholderData } = useQuery<YearInReview>({
     queryKey: ['memories', 'year-in-review', year, includePlanning],
     queryFn: () => memoriesService.getYearInReview(year, includePlanning),
+    // Keep the page up while another year loads.
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -68,13 +70,14 @@ export default function YearInReviewPage() {
   useEffect(() => {
     if (
       selectedYear === null &&
+      !isPlaceholderData &&
       review &&
       review.tripCount === 0 &&
       review.availableYears.length > 0
     ) {
       setSelectedYear(review.availableYears[0]);
     }
-  }, [review, selectedYear]);
+  }, [review, selectedYear, isPlaceholderData]);
 
   const yearOptions = useMemo(() => {
     const years = new Set<number>(review?.availableYears ?? []);
@@ -120,6 +123,9 @@ export default function YearInReviewPage() {
     () => (mapData?.transportation ?? []).filter((t) => tripIds.has(t.tripId)),
     [mapData, tripIds]
   );
+
+  // An empty year kept while another loads would claim the new year has no travel.
+  const showSpinner = isLoading || (isPlaceholderData && review?.tripCount === 0);
 
   const maxMonthlyDays = Math.max(1, ...(review?.monthlyTripDays ?? [0]));
 
@@ -169,7 +175,7 @@ export default function YearInReviewPage() {
           </div>
         </div>
 
-        {isLoading && <LoadingSpinner.FullPage message="Building your year in review…" />}
+        {showSpinner && <LoadingSpinner.FullPage message="Building your year in review…" />}
 
         {isError && (
           <EmptyState
@@ -179,7 +185,7 @@ export default function YearInReviewPage() {
           />
         )}
 
-        {review && !isLoading && review.tripCount === 0 && (
+        {review && !showSpinner && review.tripCount === 0 && (
           <EmptyState
             icon="luggage"
             message={`No travel recorded in ${year}`}
@@ -193,8 +199,11 @@ export default function YearInReviewPage() {
           />
         )}
 
-        {review && !isLoading && review.tripCount > 0 && (
-          <div className="space-y-8">
+        {review && !showSpinner && review.tripCount > 0 && (
+          <div
+            aria-busy={isPlaceholderData}
+            className={`space-y-8 transition-opacity ${isPlaceholderData ? 'opacity-60' : ''}`}
+          >
             {/* Hero stats */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 animate-fade-in">
               <StatCard

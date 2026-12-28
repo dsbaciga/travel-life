@@ -168,6 +168,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | An icon (any entity type, transport mode, weather, status) | `Icon` (`name` is a semantic `IconName`; Material Symbols outlined; registry in `iconRegistry.ts`) | `components/ui/Icon.tsx` |
 | Manager component CRUD state | `useManagerCRUD`, `useFormReset` | `hooks/` |
 | Stop double-submit | `useSubmitLock` | `hooks/` |
+| Load a component on demand and survive a failed chunk (one reload per chunk name; `{ reload: false }` where a reload would lose edits) | `lazyWithRetry` | `lib/lazyWithRetry.ts` |
 | Load something only when it is near the screen | `useNearViewport` (true at once without IntersectionObserver) | `hooks/` |
 | How a new person can get an account (password sign-up, SSO that creates accounts, or closed) | `useSignupAccess` | `hooks/` |
 | "Save & Add Another" | `useSaveAndAddAnother` | `hooks/` |

@@ -7,7 +7,7 @@
  * - Graceful degradation when offline
  */
 
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { isAxiosError } from 'axios';
 import { createIDBPersister } from './queryPersister';
@@ -30,6 +30,12 @@ export function isRateLimitError(error: unknown): boolean {
  * Create a QueryClient configured for offline-first PWA support
  */
 export function createQueryClient(): QueryClient {
+  // TanStack assumes it is online until the browser says otherwise, so an app opened offline
+  // would send (and fail) its mutations instead of pausing them.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    onlineManager.setOnline(false);
+  }
+
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -66,9 +72,9 @@ export function createQueryClient(): QueryClient {
         networkMode: 'offlineFirst',
       },
       mutations: {
-        // Mutations should also work offline-first
-        // They will be queued and executed when back online
-        networkMode: 'offlineFirst',
+        // Pause a mutation made offline before its first attempt, and run it on reconnect.
+        // Paused mutations live in memory only: closing or reloading the page drops them.
+        networkMode: 'online',
 
         // Never auto-retry mutations globally: non-idempotent POST/DELETE requests can
         // create duplicate records on flaky networks if the server succeeded before the

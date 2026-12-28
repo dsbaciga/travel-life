@@ -97,6 +97,7 @@ import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
 import EmptyState from '../EmptyState';
 import LoadingSpinner from '../LoadingSpinner';
 import ErrorBoundary from '../ErrorBoundary';
+import DayMap from './DayMap';
 import ChronicleDayList from './ChronicleDayList';
 import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
@@ -138,7 +139,6 @@ import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
 
-const AgendaMap = lazy(() => import('../agenda/AgendaMap'));
 const TripMap = lazy(() => import('../TripMap'));
 const RouteReplayPlayer = lazy(() => import('../map/RouteReplayPlayer'));
 const PhotosMapView = lazy(() => import('../PhotosMapView'));
@@ -2150,16 +2150,15 @@ export default function TripChronicleView({
       );
     }
     return (
-      <Suspense fallback={<LoadingSpinner label="Loading the day map…" className={heightClass} />}>
-        <AgendaMap
-          items={agendaItems}
-          activeKey={selectedBlock?.key ?? null}
-          onSelect={handleSelectBlock}
-          className="h-full"
-        >
-          {recordedRoute.layer}
-        </AgendaMap>
-      </Suspense>
+      <DayMap
+        heightClass={heightClass}
+        items={agendaItems}
+        activeKey={selectedBlock?.key ?? null}
+        onSelect={handleSelectBlock}
+        className="h-full"
+      >
+        {recordedRoute.layer}
+      </DayMap>
     );
   };
 

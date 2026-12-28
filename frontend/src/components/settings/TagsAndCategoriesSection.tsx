@@ -11,6 +11,7 @@ import Icon from "../ui/Icon";
 import SettingsPanel from "./SettingsPanel";
 import type { AutoSavedSetting } from "../../hooks/useAutoSavedSetting";
 import { getRandomTagColor } from "../../utils/tagColors";
+import { useInvalidateCurrentUser } from "../../hooks/useCurrentUser";
 
 /** The list with the entries at `from` and `from + 1` swapped. */
 function swapped<T>(list: T[], from: number): T[] {
@@ -43,6 +44,7 @@ export default function TagsAndCategoriesSection({
   confirm,
 }: TagsAndCategoriesSectionProps) {
   const queryClient = useQueryClient();
+  const invalidateCurrentUser = useInvalidateCurrentUser();
   const categories = categorySetting.value;
   const tripTypes = tripTypeSetting.value;
 
@@ -242,6 +244,7 @@ export default function TagsAndCategoriesSection({
         () => userService.deleteCategory(categoryName),
         (prev) => prev.filter((c) => c.name !== categoryName)
       );
+      invalidateCurrentUser();
       toast.success("Category deleted");
     } catch {
       toast.error("Couldn't delete category. Try again.");
@@ -279,6 +282,7 @@ export default function TagsAndCategoriesSection({
         () => userService.renameCategory(oldName, newName),
         (prev) => prev.map((c) => (c.name === oldName ? { ...c, name: newName } : c))
       );
+      invalidateCurrentUser();
       setEditingCategoryName(null);
       setEditingCategoryNewName("");
       toast.success("Category renamed");
@@ -336,6 +340,7 @@ export default function TagsAndCategoriesSection({
         () => userService.deleteTripType(typeName),
         (prev) => prev.filter((t) => t.name !== typeName)
       );
+      invalidateCurrentUser();
       toast.success("Trip type deleted");
     } catch {
       toast.error("Couldn't delete trip type. Try again.");
@@ -381,6 +386,7 @@ export default function TagsAndCategoriesSection({
         () => userService.renameTripType(oldName, newName),
         (prev) => prev.map((t) => (t.name === oldName ? { ...t, name: newName } : t))
       );
+      invalidateCurrentUser();
       setEditingTripTypeName(null);
       setEditingTripTypeNewName("");
       toast.success("Trip type renamed");
