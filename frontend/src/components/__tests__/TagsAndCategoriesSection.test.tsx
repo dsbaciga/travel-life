@@ -56,7 +56,7 @@ const button = (name: string, row: number) => screen.getAllByRole('button', { na
 
 describe('TagsAndCategoriesSection cached profile', () => {
   it('TCS-001: renaming a category invalidates it', async () => {
-    vi.mocked(userService.renameCategory).mockResolvedValue([]);
+    vi.mocked(userService.renameCategory).mockResolvedValue({ success: true, message: '', categories: [] });
     const invalidate = renderSection();
 
     await userEvent.click(button('Rename', 0));
@@ -68,7 +68,7 @@ describe('TagsAndCategoriesSection cached profile', () => {
   });
 
   it('TCS-002: deleting a trip type invalidates it', async () => {
-    vi.mocked(userService.deleteTripType).mockResolvedValue([]);
+    vi.mocked(userService.deleteTripType).mockResolvedValue({ success: true, message: '', tripTypes: [] });
     const invalidate = renderSection();
 
     await userEvent.click(button('Delete', 1));
