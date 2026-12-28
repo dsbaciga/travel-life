@@ -2,10 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react
 import AppToaster from './components/AppToaster';
 import React, { useEffect, useState, Suspense } from 'react';
 import LoadingSpinner from './components/LoadingSpinner';
-import PdfImportWatcher from './components/PdfImportWatcher';
-import AddAnythingSheet from './components/AddAnythingSheet';
-import GlobalDropTarget from './components/GlobalDropTarget';
-import KeyboardShortcutsHelp from './components/KeyboardShortcutsHelp';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
 import LegacyInboxRedirect from './components/LegacyInboxRedirect';
@@ -79,6 +75,12 @@ function lazyWithRetry<T extends React.ComponentType<Record<string, unknown>>>(
       })
   );
 }
+
+// Lazy-loaded authenticated global chrome (kept out of the entry chunk for public/login routes)
+const PdfImportWatcher = lazyWithRetry(() => import('./components/PdfImportWatcher'));
+const AddAnythingSheet = lazyWithRetry(() => import('./components/AddAnythingSheet'));
+const GlobalDropTarget = lazyWithRetry(() => import('./components/GlobalDropTarget'));
+const KeyboardShortcutsHelp = lazyWithRetry(() => import('./components/KeyboardShortcutsHelp'));
 
 // Lazy-loaded page components for route-level code splitting
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
@@ -319,10 +321,14 @@ function App() {
             containerClassName="z-[100]"
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
-          <PdfImportWatcher />
-          <AddAnythingSheet />
-          <GlobalDropTarget />
-          <KeyboardShortcutsHelp />
+          {isAuthenticated && (
+            <Suspense fallback={null}>
+              <PdfImportWatcher />
+              <AddAnythingSheet />
+              <GlobalDropTarget />
+              <KeyboardShortcutsHelp />
+            </Suspense>
+          )}
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">
             Skip to main content
