@@ -153,10 +153,12 @@ export default function ChecklistSelectorModal({
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredChecklists.map((checklist) => (
+          {filteredChecklists.map((checklist) => {
+            const checkboxId = `checklist-selector-${checklist.type}`;
+            return (
             <label
               key={checklist.type}
-              aria-label={checklist.name}
+              htmlFor={checkboxId}
               className={`focus-ring block min-h-[44px] cursor-pointer rounded-xl border p-3 transition-colors ${
                 selectedTypes.has(checklist.type)
                   ? 'border-primary-500/50 bg-primary-50 dark:border-gold/40 dark:bg-gold/15'
@@ -165,6 +167,7 @@ export default function ChecklistSelectorModal({
             >
               <div className="flex items-start gap-3">
                 <input
+                  id={checkboxId}
                   type="checkbox"
                   checked={selectedTypes.has(checklist.type)}
                   onChange={() => handleToggle(checklist.type)}
@@ -183,7 +186,8 @@ export default function ChecklistSelectorModal({
                 </div>
               </div>
             </label>
-          ))}
+            );
+          })}
         </div>
       )}
     </Modal>

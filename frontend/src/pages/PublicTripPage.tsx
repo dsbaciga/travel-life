@@ -533,7 +533,7 @@ function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequenc
           <button
             type="button"
             onClick={close}
-            className="absolute top-4 right-4 z-10 p-2 text-white/80 hover:text-white leading-none"
+            className="absolute top-4 right-4 z-20 p-2 text-white/80 hover:text-white leading-none"
             aria-label="Close"
           >
             <Icon name="close" size={24} />
@@ -543,7 +543,7 @@ function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequenc
               <button
                 type="button"
                 onClick={() => step(-1)}
-                className="absolute left-2 sm:left-6 z-10 p-3 text-white/80 hover:text-white leading-none"
+                className="absolute left-2 sm:left-6 z-20 p-3 text-white/80 hover:text-white leading-none"
                 aria-label="Previous photo"
               >
                 <Icon name="chevronLeft" size={32} />
@@ -551,7 +551,7 @@ function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequenc
               <button
                 type="button"
                 onClick={() => step(1)}
-                className="absolute right-2 sm:right-6 z-10 p-3 text-white/80 hover:text-white leading-none"
+                className="absolute right-2 sm:right-6 z-20 p-3 text-white/80 hover:text-white leading-none"
                 aria-label="Next photo"
               >
                 <Icon name="chevronRight" size={32} />

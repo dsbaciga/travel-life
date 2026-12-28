@@ -537,3 +537,43 @@ html.offline-banner-top main {
            dark:border-gold/40 dark:bg-gold/15 dark:text-gold dark:hover:border-gold/40 dark:hover:text-gold;
   }
 }
+
+/* Safe area padding for notched devices */
+.safe-area-inset-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Tag colors using CSS variables */
+.tag-colored {
+  background-color: var(--tag-bg-color, #3B82F6);
+  color: var(--tag-text-color, #FFFFFF);
+}
+
+.photo-marker-icon > div {
+  transition: transform 0.2s ease;
+}
+
+.photo-marker-icon:hover > div {
+  transform: scale(1.1);
+}
+
+/* Progress bar width using CSS variable */
+.progress-bar {
+  width: var(--progress-width, 0%);
+}
+
+/* Pull to refresh container using CSS variables */
+.pull-refresh-container {
+  height: var(--pull-height, 0px);
+  opacity: var(--pull-opacity, 0);
+}
+
+/* Pull to refresh arrow rotation using CSS variable */
+.pull-refresh-arrow {
+  transform: rotate(var(--arrow-rotation, 0deg));
+}
+
+/* Progressive image aspect ratio using CSS variable */
+.progressive-image-container {
+  aspect-ratio: var(--aspect-ratio);
+}

@@ -20,7 +20,7 @@
 
 /* Entrance animation: scale-in on desktop, slide-up from the bottom on phones
    (matches the bottom-sheet layout). Disabled under prefers-reduced-motion by
-   the global rule at the bottom of this file. */
+   the global rule in index.css. */
 @keyframes modal-zoom-in {
   from {
     opacity: 0;
@@ -51,55 +51,4 @@
   .modal-panel-animate {
     animation: modal-slide-up 0.25s ease-out;
   }
-}
-
-/* Safe area padding for notched devices */
-.safe-area-inset-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-/* Dynamic height utility using CSS variable */
-.map-container-dynamic {
-  height: var(--map-height, 300px);
-}
-
-/* Tag colors using CSS variables */
-.tag-colored {
-  background-color: var(--tag-bg-color, #3B82F6);
-  color: var(--tag-text-color, #FFFFFF);
-}
-
-/* Photo marker icon for maps */
-.photo-marker-icon {
-  background: transparent !important;
-  border: none !important;
-}
-
-.photo-marker-icon > div {
-  transition: transform 0.2s ease;
-}
-
-.photo-marker-icon:hover > div {
-  transform: scale(1.1);
-}
-
-/* Progress bar width using CSS variable */
-.progress-bar {
-  width: var(--progress-width, 0%);
-}
-
-/* Pull to refresh container using CSS variables */
-.pull-refresh-container {
-  height: var(--pull-height, 0px);
-  opacity: var(--pull-opacity, 0);
-}
-
-/* Pull to refresh arrow rotation using CSS variable */
-.pull-refresh-arrow {
-  transform: rotate(var(--arrow-rotation, 0deg));
-}
-
-/* Progressive image aspect ratio using CSS variable */
-.progressive-image-container {
-  aspect-ratio: var(--aspect-ratio);
 }

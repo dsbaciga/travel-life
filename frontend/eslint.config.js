@@ -25,7 +25,7 @@ export default defineConfig([
       // Intentional focus on inline-rename and modal inputs is standard UX here.
       'jsx-a11y/no-autofocus': 'off',
       // Valid HTML allows associating a <label> via htmlFor OR by nesting the control.
-      'jsx-a11y/label-has-associated-control': ['error', { assert: 'either', depth: 3 }],
+      'jsx-a11y/label-has-associated-control': ['error', { assert: 'either', depth: 5 }],
       // Safari VoiceOver strips implicit list semantics when Tailwind's list-none is used,
       // so explicit role="list" on <ul>/<ol> is intentional.
       'jsx-a11y/no-redundant-roles': ['error', { ul: ['list'], ol: ['list'] }],
