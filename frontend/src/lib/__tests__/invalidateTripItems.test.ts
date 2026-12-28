@@ -14,7 +14,8 @@ describe('invalidateTripItems', () => {
       ['customItems', 7],
       ['budget-summary', 7],
       ['deadlines', 'trip', 7],
-      ['trip-validation', 7],
+      ['tripValidation', 7],
+      ['trip-validation-status', 7],
     ];
     for (const key of keys) qc.setQueryData(key, []);
     qc.setQueryData(['activities', 8], []);

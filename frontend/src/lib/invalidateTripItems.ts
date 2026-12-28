@@ -1,24 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-
-/**
- * Query keys (all scoped by trip id) that read trip items: the trip itself,
- * the per-type lists the Chronicle and the managers share, and the things
- * derived from them (budget summary, validation, link summary, locations).
- */
-const TRIP_ITEM_QUERY_KEYS = [
-  'trip',
-  'activities',
-  'transportation',
-  'lodging',
-  'journal',
-  'customItems',
-  'locations',
-  'openingChecks',
-  'locationLinks',
-  'tripLinkSummary',
-  'budget-summary',
-  'expenses',
-] as const;
+import { queryKeys } from './queryKeys';
 
 /**
  * Refresh everything that shows a trip's items after one was added, edited,
@@ -27,14 +8,26 @@ const TRIP_ITEM_QUERY_KEYS = [
  * stale items.
  */
 export function invalidateTripItems(queryClient: QueryClient, tripId: number): Promise<void[]> {
-  return Promise.all([
-    ...TRIP_ITEM_QUERY_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key, tripId] })),
-    queryClient.invalidateQueries({ queryKey: ['deadlines', 'trip', tripId] }),
-    // The attention card reads 'tripValidation'; 'trip-validation' is the older spelling.
-    queryClient.invalidateQueries({ queryKey: ['tripValidation', tripId] }),
-    queryClient.invalidateQueries({ queryKey: ['trip-validation', tripId] }),
-    queryClient.invalidateQueries({ queryKey: ['food-log', 'trip', tripId] }),
-  ]);
+  const keys = [
+    queryKeys.trips.detail(tripId),
+    queryKeys.tripItems.activities(tripId),
+    queryKeys.tripItems.transportation(tripId),
+    queryKeys.tripItems.lodging(tripId),
+    queryKeys.tripItems.journal(tripId),
+    queryKeys.tripItems.customItems(tripId),
+    queryKeys.tripItems.locations(tripId),
+    queryKeys.tripItems.openingChecks(tripId),
+    queryKeys.tripItems.locationLinks(tripId),
+    queryKeys.tripItems.linkSummary(tripId),
+    queryKeys.tripItems.budgetSummary(tripId),
+    queryKeys.tripItems.expenses(tripId),
+    queryKeys.tripItems.deadlines(tripId),
+    queryKeys.tripItems.validation(tripId),
+    queryKeys.tripItems.validationStatus(tripId),
+    queryKeys.tripItems.foodLog(tripId),
+  ];
+
+  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 export default invalidateTripItems;

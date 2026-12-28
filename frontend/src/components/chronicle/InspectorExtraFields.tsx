@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import TimezoneSelect from '../TimezoneSelect';
 import customItemService from '../../services/customItem.service';
-import userService from '../../services/user.service';
+import { useCurrentUser } from '../../hooks/useCurrentUser';
 import activityService from '../../services/activity.service';
 import LoyaltyProgramField from '../LoyaltyProgramField';
 import DietaryTagSelector from '../DietaryTagSelector';
@@ -420,10 +420,7 @@ export function ActivityCategoryField({
   onChange: (value: string) => void;
   compact?: boolean;
 }) {
-  const { data: user } = useQuery({
-    queryKey: ['user', 'me'],
-    queryFn: () => userService.getMe(),
-  });
+  const { data: user } = useCurrentUser();
   const categories = user?.activityCategories ?? [];
   const known = categories.some((category) => category.name === value);
   return (

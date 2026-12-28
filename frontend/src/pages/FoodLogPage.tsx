@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LIBRARY_BACK_LINK } from "../components/LibraryBackLink";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import foodLogService from "../services/foodLog.service";
 import { FOOD_RATINGS } from "../types/foodLog";
 import { ratingStars } from "../utils/foodLog";
@@ -36,6 +36,7 @@ export default function FoodLogPage() {
         minRating: minRating || undefined,
         orderAgain: orderAgainOnly ? true : undefined,
       }),
+    placeholderData: keepPreviousData,
   });
 
   return (

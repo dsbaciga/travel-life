@@ -5,6 +5,7 @@ import type { Location } from '../types/location';
 import type { EntityType } from '../types/entityLink';
 import locationService from '../services/location.service';
 import entityLinkService from '../services/entityLink.service';
+import { queryKeys } from '../lib/queryKeys';
 
 // Location source types for visual differentiation
 export type LocationSource = 'exif' | 'linked_location' | 'album_location';
@@ -215,7 +216,7 @@ export function usePhotoLocations(
     isLoading: locationsLoading,
     isError: locationsError,
   } = useQuery({
-    queryKey: ['locations', tripId],
+    queryKey: queryKeys.tripItems.locations(tripId),
     queryFn: () => locationService.getLocationsByTrip(tripId),
     enabled: enabled && tripId > 0,
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -227,7 +228,7 @@ export function usePhotoLocations(
     isLoading: linksLoading,
     isError: linksError,
   } = useQuery({
-    queryKey: ['entity-links', tripId, 'LOCATION'],
+    queryKey: queryKeys.entityLinks.byTargetType(tripId, 'LOCATION'),
     queryFn: () => entityLinkService.getLinksByTargetType(tripId, 'LOCATION'),
     enabled: enabled && tripId > 0,
     staleTime: 5 * 60 * 1000, // 5 minutes
