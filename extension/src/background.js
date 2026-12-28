@@ -34,6 +34,16 @@ async function showBadge(result) {
   badgeTimer = setTimeout(clearBadge, BADGE_MS);
 }
 
+/**
+ * A save made without the popup. The trip list is brought up to date afterwards, as only
+ * the popup does that otherwise, and a trip archived since would keep taking links.
+ * @param {import('./lib/controller.js').SaveRequest} request
+ */
+async function quickSave(request) {
+  await showBadge(await controller.save(request));
+  await controller.refresh();
+}
+
 async function updateMenus() {
   const { destination = INBOX, trips = [] } = await chromeStore.read();
   await Promise.all(
@@ -64,7 +74,10 @@ async function createMenus() {
 }
 
 chrome.runtime.onInstalled.addListener(() => void createMenus());
-chrome.runtime.onStartup.addListener(() => void createMenus());
+chrome.runtime.onStartup.addListener(() => {
+  void createMenus();
+  void controller.refresh();
+});
 
 chrome.storage.local.onChanged.addListener((changes) => {
   if (changes.destination || changes.trips || changes.connection) void updateMenus();
@@ -76,12 +89,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     info.menuItemId === MENU_LINK
       ? { url: info.linkUrl ?? '' }
       : { url: info.pageUrl ?? tab?.url ?? '', title: tab?.title };
-  void controller.save(request).then(showBadge);
+  void quickSave(request);
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== 'save-page') return;
-  void controller.save({ url: tab?.url ?? '', title: tab?.title }).then(showBadge);
+  void quickSave({ url: tab?.url ?? '', title: tab?.title });
 });
 
 /** @param {any} message */
