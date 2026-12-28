@@ -16,8 +16,8 @@ To update, replace the folder's contents and click the reload arrow on `chrome:/
 
 ## Connect
 
-1. In Travel Life, go to **Settings > Integrations > Browser extension** and copy the
-   connection code. It looks like `https://travel.example.com#tlx_…`.
+1. In Travel Life, go to **Settings > Integrations > Browser extension**, choose
+   **Connect a browser** and copy the connection code. It looks like `https://travel.example.com#tlx_…`.
 2. Open the extension's options (the **Options** link in its popup), paste the code and click
    **Connect**.
 3. Chrome asks to let the extension reach your server. Choose **Allow**.
@@ -38,8 +38,8 @@ every way of saving uses it until you change it. The right-click menu names it.
 
 If you save without the popup, the toolbar button shows a tick when the server has the link,
 or **!** when it doesn't. A link that couldn't be saved waits in the popup under
-**Not saved yet**, with **Try again** and **Dismiss**. If the remembered trip is deleted or no
-longer shared with you, the extension asks you to choose again instead of picking for you.
+**Not saved yet**, with **Try again** and **Dismiss**. If the remembered trip is deleted, archived
+or no longer shared with you, the extension asks you to choose again instead of picking for you.
 
 Only web pages (`http` and `https`) can be saved. Browser pages, local files and the Chrome
 Web Store can't.

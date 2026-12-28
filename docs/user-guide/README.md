@@ -551,8 +551,8 @@ the Inbox or to a trip.
 
 1. Load it in Chrome from the `extension` folder (see
    [its README](../../extension/README.md#install))
-2. In Travel Life, go to **Settings > Integrations > Browser extension** and copy the
-   connection code
+2. In Travel Life, go to **Settings > Integrations > Browser extension**, choose
+   **Connect a browser** and copy the connection code
 3. Paste it into the extension's options and click **Connect**
 
 Then click the toolbar button and **Save**, press **Alt+Shift+S**, or right-click a page or
