@@ -439,7 +439,7 @@ describe('Details panel: meal photos', () => {
     const user = await edit(mealBlock());
     const file = picture('plate.jpg');
     await user.upload(screen.getByTestId(/photo-input/), file);
-    expect(screen.getByAltText('New photo plate.jpg')).toBeInTheDocument();
+    expect(screen.getByAltText('Staged upload plate.jpg')).toBeInTheDocument();
     await save(user);
     await waitFor(() => expect(mocks.attachPhotos).toHaveBeenCalledWith(10, 6, [99]));
     expect(mocks.uploadPhoto).toHaveBeenCalledWith(file, { tripId: 10 });
