@@ -220,7 +220,8 @@ export default function TripsPage() {
     mutationFn: tripService.deleteTrip,
     onMutate: async (deletedTripId: number) => {
       await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const previousTripsData = queryClient.getQueryData<TripListResponse>(['trips', queryParams]);
+      const tripsKey = ['trips', queryParams] as const;
+      const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
       queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
@@ -231,11 +232,11 @@ export default function TripsPage() {
         };
       });
 
-      return { previousTripsData };
+      return { tripsKey, previousTripsData };
     },
     onError: (_err, _variables, context) => {
       if (context?.previousTripsData) {
-        queryClient.setQueryData(['trips', queryParams], context.previousTripsData);
+        queryClient.setQueryData(context.tripsKey, context.previousTripsData);
       }
       toast.error("Couldn't delete trip. Try again.");
     },
@@ -256,7 +257,8 @@ export default function TripsPage() {
     },
     onMutate: async ({ tripId, status }) => {
       await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const previousTripsData = queryClient.getQueryData<TripListResponse>(['trips', queryParams]);
+      const tripsKey = ['trips', queryParams] as const;
+      const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
       queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
@@ -268,11 +270,11 @@ export default function TripsPage() {
         };
       });
 
-      return { previousTripsData };
+      return { tripsKey, previousTripsData };
     },
     onError: (_err, _variables, context) => {
       if (context?.previousTripsData) {
-        queryClient.setQueryData(['trips', queryParams], context.previousTripsData);
+        queryClient.setQueryData(context.tripsKey, context.previousTripsData);
       }
       toast.error("Couldn't update trip status. Try again.");
     },

@@ -17,6 +17,9 @@ const LinkIngestSettings = lazy(() => import("../LinkIngestSettings"));
 const SmtpSettings = lazy(() => import("../SmtpSettings"));
 const CalendarFeedSettings = lazy(() => import("../CalendarFeedSettings"));
 const MobilePairingSettings = lazy(() => import("../MobilePairingSettings"));
+const BrowserExtensionSettings = lazy(
+  () => import("../BrowserExtensionSettings")
+);
 const PushNotificationSettings = lazy(
   () => import("../PushNotificationSettings")
 );
@@ -67,6 +70,9 @@ export default function IntegrationsSection() {
 
           {/* Mobile companion app pairing (QR code) */}
           <MobilePairingSettings />
+
+          {/* Save-a-link browser extension */}
+          <BrowserExtensionSettings />
 
           {/* Push Notification Settings */}
           <PushNotificationSettings />

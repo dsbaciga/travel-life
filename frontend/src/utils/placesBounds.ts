@@ -20,6 +20,26 @@ export function validCoordinates(locations: CoordinateLike[]): [number, number][
   return points;
 }
 
+/** The places a map may show: every one not marked "exclude from map". */
+export function withoutExcludedPlaces<T extends { excludeFromMap?: boolean }>(locations: T[]): T[] {
+  return locations.filter((location) => !location.excludeFromMap);
+}
+
+/** The legs whose two ends are both among the places shown, so no line runs to a spot without a pin. */
+export function legsBetweenPlaces<T extends { fromLocationId: number | null; toLocationId: number | null }>(
+  legs: T[],
+  shown: { id: number }[]
+): T[] {
+  const ids = new Set(shown.map((location) => location.id));
+  return legs.filter(
+    (leg) =>
+      leg.fromLocationId != null &&
+      leg.toLocationId != null &&
+      ids.has(leg.fromLocationId) &&
+      ids.has(leg.toLocationId)
+  );
+}
+
 /** True when every point is the same spot, so there is no area to fit. */
 export function isSinglePoint(points: [number, number][]): boolean {
   return points.every(([lat, lng]) => lat === points[0][0] && lng === points[0][1]);

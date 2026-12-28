@@ -83,6 +83,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Public share links, and link previews for chat apps (nginx sends preview crawlers to `GET /api/public/share-preview/:token`) | `share`, `validation/share`, `http/sharePreviewPage` | `ShareTripModal` (people and public link), `trip-detail/PublicLinkManager`, `PublicTripPage` |
 | First-run checklist on Home | none (reads trips, imports and links) | `home/GettingStartedCard`, `utils/gettingStarted` |
 | Calendar feed (iCal subscription) | `calendarFeed`, `calendar.routes` | `CalendarFeedSettings`, `TripCalendarPage` |
+| Browser extension: save a page or link to the inbox or a trip. Its own revocable `tlx_` token (lists trips and saves links, nothing else; never `req.user`), deleted on password change. The bare server origin in the connection code is `getServerOrigin` (`lib/config`) | `browserExtension`, `browserExtension.routes`, `middleware/browserExtensionAuth` | `BrowserExtensionSettings`, `utils/browserName`, `extension/` |
 | Backup / restore (signed, scheduled) | `backup`, `backupIntegrity` (`signBackup`, `verifyAndParseBackup`), `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
 | Google Drive backups (manual, per-user schedule, retention, restore) | `googleDrive`, `googleDriveScheduledBackup`, `_shared/backupLock` (one backup or restore per user) | `GoogleDriveBackupPanel` |
 
@@ -155,6 +156,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Request-time SSRF guard for user-configured URLs (DNS rebinding) | `integrationRequestOptions` | `security/integrationRequestGuard.ts` |
 | Untrusted text going into an LLM prompt | `promptSafety` | `security/` |
 | Field encryption (stored API keys) | `encryption` | `security/` |
+| Hash a secret token to store or look it up (refresh tokens, extension tokens) | `hashToken` | `security/tokenHash.ts` |
 | Rate limiters | `rateLimit` | `middleware/` |
 | Errors | `AppError` | `errors/errors.ts` |
 | Scheduled jobs | `cron` | `config/cron.ts` |
@@ -168,6 +170,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | An icon (any entity type, transport mode, weather, status) | `Icon` (`name` is a semantic `IconName`; Material Symbols outlined; registry in `iconRegistry.ts`) | `components/ui/Icon.tsx` |
 | Manager component CRUD state | `useManagerCRUD`, `useFormReset` | `hooks/` |
 | Stop double-submit | `useSubmitLock` | `hooks/` |
+| Load a component on demand and survive a failed chunk (one reload per chunk name; `{ reload: false }` where a reload would lose edits) | `lazyWithRetry` | `lib/lazyWithRetry.ts` |
 | Load something only when it is near the screen | `useNearViewport` (true at once without IntersectionObserver) | `hooks/` |
 | How a new person can get an account (password sign-up, SSO that creates accounts, or closed) | `useSignupAccess` | `hooks/` |
 | "Save & Add Another" | `useSaveAndAddAnother` | `hooks/` |
@@ -179,6 +182,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Time zone display | `useTimezoneResolver`, `utils/timezone` | see CLAUDE.md |
 | Date-only values | `formatDateOnly`, `dayKeyInTimezone` | `utils/timezone.ts` |
 | Currency input / formatting | `CurrencySelect`, `formatCurrency` | `components/`, `utils/` |
+| Whether this user sees costs, expenses and the budget (Settings, Account); check it wherever an amount is shown or asked for | `useShowBudget` | `hooks/` |
 | Distance/temperature display in the user's units | `useUnits`, `utils/units` | `hooks/`, `utils/` |
 | Modals and form footers | `Modal`, `FormModal`, `shared/FormModalFooter`, `ConfirmDialog`, `useConfirmDialog` | `components/` |
 | Dialog loaded on demand from the navbar or a header (load failure closes it with a toast) | `LazyDialog` | `components/shared/LazyDialog.tsx` |
@@ -188,7 +192,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Error message extraction | `lib/errors` | `lib/` |
 | Map tiles / config. Always draw base tiles with `AppTileLayer`, never a bare `TileLayer`: it falls back to OpenStreetMap when Google tiles keep failing | `AppTileLayer`, `useMapTiles`, `utils/mapConfig` | `components/`, `hooks/`, `utils/` |
 | Stop a map trapping page scroll on touch screens | `map/MapTouchGuard` (child of `MapContainer`) | `components/` |
-| Fit a map to its pins | `utils/placesBounds` | `utils/` |
+| Fit a map to its pins, and leave out places marked "exclude from map" with the legs to them (`withoutExcludedPlaces`, `legsBetweenPlaces`) | `utils/placesBounds` | `utils/` |
 | The day key ("Fri, Nov 13, 2026") of a date-only value, device-zone safe | `dayKeyForDateOnly` | `utils/dayKeys.ts` |
 | The "⋮" actions menu for one record (portalled, opens upward near the bottom). `TripActionsMenu` is the trip version | `ActionsMenu`, `TripActionsMenu` | `components/ui/ActionsMenu.tsx`, `components/` |
 | A setting that saves as it changes: one request at a time, newest value last, back to the saved value on failure | `useAutoSavedSetting` | `hooks/useAutoSavedSetting.ts` |

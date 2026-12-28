@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useAuthStore } from '../../../store/authStore';
 import TripItemComposerModal from '../TripItemComposerModal';
 
 const mocks = vi.hoisted(() => ({
@@ -71,6 +72,21 @@ function renderComposer(props: Partial<React.ComponentProps<typeof TripItemCompo
     </QueryClientProvider>
   );
 }
+
+describe('TripItemComposerModal with costs hidden', () => {
+  it('offers no expense type or cost, even when opened as an expense', () => {
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderComposer({ initialType: 'expense', initialCost: 24 });
+      expect(screen.queryByRole('button', { name: 'Expense' })).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Item type' })).toHaveClass('sm:grid-cols-6');
+      expect(screen.getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByLabelText('Cost')).not.toBeInTheDocument();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+});
 
 describe('TripItemComposerModal', () => {
   beforeEach(() => {

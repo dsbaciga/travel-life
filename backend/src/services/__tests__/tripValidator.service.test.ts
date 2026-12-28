@@ -17,6 +17,7 @@
  * - VAL-013: dismissIssue creates a dismissed issue record
  * - VAL-014: restoreIssue removes a dismissed issue
  * - VAL-015: getQuickStatus returns summary status
+ * - VAL-033: a cost with no currency is flagged, except to a user who hides costs
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -41,6 +42,9 @@ jest.mock('@prisma/client', () => {
 const mockPrisma = {
   trip: {
     findFirst: jest.fn(),
+  },
+  userPreferences: {
+    findUnique: jest.fn(),
   },
   location: {
     findMany: jest.fn(),
@@ -119,6 +123,20 @@ describe('TripValidatorService', () => {
   });
 
   describe('validateTrip', () => {
+    it.each([
+      [true, 1],
+      [false, 0],
+    ])('VAL-033: flags a cost with no currency only when costs are shown (%s)', async (showBudget, expected) => {
+      mockPrisma.trip.findFirst.mockResolvedValue(
+        createTripWithRelations({ customItems: [{ id: 5, costExpense: { currency: null } }] })
+      );
+      mockPrisma.userPreferences.findUnique.mockResolvedValue({ userId: 1, showBudget });
+
+      const result = await tripValidatorService.validateTrip(1, 1);
+
+      expect(result.issuesByCategory.COMPLETENESS.filter((i) => i.type === 'missing_currency')).toHaveLength(expected);
+    });
+
     it('VAL-001: returns okay status for trip with no issues', async () => {
       const trip = createTripWithRelations({
         // Use end-of-day timestamps so activities on end date are within range

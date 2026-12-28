@@ -15,6 +15,9 @@ interface AgendaListProps {
   alsoLabel?: string;
 }
 
+/** A leg with coordinates only for its destination is pinned there, so it counts too. */
+const hasPlace = (item: AgendaItem) => item.point !== null || item.endPoint !== null;
+
 /** The chip under a row's title when it has no subtitle. */
 const TYPE_LABEL: Record<AgendaItem['type'], string> = {
   activity: 'Activity',
@@ -88,7 +91,7 @@ export default function AgendaList({
           {numbered ? (
             <span
               className={`flex-none w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                item.point
+                hasPlace(item)
                   ? 'bg-gold text-navy-900'
                   : 'border border-dashed border-slate/50 dark:border-dusk-500 text-slate dark:text-dusk-400'
               }`}
@@ -108,7 +111,7 @@ export default function AgendaList({
             </span>
             <span className="block text-sm text-slate dark:text-dusk-400 line-clamp-2 sm:line-clamp-1 break-words">
               {item.subtitle ?? TYPE_LABEL[item.type]}
-              {numbered && !item.point && ' · no place set'}
+              {numbered && !hasPlace(item) && ' · no place set'}
             </span>
           </span>
         </button>

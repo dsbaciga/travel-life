@@ -108,7 +108,6 @@ export default function LinkEditModal({
       toast.success('Link updated');
       // The relationship label is rendered on both linked entities.
       invalidateEntityLinks(tripId);
-      onSuccess();
     },
     onError: (error: unknown) => {
       const message = getApiErrorMessage(error, "Couldn't update link. Try again.");
@@ -118,7 +117,9 @@ export default function LinkEditModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    updateMutation.mutate();
+    // Passed to mutate() so it is skipped if this dialog has closed by the time a save paused
+    // offline goes through; otherwise it would close whichever dialog is open then.
+    updateMutation.mutate(undefined, { onSuccess: () => onSuccess() });
   };
 
   const sourceConfig = ENTITY_TYPE_CONFIG[link.sourceType];

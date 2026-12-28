@@ -42,6 +42,9 @@ export default function TripHighlights({
         sortBy: "date",
         sortOrder,
       }),
+    // Keep the gallery up while the other sort order loads, but never another trip's photos.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === tripId ? previous : undefined,
   });
 
   // Keep the Highlights and filtered-gallery caches in step after any change

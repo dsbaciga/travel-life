@@ -149,6 +149,14 @@ describe('trip comparison components', () => {
     expect(within(table).getByText(/2 items\) left out/)).toBeInTheDocument();
   });
 
+  it('TCC-001b: leaves out every cost row for a user who hides costs', () => {
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    renderWithRouter(<ComparisonTable comparison={makeComparison()} />);
+    const table = screen.getByTestId('comparison-table');
+    expect(within(table).getByText('10 days')).toBeInTheDocument();
+    expect(table).not.toHaveTextContent(/spend|cost|\$/i);
+  });
+
   it('TCC-002: date-only values are not shifted by the local zone', () => {
     renderWithRouter(<ComparisonTable comparison={makeComparison()} />);
     expect(screen.getByText(/Mar 1, 2025 – Mar 10, 2025/)).toBeInTheDocument();

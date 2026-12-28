@@ -1,0 +1,192 @@
+/* Travel Life palette, from frontend/tailwind.config.js. */
+:root {
+  color-scheme: light dark;
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --text: #1e293b;
+  --muted: #526071;
+  --border: #d1d4db;
+  --control-border: #6d7280;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --on-accent: #ffffff;
+  --link: #92400e;
+  --focus: #b45309;
+  --danger: #b91c1c;
+  --success: #166534;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151820;
+    --surface: #242830;
+    --text: #e3e5ea;
+    --muted: #9da2af;
+    --border: #3b404b;
+    --control-border: #6d7280;
+    --accent: #fbbf24;
+    --accent-hover: #fcd34d;
+    --on-accent: #151820;
+    --link: #fbbf24;
+    --focus: #7dd3fc;
+    --danger: #fca5a5;
+    --success: #86efac;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2 {
+  font-family: 'Crimson Pro', Georgia, serif;
+  line-height: 1.2;
+  margin: 0;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+p {
+  margin: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header h1 {
+  flex: 1;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+label {
+  font-weight: 600;
+}
+
+.hint,
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 56px;
+}
+
+button {
+  padding: 8px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+button.link {
+  border: 0;
+  background: none;
+  color: var(--link);
+  padding: 4px;
+  text-decoration: underline;
+}
+
+button:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.status:empty {
+  display: none;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status[data-tone='error'],
+.error {
+  color: var(--danger);
+}
+
+.status[data-tone='success'] {
+  color: var(--success);
+}
+
+.card {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+}

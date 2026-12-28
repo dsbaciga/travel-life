@@ -60,6 +60,8 @@ export interface AuthResponse {
     routingProvider?: string;
     /** Home currency (ISO 4217), or null when unset. New costs fall back to it. */
     baseCurrency: string | null;
+    /** False hides the budget, expenses and all costs for this user. */
+    showBudget?: boolean;
   };
   accessToken: string;
   refreshToken: string;

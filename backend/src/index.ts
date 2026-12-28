@@ -68,6 +68,7 @@ import foodLogRoutes, { foodLogSearchRouter } from './routes/foodLog.routes';
 import savedLinkRoutes, { tripSavedLinksRouter } from './routes/savedLink.routes';
 import pushRoutes from './routes/push.routes';
 import mobileRoutes from './routes/mobile.routes';
+import browserExtensionRoutes from './routes/browserExtension.routes';
 import emergencyInfoRoutes from './routes/emergencyInfo.routes';
 import { pdfImportService } from './services/pdfImport.service';
 import emailIngestService from './services/emailIngest.service';
@@ -475,6 +476,9 @@ app.get('/api/version', (_req, res) => {
 // API route handlers
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+// Ahead of the routers mounted at the bare /api prefix, so an extension token
+// never meets another router's session authentication.
+app.use('/api/browser-extension', browserExtensionRoutes);
 // Before /api/trips: that router's GET /:id would otherwise claim
 // /api/trips/shared. Safe at the bare /api prefix because every route in it
 // authenticates itself; it has no router-level middleware to catch requests

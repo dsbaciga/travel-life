@@ -7,6 +7,7 @@
  * - GS-004: typing a day number offers "Add to day N" / "Go to day N"
  * - GS-005: no trip actions off a trip page
  * - GS-006: "today" and "tomorrow" in a typed capture mean the open trip's day, not the UTC date
+ * - GS-008: a user who hides costs gets no expenses, and a typed amount is not offered as one
  * - GS-007: falls back to IndexedDB offline search when network/offline error occurs
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -37,6 +38,7 @@ vi.mock('../../services/offlineSearch.service', () => ({
 
 import GlobalSearch from '../GlobalSearch';
 import { useTripCommandStore } from '../../store/tripCommandStore';
+import { useAuthStore } from '../../store/authStore';
 import { getQueryClient } from '../../lib/queryClientSetup';
 
 const RESULTS: SearchResult[] = [
@@ -141,6 +143,27 @@ describe('GlobalSearch', () => {
     } finally {
       getQueryClient().removeQueries({ queryKey: ['trip', 5] });
       vi.useRealTimers();
+    }
+  });
+
+  it('GS-008: hides expenses and amounts from a user who hides costs', async () => {
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      globalSearch.mockResolvedValue({
+        results: [...RESULTS, { id: 9, type: 'expense', title: 'Taxi fare', tripId: 5, tripTitle: 'Japan', url: '/trips/5?item=expense-9' }],
+        total: 4,
+      });
+      renderPalette();
+      await search('souvenirs $12.30');
+      expect(await screen.findByText('Park Hotel')).toBeInTheDocument();
+      expect(screen.queryByText('Taxi fare')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Log Activity: "souvenirs"'));
+      const pending = useTripCommandStore.getState().pending;
+      expect(pending).toMatchObject({ kind: 'compose', prefill: { type: 'activity', notes: 'souvenirs $12.30' } });
+      expect(pending).not.toHaveProperty('prefill.cost');
+    } finally {
+      useAuthStore.setState({ user: null });
     }
   });
 

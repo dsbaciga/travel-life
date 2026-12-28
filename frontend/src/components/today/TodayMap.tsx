@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import locationService from '../../services/location.service';
@@ -6,6 +6,8 @@ import transportationService from '../../services/transportation.service';
 import type { AgendaItem } from '../../utils/dayAgenda';
 import type { Location } from '../../types/location';
 import type { Transportation } from '../../types/transportation';
+import type { PlacesStatus } from '../../hooks/useTripAgendaData';
+import { legsBetweenPlaces, withoutExcludedPlaces } from '../../utils/placesBounds';
 
 // Leaflet is large; keep it out of the landing page's first chunk.
 const AgendaMap = lazy(() => import('../agenda/AgendaMap'));
@@ -24,6 +26,8 @@ interface TodayMapProps {
   /** The current or next trip's places and legs, for the "This trip" scope. */
   tripLocations: Location[];
   tripTransportation: Transportation[];
+  /** No pin of today's is drawn until the places are in: only they say which are excluded. */
+  placesStatus: PlacesStatus;
   hasTrip: boolean;
   /** The current or next trip, for the "Photos" scope. */
   tripId: number | null;
@@ -85,18 +89,34 @@ function hasCoords(locations: Location[]): boolean {
  * narrowest scope that actually has coordinates to plot: today's pins during
  * a trip, otherwise the active/planning trip when it has mapped places,
  * otherwise the places of every trip. Photos shows where the trip's photos
- * were taken.
+ * were taken. Today and This trip leave out places marked "exclude from map",
+ * with the lines to them; All trips shows every place and leg on purpose.
  */
 export default function TodayMap({
   agenda,
   activeKey,
   onSelect,
   hasToday,
-  tripLocations,
-  tripTransportation,
+  tripLocations: allTripLocations,
+  tripTransportation: allTripTransportation,
+  placesStatus,
   hasTrip,
   tripId,
 }: TodayMapProps) {
+  const tripLocations = useMemo(() => withoutExcludedPlaces(allTripLocations), [allTripLocations]);
+  const tripTransportation = useMemo(
+    () => legsBetweenPlaces(allTripTransportation, tripLocations),
+    [allTripTransportation, tripLocations]
+  );
+  const mapAgenda = useMemo(
+    () =>
+      agenda.map((item) => ({
+        ...item,
+        point: item.pointHidden ? null : item.point,
+        endPoint: item.endPointHidden ? null : item.endPoint,
+      })),
+    [agenda]
+  );
   const tripHasCoords = hasCoords(tripLocations);
   const scopes: MapScope[] = [
     ...(hasToday ? (['today'] as const) : []),
@@ -104,9 +124,15 @@ export default function TodayMap({
     ...(tripId != null ? (['photos'] as const) : []),
     'all',
   ];
-  const todayHasPins = agenda.some((item) => item.point !== null);
+  const placesPending = placesStatus === 'pending';
+  const todayHasPins =
+    placesStatus === 'success' && mapAgenda.some((item) => item.point !== null || item.endPoint !== null);
+  // Only numbered items can have a pin, so an untimed meal does not count.
+  const todayHasHiddenPlaces = agenda.some(
+    (item) => item.number > 0 && (item.pointHidden || item.endPointHidden)
+  );
   const defaultScope: MapScope =
-    hasToday && todayHasPins ? 'today' : hasTrip && tripHasCoords ? 'trip' : 'all';
+    hasToday && (todayHasPins || placesPending) ? 'today' : hasTrip && tripHasCoords ? 'trip' : 'all';
 
   // Null until the user picks one for the current trip, so switching trips or loading data
   // always snaps to the new trip's best scope (Today -> This trip -> All trips).
@@ -159,14 +185,20 @@ export default function TodayMap({
       <div className="flex-1 min-h-0">
         <Suspense fallback={<MapFallback />}>
           {scope === 'today' &&
-            (todayHasPins ? (
-              <AgendaMap items={agenda} activeKey={activeKey} onSelect={onSelect} className="h-full" />
+            (placesPending ? (
+              <MapFallback />
+            ) : todayHasPins ? (
+              <AgendaMap items={mapAgenda} activeKey={activeKey} onSelect={onSelect} className="h-full" />
             ) : (
               <EmptyMap
                 locations={tripLocations}
                 message={
                   agenda.length === 0
                     ? 'Nothing planned for today yet.'
+                    : placesStatus === 'error'
+                    ? 'Couldn\u2019t load today\u2019s places. Reload the page to try again.'
+                    : todayHasHiddenPlaces
+                    ? 'Today\u2019s places are excluded from the map.'
                     : 'Add a place to today\u2019s items to see them here.'
                 }
               />

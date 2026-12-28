@@ -1,3 +1,4 @@
+import { useShowBudget } from '../../hooks/useShowBudget';
 import { lazy, Suspense, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import tripService from '../../services/trip.service';
@@ -28,6 +29,7 @@ const CANDIDATE_LIMIT = 5;
  */
 export default function TripWrapUpDashboardCard() {
   const user = useUser();
+  const showCosts = useShowBudget();
   const resolveTz = useTimezoneResolver();
   // Bumped after a local change so the card re-reads what it remembers.
   const [, setVersion] = useState(0);
@@ -96,8 +98,10 @@ export default function TripWrapUpDashboardCard() {
         </h2>
         <p className="mt-1 text-sm text-slate dark:text-dusk-300">
           {lastDay ? `It ended ${formatDateOnly(lastDay)}. ` : ''}
-          Link photos, rate places, settle up and tick off checklists in about two minutes. Skip anything
-          you like.
+          {showCosts
+            ? 'Link photos, rate places, settle up and tick off checklists in about two minutes.'
+            : 'Link photos, rate places and tick off checklists in about two minutes.'}{' '}
+          Skip anything you like.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-primary" onClick={() => setOpenTrip(trip)}>

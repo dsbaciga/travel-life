@@ -5,6 +5,7 @@
  * - TFP-001: a failed submit focuses the title field and scrolls it into view
  * - TFP-002: an end date before the start date focuses the end date field
  * - TFP-003: the trip currency is saved on a new trip, and null when left blank
+ * - TFP-004: a user who hides costs is not asked for a currency, and saving keeps the stored one
  * - TFP-010..016: linking the companion pre-selected with ?companionId=
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -14,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import TripFormPage from './TripFormPage';
 import tripService from '../services/trip.service';
+import { useAuthStore } from '../store/authStore';
 import companionService from '../services/companion.service';
 
 vi.mock('../services/trip.service', () => ({
@@ -40,6 +42,8 @@ function renderForm(entry = '/trips/new', client = new QueryClient()) {
   const router = createMemoryRouter(
     [
       { path: '/trips/new', element: <TripFormPage /> },
+      { path: '/trips', element: <div>Trips page</div> },
+      { path: '/trips/:id/edit', element: <TripFormPage /> },
       { path: '/trips/:id', element: <div>Trip page</div> },
     ],
     { initialEntries: [entry] }
@@ -222,6 +226,23 @@ describe('TripFormPage trip currency', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(tripService.createTrip).mockResolvedValue({ id: 55 } as never);
+  });
+
+  it('TFP-004: keeps the stored currency when costs are hidden', async () => {
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    vi.mocked(tripService.getTripById).mockResolvedValue({ id: 7, title: 'Spain', status: 'Planning', privacyLevel: 'Private', defaultCurrency: 'EUR' } as never);
+    try {
+      renderForm('/trips/7/edit');
+      await waitFor(() => expect(screen.getByLabelText(/^Title/)).toHaveValue('Spain'));
+      expect(screen.queryByLabelText('Trip currency')).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Spain again' } });
+      fireEvent.submit(screen.getByLabelText(/^Title/).closest('form')!);
+      await waitFor(() =>
+        expect(tripService.updateTrip).toHaveBeenCalledWith(7, expect.objectContaining({ title: 'Spain again', defaultCurrency: 'EUR' }))
+      );
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
   });
 
   it('TFP-003: saves the chosen currency, and null when left blank', async () => {

@@ -544,6 +544,21 @@ to forward to and a **Trusted senders** list. Mail is accepted only from trusted
 your account email is always trusted. If the section says email ingest is not configured,
 the server has no mailbox set up.
 
+### Saving links from Chrome
+
+The Travel Life browser extension saves the page you're on, or any link you right-click, to
+the Inbox or to a trip.
+
+1. Load it in Chrome from the `extension` folder (see
+   [its README](../../extension/README.md#install))
+2. In Travel Life, go to **Settings > Integrations > Browser extension**, choose
+   **Connect a browser** and copy the connection code
+3. Paste it into the extension's options and click **Connect**
+
+Then click the toolbar button and **Save**, press **Alt+Shift+S**, or right-click a page or
+link. Choose a trip under **Save to** and the extension remembers it until you change it.
+Links that couldn't be saved (no connection, say) wait in the popup so you can try again.
+
 ---
 
 ## Trip Series
@@ -615,8 +630,9 @@ Configure the following (several are typically set up by the administrator):
 
 - **Email (SMTP)**
 - **Maps app** preference
-- **Link Ingest**, **Calendar Feed**, **Mobile App** and **Push Notifications**, described
-  in their own sections below
+- **Link Ingest**, **Browser Extension** (see
+  [Saving links from Chrome](#saving-links-from-chrome)), **Calendar Feed**, **Mobile App**
+  and **Push Notifications**, described in their own sections below
 
 External services:
 
