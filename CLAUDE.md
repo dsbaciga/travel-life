@@ -17,6 +17,7 @@ production-ready for personal use and self-hosted (Docker; Node 26). History is 
 | `backend/` | Express 4 + Prisma 7 + PostgreSQL/PostGIS + Zod 4, tests in Jest | [Backend Architecture](docs/architecture/BACKEND_ARCHITECTURE.md), [backend/CLAUDE.md](backend/CLAUDE.md) (all env vars) |
 | `frontend/` | React 19 + Vite + Tailwind + TanStack Query + Zustand, tests in Vitest, PWA | [Frontend Architecture](docs/architecture/FRONTEND_ARCHITECTURE.md), [frontend/CLAUDE.md](frontend/CLAUDE.md) |
 | `mobile/` | Expo / React Native Android companion (offline SQLite mirror + outbox sync) | [Mobile and Shared](docs/architecture/MOBILE_AND_SHARED.md), `mobile/AGENTS.md` (loaded automatically in `mobile/`) |
+| `extension/` | Chrome extension (Manifest V3, plain ES modules, no build) that saves links to the Inbox or a trip; tests with `node --test` | [Extension README](extension/README.md) |
 | `packages/shared/` | `@travel-life/shared`: pure domain code used by mobile and (vendored) backend | [Mobile and Shared](docs/architecture/MOBILE_AND_SHARED.md) |
 | `docs/` | All documentation | [docs/README.md](docs/README.md) |
 | `conductor/`, `tools/`, `branding/` | Planning workspace, release verification, logos. Not the source of truth for code | |
@@ -49,7 +50,7 @@ Standard scripts (`dev`, `build`, `test`, `lint`, `prisma:*`) are in each `packa
 
 - Backend: `npm run build:strict` (full strict type-check; `build` uses `tsconfig.prod.json`). Real strict baselines exist, so compare against a clean `main` before blaming your change
 - Frontend: `npm run build` (`tsc -b tsconfig.prod.json && vite build`), `npm run build:strict`, `npm run analyze` (`analyze:win` on Windows), `npm run test:run`
-- Root: `npm run test:backend|test:frontend|test:shared|test:mobile`, `npm run sync:vendored`
+- Root: `npm run test:backend|test:frontend|test:shared|test:mobile|test:extension`, `npm run sync:vendored`
 - Migrations: `docker exec -it travel-life-backend npx prisma migrate dev` (dev), `... migrate deploy` (prod). Schema changes need a migration file in `backend/prisma/migrations/`
 - Shell is Git Bash/PowerShell on Windows: prefer the dedicated file tools, avoid apostrophes in heredocs, run frontend Vitest from a path with an uppercase drive letter (`C:/...`)
 
