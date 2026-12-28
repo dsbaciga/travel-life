@@ -49,6 +49,7 @@ function toProfile(
     geocodingProvider: prefs.geocodingProvider,
     routingProvider: prefs.routingProvider,
     baseCurrency: prefs.baseCurrency,
+    showBudget: prefs.showBudget,
     measurementSystem: prefs.measurementSystem,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
@@ -548,13 +549,20 @@ class UserService {
     // cache-miss and hit the DB, reducing the window for stale re-caching.
     invalidatePasswordVersionCache(userId);
 
-    // Update password and increment passwordVersion to invalidate existing tokens
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        passwordHash,
-        passwordVersion: { increment: 1 },
-      },
+    // Update password and increment passwordVersion to invalidate existing tokens.
+    // Browser extension tokens do not carry passwordVersion, so they are deleted
+    // here, in the same transaction, so a new password also shuts them out.
+    // Keep the user update FIRST: it locks the user row, which makes a concurrent
+    // browserExtension createConnection wait and then see the new version.
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          passwordHash,
+          passwordVersion: { increment: 1 },
+        },
+      });
+      await tx.browserExtensionConnection.deleteMany({ where: { userId } });
     });
 
     // Evict again after the write for defense-in-depth. A narrow race remains

@@ -274,6 +274,12 @@ describe('ChronicleBlockRow time, type and repetition', () => {
       expect(screen.getByRole('button', { name: /Museum/ })).not.toHaveAttribute('aria-current');
     });
 
+    it('shows the pin number for a leg pinned only at its destination', () => {
+      const leg = testBlock('transportation-1', { title: 'To Madrid', number: 4, point: null, endPoint: pin });
+      render(<ChronicleBlockRow block={leg} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
+      expect(screen.getByRole('button', { name: /Map pin 4/ })).toBeInTheDocument();
+    });
+
     it('names the map pin for a screen reader', () => {
       render(<ChronicleBlockRow block={block} dayKey="2027-03-01" isSelected={false} displayCurrency="JPY" onClick={vi.fn()} />);
       expect(screen.getByRole('button', { name: /Map pin 3/ })).toBeInTheDocument();

@@ -186,7 +186,7 @@ function renderChronicle(
   } = {}
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(
+  const { container, unmount } = render(
     <MemoryRouter initialEntries={[props.url ?? '/trips/10']}>
     <QueryClientProvider client={client}>
       <LocationProbe />
@@ -209,7 +209,7 @@ function renderChronicle(
     </MemoryRouter>
   );
   // `screen` also sees the print copy portalled to document.body; `view` is the page itself.
-  return { view: within(container) };
+  return { view: within(container), unmount };
 }
 
 describe('TripChronicleView day workspace', () => {
@@ -1338,6 +1338,87 @@ describe('TripChronicleView browse views', () => {
     const labels = (group: HTMLElement) => within(group).getAllByRole('radio').map((r) => r.textContent);
     expect(labels(browse())).toEqual(['Days', 'Places', 'Photos', 'Budget', 'Essentials']);
     expect(labels(phone())).toEqual(expect.arrayContaining(['Days', 'Places', 'Photos', 'Budget', 'Essentials', 'Map']));
+  });
+
+  it('CHV-001c: shows no expenses or amounts when the user hides costs', async () => {
+    mocks.getCustomItems.mockResolvedValue([custom({})]);
+    mocks.getExpenses.mockResolvedValue([
+      { id: 71, description: 'Souvenir', amount: 1234, currency: 'JPY', category: 'other', date: '2027-03-01' } as TripExpense,
+    ]);
+    const { unmount } = renderChronicle({ url: '/trips/10?day=2027-03-01' });
+    expect((await screen.findAllByText('Souvenir')).length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain('4,000');
+    unmount();
+
+    mocks.getExpenses.mockClear();
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderChronicle({ url: '/trips/10?day=2027-03-01' });
+      expect((await screen.findAllByText('Tea ceremony')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('Souvenir')).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/4,000|1,234/);
+      expect(screen.queryByRole('button', { name: /^Expenses/ })).not.toBeInTheDocument();
+      expect(mocks.getExpenses).not.toHaveBeenCalled();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+
+  it('CHV-001d: a failed expenses request does not break the trip once costs are hidden', async () => {
+    mocks.getExpenses.mockRejectedValue(new Error('429'));
+    renderChronicle({ url: '/trips/10?day=2027-03-01' });
+    const failed = () => screen.queryAllByRole('button', { name: /try again|retry/i });
+    await waitFor(() => expect(failed().length).toBeGreaterThan(0));
+    try {
+      act(() => useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } }));
+      await waitFor(() => expect(failed()).toHaveLength(0));
+    } finally {
+      act(() => useAuthStore.setState({ user: null }));
+      mocks.getExpenses.mockResolvedValue([]);
+    }
+  });
+
+  it('CHV-001b: leaves out Budget and the Spend panel when the user hides the budget', async () => {
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderChronicle({ url: '/trips/10?view=budget' });
+      expect(within(browse()).queryByRole('radio', { name: 'Budget' })).not.toBeInTheDocument();
+      expect(within(phone()).queryByRole('radio', { name: 'Budget' })).not.toBeInTheDocument();
+      // An old Budget link lands on the days, and the URL follows.
+      await waitFor(() => expect(search()).toBe(''));
+      expect(within(browse()).getByRole('radio', { name: 'Days' })).toBeChecked();
+      expect(screen.queryByText('Budget workspace')).not.toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Checklists' })).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Spend' })).not.toBeInTheDocument();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+
+  it('CHV-001e: falls back from Spend tab and Expenses lens when showBudget turns off while mounted', async () => {
+    mocks.getCustomItems.mockResolvedValue([custom({})]);
+    mocks.getExpenses.mockResolvedValue([
+      { id: 71, description: 'Souvenir', amount: 1234, currency: 'JPY', category: 'other', date: '2027-03-01' } as TripExpense,
+    ]);
+    const user = userEvent.setup();
+    renderChronicle({ url: '/trips/10?day=2027-03-01' });
+
+    await user.click(await screen.findByRole('tab', { name: 'Spend' }));
+    expect(screen.getByText('Day spend')).toBeInTheDocument();
+
+    const expensesLens = screen.getAllByRole('button', { name: /^Expenses/ })[0];
+    await user.click(expensesLens);
+    expect(expensesLens).toHaveAttribute('aria-pressed', 'true');
+
+    try {
+      act(() => useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } }));
+      await waitFor(() => expect(screen.queryByText('Day spend')).not.toBeInTheDocument());
+      expect(screen.queryByRole('tab', { name: 'Spend' })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getAllByText('Tea ceremony').length).toBeGreaterThan(0);
+    } finally {
+      act(() => useAuthStore.setState({ user: null }));
+    }
   });
 
   it.each([

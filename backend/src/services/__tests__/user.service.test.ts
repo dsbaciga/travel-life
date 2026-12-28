@@ -20,6 +20,7 @@
  * - USR-016: Get openrouteservice settings
  * - USR-017: Rename trip type
  * - USR-018: Delete trip type
+ * - USR-019: A password change disconnects browser extensions in the same transaction
  */
 
 // Mock @prisma/client BEFORE any imports that depend on it
@@ -64,6 +65,9 @@ const mockPrisma = {
   trip: {
     updateMany: jest.fn(),
   },
+  browserExtensionConnection: {
+    deleteMany: jest.fn(),
+  },
   $transaction: jest.fn((callback: unknown) => {
     if (typeof callback === 'function') {
       return (callback as (tx: typeof mockPrisma) => unknown)(mockPrisma);
@@ -76,6 +80,18 @@ jest.mock('../../config/database', () => ({
   __esModule: true,
   default: mockPrisma,
 }));
+
+// The password change's transaction client, separate from mockPrisma so that a
+// write made outside the transaction is caught.
+const mockPasswordTx = {
+  user: { update: jest.fn() },
+  browserExtensionConnection: { deleteMany: jest.fn() },
+};
+
+const useSeparatePasswordTx = () =>
+  mockPrisma.$transaction.mockImplementationOnce((callback: unknown) =>
+    (callback as (tx: typeof mockPasswordTx) => unknown)(mockPasswordTx)
+  );
 
 // Mock bcrypt
 jest.mock('bcrypt', () => ({
@@ -136,6 +152,7 @@ describe('UserService', () => {
     baseCurrency: 'EUR',
     preferredMapsApp: null,
     measurementSystem: 'metric',
+    showBudget: false,
     defaultPartnerPermission: 'edit',
   };
 
@@ -165,10 +182,11 @@ describe('UserService', () => {
       expect(Object.keys(result)).toEqual([
         'id', 'username', 'email', 'avatarUrl', 'timezone', 'activityCategories', 'tripTypes',
         'dietaryPreferences', 'useCustomMapStyle', 'mapProvider', 'googleMapType',
-        'geocodingProvider', 'routingProvider', 'baseCurrency', 'measurementSystem', 'createdAt', 'updatedAt',
+        'geocodingProvider', 'routingProvider', 'baseCurrency', 'showBudget', 'measurementSystem', 'createdAt', 'updatedAt',
       ]);
       expect(result.baseCurrency).toBe('EUR');
       expect(result.measurementSystem).toBe('metric');
+      expect(result.showBudget).toBe(false);
       // No secret ever travels with the profile.
       expect(mockPrisma.userIntegrations.findUnique).not.toHaveBeenCalled();
     });
@@ -410,7 +428,7 @@ describe('UserService', () => {
       });
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$newhash');
-      mockPrisma.user.update.mockResolvedValue({});
+      useSeparatePasswordTx();
 
       await userService.updatePassword(1, 'oldpass', 'newpass');
 
@@ -418,7 +436,7 @@ describe('UserService', () => {
       // Hashing routes through the shared hashPassword() helper, whose cost
       // factor is 12 (raised from 10).
       expect(bcrypt.hash).toHaveBeenCalledWith('newpass', 12);
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      expect(mockPasswordTx.user.update).toHaveBeenCalledWith({
         where: { id: 1 },
         data: {
           passwordHash: '$2b$10$newhash',
@@ -427,6 +445,42 @@ describe('UserService', () => {
       });
       expect(invalidatePasswordVersionCache).toHaveBeenCalledTimes(2);
       expect(invalidatePasswordVersionCache).toHaveBeenCalledWith(1);
+    });
+  });
+
+  // ============================================================
+  // USR-019: Update password disconnects browser extensions
+  // ============================================================
+  describe('USR-019: Update password disconnects browser extensions', () => {
+    beforeEach(() => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 1, passwordHash: 'old-hash' });
+      (bcrypt.hash as jest.Mock).mockResolvedValue('new-hash');
+    });
+
+    it('should delete the connections inside the password transaction', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      useSeparatePasswordTx();
+
+      await userService.updatePassword(1, 'oldpass', 'newpass');
+
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(mockPasswordTx.browserExtensionConnection.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 1 },
+      });
+      // The update takes the user row lock createConnection waits on, so it goes first.
+      expect(mockPasswordTx.user.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPasswordTx.browserExtensionConnection.deleteMany.mock.invocationCallOrder[0]
+      );
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      expect(mockPrisma.browserExtensionConnection.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('should keep the connections when the current password is wrong', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(userService.updatePassword(1, 'wrong', 'newpass')).rejects.toThrow();
+
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

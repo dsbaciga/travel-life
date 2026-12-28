@@ -169,6 +169,7 @@ describe('OidcService', () => {
       geocodingProvider: 'google',
       routingProvider: 'google',
       baseCurrency: 'EUR',
+      showBudget: false,
     });
     service = new OidcService();
     mockIdpEndpoints();
@@ -236,6 +237,7 @@ describe('OidcService', () => {
         geocodingProvider: 'google',
         routingProvider: 'google',
         baseCurrency: 'EUR',
+        showBudget: false,
       });
       expect(result.accessToken).toBe('access-token');
       expect(result.refreshToken).toBe('refresh-token');

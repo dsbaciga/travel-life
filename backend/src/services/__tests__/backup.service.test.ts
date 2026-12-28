@@ -108,6 +108,7 @@ describe('BackupService', () => {
     tripTypes: [{ name: 'Vacation', emoji: 'palm_tree' }],
     dietaryPreferences: ['gluten-free'],
     useCustomMapStyle: false,
+    showBudget: false,
     baseCurrency: 'USD',
     preferredMapsApp: 'google',
     immichApiUrl: 'http://localhost:2283',
@@ -826,6 +827,7 @@ describe('BackupService', () => {
       expect(result.version).toBe('1.12.0');
       expect(result.user.dietaryPreferences).toEqual(['gluten-free']);
       expect(result.user.useCustomMapStyle).toBe(false);
+      expect(result.user.showBudget).toBe(false);
       expect(result.user.baseCurrency).toBe('USD');
       expect(result.user.preferredMapsApp).toBe('google');
       expect(result.companions[0].medicalNotes).toBe('Carries EpiPen');

@@ -207,6 +207,11 @@ To switch servers, sign out in the app's settings and link it again. Sync first,
 
 To build the app yourself, see [mobile/README.md](mobile/README.md).
 
+## Browser extension
+
+A Chrome extension saves pages and links to your Inbox or to a trip as you find them. Load it
+from the `extension` folder; see [its README](extension/README.md).
+
 ## Development
 
 Travel Life uses React, Vite and Tailwind on the front, Express, Prisma and PostgreSQL with PostGIS on the back, and Expo for the Android app. You need Docker and Node.js 26.

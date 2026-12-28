@@ -355,6 +355,7 @@ export async function restoreFromBackup(
             ...(backupData.user.useCustomMapStyle !== undefined
               ? { useCustomMapStyle: backupData.user.useCustomMapStyle }
               : {}),
+            ...(backupData.user.showBudget !== undefined ? { showBudget: backupData.user.showBudget } : {}),
             ...(mapProvider !== undefined ? { mapProvider } : {}),
             ...(backupData.user.googleMapType !== undefined
               ? { googleMapType: backupData.user.googleMapType }

@@ -1,3 +1,4 @@
+import { useShowBudget } from '../hooks/useShowBudget';
 import { useState, useEffect } from "react";
 import { LIBRARY_BACK_LINK } from "../components/LibraryBackLink";
 import { Link } from "react-router";
@@ -45,6 +46,7 @@ interface CompanionWithTrips extends Companion {
 let immichConfiguredCache: boolean | null = null;
 
 export default function CompanionsPage() {
+  const showCosts = useShowBudget();
   const queryClient = useQueryClient();
   // Shared-travel dossiers count trips and places, so any companion change makes them stale.
   const invalidateDossiers = () =>
@@ -464,7 +466,11 @@ export default function CompanionsPage() {
           <EmptyState
             icon={<EmptyIllustrations.NoCompanions />}
             message="No travel companions yet"
-            subMessage="Add the people you travel with so you can share trips and split costs."
+            subMessage={
+              showCosts
+                ? 'Add the people you travel with so you can share trips and split costs.'
+                : 'Add the people you travel with so you can share trips.'
+            }
             actionLabel="Add companion"
             onAction={() => setShowForm(true)}
           />

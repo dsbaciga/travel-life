@@ -10,7 +10,8 @@ import Notice from './ui/Notice';
 /**
  * Build the absolute feed URL from the server-relative feed path.
  * Uses VITE_API_URL-derived host when absolute, otherwise the current origin
- * (production builds use relative URLs proxied by nginx).
+ * (production builds use relative URLs proxied by nginx). A sub-path in an
+ * absolute VITE_API_URL is kept: the feed is served under it.
  */
 function buildFeedUrl(feedPath: string | null): string | null {
   if (!feedPath) return null;

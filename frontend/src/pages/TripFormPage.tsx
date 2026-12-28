@@ -20,6 +20,7 @@ import MarkdownEditor from '../components/MarkdownEditor';
 import TripCoverImageField from '../components/TripCoverImageField';
 import { useNavigationBlock } from '../hooks/useNavigationBlock';
 import { useSubmitLock } from '../hooks/useSubmitLock';
+import { useShowBudget } from '../hooks/useShowBudget';
 import CurrencySelect from '../components/CurrencySelect';
 import Icon from '../components/ui/Icon';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -54,6 +55,7 @@ export default function TripFormPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [timezone, setTimezone] = useState('');
+  const showCosts = useShowBudget();
   const [defaultCurrency, setDefaultCurrency] = useState('');
   const [status, setStatus] = useState<TripStatusType>(TripStatus.PLANNING);
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevelType>(PrivacyLevel.PRIVATE);
@@ -545,7 +547,7 @@ export default function TripFormPage() {
                 className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-warm-gray px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
               >
                 <span>
-                  {showOptionalFields ? 'Hide' : 'Add'} description, currency and more
+                  {showOptionalFields ? 'Hide' : 'Add'} description{showCosts ? ', currency' : ''} and more
                 </span>
                 <Icon name={showOptionalFields ? 'collapse' : 'expand'} size={16} />
               </button>
@@ -594,24 +596,26 @@ export default function TripFormPage() {
               </p>
             </div>
 
-            <div>
-              <label htmlFor="defaultCurrency" className="label">
-                Trip currency
-              </label>
-              <CurrencySelect
-                id="defaultCurrency"
-                value={defaultCurrency}
-                onChange={setDefaultCurrency}
-                emptyLabel={
-                  currentUser?.baseCurrency ? `Use my home currency (${currentUser.baseCurrency})` : 'Use my home currency'
-                }
-                aria-describedby="defaultCurrency-help"
-              />
-              <p id="defaultCurrency-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
-                New costs on this trip start in this currency. Totals are shown in your home currency, which you set in
-                Settings, under Account.
-              </p>
-            </div>
+            {showCosts && (
+              <div>
+                <label htmlFor="defaultCurrency" className="label">
+                  Trip currency
+                </label>
+                <CurrencySelect
+                  id="defaultCurrency"
+                  value={defaultCurrency}
+                  onChange={setDefaultCurrency}
+                  emptyLabel={
+                    currentUser?.baseCurrency ? `Use my home currency (${currentUser.baseCurrency})` : 'Use my home currency'
+                  }
+                  aria-describedby="defaultCurrency-help"
+                />
+                <p id="defaultCurrency-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
+                  New costs on this trip start in this currency. Totals are shown in your home currency, which you set in
+                  Settings, under Account.
+                </p>
+              </div>
+            )}
 
             <div>
               <span className="label">Languages</span>

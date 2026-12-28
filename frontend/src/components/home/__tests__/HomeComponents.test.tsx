@@ -7,7 +7,13 @@ import HeroTripSwitcher from '../HeroTripSwitcher';
 import TripPipelineSection from '../TripPipelineSection';
 import RecentCompletedTripsSection from '../RecentCompletedTripsSection';
 import TodayMap from '../../today/TodayMap';
+import type { PlacesStatus } from '../../../hooks/useTripAgendaData';
+import locationService from '../../../services/location.service';
+import transportationService from '../../../services/transportation.service';
 import { TripStatus, PrivacyLevel, type Trip } from '../../../types/trip';
+import { useAuthStore } from '../../../store/authStore';
+import type { AgendaItem } from '../../../utils/dayAgenda';
+import type { Transportation } from '../../../types/transportation';
 import type { Location } from '../../../types/location';
 
 vi.mock('../../../services/checklist.service', () => ({
@@ -51,13 +57,15 @@ vi.mock('../../../hooks/useImmichThumbnail', () => ({
 }));
 
 vi.mock('../../PlacesVisitedMapContainer', () => ({
-  default: ({ locations }: { locations: Location[] }) => (
-    <div data-testid="places-map">Map with {locations.length} locations</div>
+  default: ({ locations, transportation }: { locations: Location[]; transportation: unknown[] }) => (
+    <div data-testid="places-map" data-legs={transportation.length}>Map with {locations.length} locations</div>
   ),
 }));
 
 vi.mock('../../agenda/AgendaMap', () => ({
-  default: () => <div data-testid="agenda-map">Agenda map</div>,
+  default: ({ items }: { items: AgendaItem[] }) => (
+    <div data-testid="agenda-map">{JSON.stringify(items.map((i) => [i.point, i.endPoint]))}</div>
+  ),
 }));
 
 vi.mock('../../PhotosMapView', () => ({
@@ -157,6 +165,21 @@ describe('PlanningTripCard', () => {
     expect(screen.getByText('1 stay')).toBeInTheDocument();
   });
 
+  it('shows the budget unless the user hides it', () => {
+    const trip = makeTrip({ status: TripStatus.PLANNED, budget: 2500, budgetCurrency: 'EUR' });
+    const { unmount } = renderWithProviders(<PlanningTripCard trip={trip} countdown={12} />);
+    expect(screen.getByText(/^Budget: 2,500 EUR$/)).toBeInTheDocument();
+    unmount();
+
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderWithProviders(<PlanningTripCard trip={trip} countdown={12} />);
+      expect(screen.queryByText(/^Budget:/)).not.toBeInTheDocument();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+
   it('labels a Dream trip as a Trip idea', () => {
     const dream = makeTrip({ title: 'Patagonia', status: TripStatus.DREAM });
     renderWithProviders(<PlanningTripCard trip={dream} countdown={null} />);
@@ -229,6 +252,7 @@ describe('TodayMap smart fallback', () => {
         tripId={1}
         tripLocations={[]}
         tripTransportation={[]}
+        placesStatus="success"
       />
     );
 
@@ -262,6 +286,7 @@ describe('TodayMap smart fallback', () => {
         tripId={1}
         tripLocations={[mappedLocation]}
         tripTransportation={[]}
+        placesStatus="success"
       />
     );
 
@@ -272,6 +297,90 @@ describe('TodayMap smart fallback', () => {
       'aria-pressed',
       'true'
     );
+  });
+});
+
+describe('TodayMap and places excluded from the map', () => {
+  const place = (id: number, excludeFromMap: boolean) =>
+    ({ id, tripId: 1, name: `Place ${id}`, latitude: 35 + id, longitude: 135, excludeFromMap }) as Location;
+  const leg = (id: number, fromLocationId: number, toLocationId: number) =>
+    ({ id, type: 'flight', fromLocationId, toLocationId }) as Transportation;
+  const flight = (over: Partial<AgendaItem>): AgendaItem => ({
+    key: 'transportation-1',
+    number: 1,
+    type: 'transportation',
+    entityId: 1,
+    title: 'Home to Madrid',
+    subtitle: null,
+    time: '2026-05-10T01:00:00Z',
+    timezone: 'Europe/Madrid',
+    allDay: false,
+    point: { latitude: 1, longitude: 1 },
+    endPoint: { latitude: 2, longitude: 2 },
+    ...over,
+  });
+  const show = (agenda: AgendaItem[], placesStatus: PlacesStatus = 'success') =>
+    renderWithProviders(
+      <TodayMap
+        agenda={agenda}
+        activeKey={null}
+        onSelect={vi.fn()}
+        hasToday={agenda.length > 0}
+        hasTrip
+        tripId={1}
+        tripLocations={[place(1, true), place(2, false), place(3, false)]}
+        tripTransportation={[leg(1, 1, 2), leg(2, 2, 3)]}
+        placesStatus={placesStatus}
+      />
+    );
+
+  it('leaves the place and its legs off the trip map', async () => {
+    show([]);
+    const map = await screen.findByTestId('places-map');
+    expect(map).toHaveTextContent('Map with 2 locations');
+    expect(map).toHaveAttribute('data-legs', '1');
+  });
+
+  it('still shows every place and leg under All trips', async () => {
+    vi.mocked(locationService.getAllTripLocations).mockResolvedValueOnce([place(1, true), place(2, false)]);
+    vi.mocked(transportationService.getAllTransportation).mockResolvedValueOnce([leg(1, 1, 2), leg(2, 2, 9)]);
+    show([]);
+    fireEvent.click(screen.getByRole('button', { name: 'All trips' }));
+    await waitFor(() => expect(screen.getByTestId('places-map')).toHaveAttribute('data-legs', '2'));
+    expect(screen.getByTestId('places-map')).toHaveTextContent('Map with 2 locations');
+  });
+
+  it('keeps only the visible end of a leg on the Today map', async () => {
+    show([flight({ pointHidden: true })]);
+    expect(await screen.findByTestId('agenda-map')).toHaveTextContent('[[null,{"latitude":2,"longitude":2}]]');
+  });
+
+  it('draws no Today pins until the places are in, or when they fail to load', async () => {
+    const { unmount } = show([flight({})], 'pending');
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('agenda-map')).not.toBeInTheDocument();
+    unmount();
+
+    show([flight({})], 'error');
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByText(/Couldn\u2019t load today\u2019s places/)).toBeInTheDocument();
+    expect(screen.queryByTestId('agenda-map')).not.toBeInTheDocument();
+  });
+
+  it('does not blame excluded places when only an untimed item sits at one', async () => {
+    show([
+      flight({ point: null, endPoint: null }),
+      flight({ key: 'food-2', number: 0, type: 'food', entityId: 2, point: null, endPoint: null, pointHidden: true }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByText(/Add a place to today\u2019s items/)).toBeInTheDocument();
+  });
+
+  it('says so when every place today is excluded', async () => {
+    show([flight({ pointHidden: true, endPointHidden: true })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByText('Today\u2019s places are excluded from the map.')).toBeInTheDocument();
+    expect(screen.queryByTestId('agenda-map')).not.toBeInTheDocument();
   });
 });
 

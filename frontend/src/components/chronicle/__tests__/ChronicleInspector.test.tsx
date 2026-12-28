@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useAuthStore } from '../../../store/authStore';
 import ChronicleInspector from '../ChronicleInspector';
 import type { ChronicleBlock } from '../../../utils/dayChronicle';
 
@@ -161,6 +162,29 @@ describe('ChronicleInspector', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
     expect(updateLodging).toHaveBeenCalledWith(3, { checkOutDate: '2026-10-17T12:30:00.000Z' });
+  });
+
+  it('hides the cost, and saves other edits without touching it, when the user hides costs', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderInspector(checkOutBlock);
+      expect(screen.queryByText('Cost')).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toContain('450');
+
+      await user.click(screen.getByRole('button', { name: /edit/i }));
+      expect(screen.queryByLabelText('Cost')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/^Notes/), { target: { value: 'Late checkout' } });
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(updateLodging).toHaveBeenCalledTimes(1));
+      const payload = updateLodging.mock.calls[0][1];
+      expect(payload).not.toHaveProperty('cost');
+      expect(payload).not.toHaveProperty('currency');
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
   });
 
   it('shows the real cost and currency of the stay', async () => {

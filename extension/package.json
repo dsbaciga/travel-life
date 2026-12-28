@@ -1,0 +1,10 @@
+{
+  "name": "travel-life-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension that saves links to Travel Life",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}
