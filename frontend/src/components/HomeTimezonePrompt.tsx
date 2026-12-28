@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import Modal from './Modal';
 import userService from '../services/user.service';
+import { useInvalidateCurrentUser } from '../hooks/useCurrentUser';
 import { useUser, useUpdateUser, useIsAuthenticated } from '../store/authStore';
 import { getBrowserTimezone, getTimezoneOptions } from '../utils/timezone';
 
@@ -17,6 +18,7 @@ export default function HomeTimezonePrompt() {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();
   const updateUser = useUpdateUser();
+  const invalidateCurrentUser = useInvalidateCurrentUser();
   const selectId = useId();
   const browserTz = useMemo(() => getBrowserTimezone(), []);
   const [timezone, setTimezone] = useState(browserTz);
@@ -36,6 +38,7 @@ export default function HomeTimezonePrompt() {
     try {
       await userService.updateSettings({ timezone });
       updateUser({ timezone });
+      invalidateCurrentUser();
     } catch {
       toast.error("Couldn't save timezone. Try again.");
     } finally {

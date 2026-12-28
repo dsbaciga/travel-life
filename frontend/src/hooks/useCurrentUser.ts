@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import userService from '../services/user.service';
 import { queryKeys } from '../lib/queryKeys';
 
@@ -17,6 +18,18 @@ export function useCurrentUser(options?: UseCurrentUserOptions) {
     queryFn: () => userService.getMe(),
     enabled: options?.enabled ?? true,
   });
+}
+
+/**
+ * Returns a callback that invalidates the cached `['user', 'me']` query after
+ * profile or preference updates. Safely no-ops if rendered outside a
+ * QueryClientProvider (e.g., isolated unit tests).
+ */
+export function useInvalidateCurrentUser() {
+  const queryClient = useContext(QueryClientContext);
+  return useCallback(() => {
+    void queryClient?.invalidateQueries({ queryKey: queryKeys.user.me() });
+  }, [queryClient]);
 }
 
 export default useCurrentUser;

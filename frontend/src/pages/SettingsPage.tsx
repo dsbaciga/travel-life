@@ -13,6 +13,7 @@ import SegmentedControl, { type SegmentedOption } from "../components/ui/Segment
 import { segmentedPanelId } from "../components/ui/segmentedIds";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { useAutoSavedSetting } from "../hooks/useAutoSavedSetting";
+import { useInvalidateCurrentUser } from "../hooks/useCurrentUser";
 import Notice from "../components/ui/Notice";
 import { useUpdateUser } from "../store/authStore";
 import AccountSettingsSection from "../components/settings/AccountSettingsSection";
@@ -87,6 +88,7 @@ export default function SettingsPage() {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [searchParams, setSearchParams] = useSearchParams();
   const updateUser = useUpdateUser();
+  const invalidateCurrentUser = useInvalidateCurrentUser();
 
   // Get initial tab from URL or default to 'account'
   const tabParam = searchParams.get("tab");
@@ -96,12 +98,18 @@ export default function SettingsPage() {
   // Each of these saves as it changes. They live here, not in the sections, so a save still in
   // flight when another tab is opened reports back to the value on screen.
   const categories = useAutoSavedSetting<ActivityCategory[]>([], {
-    save: (activityCategories) => userService.updateSettings({ activityCategories }),
+    save: async (activityCategories) => {
+      await userService.updateSettings({ activityCategories });
+      invalidateCurrentUser();
+    },
     savedMessage: "Categories saved",
     errorMessage: "Couldn't save categories. Try again.",
   });
   const tripTypes = useAutoSavedSetting<TripTypeCategory[]>([], {
-    save: (next) => userService.updateSettings({ tripTypes: next }),
+    save: async (next) => {
+      await userService.updateSettings({ tripTypes: next });
+      invalidateCurrentUser();
+    },
     savedMessage: "Trip types saved",
     errorMessage: "Couldn't save trip types. Try again.",
   });
@@ -110,6 +118,7 @@ export default function SettingsPage() {
     save: async (next) => {
       await userService.updateSettings({ timezone: next });
       updateUser({ timezone: next });
+      invalidateCurrentUser();
     },
     savedMessage: "Timezone saved",
     errorMessage: "Couldn't save timezone. Try again.",
@@ -120,12 +129,16 @@ export default function SettingsPage() {
       // Null (not "") clears the setting on the backend.
       await userService.updateSettings({ baseCurrency: next || null });
       updateUser({ baseCurrency: next || null });
+      invalidateCurrentUser();
     },
     savedMessage: (next) => (next ? `Home currency set to ${next}` : "Home currency cleared"),
     errorMessage: "Couldn't save home currency. Try again.",
   });
   const dietaryPreferences = useAutoSavedSetting<string[]>([], {
-    save: (next) => userService.updateSettings({ dietaryPreferences: next }),
+    save: async (next) => {
+      await userService.updateSettings({ dietaryPreferences: next });
+      invalidateCurrentUser();
+    },
     savedMessage: "Dietary preferences saved",
     errorMessage: "Couldn't save dietary preferences. Try again.",
   });

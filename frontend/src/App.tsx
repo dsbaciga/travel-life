@@ -322,12 +322,14 @@ function App() {
             containerStyle={isPhone && isAuthenticated ? { top: 72 } : undefined}
           />
           {isAuthenticated && (
-            <Suspense fallback={null}>
-              <PdfImportWatcher />
-              <AddAnythingSheet />
-              <GlobalDropTarget />
-              <KeyboardShortcutsHelp />
-            </Suspense>
+            <ErrorBoundary fallback={null}>
+              <Suspense fallback={null}>
+                <PdfImportWatcher />
+                <AddAnythingSheet />
+                <GlobalDropTarget />
+                <KeyboardShortcutsHelp />
+              </Suspense>
+            </ErrorBoundary>
           )}
           {/* Skip to content link for accessibility */}
           <a href="#main-content" className="skip-link">

@@ -1264,7 +1264,7 @@ export default function EntityManager({ tripId, onUpdate }: EntityManagerProps) 
 
 - ✅ `hooks/useTripPhotosWorkspace.ts` (3 pagination instances: photos, unsorted photos, album photos)
 - ✅ `AlbumDetailPage.tsx` (album photos)
-- ✅ `AlbumsPage.tsx`, `GlobalAlbumsPage.tsx`, `components/trip-detail/TripPhotosTab.tsx`
+- ✅ `GlobalAlbumsPage.tsx`, `components/trip-detail/TripPhotosTab.tsx`
 
 ---
 
