@@ -68,7 +68,9 @@ export function useChronicleDnd({
   const [moveBusy, setMoveBusy] = useState(false);
 
   const onScheduleOnDayRef = useRef(onScheduleOnDay);
-  onScheduleOnDayRef.current = onScheduleOnDay;
+  useEffect(() => {
+    onScheduleOnDayRef.current = onScheduleOnDay;
+  }, [onScheduleOnDay]);
 
   const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
@@ -324,7 +326,6 @@ export function useChronicleDnd({
 
   return {
     activeDrag,
-    setActiveDrag,
     moveBusy,
     dndSensors,
     dragAnnouncements,
