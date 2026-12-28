@@ -1395,6 +1395,32 @@ describe('TripChronicleView browse views', () => {
     }
   });
 
+  it('CHV-001e: falls back from Spend tab and Expenses lens when showBudget turns off while mounted', async () => {
+    mocks.getCustomItems.mockResolvedValue([custom({})]);
+    mocks.getExpenses.mockResolvedValue([
+      { id: 71, description: 'Souvenir', amount: 1234, currency: 'JPY', category: 'other', date: '2027-03-01' } as TripExpense,
+    ]);
+    const user = userEvent.setup();
+    renderChronicle({ url: '/trips/10?day=2027-03-01' });
+
+    await user.click(await screen.findByRole('tab', { name: 'Spend' }));
+    expect(screen.getByText('Day spend')).toBeInTheDocument();
+
+    const expensesLens = screen.getAllByRole('button', { name: /^Expenses/ })[0];
+    await user.click(expensesLens);
+    expect(expensesLens).toHaveAttribute('aria-pressed', 'true');
+
+    try {
+      act(() => useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } }));
+      await waitFor(() => expect(screen.queryByText('Day spend')).not.toBeInTheDocument());
+      expect(screen.queryByRole('tab', { name: 'Spend' })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getAllByText('Tea ceremony').length).toBeGreaterThan(0);
+    } finally {
+      act(() => useAuthStore.setState({ user: null }));
+    }
+  });
+
   it.each([
     ['Photos', 'photos', 'Photos workspace'],
     ['Budget', 'budget', 'Budget workspace'],

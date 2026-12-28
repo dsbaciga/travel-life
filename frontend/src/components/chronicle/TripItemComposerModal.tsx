@@ -1129,7 +1129,7 @@ export default function TripItemComposerModal({
           <div
             role="group"
             aria-label="Item type"
-            className="grid grid-cols-4 sm:grid-cols-7 gap-1.5"
+            className={`grid grid-cols-4 ${showCosts ? 'sm:grid-cols-7' : 'sm:grid-cols-6'} gap-1.5`}
           >
             {ITEM_TYPES.filter((t) => showCosts || t.id !== 'expense').map((t) => {
               const active = t.id === itemType;

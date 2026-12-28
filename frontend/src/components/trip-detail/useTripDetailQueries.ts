@@ -11,6 +11,7 @@ import tagService from "../../services/tag.service";
 import companionService from "../../services/companion.service";
 import checklistService from "../../services/checklist.service";
 import expenseService from "../../services/expense.service";
+import { useShowBudget } from "../../hooks/useShowBudget";
 
 /**
  * Shared TanStack Query hooks for TripDetailPage: the trip and the lists the Chronicle is given.
@@ -20,6 +21,7 @@ import expenseService from "../../services/expense.service";
  */
 export function useTripDetailQueries(tripId: number) {
   const enabled = Boolean(tripId) && !Number.isNaN(tripId);
+  const showBudget = useShowBudget();
 
   const { data: trip, isLoading: isTripLoading } = useQuery({
     queryKey: ["trip", tripId],
@@ -84,15 +86,15 @@ export function useTripDetailQueries(tripId: number) {
   const { data: budgetSummary } = useQuery({
     queryKey: ["budget-summary", tripId],
     queryFn: () => expenseService.getBudgetSummary(tripId),
-    enabled,
+    enabled: enabled && showBudget,
   });
 
-  // Only surface budget data when there is a budget set or at least some recorded spending
+  // Only surface budget data when costs are shown and there is a budget set or recorded spending
   const budgetData = useMemo(() => {
-    if (!budgetSummary) return null;
+    if (!showBudget || !budgetSummary) return null;
     if (budgetSummary.budget === null && budgetSummary.spent <= 0) return null;
     return budgetSummary;
-  }, [budgetSummary]);
+  }, [showBudget, budgetSummary]);
 
   const totalPhotosCount = albumsData?.totalCount ?? 0;
 

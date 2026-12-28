@@ -475,7 +475,8 @@ export default function TripChronicleView({
 
   // Off when this user hides costs in Settings: no budget, expenses or amounts anywhere on the trip.
   const showBudget = useShowBudget();
-  const [lens, setLens] = useState<ChronicleLens>('all');
+  const [selectedLens, setLens] = useState<ChronicleLens>('all');
+  const lens: ChronicleLens = !showBudget && selectedLens === 'money' ? 'all' : selectedLens;
   const [rightTab, setRightTab] = useState<ContextTab>('map');
   const [mapScope, setMapScope] = useState<MapScope>('day');
   const [replayOpen, setReplayOpen] = useState(false);
@@ -2492,7 +2493,8 @@ export default function TripChronicleView({
     </button>
   ) : null;
   // The side panel's tab on screen: on a phone the Map surface shows the map, on desktop the tabs pick.
-  const activeContextTab: ContextTab = mobileSurface === 'map' ? 'map' : rightTab;
+  const activeContextTab: ContextTab =
+    mobileSurface === 'map' ? 'map' : !showBudget && rightTab === 'spend' ? 'map' : rightTab;
   const canJumpToToday = Boolean(todayKey && days.includes(todayKey) && todayKey !== selectedDay);
   const bulkStickyTop = `top-[calc(7.5rem+var(--trip-floating-header-h,0px))] sm:top-[calc(8.5rem+var(--trip-floating-header-h,0px))] lg:top-[calc(5rem+var(--trip-floating-header-h,0px))]`;
 

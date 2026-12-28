@@ -79,6 +79,7 @@ describe('TripItemComposerModal with costs hidden', () => {
     try {
       renderComposer({ initialType: 'expense', initialCost: 24 });
       expect(screen.queryByRole('button', { name: 'Expense' })).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Item type' })).toHaveClass('sm:grid-cols-6');
       expect(screen.getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.queryByLabelText('Cost')).not.toBeInTheDocument();
     } finally {

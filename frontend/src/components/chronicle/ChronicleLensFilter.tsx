@@ -42,7 +42,7 @@ export default function ChronicleLensFilter({
   const options = LENS_OPTIONS.filter((opt) => showCosts || opt.id !== 'money');
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const activeOption = LENS_OPTIONS.find((opt) => opt.id === activeLens) ?? LENS_OPTIONS[0];
+  const activeOption = options.find((opt) => opt.id === activeLens) ?? options[0];
   const activeCount = countForLens(blocks, activeOption.id);
 
   const selectLens = (lens: ChronicleLens) => {
@@ -75,7 +75,7 @@ export default function ChronicleLensFilter({
             />
           </button>
 
-          {activeLens !== 'all' && (
+          {activeOption.id !== 'all' && (
             <button
               type="button"
               onClick={() => selectLens('all')}
