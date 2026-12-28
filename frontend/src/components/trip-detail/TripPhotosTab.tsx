@@ -234,7 +234,8 @@ export default function TripPhotosTab({
         toast.success("Album created");
       }
 
-      queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+      queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
       setShowAlbumModal(false);
       setEditingAlbum(null);
     } catch (err) {
@@ -264,7 +265,8 @@ export default function TripPhotosTab({
         onSelectAlbum(null);
       }
 
-      queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+      queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
     } catch {
       toast.error("Couldn't delete album. Try again.");
     }
@@ -383,7 +385,8 @@ export default function TripPhotosTab({
             <AlbumSuggestions
               tripId={trip.id}
               onAlbumCreated={() => {
-                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
                 if (selectedAlbumId === null) {
                   photosPagination.loadInitial();
                 } else {
@@ -470,7 +473,8 @@ export default function TripPhotosTab({
               albums={albums}
               onPhotoDeleted={() => {
                 queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
                 refreshCurrentPhotoView();
               }}
               onPhotoUpdated={() => {
@@ -478,7 +482,8 @@ export default function TripPhotosTab({
                 refreshCurrentPhotoView();
               }}
               onPhotosAddedToAlbum={() => {
-                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
                 refreshCurrentPhotoView();
                 toast.success("Photos added to album");
               }}
@@ -503,7 +508,8 @@ export default function TripPhotosTab({
               }}
               currentAlbumId={selectedAlbumId}
               onPhotosRemovedFromAlbum={() => {
-                queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+                queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
                 refreshCurrentPhotoView();
                 toast.success("Photos removed from album");
               }}
@@ -638,7 +644,8 @@ export default function TripPhotosTab({
             tripId={trip.id}
             onPhotoUploaded={async () => {
               await queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-              await queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+              await queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
               await onRefreshImmichAssetIds();
               refreshCurrentPhotoView();
             }}
@@ -673,7 +680,8 @@ export default function TripPhotosTab({
             setEditingAlbum(null);
           }}
           onUpdate={() => {
-            queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+            queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
           }}
         />
       )}
@@ -687,7 +695,8 @@ export default function TripPhotosTab({
           existingPhotoIds={albumPhotoIds}
           onClose={() => setShowAddPhotosModal(false)}
           onPhotosAdded={() => {
-            queryClient.invalidateQueries({ queryKey: ["albums", tripId] });
+            queryClient.invalidateQueries({ queryKey: ["albums"] });
+      queryClient.invalidateQueries({ queryKey: ["album"] });
             refreshCurrentPhotoView();
             toast.success("Photos added to album");
           }}

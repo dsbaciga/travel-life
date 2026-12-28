@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
@@ -24,11 +24,24 @@ export default function ChecklistDetailPage() {
   const [checklistName, setChecklistName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { data: checklist = null, isLoading } = useQuery({
+  const {
+    data: checklist = null,
+    isLoading,
+    isError: checklistError,
+    errorUpdatedAt: checklistErrorAt,
+  } = useQuery({
     queryKey: queryKeys.checklists.detail(checklistId),
     queryFn: () => checklistService.getChecklistById(checklistId),
     enabled: Number.isFinite(checklistId),
   });
+
+  const lastErrorAtRef = useRef(0);
+  useEffect(() => {
+    if (checklistError && checklistErrorAt > lastErrorAtRef.current) {
+      lastErrorAtRef.current = checklistErrorAt;
+      toast.error("Couldn't load checklist. Try again.");
+    }
+  }, [checklistError, checklistErrorAt]);
 
   const invalidateChecklist = useCallback(async () => {
     await Promise.all([

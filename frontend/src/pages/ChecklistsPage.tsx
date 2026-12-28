@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIBRARY_BACK_LINK } from '../components/LibraryBackLink';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,10 +28,23 @@ export default function ChecklistsPage() {
   const [selectorMode, setSelectorMode] = useState<'add' | 'remove'>('add');
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
-  const { data: checklists = [], isLoading } = useQuery({
+  const {
+    data: checklists = [],
+    isLoading,
+    isError: checklistsError,
+    errorUpdatedAt: checklistsErrorAt,
+  } = useQuery({
     queryKey: queryKeys.checklists.all,
     queryFn: () => checklistService.getChecklists(),
   });
+
+  const lastErrorAtRef = useRef(0);
+  useEffect(() => {
+    if (checklistsError && checklistsErrorAt > lastErrorAtRef.current) {
+      lastErrorAtRef.current = checklistsErrorAt;
+      toast.error("Couldn't load checklists. Try again.");
+    }
+  }, [checklistsError, checklistsErrorAt]);
 
   const { data: defaultChecklistsStatus = [] } = useQuery({
     queryKey: queryKeys.checklists.defaultsStatus(),
@@ -45,7 +58,10 @@ export default function ChecklistsPage() {
   const trips = tripsData?.trips ?? [];
 
   const invalidateChecklists = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.checklists.all });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.detailAll }),
+    ]);
 
   const handleInitializeDefaults = async () => {
     const confirmed = await confirm({

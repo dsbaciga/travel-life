@@ -68,13 +68,6 @@ export default function AlbumDetailPage() {
   });
 
   useEffect(() => {
-    if (album) {
-      setAlbumName(album.name);
-      setAlbumDescription(album.description || "");
-    }
-  }, [album]);
-
-  useEffect(() => {
     const loadThumbnails = async () => {
       const token = getAccessToken();
       if (!token) return;
@@ -432,7 +425,11 @@ export default function AlbumDetailPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsEditMode(true)}
+                  onClick={() => {
+                    setAlbumName(album.name);
+                    setAlbumDescription(album.description || "");
+                    setIsEditMode(true);
+                  }}
                   className="btn-ghost-sm w-full sm:w-auto"
                 >
                   Edit album
@@ -442,7 +439,11 @@ export default function AlbumDetailPage() {
           </div>
         )}
 
-        {photosPagination.items.length === 0 ? (
+        {photosPagination.loading && photosPagination.items.length === 0 ? (
+          <div className="panel py-10">
+            <LoadingSpinner label="Loading photos…" />
+          </div>
+        ) : photosPagination.items.length === 0 ? (
           <div className="panel text-center py-10">
             <EmptyState.Compact icon="photo" message="No photos in this album yet" />
             <div className="flex gap-3 justify-center">

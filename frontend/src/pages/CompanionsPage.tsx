@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { LIBRARY_BACK_LINK } from "../components/LibraryBackLink";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,10 +53,23 @@ export default function CompanionsPage() {
   const invalidateCompanions = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.companions.all });
 
-  const { data: companions = [], isLoading: loading } = useQuery({
+  const {
+    data: companions = [],
+    isLoading: loading,
+    isError: companionsError,
+    errorUpdatedAt: companionsErrorAt,
+  } = useQuery({
     queryKey: queryKeys.companions.all,
     queryFn: () => companionService.getCompanionsByUser(),
   });
+
+  const lastErrorAtRef = useRef(0);
+  useEffect(() => {
+    if (companionsError && companionsErrorAt > lastErrorAtRef.current) {
+      lastErrorAtRef.current = companionsErrorAt;
+      toast.error("Couldn't load companions. Try again.");
+    }
+  }, [companionsError, companionsErrorAt]);
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");

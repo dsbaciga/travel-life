@@ -82,13 +82,14 @@ export default function GlobalAlbumsPage() {
 
   const loadAlbumsPage = useCallback(
     async (skip: number, take: number) => {
+      const sortedTagIds = [...selectedTagIds].sort((a, b) => a - b);
       const response = await queryClient.fetchQuery({
-        queryKey: queryKeys.albums.globalPage({ skip, take, tagIds: selectedTagIds }),
+        queryKey: queryKeys.albums.globalPage({ skip, take, tagIds: sortedTagIds }),
         queryFn: () =>
           photoService.getAllAlbums({
             skip,
             take,
-            tagIds: selectedTagIds,
+            tagIds: sortedTagIds,
           }),
       });
 
@@ -369,13 +370,8 @@ export default function GlobalAlbumsPage() {
       setSelectedTripId(null);
       setShowCreateForm(false);
 
-      // Refresh albums cache and list
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.albums.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.albums(selectedTripId) }),
-      ]);
-      albumPagination.clear();
-      albumPagination.loadInitial();
+      // Refresh albums cache before navigating to the new album
+      void queryClient.invalidateQueries({ queryKey: queryKeys.albums.all });
 
       // Navigate to the new album
       navigate(`/trips/${selectedTripId}/albums/${newAlbum.id}`);
@@ -733,7 +729,11 @@ export default function GlobalAlbumsPage() {
                                     entityType="PHOTO_ALBUM"
                                     entityId={album.id}
                                     onUpdate={() => {
-                                      albumPagination.loadPage(albumPagination.currentPage);
+                                      void queryClient
+                                        .invalidateQueries({ queryKey: queryKeys.albums.all })
+                                        .then(() =>
+                                          albumPagination.loadPage(albumPagination.currentPage)
+                                        );
                                     }}
                                     size="sm"
                                   />

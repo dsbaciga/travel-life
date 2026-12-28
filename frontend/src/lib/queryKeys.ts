@@ -100,18 +100,19 @@ export const queryKeys = {
   checklists: {
     all: [QUERY_KEY_ROOTS.checklists] as const,
     defaultsStatus: () => [QUERY_KEY_ROOTS.checklists, 'defaults-status'] as const,
+    detailAll: [QUERY_KEY_ROOTS.checklist] as const,
     detail: (checklistId: number) => [QUERY_KEY_ROOTS.checklist, checklistId] as const,
   },
 
   companions: {
     all: [QUERY_KEY_ROOTS.companions] as const,
-    detail: (companionId: number) => [QUERY_KEY_ROOTS.companions, 'detail', companionId] as const,
   },
 
   albums: {
     all: [QUERY_KEY_ROOTS.albums] as const,
     globalPage: (params: Record<string, unknown>) =>
       [QUERY_KEY_ROOTS.albums, 'global', params] as const,
+    detailAll: [QUERY_KEY_ROOTS.album] as const,
     detail: (albumId: number, params?: Record<string, unknown>) =>
       params
         ? ([QUERY_KEY_ROOTS.album, albumId, params] as const)

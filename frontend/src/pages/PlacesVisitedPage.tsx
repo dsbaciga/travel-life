@@ -52,6 +52,7 @@ export default function PlacesVisitedPage() {
     queryKey: queryKeys.placesVisited.favorites(),
     queryFn: () => locationService.getFavoriteLocations(),
     enabled: showFavoritesOnly,
+    retry: false,
     staleTime: PLACES_STALE_TIME,
   });
   const favorites = favoritesQuery.data ?? null;
@@ -66,43 +67,49 @@ export default function PlacesVisitedPage() {
     queryKey: queryKeys.placesVisited.allTrips(),
     queryFn: () => locationService.getAllTripLocations(),
     enabled: needsAllTrips,
+    retry: false,
     staleTime: PLACES_STALE_TIME,
   });
   const allLocations = allLocationsQuery.data ?? null;
   const allLoading = allLocationsQuery.isFetching;
 
   // Surface load errors via toast and revert failed lazy toggles
-  const lastVisitedErrorRef = useRef(0);
+  const shownVisitedErrorRef = useRef(false);
   useEffect(() => {
-    const errAt = Math.max(visitedQuery.errorUpdatedAt, transportationQuery.errorUpdatedAt);
-    if ((visitedQuery.isError || transportationQuery.isError) && errAt > lastVisitedErrorRef.current) {
-      lastVisitedErrorRef.current = errAt;
+    const hasError = visitedQuery.isError || transportationQuery.isError;
+    if (hasError && !shownVisitedErrorRef.current) {
+      shownVisitedErrorRef.current = true;
       toast.error("Couldn't load visited places. Try again.");
+    } else if (!hasError) {
+      shownVisitedErrorRef.current = false;
     }
-  }, [
-    visitedQuery.isError,
-    visitedQuery.errorUpdatedAt,
-    transportationQuery.isError,
-    transportationQuery.errorUpdatedAt,
-  ]);
+  }, [visitedQuery.isError, transportationQuery.isError]);
 
-  const lastFavoritesErrorRef = useRef(0);
+  const lastFavoritesErrorRef = useRef(favoritesQuery.errorUpdatedAt);
   useEffect(() => {
-    if (favoritesQuery.isError && favoritesQuery.errorUpdatedAt > lastFavoritesErrorRef.current) {
+    if (
+      favoritesQuery.isError &&
+      !favoritesQuery.isFetching &&
+      favoritesQuery.errorUpdatedAt > lastFavoritesErrorRef.current
+    ) {
       lastFavoritesErrorRef.current = favoritesQuery.errorUpdatedAt;
       toast.error("Couldn't load favorite places. Try again.");
       setShowFavoritesOnly(false);
     }
-  }, [favoritesQuery.isError, favoritesQuery.errorUpdatedAt]);
+  }, [favoritesQuery.isError, favoritesQuery.isFetching, favoritesQuery.errorUpdatedAt]);
 
-  const lastAllErrorRef = useRef(0);
+  const lastAllErrorRef = useRef(allLocationsQuery.errorUpdatedAt);
   useEffect(() => {
-    if (allLocationsQuery.isError && allLocationsQuery.errorUpdatedAt > lastAllErrorRef.current) {
+    if (
+      allLocationsQuery.isError &&
+      !allLocationsQuery.isFetching &&
+      allLocationsQuery.errorUpdatedAt > lastAllErrorRef.current
+    ) {
       lastAllErrorRef.current = allLocationsQuery.errorUpdatedAt;
       toast.error("Couldn't load places from all trips. Try again.");
       setShowAllTrips(false);
     }
-  }, [allLocationsQuery.isError, allLocationsQuery.errorUpdatedAt]);
+  }, [allLocationsQuery.isError, allLocationsQuery.isFetching, allLocationsQuery.errorUpdatedAt]);
 
   // No completed-trip places yet but places on other trips: default to showing
   // all trips once, so the map is immediately useful.
