@@ -47,6 +47,9 @@ export interface AgendaItem {
   point: AgendaPoint | null;
   /** Transportation only: where it ends, for drawing the leg. */
   endPoint: AgendaPoint | null;
+  /** The place behind `point` / `endPoint` is marked "exclude from map". The list still counts it as a place. */
+  pointHidden?: boolean;
+  endPointHidden?: boolean;
   /** Transport only: the two endpoint names, so a row can draw an arrow between them. */
   fromName?: string | null;
   toName?: string | null;
@@ -89,6 +92,8 @@ export function chronicleBlockToAgendaItem(block: ChronicleBlock, number: number
     allDay: block.allDay,
     point: number > 0 ? block.point : null,
     endPoint: number > 0 ? block.endPoint : null,
+    ...(block.pointHidden ? { pointHidden: true } : {}),
+    ...(block.endPointHidden ? { endPointHidden: true } : {}),
     fromName: block.fromName ?? null,
     toName: block.toName ?? null,
   };

@@ -189,7 +189,7 @@ export default function ChronicleBlockRow({
   const subtitle = chronicleSubtitle(block);
   const arrival = chronicleArrival(block, tripTimezone);
   const hasCost = block.cost != null && block.cost > 0;
-  const showPin = showNumber && block.point !== null;
+  const showPin = showNumber && (block.point !== null || block.endPoint !== null);
   const inlineId = `inline-details-${dayKey}-${block.key}`;
   // Where Details opens decides what the row announces: under the row (a phone) it is a disclosure
   // button; beside the list (desktop) it marks the row Details is showing.

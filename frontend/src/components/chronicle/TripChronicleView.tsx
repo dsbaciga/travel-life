@@ -2106,7 +2106,7 @@ export default function TripChronicleView({
     mapScope,
     selectedDay,
     tripTimezone,
-    hasPins: agendaItems.some((item) => item.point !== null && item.number > 0),
+    hasPins: agendaItems.some((item) => (item.point !== null || item.endPoint !== null) && item.number > 0),
   });
 
   const renderActiveMap = (heightClass: string, slot: 'panel' | 'modal' = 'panel') => {
@@ -2261,11 +2261,11 @@ export default function TripChronicleView({
             <div className="panel-tight flex items-center justify-between gap-2 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
-                  {selectedBlock.point ? `${selectedBlock.number}. ` : ''}
+                  {selectedBlock.point || selectedBlock.endPoint ? `${selectedBlock.number}. ` : ''}
                   {selectedBlock.title}
                 </div>
                 <p className="mt-0.5 text-slate dark:text-dusk-400">
-                  {selectedBlock.point
+                  {selectedBlock.point || selectedBlock.endPoint
                     ? `Shown on the map as pin ${selectedBlock.number}.`
                     : 'No place on the map for this item yet.'}
                 </p>

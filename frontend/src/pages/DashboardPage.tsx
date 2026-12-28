@@ -282,6 +282,7 @@ export default function DashboardPage() {
                 tripId={featuredTrip?.id ?? null}
                 tripLocations={tripData.locations}
                 tripTransportation={tripData.transportation}
+                placesStatus={tripData.placesStatus}
               />
             </div>
             <button

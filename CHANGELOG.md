@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The day map pins where each trip leg ends, not just where it starts.** The last flight of the day now ends at a pin for its arrival airport. The dashed line to your next stop starts from there too. Legs that end at the same place share one pin with all their numbers.
+- **The Home map leaves out places marked "Exclude from map" under Today and This trip.** Their pins and the travel lines to them no longer show there. All trips still includes them.
+
 ## [9.2.2] - 2026-12-28
 
 ### Added

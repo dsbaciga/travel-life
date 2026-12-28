@@ -10,6 +10,12 @@ import foodLogService from '../services/foodLog.service';
 import expenseService from '../services/expense.service';
 
 /**
+ * Whether the trip's places are in. Only they say which are marked "exclude from map", so a map must
+ * not draw pins before then. 'error' also covers a request paused while offline.
+ */
+export type PlacesStatus = 'pending' | 'error' | 'success';
+
+/**
  * The lists a day agenda is built from, for one trip: everything the Chronicle puts on a day.
  *
  * Activities, transportation, lodging and locations use the same query keys
@@ -68,11 +74,18 @@ export function useTripAgendaData(tripId: number | null | undefined) {
     enabled,
   });
 
+  const placesStatus: PlacesStatus = locations.data
+    ? 'success'
+    : locations.isError || locations.fetchStatus === 'paused'
+      ? 'error'
+      : 'pending';
+
   return {
     activities: activities.data ?? [],
     transportation: transportation.data ?? [],
     lodging: lodging.data ?? [],
     locations: locations.data ?? [],
+    placesStatus,
     // Links only add pins; without them the agenda still lists every item.
     locationLinks: locationLinks.data ?? [],
     // Like the links, these only add rows; a failed one leaves the day without them.
