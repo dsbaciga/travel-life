@@ -453,6 +453,10 @@ describe('UserService', () => {
       expect(mockPrisma.browserExtensionConnection.deleteMany).toHaveBeenCalledWith({
         where: { userId: 1 },
       });
+      // The update takes the user row lock createConnection waits on, so it goes first.
+      expect(mockPrisma.user.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPrisma.browserExtensionConnection.deleteMany.mock.invocationCallOrder[0]
+      );
     });
 
     it('should keep the connections when the current password is wrong', async () => {

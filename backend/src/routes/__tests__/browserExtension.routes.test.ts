@@ -96,14 +96,16 @@ describe('browser extension routes', () => {
     mockExtensionService.createConnection.mockResolvedValue({ id: 1, token: 'tlx_x' });
 
     const { res } = await call(browserExtensionConnectionController.createConnection, {
-      user: { userId: 1 },
+      user: { userId: 1, passwordVersion: 2 },
       body: { name: '  Chrome on Windows  ' },
       params: {},
     });
 
-    expect(mockExtensionService.createConnection).toHaveBeenCalledWith(1, {
-      name: 'Chrome on Windows',
-    });
+    expect(mockExtensionService.createConnection).toHaveBeenCalledWith(
+      1,
+      { name: 'Chrome on Windows' },
+      2
+    );
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({
       status: 'success',

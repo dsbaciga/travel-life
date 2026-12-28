@@ -21,7 +21,8 @@ export const browserExtensionConnectionController = createCrudController({
       method: 'createConnection',
       statusCode: 201,
       bodySchema: createConnectionSchema,
-      buildArgs: (userId, _req, body) => [userId, body],
+      // The service rechecks the token's password version under a row lock.
+      buildArgs: (userId, req, body) => [userId, body, req.user?.passwordVersion ?? 0],
     },
     deleteConnection: {
       method: 'deleteConnection',

@@ -76,25 +76,47 @@ class BrowserExtensionService {
    * Connects a browser. The raw token is returned here and nowhere else: only
    * its SHA-256 is stored.
    *
+   * The user row is locked for the whole check-and-insert. That keeps parallel
+   * requests within the limit, and serialises with a password change, so a
+   * request that passed `authenticate` just before one cannot leave behind a
+   * connection the change should have removed.
+   *
+   * @param sessionPasswordVersion - `passwordVersion` of the caller's access token
+   * @throws {AppError} 401 when the password has changed since that token was issued
    * @throws {AppError} 400 when the user already has the maximum number
    */
-  async createConnection(userId: number, data: CreateConnectionInput) {
-    const count = await prisma.browserExtensionConnection.count({ where: { userId } });
-    if (count >= MAX_CONNECTIONS_PER_USER) {
-      throw new AppError(
-        `You already have ${MAX_CONNECTIONS_PER_USER} browsers connected. Disconnect one first.`,
-        400
-      );
-    }
-
+  async createConnection(
+    userId: number,
+    data: CreateConnectionInput,
+    sessionPasswordVersion: number
+  ) {
     const token = `${TOKEN_PREFIX}${crypto.randomBytes(32).toString('hex')}`;
-    const connection = await prisma.browserExtensionConnection.create({
-      data: {
-        userId,
-        name: data.name || DEFAULT_CONNECTION_NAME,
-        tokenHash: hashToken(token),
-      },
-      select: summarySelect,
+
+    const connection = await prisma.$transaction(async (tx) => {
+      // FOR UPDATE: waits for any other holder, then reads the committed version.
+      const [user] = await tx.$queryRaw<Array<{ password_version: number }>>`
+        SELECT password_version FROM users WHERE id = ${userId} FOR UPDATE
+      `;
+      if (!user || user.password_version !== sessionPasswordVersion) {
+        throw new AppError('You were signed out. Sign in again to continue.', 401);
+      }
+
+      const count = await tx.browserExtensionConnection.count({ where: { userId } });
+      if (count >= MAX_CONNECTIONS_PER_USER) {
+        throw new AppError(
+          `You already have ${MAX_CONNECTIONS_PER_USER} browsers connected. Disconnect one first.`,
+          400
+        );
+      }
+
+      return tx.browserExtensionConnection.create({
+        data: {
+          userId,
+          name: data.name || DEFAULT_CONNECTION_NAME,
+          tokenHash: hashToken(token),
+        },
+        select: summarySelect,
+      });
     });
 
     return { ...connection, token };
