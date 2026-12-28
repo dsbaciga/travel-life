@@ -275,6 +275,12 @@ export default function PlacePicker({
                   aria-selected={row.place.id === value}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => activateRow(row)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      activateRow(row);
+                    }
+                  }}
                   className={base}
                 >
                   <span className="place-name text-charcoal dark:text-white">{row.place.name}</span>
@@ -293,6 +299,12 @@ export default function PlacePicker({
                   aria-selected={false}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => activateRow(row)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      activateRow(row);
+                    }
+                  }}
                   className={base}
                 >
                   <div className="place-name text-charcoal dark:text-white">{placeNameFromGeocode(row.result)}</div>
@@ -308,6 +320,12 @@ export default function PlacePicker({
                 aria-selected={false}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => activateRow(row)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    activateRow(row);
+                  }
+                }}
                 className={`${base} font-medium text-primary-700 dark:text-gold`}
               >
                 {row.kind === 'add' ? 'Add a new place' : 'Back to this trip’s places'}

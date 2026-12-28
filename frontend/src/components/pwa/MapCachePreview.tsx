@@ -320,9 +320,9 @@ export function MapCachePreview({
 
       {/* Zoom Level Selection */}
       <div className="px-6 py-4 border-t border-gray-200 dark:border-dusk-700">
-        <label className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-3">
+        <div className="block text-sm font-medium text-gray-700 dark:text-dusk-300 mb-3">
           Detail level
-        </label>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {ZOOM_OPTIONS.map((option) => {
             const isSelected = selectedZoomConfig.id === option.id;

@@ -505,6 +505,7 @@ export default function PhotoLightbox({
       {/* Main image container */}
       <div
         ref={containerRef}
+        role="presentation"
         className="absolute inset-0 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

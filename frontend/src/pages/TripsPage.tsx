@@ -673,9 +673,9 @@ export default function TripsPage() {
               {/* Tag Filters */}
               {allTags.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-slate dark:text-warm-gray mb-2">
+                  <div className="block text-sm font-medium text-slate dark:text-warm-gray mb-2">
                     Tags
-                  </label>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {allTags.map((tag) => (
                       <button

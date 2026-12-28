@@ -64,7 +64,7 @@ describe('FavoriteStarButton', () => {
     const onToggle = vi.fn();
     const onParentClick = vi.fn();
     render(
-      <div onClick={onParentClick}>
+      <div role="presentation" onClick={onParentClick}>
         <FavoriteStarButton isFavorite={false} onToggle={onToggle} />
       </div>
     );

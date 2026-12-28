@@ -156,6 +156,7 @@ export default function ChecklistSelectorModal({
           {filteredChecklists.map((checklist) => (
             <label
               key={checklist.type}
+              aria-label={checklist.name}
               className={`focus-ring block min-h-[44px] cursor-pointer rounded-xl border p-3 transition-colors ${
                 selectedTypes.has(checklist.type)
                   ? 'border-primary-500/50 bg-primary-50 dark:border-gold/40 dark:bg-gold/15'

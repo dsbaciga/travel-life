@@ -520,15 +520,20 @@ function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequenc
 
       {selected && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          onClick={close}
+          aria-label="Photo preview"
         >
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/90"
+            onClick={close}
+          />
           <button
             type="button"
             onClick={close}
-            className="absolute top-4 right-4 p-2 text-white/80 hover:text-white leading-none"
+            className="absolute top-4 right-4 z-10 p-2 text-white/80 hover:text-white leading-none"
             aria-label="Close"
           >
             <Icon name="close" size={24} />
@@ -537,32 +542,23 @@ function PhotoGrid({ photos: tiles, sequence }: { photos: PublicPhoto[]; sequenc
             <>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(-1);
-                }}
-                className="absolute left-2 sm:left-6 p-3 text-white/80 hover:text-white leading-none"
+                onClick={() => step(-1)}
+                className="absolute left-2 sm:left-6 z-10 p-3 text-white/80 hover:text-white leading-none"
                 aria-label="Previous photo"
               >
                 <Icon name="chevronLeft" size={32} />
               </button>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(1);
-                }}
-                className="absolute right-2 sm:right-6 p-3 text-white/80 hover:text-white leading-none"
+                onClick={() => step(1)}
+                className="absolute right-2 sm:right-6 z-10 p-3 text-white/80 hover:text-white leading-none"
                 aria-label="Next photo"
               >
                 <Icon name="chevronRight" size={32} />
               </button>
             </>
           )}
-          <figure
-            className="max-w-full max-h-full flex flex-col items-center gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <figure className="relative z-10 max-w-full max-h-full flex flex-col items-center gap-3">
             <img
               src={getFullAssetUrl(selected.url) ?? undefined}
               alt={selected.caption || ''}

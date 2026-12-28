@@ -156,10 +156,11 @@ export default function MultiSelectDropdown({
     : undefined;
 
   return (
-    <div ref={containerRef} className={`relative ${className}`} onKeyDown={handleKeyDown}>
+    <div ref={containerRef} role="presentation" className={`relative ${className}`} onKeyDown={handleKeyDown}>
       <button
         ref={triggerRef}
         type="button"
+        role="combobox"
         onClick={toggleOpen}
         aria-haspopup="listbox"
         aria-expanded={isOpen}

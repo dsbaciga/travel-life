@@ -274,10 +274,11 @@ export default function ChecklistsPage() {
                 />
               </div>
               <div className="mb-4">
-                <label className="label">
+                <label htmlFor="checklist-trip-select" className="label">
                   Associate with trip (optional)
                 </label>
                 <select
+                  id="checklist-trip-select"
                   value={newChecklistTripId ?? ''}
                   onChange={(e) => setNewChecklistTripId(e.target.value ? parseInt(e.target.value) : null)}
                   className="input"

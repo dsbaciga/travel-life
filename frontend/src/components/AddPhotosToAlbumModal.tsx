@@ -307,9 +307,12 @@ export default function AddPhotosToAlbumModal({
                 const thumbnailUrl = getThumbnailUrl(photo);
                 const isSelected = selectedPhotoIds.has(photo.id);
                 return (
-                  <div
+                  <button
                     key={photo.id}
-                    className={`relative aspect-square cursor-pointer rounded-lg overflow-hidden transition-all duration-200 ${
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={photo.caption ? `Select ${photo.caption}` : `Select photo ${photo.id}`}
+                    className={`focus-ring relative aspect-square cursor-pointer rounded-lg overflow-hidden transition-all duration-200 text-left ${
                       isSelected
                         ? "ring-4 ring-primary-500 dark:ring-gold scale-95"
                         : "hover:ring-2 hover:ring-dusk-300 dark:hover:ring-dusk-600"
@@ -331,7 +334,7 @@ export default function AddPhotosToAlbumModal({
                     )}
 
                     {/* Selection checkbox */}
-                    <div className="absolute top-2 left-2">
+                    <div className="absolute top-2 left-2" aria-hidden="true">
                       <div
                         className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${
                           isSelected
@@ -353,7 +356,7 @@ export default function AddPhotosToAlbumModal({
                         </p>
                       </div>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
