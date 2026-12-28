@@ -50,6 +50,11 @@ describe('AgendaList', () => {
     expect(rows[1]).toHaveTextContent('no place set');
   });
 
+  it('counts a leg with coordinates only for its destination as having a place', () => {
+    render(<AgendaList items={[item({ type: 'transportation', point: null, endPoint: { latitude: 40.47, longitude: -3.56 } })]} />);
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('no place set');
+  });
+
   it('reports hover and activation', () => {
     const onActiveChange = vi.fn();
     const onOpen = vi.fn();
@@ -95,6 +100,52 @@ describe('AgendaMap', () => {
     const numbers = [...container.querySelectorAll('.agenda-pin')].map((pin) => pin.textContent);
     // Item 2 has no place, so its number is skipped on the map, not reassigned.
     expect(numbers).toEqual(['1', '3']);
+  });
+
+  it('pins where a flight lands, but not a connection the next flight already pins', async () => {
+    const jfk = { latitude: 40.64, longitude: -73.78 };
+    const flights = [
+      item({ key: 't-1', number: 1, type: 'transportation', point: { latitude: 35.88, longitude: -78.79 }, endPoint: jfk, toName: 'JFK' }),
+      item({ key: 't-2', number: 2, type: 'transportation', point: jfk, endPoint: { latitude: 40.47, longitude: -3.56 }, toName: 'Madrid' }),
+    ];
+    const onSelect = vi.fn();
+    const { container } = render(<AgendaMap items={flights} onSelect={onSelect} className="h-64" />);
+
+    await waitFor(() => expect(container.querySelectorAll('.agenda-pin')).toHaveLength(2));
+    const arrivals = container.querySelectorAll('.agenda-arrival-pin');
+    expect(arrivals).toHaveLength(1);
+    expect(arrivals[0]).toHaveTextContent('2');
+    expect(arrivals[0]).toHaveAttribute('title', '2. Arrive at Madrid');
+    fireEvent.click(arrivals[0]);
+    expect(onSelect).toHaveBeenCalledWith('t-2');
+  });
+
+  it('gives legs that end at the same place one pin with both numbers, and reaches each by clicking', async () => {
+    const end = { latitude: 40.47, longitude: -3.56 };
+    const legs = [
+      item({ key: 't-1', number: 1, type: 'transportation', point: { latitude: 41.38, longitude: 2.17 }, endPoint: end, toName: 'Madrid' }),
+      item({ key: 't-3', number: 3, type: 'transportation', point: { latitude: 37.39, longitude: -5.98 }, endPoint: end, toName: 'Madrid' }),
+    ];
+    const onSelect = vi.fn();
+    const { container, rerender } = render(<AgendaMap items={legs} onSelect={onSelect} className="h-64" />);
+    await waitFor(() => expect(container.querySelectorAll('.agenda-arrival-pin')).toHaveLength(1));
+    const pin = () => container.querySelector('.agenda-arrival-pin') as HTMLElement;
+    expect(pin()).toHaveTextContent('1, 3');
+    fireEvent.click(pin());
+    expect(onSelect).toHaveBeenLastCalledWith('t-1');
+    rerender(<AgendaMap items={legs} activeKey="t-1" onSelect={onSelect} className="h-64" />);
+    fireEvent.click(pin());
+    expect(onSelect).toHaveBeenLastCalledWith('t-3');
+  });
+
+  it('pins the destination of a leg whose origin has no coordinates', async () => {
+    const { container } = render(
+      <AgendaMap
+        items={[item({ type: 'transportation', point: null, endPoint: { latitude: 40.47, longitude: -3.56 } })]}
+        className="h-64"
+      />
+    );
+    await waitFor(() => expect(container.querySelectorAll('.agenda-arrival-pin')).toHaveLength(1));
   });
 
   it('explains an empty map instead of rendering one', () => {

@@ -88,6 +88,25 @@ describe('buildDayAgenda', () => {
     expect(items[1].number).toBe(2);
   });
 
+  it('says which ends of a leg are excluded from the map, and still gives their coordinates', () => {
+    const home = { ...place(7, 35.88, -78.79), excludeFromMap: true };
+    const madrid = { ...place(8, 40.47, -3.56), excludeFromMap: false };
+    const [out, back] = buildDayAgenda(
+      input({
+        transportation: [
+          leg({ id: 1, departureTime: '2026-05-10T01:00:00Z', fromLocationId: 7, toLocationId: 8 }),
+          leg({ id: 2, departureTime: '2026-05-10T05:00:00Z', fromLocationId: 8, toLocationId: 7 }),
+        ],
+        locations: [home, madrid],
+      })
+    );
+    expect(out.pointHidden).toBe(true);
+    expect(out.endPointHidden).toBeUndefined();
+    expect(back.pointHidden).toBeUndefined();
+    expect(back.endPointHidden).toBe(true);
+    expect(out.point).toEqual({ latitude: 35.88, longitude: -78.79 });
+  });
+
   it('ignores linked locations without valid coordinates', () => {
     const items = buildDayAgenda(
       input({

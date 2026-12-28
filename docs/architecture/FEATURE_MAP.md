@@ -190,7 +190,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Error message extraction | `lib/errors` | `lib/` |
 | Map tiles / config. Always draw base tiles with `AppTileLayer`, never a bare `TileLayer`: it falls back to OpenStreetMap when Google tiles keep failing | `AppTileLayer`, `useMapTiles`, `utils/mapConfig` | `components/`, `hooks/`, `utils/` |
 | Stop a map trapping page scroll on touch screens | `map/MapTouchGuard` (child of `MapContainer`) | `components/` |
-| Fit a map to its pins | `utils/placesBounds` | `utils/` |
+| Fit a map to its pins, and leave out places marked "exclude from map" with the legs to them (`withoutExcludedPlaces`, `legsBetweenPlaces`) | `utils/placesBounds` | `utils/` |
 | The day key ("Fri, Nov 13, 2026") of a date-only value, device-zone safe | `dayKeyForDateOnly` | `utils/dayKeys.ts` |
 | The "⋮" actions menu for one record (portalled, opens upward near the bottom). `TripActionsMenu` is the trip version | `ActionsMenu`, `TripActionsMenu` | `components/ui/ActionsMenu.tsx`, `components/` |
 | A setting that saves as it changes: one request at a time, newest value last, back to the saved value on failure | `useAutoSavedSetting` | `hooks/useAutoSavedSetting.ts` |
