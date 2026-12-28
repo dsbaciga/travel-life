@@ -49,6 +49,7 @@ function toProfile(
     geocodingProvider: prefs.geocodingProvider,
     routingProvider: prefs.routingProvider,
     baseCurrency: prefs.baseCurrency,
+    showBudget: prefs.showBudget,
     measurementSystem: prefs.measurementSystem,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

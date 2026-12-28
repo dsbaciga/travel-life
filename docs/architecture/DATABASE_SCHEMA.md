@@ -122,6 +122,7 @@ Display and behaviour preferences, one row per user (same key and lifecycle as `
 | dietaryPreferences | Json | The user's own dietary preferences (`[]`) |
 | linkIngestSenders | Json | Extra From addresses trusted to forward links to the ingest mailbox |
 | useCustomMapStyle | Boolean | Default `true` |
+| showBudget | Boolean | Default `true`; `false` hides the budget, expenses and all costs for this user only (web app; display only, the API still returns them) |
 | mapProvider | String | `openstreetmap` (default) or `google` |
 | googleMapType | String | `roadmap` (default), `satellite`, `terrain` or `hybrid` |
 | geocodingProvider | String | `nominatim` (default) or `google` |

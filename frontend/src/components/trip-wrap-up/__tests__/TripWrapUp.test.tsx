@@ -8,6 +8,7 @@ import { TripStatus, type Trip } from '../../../types/trip';
 import { readWrapUpState } from '../../../utils/tripWrapUp';
 
 const mocks = vi.hoisted(() => ({
+  user: { id: 5, timezone: 'UTC' } as { id: number; timezone: string; showBudget?: boolean },
   photoSuggestions: vi.fn(),
   albumSuggestions: vi.fn(),
   settleUp: vi.fn(),
@@ -38,13 +39,10 @@ vi.mock('../../../services/location.service', () => ({
 vi.mock('../../../services/trip.service', () => ({
   default: { updateTrip: mocks.updateTrip, getTrips: mocks.getTrips, getTripById: mocks.getTripById },
 }));
-vi.mock('../../../store/authStore', () => {
-  const user = { id: 5, timezone: 'UTC' };
-  return {
-    useUser: () => user,
-    useAuthStore: (selector: (state: { user: typeof user }) => unknown) => selector({ user }),
-  };
-});
+vi.mock('../../../store/authStore', () => ({
+  useUser: () => mocks.user,
+  useAuthStore: (selector: (state: { user: typeof mocks.user }) => unknown) => selector({ user: mocks.user }),
+}));
 vi.mock('../../PhotoActivityAutoLinkModal', () => ({ default: () => <div>auto-link modal</div> }));
 vi.mock('../../AlbumSuggestions', () => ({ default: () => <div>album suggestions list</div> }));
 vi.mock('../../../hooks/useImmichThumbnail', () => ({
@@ -68,6 +66,7 @@ function renderWithProviders(ui: React.ReactElement) {
 beforeEach(() => {
   installMemoryLocalStorage();
   vi.clearAllMocks();
+  delete mocks.user.showBudget;
   mocks.photoSuggestions.mockResolvedValue({ suggestions: [], summary: { matchedPhotos: 0 } });
   mocks.albumSuggestions.mockResolvedValue([]);
   mocks.settleUp.mockResolvedValue({ currency: 'USD', balances: [], transfers: [], unconverted: [], unconvertedSettlements: [], unsplit: [] });
@@ -185,6 +184,22 @@ describe('TripWrapUpModal', () => {
     expect(onClose).toHaveBeenCalled();
     expect(readWrapUpState(5, 3).completedAt).toBeTypeOf('number');
   });
+
+  it('skips the settle-up step and request when costs are hidden', async () => {
+    mocks.user.showBudget = false;
+    mocks.settleUp.mockResolvedValue({
+      currency: 'USD',
+      balances: [],
+      transfers: [{ from: 'a', to: 'b', amount: 25 }],
+      unconverted: [],
+      unconvertedSettlements: [],
+      unsplit: [],
+    });
+    renderWithProviders(<TripWrapUpModal isOpen onClose={vi.fn()} trip={ended} />);
+    expect(await screen.findByText('Finish up')).toBeInTheDocument();
+    expect(screen.queryByText('Settle up')).not.toBeInTheDocument();
+    expect(mocks.settleUp).not.toHaveBeenCalled();
+  });
 });
 
 describe('TripWrapUpDashboardCard', () => {
@@ -200,6 +215,14 @@ describe('TripWrapUpDashboardCard', () => {
     fireEvent.click(screen.getByRole('button', { name: "Don't ask again" }));
     await waitFor(() => expect(screen.queryByText('Wrap up Lisbon')).not.toBeInTheDocument());
     expect(readWrapUpState(5, 3).dismissed).toBe(true);
+  });
+
+  it('omits settle up from the card copy when costs are hidden', async () => {
+    mocks.user.showBudget = false;
+    renderWithProviders(<TripWrapUpDashboardCard />);
+    expect(await screen.findByText('Wrap up Lisbon')).toBeInTheDocument();
+    expect(screen.getByText(/Link photos, rate places and tick off checklists/)).toBeInTheDocument();
+    expect(screen.queryByText(/settle up/i)).not.toBeInTheDocument();
   });
 
   it('remembers "Remind me later"', async () => {

@@ -1,5 +1,6 @@
 import prisma from '../config/database';
 import { costExpenseInclude } from './_shared/bookingCost';
+import { getUserPreferences } from './_shared/userSettings';
 import travelTimeService from './travelTime.service';
 import travelDocumentService from './travelDocument.service';
 import visaRequirementService from './visaRequirement.service';
@@ -161,7 +162,7 @@ class TripValidatorService {
       )
     );
 
-    const issues: ValidationIssue[] = [];
+    let issues: ValidationIssue[] = [];
 
     // Run validation checks based on context
     if (context.checkSchedule) {
@@ -188,6 +189,11 @@ class TripValidatorService {
     if (context.checkDocuments) {
       issues.push(...await this.checkPassportValidity(trip, dismissedSet));
       issues.push(...await this.checkVisaRequirements(trip, dismissedSet));
+    }
+
+    // A user who hides costs is not asked to fix one.
+    if (issues.some((i) => i.type === 'missing_currency') && !(await getUserPreferences(userId)).showBudget) {
+      issues = issues.filter((i) => i.type !== 'missing_currency');
     }
 
     // Group issues by category

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import MarkdownRenderer from '../MarkdownRenderer';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import formatCurrency from '../../utils/formatCurrency';
 import { formatDateOnly, formatTimeInTimezone, getTimezoneAbbreviation } from '../../utils/timezone';
 import { unscheduledTitle, type ChronicleBlock } from '../../utils/dayChronicle';
@@ -79,6 +80,7 @@ export function ChroniclePrintable({
   defaultCurrency,
   showMaps = false,
 }: ChroniclePrintableProps) {
+  const showCosts = useShowBudget();
   const labelFor = (d: ChroniclePrintDay) => d.dayLabel ?? (d.dayNumber != null ? `Day ${d.dayNumber}` : '');
   const single = days.length === 1 ? days[0] : null;
   const subtitle = single
@@ -107,7 +109,7 @@ export function ChroniclePrintable({
         {block.confirmationNumber && (
           <div className="print-item-detail">Confirmation number: {block.confirmationNumber}</div>
         )}
-        {block.cost != null && block.cost > 0 && (
+        {showCosts && block.cost != null && block.cost > 0 && (
           <div className="print-item-detail">Cost: {formatCurrency(block.cost, block.currency || defaultCurrency)}</div>
         )}
         {block.notes && (

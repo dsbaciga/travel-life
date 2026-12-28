@@ -1,3 +1,4 @@
+import { useShowBudget } from '../hooks/useShowBudget';
 import { useState, useEffect, useRef, memo } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -90,6 +91,7 @@ const Navbar = memo(function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = useUser();
+  const showCosts = useShowBudget();
   const logout = useLogout();
   const clearPosition = useClearPosition();
   const isDarkMode = useIsDarkMode();
@@ -318,7 +320,7 @@ const Navbar = memo(function Navbar() {
               type="button"
               onClick={() => setShowCapture(true)}
               aria-haspopup="dialog"
-              title="Quick log: note, expense, place, or booking"
+              title={showCosts ? 'Quick log: note, expense, place, or booking' : 'Quick log: note, place, or booking'}
               className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm font-body font-semibold rounded-lg text-primary-700 dark:text-gold bg-primary-50 dark:bg-navy-800 hover:bg-primary-100 dark:hover:bg-navy-700 transition-colors"
             >
               <Icon name="add" size={18} />

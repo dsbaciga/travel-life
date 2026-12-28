@@ -181,6 +181,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Time zone display | `useTimezoneResolver`, `utils/timezone` | see CLAUDE.md |
 | Date-only values | `formatDateOnly`, `dayKeyInTimezone` | `utils/timezone.ts` |
 | Currency input / formatting | `CurrencySelect`, `formatCurrency` | `components/`, `utils/` |
+| Whether this user sees costs, expenses and the budget (Settings, Account); check it wherever an amount is shown or asked for | `useShowBudget` | `hooks/` |
 | Distance/temperature display in the user's units | `useUnits`, `utils/units` | `hooks/`, `utils/` |
 | Modals and form footers | `Modal`, `FormModal`, `shared/FormModalFooter`, `ConfirmDialog`, `useConfirmDialog` | `components/` |
 | Dialog loaded on demand from the navbar or a header (load failure closes it with a toast) | `LazyDialog` | `components/shared/LazyDialog.tsx` |

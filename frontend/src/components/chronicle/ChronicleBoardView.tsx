@@ -9,6 +9,7 @@ import { rowTime } from '../../utils/chronicleRowTime';
 import { formatMinutes } from '../../utils/dayGaps';
 import { canUnschedule } from '../../utils/chronicleSchedule';
 import { formatDateOnly } from '../../utils/timezone';
+import { useShowBudget } from '../../hooks/useShowBudget';
 import formatCurrency from '../../utils/formatCurrency';
 import { useUnits } from '../../hooks/useUnits';
 import Icon from '../ui/Icon';
@@ -83,7 +84,7 @@ function BoardCard({
   const fallbackLabel = dayKey !== null && block.allDay ? 'All day' : type.label;
   const title = dayKey === null ? unscheduledTitle(block) : block.title;
   const subtitle = chronicleSubtitle(block);
-  const hasCost = block.cost != null && block.cost > 0;
+  const hasCost = useShowBudget() && block.cost != null && block.cost > 0;
   const isStaying = block.entityType === 'lodging' && block.stayRole === 'staying';
 
   return (

@@ -7,6 +7,7 @@ import entityLinkService from '../services/entityLink.service';
 import customItemService from '../services/customItem.service';
 import journalService from '../services/journalEntry.service';
 import foodLogService from '../services/foodLog.service';
+import { useShowBudget } from './useShowBudget';
 import expenseService from '../services/expense.service';
 
 /**
@@ -25,6 +26,7 @@ export type PlacesStatus = 'pending' | 'error' | 'success';
 export function useTripAgendaData(tripId: number | null | undefined) {
   const enabled = typeof tripId === 'number' && tripId > 0;
   const id = tripId ?? 0;
+  const showCosts = useShowBudget();
 
   const activities = useQuery({
     queryKey: ['activities', id],
@@ -71,7 +73,7 @@ export function useTripAgendaData(tripId: number | null | undefined) {
   const expenses = useQuery({
     queryKey: ['expenses', id],
     queryFn: () => expenseService.getExpensesByTrip(id),
-    enabled,
+    enabled: enabled && showCosts,
   });
 
   const placesStatus: PlacesStatus = locations.data
@@ -92,7 +94,8 @@ export function useTripAgendaData(tripId: number | null | undefined) {
     customItems: customItems.data ?? [],
     journalEntries: journalEntries.data ?? [],
     foodLogs: foodLogs.data ?? [],
-    expenses: expenses.data ?? [],
+    // None for a user who hides costs, even when they are cached.
+    expenses: showCosts ? (expenses.data ?? []) : [],
     isLoading:
       enabled &&
       (activities.isLoading || transportation.isLoading || lodging.isLoading),

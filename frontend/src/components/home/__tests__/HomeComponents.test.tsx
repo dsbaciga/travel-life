@@ -11,6 +11,7 @@ import type { PlacesStatus } from '../../../hooks/useTripAgendaData';
 import locationService from '../../../services/location.service';
 import transportationService from '../../../services/transportation.service';
 import { TripStatus, PrivacyLevel, type Trip } from '../../../types/trip';
+import { useAuthStore } from '../../../store/authStore';
 import type { AgendaItem } from '../../../utils/dayAgenda';
 import type { Transportation } from '../../../types/transportation';
 import type { Location } from '../../../types/location';
@@ -162,6 +163,21 @@ describe('PlanningTripCard', () => {
     expect(screen.getByText('4 places')).toBeInTheDocument();
     expect(screen.getByText('2 legs')).toBeInTheDocument();
     expect(screen.getByText('1 stay')).toBeInTheDocument();
+  });
+
+  it('shows the budget unless the user hides it', () => {
+    const trip = makeTrip({ status: TripStatus.PLANNED, budget: 2500, budgetCurrency: 'EUR' });
+    const { unmount } = renderWithProviders(<PlanningTripCard trip={trip} countdown={12} />);
+    expect(screen.getByText(/^Budget: 2,500 EUR$/)).toBeInTheDocument();
+    unmount();
+
+    useAuthStore.setState({ user: { id: 1, username: 'u', email: 'u@x.y', avatarUrl: null, showBudget: false } });
+    try {
+      renderWithProviders(<PlanningTripCard trip={trip} countdown={12} />);
+      expect(screen.queryByText(/^Budget:/)).not.toBeInTheDocument();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
   });
 
   it('labels a Dream trip as a Trip idea', () => {
