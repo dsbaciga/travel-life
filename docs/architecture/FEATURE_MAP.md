@@ -83,6 +83,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Public share links, and link previews for chat apps (nginx sends preview crawlers to `GET /api/public/share-preview/:token`) | `share`, `validation/share`, `http/sharePreviewPage` | `ShareTripModal` (people and public link), `trip-detail/PublicLinkManager`, `PublicTripPage` |
 | First-run checklist on Home | none (reads trips, imports and links) | `home/GettingStartedCard`, `utils/gettingStarted` |
 | Calendar feed (iCal subscription) | `calendarFeed`, `calendar.routes` | `CalendarFeedSettings`, `TripCalendarPage` |
+| Browser extension: save a page or link to the inbox or a trip. Its own revocable `tlx_` token (lists trips and saves links, nothing else; never `req.user`), deleted on password change. The server origin for addresses that leave the browser is `getServerOrigin` (`lib/config`) | `browserExtension`, `browserExtension.routes`, `middleware/browserExtensionAuth` | `BrowserExtensionSettings`, `utils/browserName`, `extension/` |
 | Backup / restore (signed, scheduled) | `backup`, `backupIntegrity` (`signBackup`, `verifyAndParseBackup`), `scheduledBackup`, `restore` | `components/settings/BackupRestoreSection` |
 | Google Drive backups (manual, per-user schedule, retention, restore) | `googleDrive`, `googleDriveScheduledBackup`, `_shared/backupLock` (one backup or restore per user) | `GoogleDriveBackupPanel` |
 

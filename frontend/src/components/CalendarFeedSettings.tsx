@@ -1,22 +1,15 @@
 import { useState, useEffect } from 'react';
 import calendarFeedService from '../services/calendarFeed.service';
 import type { CalendarTokenInfo } from '../services/calendarFeed.service';
-import { getAssetBaseUrl } from '../lib/config';
+import { getServerOrigin } from '../lib/config';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getApiErrorMessage } from '../lib/errors';
 import SettingsPanel from './settings/SettingsPanel';
 import Notice from './ui/Notice';
 
-/**
- * Build the absolute feed URL from the server-relative feed path.
- * Uses VITE_API_URL-derived host when absolute, otherwise the current origin
- * (production builds use relative URLs proxied by nginx).
- */
+/** Build the absolute feed URL from the server-relative feed path. */
 function buildFeedUrl(feedPath: string | null): string | null {
-  if (!feedPath) return null;
-  const base = getAssetBaseUrl();
-  const origin = /^https?:\/\//.test(base) ? base : window.location.origin;
-  return `${origin}${feedPath}`;
+  return feedPath ? `${getServerOrigin()}${feedPath}` : null;
 }
 
 export default function CalendarFeedSettings() {

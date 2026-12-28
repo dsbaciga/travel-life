@@ -161,6 +161,14 @@ DATABASE_URL=postgresql://... node scripts/refresh-migration-checksums.js --appl
   It rewrites only the `checksum` column of `_prisma_migrations` for the edited migrations
   (a fixed list inside the script). It runs no migration SQL and touches no table.
 
+## Migrations added 2026-12-28 (safe on a populated database)
+
+Additive: one new table, nothing existing is changed. Apply with `prisma migrate deploy`.
+
+| Migration | What it does |
+| --- | --- |
+| `20261228000000_add_browser_extension_connections` | Creates `browser_extension_connections` (per user, `ON DELETE CASCADE`): the browsers connected to the save-a-link extension, holding only a SHA-256 of each token. |
+
 ## Migrations added 2026-12-13 (back up first)
 
 Released in 9.2.0. Mostly additive. The last one moves the Google Photos sign-in columns added by the

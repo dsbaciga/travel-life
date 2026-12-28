@@ -20,6 +20,7 @@
  * - USR-016: Get openrouteservice settings
  * - USR-017: Rename trip type
  * - USR-018: Delete trip type
+ * - USR-019: A password change disconnects browser extensions in the same transaction
  */
 
 // Mock @prisma/client BEFORE any imports that depend on it
@@ -63,6 +64,9 @@ const mockPrisma = {
   },
   trip: {
     updateMany: jest.fn(),
+  },
+  browserExtensionConnection: {
+    deleteMany: jest.fn(),
   },
   $transaction: jest.fn((callback: unknown) => {
     if (typeof callback === 'function') {
@@ -427,6 +431,36 @@ describe('UserService', () => {
       });
       expect(invalidatePasswordVersionCache).toHaveBeenCalledTimes(2);
       expect(invalidatePasswordVersionCache).toHaveBeenCalledWith(1);
+    });
+  });
+
+  // ============================================================
+  // USR-019: Update password disconnects browser extensions
+  // ============================================================
+  describe('USR-019: Update password disconnects browser extensions', () => {
+    beforeEach(() => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 1, passwordHash: 'old-hash' });
+      (bcrypt.hash as jest.Mock).mockResolvedValue('new-hash');
+      mockPrisma.user.update.mockResolvedValue({});
+    });
+
+    it('should delete the connections inside the password transaction', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await userService.updatePassword(1, 'oldpass', 'newpass');
+
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.browserExtensionConnection.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 1 },
+      });
+    });
+
+    it('should keep the connections when the current password is wrong', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(userService.updatePassword(1, 'wrong', 'newpass')).rejects.toThrow();
+
+      expect(mockPrisma.browserExtensionConnection.deleteMany).not.toHaveBeenCalled();
     });
   });
 
