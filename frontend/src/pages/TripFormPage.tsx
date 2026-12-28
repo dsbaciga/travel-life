@@ -458,83 +458,91 @@ export default function TripFormPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div>
-              <label htmlFor="title" className="label">
-                Title *
-              </label>
-              <input
-                type="text"
-                id="title"
-                value={title}
-                onChange={(e) => handleTitleChange(e.target.value)}
-                className={`input scroll-mt-24 scroll-mb-44 ${errors.title ? 'border-red-500 dark:border-red-400 focus:border-red-500 dark:focus:border-red-400 focus:ring-red-500' : ''}`}
-                placeholder="Summer in Lisbon"
-                aria-invalid={!!errors.title}
-                aria-describedby={errors.title ? 'title-error' : undefined}
-              />
-              {errors.title && (
-                <p id="title-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
-                  {errors.title}
-                </p>
-              )}
-            </div>
-
-            {/* Dates sit with the name: they are what most trips start from, and still optional. */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+            <section aria-labelledby="trip-form-basics" className="space-y-4">
+              <h2
+                id="trip-form-basics"
+                className="eyebrow text-slate dark:text-dusk-400"
+              >
+                Basics
+              </h2>
               <div>
-                <label htmlFor="startDate" className="label">
-                  Start date
+                <label htmlFor="title" className="label">
+                  Title *
                 </label>
                 <input
-                  type="date"
-                  id="startDate"
-                  value={startDate}
-                  onChange={(e) => handleStartDateChange(e.target.value)}
-                  className="input"
+                  type="text"
+                  id="title"
+                  value={title}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                  className={`input scroll-mt-24 scroll-mb-44 ${errors.title ? 'border-red-500 dark:border-red-400 focus:border-red-500 dark:focus:border-red-400 focus:ring-red-500' : ''}`}
+                  placeholder="Summer in Lisbon"
+                  aria-invalid={!!errors.title}
+                  aria-describedby={errors.title ? 'title-error' : undefined}
                 />
-              </div>
-
-              <div>
-                <label htmlFor="endDate" className="label">
-                  End date
-                </label>
-                <input
-                  type="date"
-                  id="endDate"
-                  value={endDate}
-                  onChange={(e) => handleEndDateChange(e.target.value)}
-                  className={`input scroll-mt-24 scroll-mb-44 ${errors.endDate ? 'border-red-500 dark:border-red-400 focus:border-red-500 dark:focus:border-red-400 focus:ring-red-500' : ''}`}
-                  aria-invalid={!!errors.endDate}
-                  aria-describedby={errors.endDate ? 'endDate-error' : undefined}
-                />
-                {errors.endDate && (
-                  <p id="endDate-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
-                    {errors.endDate}
+                {errors.title && (
+                  <p id="title-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    {errors.title}
                   </p>
                 )}
               </div>
-            </div>
 
-            {/* Status as chips rather than a select: it is worth
-                answering up front, and chips show all the options
-                without opening a picker. */}
-            <div>
-              <span className="label">Status</span>
-              <div className="flex flex-wrap gap-2">
-                {Object.values(TripStatus).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setStatus(s)}
-                    aria-pressed={status === s}
-                    className={`chip min-h-[44px] px-4 py-2 text-sm ${status === s ? 'chip-active' : ''}`}
-                  >
-                    {s}
-                  </button>
-                ))}
+              {/* Dates sit with the name: they are what most trips start from, and still optional. */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="startDate" className="label">
+                    Start date
+                  </label>
+                  <input
+                    type="date"
+                    id="startDate"
+                    value={startDate}
+                    onChange={(e) => handleStartDateChange(e.target.value)}
+                    className="input"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="endDate" className="label">
+                    End date
+                  </label>
+                  <input
+                    type="date"
+                    id="endDate"
+                    value={endDate}
+                    onChange={(e) => handleEndDateChange(e.target.value)}
+                    className={`input scroll-mt-24 scroll-mb-44 ${errors.endDate ? 'border-red-500 dark:border-red-400 focus:border-red-500 dark:focus:border-red-400 focus:ring-red-500' : ''}`}
+                    aria-invalid={!!errors.endDate}
+                    aria-describedby={errors.endDate ? 'endDate-error' : undefined}
+                  />
+                  {errors.endDate && (
+                    <p id="endDate-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                      {errors.endDate}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
+
+              {/* Status as chips rather than a select: it is worth
+                  answering up front, and chips show all the options
+                  without opening a picker. */}
+              <div>
+                <span id="trip-status-label" className="label">Status</span>
+                <div role="group" aria-labelledby="trip-status-label" className="flex flex-wrap gap-2">
+                  {Object.values(TripStatus).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setStatus(s)}
+                      aria-pressed={status === s}
+                      className={`chip min-h-[44px] px-4 py-2 text-sm ${status === s ? 'chip-active' : ''}`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
 
             {/* Everything below is optional. On a new trip it stays collapsed:
                 only the name is actually required, and nine expanded fields put
@@ -544,7 +552,8 @@ export default function TripFormPage() {
                 type="button"
                 onClick={() => setShowOptionalFields((shown) => !shown)}
                 aria-expanded={showOptionalFields}
-                className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-warm-gray px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
+                aria-controls="trip-optional-fields"
+                className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg border border-charcoal/15 px-4 py-3 text-sm font-medium text-charcoal transition-colors hover:bg-parchment dark:border-dusk-700 dark:text-dusk-300 dark:hover:bg-dusk-900/40"
               >
                 <span>
                   {showOptionalFields ? 'Hide' : 'Add'} description{showCosts ? ', currency' : ''} and more
@@ -554,132 +563,161 @@ export default function TripFormPage() {
             )}
 
             {optionalFieldsVisible && (
-              <>
-            <div>
-              <MarkdownEditor
-                value={description}
-                onChange={setDescription}
-                rows={4}
-                placeholder="Tell us about your trip…"
-                label="Description"
-              />
-            </div>
-
-            {/* Cover photo needs an existing trip to attach the upload to */}
-            {isEdit && id && (
-              <TripCoverImageField
-                tripId={parseInt(id)}
-                cover={cover}
-                onChange={handleCoverChange}
-              />
-            )}
-
-            <div>
-              <label htmlFor="timezone" className="label">
-                Timezone
-              </label>
-              <select
-                id="timezone"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="input"
-              >
-                <option value="">Use my default timezone</option>
-                {timezoneOptionsFor(timezone).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-slate dark:text-dusk-400 mt-1">
-                Leave this blank to use your default timezone from Settings.
-              </p>
-            </div>
-
-            {showCosts && (
-              <div>
-                <label htmlFor="defaultCurrency" className="label">
-                  Trip currency
-                </label>
-                <CurrencySelect
-                  id="defaultCurrency"
-                  value={defaultCurrency}
-                  onChange={setDefaultCurrency}
-                  emptyLabel={
-                    currentUser?.baseCurrency ? `Use my home currency (${currentUser.baseCurrency})` : 'Use my home currency'
-                  }
-                  aria-describedby="defaultCurrency-help"
-                />
-                <p id="defaultCurrency-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
-                  New costs on this trip start in this currency. Totals are shown in your home currency, which you set in
-                  Settings, under Account.
-                </p>
-              </div>
-            )}
-
-            <div>
-              <span className="label">Languages</span>
-              {isEdit && id ? (
-                <>
-                  <TripLanguageSelector tripId={Number(id)} />
-                  <p className="text-xs text-slate dark:text-dusk-400 mt-1">
-                    Languages are saved as you add them. They load the phrase book here and in the mobile app.
-                  </p>
-                </>
-              ) : (
-                <p className="text-sm text-slate dark:text-dusk-400">
-                  Save the trip first, then edit it to add languages for the phrase book.
-                </p>
-              )}
-            </div>
-
-            {userTripTypes.length > 0 && (
-              <div>
-                <label htmlFor="tripType" className="label">
-                  Trip type
-                </label>
-                <select
-                  id="tripType"
-                  value={tripType}
-                  onChange={(e) => {
-                    const selectedName = e.target.value;
-                    setTripType(selectedName);
-                    const found = userTripTypes.find((t) => t.name === selectedName);
-                    setTripTypeEmoji(found ? found.emoji : '');
-                  }}
-                  className="input"
+              <div id="trip-optional-fields" className="space-y-6">
+                <section
+                  aria-labelledby="trip-form-details"
+                  className="space-y-4 pt-5 border-t border-charcoal/10 dark:border-dusk-700"
                 >
-                  <option value="">No trip type</option>
-                  {userTripTypes.map((t) => (
-                    <option key={t.name} value={t.name}>
-                      {t.emoji} {t.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-slate dark:text-dusk-400 mt-1">
-                  Categorize your trip. Manage trip types in Settings.
-                </p>
-              </div>
-            )}
+                  <h2
+                    id="trip-form-details"
+                    className="eyebrow text-slate dark:text-dusk-400"
+                  >
+                    {isEdit ? 'Details & imagery' : 'Details'}
+                  </h2>
 
-            <div>
-              <label htmlFor="privacyLevel" className="label">
-                Privacy
-              </label>
-              <select
-                id="privacyLevel"
-                value={privacyLevel}
-                onChange={(e) => setPrivacyLevel(e.target.value as PrivacyLevelType)}
-                className="input"
-              >
-                {Object.values(PrivacyLevel).map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
-              </>
+                  <div>
+                    <MarkdownEditor
+                      value={description}
+                      onChange={setDescription}
+                      rows={4}
+                      placeholder="Tell us about your trip…"
+                      label="Description"
+                    />
+                  </div>
+
+                  {/* Cover photo needs an existing trip to attach the upload to */}
+                  {isEdit && id && (
+                    <TripCoverImageField
+                      tripId={parseInt(id)}
+                      cover={cover}
+                      onChange={handleCoverChange}
+                    />
+                  )}
+                </section>
+
+                <section
+                  aria-labelledby="trip-form-defaults"
+                  className="space-y-4 pt-5 border-t border-charcoal/10 dark:border-dusk-700"
+                >
+                  <h2
+                    id="trip-form-defaults"
+                    className="eyebrow text-slate dark:text-dusk-400"
+                  >
+                    Planning defaults
+                  </h2>
+
+                  <div className={`grid grid-cols-1 gap-4 ${showCosts ? 'sm:grid-cols-2' : ''}`}>
+                    <div>
+                      <label htmlFor="timezone" className="label">
+                        Timezone
+                      </label>
+                      <select
+                        id="timezone"
+                        value={timezone}
+                        onChange={(e) => setTimezone(e.target.value)}
+                        aria-describedby="timezone-help"
+                        className="input"
+                      >
+                        <option value="">Use my default timezone</option>
+                        {timezoneOptionsFor(timezone).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p id="timezone-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
+                        Leave this blank to use your default timezone from Settings.
+                      </p>
+                    </div>
+
+                    {showCosts && (
+                      <div>
+                        <label htmlFor="defaultCurrency" className="label">
+                          Trip currency
+                        </label>
+                        <CurrencySelect
+                          id="defaultCurrency"
+                          value={defaultCurrency}
+                          onChange={setDefaultCurrency}
+                          emptyLabel={
+                            currentUser?.baseCurrency ? `Use my home currency (${currentUser.baseCurrency})` : 'Use my home currency'
+                          }
+                          aria-describedby="defaultCurrency-help"
+                        />
+                        <p id="defaultCurrency-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
+                          New costs start in this currency; totals show in your home currency.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <span className="label">Languages</span>
+                    {isEdit && id ? (
+                      <>
+                        <TripLanguageSelector tripId={Number(id)} />
+                        <p className="text-xs text-slate dark:text-dusk-400 mt-1">
+                          Languages are saved as you add them. They load the phrase book here and in the mobile app.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-slate dark:text-dusk-400">
+                        Save the trip first, then edit it to add languages for the phrase book.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {userTripTypes.length > 0 && (
+                      <div>
+                        <label htmlFor="tripType" className="label">
+                          Trip type
+                        </label>
+                        <select
+                          id="tripType"
+                          value={tripType}
+                          onChange={(e) => {
+                            const selectedName = e.target.value;
+                            setTripType(selectedName);
+                            const found = userTripTypes.find((t) => t.name === selectedName);
+                            setTripTypeEmoji(found ? found.emoji : '');
+                          }}
+                          aria-describedby="tripType-help"
+                          className="input"
+                        >
+                          <option value="">No trip type</option>
+                          {userTripTypes.map((t) => (
+                            <option key={t.name} value={t.name}>
+                              {t.emoji} {t.name}
+                            </option>
+                          ))}
+                        </select>
+                        <p id="tripType-help" className="text-xs text-slate dark:text-dusk-400 mt-1">
+                          Categorize your trip. Manage trip types in Settings.
+                        </p>
+                      </div>
+                    )}
+
+                    <div>
+                      <label htmlFor="privacyLevel" className="label">
+                        Privacy
+                      </label>
+                      <select
+                        id="privacyLevel"
+                        value={privacyLevel}
+                        onChange={(e) => setPrivacyLevel(e.target.value as PrivacyLevelType)}
+                        className="input"
+                      >
+                        {Object.values(PrivacyLevel).map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </section>
+              </div>
             )}
 
             {/* Sharing (owner only, edit mode only): everything lives in Share trip on the trip page */}
@@ -724,12 +762,12 @@ export default function TripFormPage() {
             )}
 
             {/* Sticky on mobile so the primary action is reachable no matter
-                how far the optional fields push the page down. `bottom-16`
-                clears the bottom nav. */}
-            <div className="flex gap-3 md:gap-4 pt-4 sticky bottom-16 md:static bg-white dark:bg-dusk-800 pb-4 md:pb-0 -mx-6 px-6 md:mx-0 md:px-0 border-t border-warm-gray dark:border-dusk-700 md:border-0">
+                how far the optional fields push the page down. Clears the
+                bottom nav plus any iOS home-indicator safe area. */}
+            <div className="flex gap-3 md:gap-4 pt-4 sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] md:static z-10 bg-white dark:bg-dusk-800 pb-4 md:pb-0 -mx-5 px-5 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 border-t border-charcoal/10 dark:border-dusk-700 md:border-0">
               <button
                 type="submit"
-                className="flex-auto md:flex-1 btn btn-primary !px-4 md:!px-6 whitespace-normal md:whitespace-nowrap text-center mt-4 md:mt-0"
+                className="flex-auto md:flex-1 btn btn-primary !px-4 md:!px-6 whitespace-normal md:whitespace-nowrap text-center"
                 disabled={loading}
               >
                 {loading ? 'Saving…' : isEdit ? 'Update trip' : 'Create trip'}
@@ -737,7 +775,7 @@ export default function TripFormPage() {
               <button
                 type="button"
                 onClick={() => navigate(-1)}
-                className="flex-none md:flex-1 btn btn-secondary !px-4 md:!px-6 mt-4 md:mt-0"
+                className="flex-none md:flex-1 btn btn-secondary !px-4 md:!px-6"
               >
                 Cancel
               </button>

@@ -96,21 +96,21 @@ export default function ConfirmDialog({
         <Icon name="alert" size={24} className="text-red-600 dark:text-red-400" />
       ),
       iconBg: 'bg-red-100 dark:bg-red-900/30',
-      confirmButton: 'bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white shadow-lg shadow-red-600/20',
+      confirmButton: 'bg-red-600 hover:bg-red-700 text-white shadow-sm shadow-red-600/15',
     },
     warning: {
       icon: (
-        <Icon name="alert" size={24} className="text-amber-600 dark:text-amber-400" />
+        <Icon name="alert" size={24} className="text-amber-700 dark:text-amber-400" />
       ),
       iconBg: 'bg-amber-100 dark:bg-amber-900/30',
-      confirmButton: 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-lg shadow-amber-500/20',
+      confirmButton: 'bg-amber-700 hover:bg-amber-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-navy-900 shadow-sm',
     },
     info: {
       icon: (
         <Icon name="info" size={24} className="text-primary-600 dark:text-gold" />
       ),
-      iconBg: 'bg-primary-100 dark:bg-navy-800',
-      confirmButton: 'bg-gradient-to-r from-primary-500 to-primary-600 dark:from-accent-400 dark:to-accent-600 hover:from-primary-600 hover:to-primary-700 text-white shadow-lg shadow-primary-500/20',
+      iconBg: 'bg-primary-100 dark:bg-navy-700',
+      confirmButton: 'bg-gradient-to-r from-primary-600 to-primary-700 dark:from-accent-400 dark:to-accent-500 hover:from-primary-700 hover:to-primary-800 dark:hover:from-accent-300 dark:hover:to-accent-400 text-white dark:text-navy-900 shadow-sm',
     },
   };
 
@@ -134,7 +134,7 @@ export default function ConfirmDialog({
       {/* Dialog */}
       <div
         ref={dialogRef}
-        className="relative bg-white dark:bg-navy-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border-2 border-primary-500/10 dark:border-gold/20 animate-fade-in-up"
+        className="relative bg-white dark:bg-navy-800 rounded-2xl shadow-xl max-w-md w-full p-6 border border-charcoal/10 dark:border-dusk-700 animate-fade-in-up"
         style={{ animationDuration: '0.2s' }}
       >
         <div className="flex items-start space-x-4">
@@ -167,7 +167,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-lg font-medium font-body text-slate dark:text-warm-gray bg-parchment dark:bg-navy-700 hover:bg-primary-50 dark:hover:bg-navy-600 border-2 border-primary-100 dark:border-navy-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-lg font-medium font-body text-charcoal dark:text-warm-gray bg-white dark:bg-navy-700 hover:bg-parchment dark:hover:bg-navy-600 border border-charcoal/15 dark:border-dusk-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {cancelLabel}
           </button>
@@ -180,7 +180,7 @@ export default function ConfirmDialog({
           >
             {isLoading ? (
               <>
-                <Icon name="spinner" size={16} className="animate-spin -ml-1 mr-2 text-white" />
+                <Icon name="spinner" size={16} className="animate-spin -ml-1 mr-2" />
                 Processing…
               </>
             ) : (

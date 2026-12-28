@@ -9,7 +9,7 @@ interface SkeletonProps {
 export function Skeleton({ className = '', animate = true }: SkeletonProps) {
   return (
     <div
-      className={`bg-primary-100 dark:bg-navy-700 rounded ${animate ? 'animate-pulse' : ''} ${className}`}
+      className={`bg-charcoal/[0.08] dark:bg-navy-700 rounded ${animate ? 'animate-pulse' : ''} ${className}`}
       aria-hidden="true"
     />
   );
@@ -70,7 +70,7 @@ interface SkeletonCardProps {
 export function SkeletonCard({ hasImage = false, lines = 3, className = '' }: SkeletonCardProps) {
   return (
     <div
-      className={`bg-white/80 dark:bg-navy-800/80 rounded-2xl p-6 border-2 border-primary-500/10 dark:border-gold/10 ${className}`}
+      className={`bg-white/95 dark:bg-navy-800 rounded-2xl p-6 border border-charcoal/10 dark:border-dusk-700 shadow-sm ${className}`}
       aria-hidden="true"
     >
       {hasImage && (
@@ -95,7 +95,7 @@ export function SkeletonCard({ hasImage = false, lines = 3, className = '' }: Sk
 export function SkeletonListItem({ hasIcon = false, className = '' }: { hasIcon?: boolean; className?: string }) {
   return (
     <div
-      className={`flex items-center gap-4 p-4 bg-white/80 dark:bg-navy-800/80 rounded-lg ${className}`}
+      className={`flex items-center gap-4 p-4 bg-white/95 dark:bg-navy-800 border border-charcoal/10 dark:border-dusk-700 rounded-xl ${className}`}
       aria-hidden="true"
     >
       {hasIcon && <SkeletonAvatar size="sm" />}

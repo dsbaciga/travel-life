@@ -264,4 +264,20 @@ describe('TripFormPage trip currency', () => {
       expect(tripService.createTrip).toHaveBeenCalledWith(expect.objectContaining({ defaultCurrency: null }))
     );
   });
+
+  it('TFP-016: collapses optional sections on create and reveals Details and Planning defaults on toggle', () => {
+    renderForm();
+    expect(screen.getByRole('heading', { name: 'Basics' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Details' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Planning defaults' })).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: /add description, currency and more/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'trip-optional-fields');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Planning defaults' })).toBeInTheDocument();
+  });
 });
