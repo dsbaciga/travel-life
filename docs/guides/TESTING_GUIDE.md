@@ -12,6 +12,7 @@ Every workspace except the E2E layer has a working test setup:
 | `frontend/` | Vitest 4 + React Testing Library (jsdom) | `frontend/src/**/__tests__/` (~46 files: components, services, utils, hooks) | `npm run test:frontend` (runs `test:run`, non-watch) |
 | `packages/shared/` | Vitest 4 (node) | `packages/shared/src/**/*.test.ts` (e.g. `src/__tests__/`) | `npm run test:shared` |
 | `mobile/` | Vitest 4 (node, no React Native runtime) | `mobile/src/**/__tests__/**/*.test.ts` | `npm run test:mobile` |
+| `extension/` | `node --test`, no dependencies; `chrome.*` is a hand-written stub (`test/chromeStub.js`) | `extension/test/*.test.js` | `npm run test:extension` |
 
 **E2E Tests**: Not configured. There is no Playwright (or Cypress) config in the
 repository. The E2E section below is a recommendation for future work, not a
@@ -493,6 +494,7 @@ npm run test:backend     # Jest
 npm run test:frontend    # Vitest, single run (frontend test:run)
 npm run test:shared      # packages/shared, Vitest
 npm run test:mobile      # mobile, Vitest
+npm run test:extension   # extension, node --test
 ```
 
 ### Frontend Tests
@@ -613,6 +615,8 @@ job runs:
 - frontend: `npm run lint`, `npm run build:strict`, `npm run test:run`
 - backend: `npx prisma generate`, `npm run build` (the relaxed production tsconfig),
   `npm run build:strict`, `npm test`
+
+The `extension-test` job runs `npm test` in `extension/` (nothing to install).
 
 `packages/shared` and `mobile` tests are **not** run in CI; run `npm run test:shared` and
 `npm run test:mobile` locally. There is no E2E job.

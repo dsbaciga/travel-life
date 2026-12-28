@@ -21,6 +21,16 @@ export function getAssetBaseUrl(): string {
 }
 
 /**
+ * The origin this server is reached at, with no path or trailing slash, for the browser extension
+ * connection code. The API's own origin when VITE_API_URL is absolute, otherwise the current page's
+ * (production proxies relative URLs).
+ */
+export function getServerOrigin(): string {
+  const base = getAssetBaseUrl();
+  return /^https?:\/\//.test(base) ? new URL(base).origin : window.location.origin;
+}
+
+/**
  * Get the full URL for an asset path
  * Ensures correct slash handling
  */

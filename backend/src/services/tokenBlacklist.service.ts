@@ -54,11 +54,11 @@
  *    ```
  */
 
-import crypto from 'crypto';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import logger from '../config/logger';
+import { hashToken } from '../security/tokenHash';
 
 interface BlacklistEntry {
   // SHA-256 of the token, never the token itself. The persisted file must not
@@ -92,10 +92,6 @@ export type TokenClaimOutcome =
   | 'replayed-within-grace'
   /** Already revoked, outside any grace window — treat as reuse/theft. */
   | 'revoked';
-
-/** Digest a token for use as the blacklist key. Lookups hash the same way. */
-export const hashToken = (token: string): string =>
-  crypto.createHash('sha256').update(token).digest('hex');
 
 // In-memory storage - replace with Redis for production multi-server deployments
 const blacklist: Map<string, BlacklistEntry> = new Map();

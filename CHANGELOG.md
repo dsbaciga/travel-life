@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Save links from your browser.** A Chrome extension saves the page or link you are looking at to your inbox, or to one trip that stays selected until you change it. Connect a browser in Settings, under Integrations. Changing your password disconnects every browser.
+
 ### Changed
 
 - **The app opens faster, most of all on a phone or a slow connection.** The first page downloads about 40% less. Maps, the text editor and the CSV importer now load when you need them, and less has to be downloaded again after an update.

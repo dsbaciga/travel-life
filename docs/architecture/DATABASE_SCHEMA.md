@@ -864,6 +864,26 @@ Two correctness notes:
 - There is **no UTC fallback**. A location with no timezone yields `UNKNOWN`,
   never a comparison against the wrong clock.
 
+## Browser Extension
+
+### BrowserExtensionConnection (`browser_extension_connections`)
+
+A browser connected to the save-a-link extension. Its token is long-lived and
+revocable, and can only list trips and save links.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| id | Int | Primary key |
+| userId | Int | Owner (Cascade on delete), indexed |
+| name | String | VarChar(100), e.g. "Chrome on Windows" |
+| tokenHash | String | Unique. SHA-256 (hex) of the token; the token itself is never stored |
+| createdAt | DateTime | When the browser was connected |
+| lastUsedAt | DateTime? | Updated at most about once a minute |
+
+A password change deletes the user's connections in the same transaction (the
+`passwordVersion` bump on refresh token reuse does not). Connections are not part
+of backups, and a restore leaves them in place.
+
 ## Saved Links
 
 Reference URLs kept alongside a trip — restaurant writeups, trail guides,
