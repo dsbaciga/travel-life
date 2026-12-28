@@ -259,12 +259,15 @@ export function SettleStep({ trip, onDone }: WrapUpStepProps) {
 
 /** Step 5: the Checklists page's "Sync default lists from trips", worded for what it does. */
 export function ChecklistsStep({ trip, onDone, isDone, onMarkCompleted, isCompleting }: WrapUpStepProps) {
+  const queryClient = useQueryClient();
   const { isSubmitting, run } = useSubmitLock();
   const counted = tripCountsForChecklists(trip.status);
   const handleRun = () =>
     run(async () => {
       try {
         const result = await checklistService.autoCheckFromTrips();
+        void queryClient.invalidateQueries({ queryKey: ['checklists'] });
+        void queryClient.invalidateQueries({ queryKey: ['checklist'] });
         toast.success(describeAutoCheckResult(result));
         onDone();
       } catch (err) {

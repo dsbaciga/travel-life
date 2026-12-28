@@ -1,17 +1,17 @@
 import { useState, useEffect, useMemo, useId, useCallback, useRef } from "react";
 import LibraryBackLink from "../components/LibraryBackLink";
 import { Link, useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import photoService from "../services/photo.service";
 import tripService from "../services/trip.service";
+import { QUERY_KEY_ROOTS, queryKeys } from "../lib/queryKeys";
 import type { AlbumWithTrip } from "../types/photo";
-import type { Trip } from "../types/trip";
 import toast from "react-hot-toast";
 import { getFullAssetUrl } from "../lib/config";
 import { getAccessToken } from "../lib/axios";
 import { usePagedPagination } from "../hooks/usePagedPagination";
 import Pagination from "../components/Pagination";
 import tagService from "../services/tag.service";
-import type { TripTag } from "../types/tag";
 import EmptyState, { EmptyIllustrations } from "../components/EmptyState";
 import { formatTripDates } from "../utils/dateFormat";
 import LinkButton from "../components/LinkButton";
@@ -50,6 +50,7 @@ function enforceCacheLimit() {
 
 export default function GlobalAlbumsPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SortOption>("tripDate-desc");
@@ -62,20 +63,34 @@ export default function GlobalAlbumsPage() {
   const [collapsedTrips, setCollapsedTrips] = useState<Set<number>>(new Set());
   const [loadingCovers, setLoadingCovers] = useState(true);
   const tripSectionIdPrefix = useId();
-  const [allTags, setAllTags] = useState<TripTag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [albumName, setAlbumName] = useState("");
   const [albumDescription, setAlbumDescription] = useState("");
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
-  const [availableTrips, setAvailableTrips] = useState<Trip[]>([]);
+
+  const { data: allTags = [] } = useQuery({
+    queryKey: [QUERY_KEY_ROOTS.tags],
+    queryFn: () => tagService.getAllTags(),
+  });
+
+  const { data: tripsResponse } = useQuery({
+    queryKey: queryKeys.trips.list({ limit: 1000 }),
+    queryFn: () => tripService.getTrips({ limit: 1000 }),
+  });
+  const availableTrips = tripsResponse?.trips ?? [];
 
   const loadAlbumsPage = useCallback(
     async (skip: number, take: number) => {
-      const response = await photoService.getAllAlbums({
-        skip,
-        take,
-        tagIds: selectedTagIds,
+      const sortedTagIds = [...selectedTagIds].sort((a, b) => a - b);
+      const response = await queryClient.fetchQuery({
+        queryKey: queryKeys.albums.globalPage({ skip, take, tagIds: sortedTagIds }),
+        queryFn: () =>
+          photoService.getAllAlbums({
+            skip,
+            take,
+            tagIds: sortedTagIds,
+          }),
       });
 
       setTotalPhotos(response.totalPhotos);
@@ -88,7 +103,7 @@ export default function GlobalAlbumsPage() {
         hasMore: response.hasMore,
       };
     },
-    [selectedTagIds]
+    [queryClient, selectedTagIds]
   );
 
   const albumPagination = usePagedPagination<AlbumWithTrip>(loadAlbumsPage, {
@@ -99,27 +114,6 @@ export default function GlobalAlbumsPage() {
   paginationRef.current = albumPagination;
 
   const albums = albumPagination.items;
-
-  useEffect(() => {
-    const loadTags = async () => {
-      try {
-        const tags = await tagService.getAllTags();
-        setAllTags(tags);
-      } catch (err) {
-        console.error("Failed to load tags", err);
-      }
-    };
-    const loadTrips = async () => {
-      try {
-        const response = await tripService.getTrips({ limit: 1000 });
-        setAvailableTrips(response.trips);
-      } catch (err) {
-        console.error("Failed to load trips", err);
-      }
-    };
-    loadTags();
-    loadTrips();
-  }, []);
 
   useEffect(() => {
     paginationRef.current.clear();
@@ -376,9 +370,8 @@ export default function GlobalAlbumsPage() {
       setSelectedTripId(null);
       setShowCreateForm(false);
 
-      // Refresh albums list
-      albumPagination.clear();
-      albumPagination.loadInitial();
+      // Refresh albums cache before navigating to the new album
+      void queryClient.invalidateQueries({ queryKey: queryKeys.albums.all });
 
       // Navigate to the new album
       navigate(`/trips/${selectedTripId}/albums/${newAlbum.id}`);
@@ -736,7 +729,11 @@ export default function GlobalAlbumsPage() {
                                     entityType="PHOTO_ALBUM"
                                     entityId={album.id}
                                     onUpdate={() => {
-                                      albumPagination.loadPage(albumPagination.currentPage);
+                                      void queryClient
+                                        .invalidateQueries({ queryKey: queryKeys.albums.all })
+                                        .then(() =>
+                                          albumPagination.loadPage(albumPagination.currentPage)
+                                        );
                                     }}
                                     size="sm"
                                   />

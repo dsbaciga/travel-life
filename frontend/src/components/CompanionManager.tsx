@@ -43,9 +43,12 @@ export default function CompanionManager({ tripId, onUpdate }: CompanionManagerP
 
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const queryClient = useQueryClient();
-  // Shared-travel dossiers count trips and places, so any companion change makes them stale.
+  // Shared-travel dossiers and the global Companions page depend on companion/trip links.
   const invalidateDossiers = () =>
-    queryClient.invalidateQueries({ queryKey: ['companion-dossier'] });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['companion-dossier'] }),
+      queryClient.invalidateQueries({ queryKey: ['companions'] }),
+    ]);
   const [companions, setCompanions] = useState<Companion[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

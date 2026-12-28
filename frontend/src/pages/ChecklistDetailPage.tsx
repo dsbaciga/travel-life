@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import type { Checklist, ChecklistItem } from "../types/checklist";
+import type { ChecklistItem } from "../types/checklist";
 import checklistService from "../services/checklist.service";
+import { queryKeys } from "../lib/queryKeys";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import Breadcrumbs from "../components/Breadcrumbs";
 import AirportSearchInput from "../components/AirportSearchInput";
@@ -12,9 +14,9 @@ import EmptyState from "../components/EmptyState";
 
 export default function ChecklistDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const checklistId = id ? parseInt(id, 10) : NaN;
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [checklist, setChecklist] = useState<Checklist | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newItemName, setNewItemName] = useState("");
   const [newItemDescription, setNewItemDescription] = useState("");
@@ -22,31 +24,38 @@ export default function ChecklistDetailPage() {
   const [checklistName, setChecklistName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const loadChecklist = useCallback(async () => {
-    if (!id) return;
+  const {
+    data: checklist = null,
+    isLoading,
+    isError: checklistError,
+    errorUpdatedAt: checklistErrorAt,
+  } = useQuery({
+    queryKey: queryKeys.checklists.detail(checklistId),
+    queryFn: () => checklistService.getChecklistById(checklistId),
+    enabled: Number.isFinite(checklistId),
+  });
 
-    try {
-      const data = await checklistService.getChecklistById(parseInt(id));
-      setChecklist(data);
-      setChecklistName(data.name);
-    } catch (err) {
-      console.error("Failed to load checklist:", err);
-      toast.error("Couldn't load checklist. Try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [id]);
-
+  const lastErrorAtRef = useRef(0);
   useEffect(() => {
-    loadChecklist();
-  }, [loadChecklist]);
+    if (checklistError && checklistErrorAt > lastErrorAtRef.current) {
+      lastErrorAtRef.current = checklistErrorAt;
+      toast.error("Couldn't load checklist. Try again.");
+    }
+  }, [checklistError, checklistErrorAt]);
+
+  const invalidateChecklist = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.detail(checklistId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.all }),
+    ]);
+  }, [queryClient, checklistId]);
 
   const handleToggleItem = async (item: ChecklistItem) => {
     try {
       await checklistService.updateChecklistItem(item.id, {
         isChecked: !item.isChecked,
       });
-      await loadChecklist();
+      await invalidateChecklist();
     } catch (err) {
       console.error("Failed to update item:", err);
       toast.error("Couldn't update item. Try again.");
@@ -55,10 +64,10 @@ export default function ChecklistDetailPage() {
 
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id || !newItemName.trim()) return;
+    if (!Number.isFinite(checklistId) || !newItemName.trim()) return;
 
     try {
-      await checklistService.addChecklistItem(parseInt(id), {
+      await checklistService.addChecklistItem(checklistId, {
         name: newItemName,
         description: newItemDescription || null,
       });
@@ -66,7 +75,7 @@ export default function ChecklistDetailPage() {
       setNewItemName("");
       setNewItemDescription("");
       setShowAddForm(false);
-      await loadChecklist();
+      await invalidateChecklist();
     } catch (err) {
       console.error("Failed to add item:", err);
       toast.error("Couldn't add item. Try again.");
@@ -86,7 +95,7 @@ export default function ChecklistDetailPage() {
 
     try {
       await checklistService.deleteChecklistItem(itemId);
-      await loadChecklist();
+      await invalidateChecklist();
     } catch (err) {
       console.error("Failed to delete item:", err);
       toast.error("Couldn't delete item. Try again.");
@@ -94,14 +103,14 @@ export default function ChecklistDetailPage() {
   };
 
   const handleSaveName = async () => {
-    if (!id || !checklistName.trim()) return;
+    if (!Number.isFinite(checklistId) || !checklistName.trim()) return;
 
     try {
-      await checklistService.updateChecklist(parseInt(id), {
+      await checklistService.updateChecklist(checklistId, {
         name: checklistName,
       });
       setEditingName(false);
-      await loadChecklist();
+      await invalidateChecklist();
     } catch (err) {
       console.error("Failed to update checklist name:", err);
       toast.error("Couldn't update checklist name. Try again.");
@@ -261,7 +270,10 @@ export default function ChecklistDetailPage() {
                   </h1>
                   {!checklist.isDefault && (
                     <button
-                      onClick={() => setEditingName(true)}
+                      onClick={() => {
+                        setChecklistName(checklist.name);
+                        setEditingName(true);
+                      }}
                       className="focus-ring inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate dark:text-dusk-400 hover:text-charcoal dark:hover:text-white"
                       aria-label="Edit name"
                     >
@@ -328,7 +340,7 @@ export default function ChecklistDetailPage() {
             <AirportSearchInput
               checklistId={checklist.id}
               existingCodes={existingAirportCodes}
-              onAdded={loadChecklist}
+              onAdded={invalidateChecklist}
             />
           )}
 

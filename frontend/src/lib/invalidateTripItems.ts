@@ -25,6 +25,10 @@ export function invalidateTripItems(queryClient: QueryClient, tripId: number): P
     queryKeys.tripItems.validation(tripId),
     queryKeys.tripItems.validationStatus(tripId),
     queryKeys.tripItems.foodLog(tripId),
+    queryKeys.placesVisited.locations(),
+    queryKeys.placesVisited.allTrips(),
+    queryKeys.placesVisited.favorites(),
+    queryKeys.placesVisited.transportation(),
   ];
 
   return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

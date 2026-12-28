@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, useId, useRef } from "react";
 import { useParams, Link } from "react-router";
-import type { AlbumWithPhotos, Photo } from "../types/photo";
-import type { Trip } from "../types/trip";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Photo } from "../types/photo";
 import photoService, { type PhotoSortField, type PhotoSortOrder } from "../services/photo.service";
 import tripService from "../services/trip.service";
+import { queryKeys } from "../lib/queryKeys";
 import PhotoGallery from "../components/PhotoGallery";
 import { useTripEditAccess } from "../hooks/useTripEditAccess";
 import Breadcrumbs from "../components/Breadcrumbs";
@@ -25,16 +26,15 @@ import { tripLinks } from "../utils/tripLinks";
 
 export default function AlbumDetailPage() {
   const { tripId, albumId } = useParams<{ tripId: string; albumId: string }>();
+  const queryClient = useQueryClient();
   const { ConfirmDialogComponent } = useConfirmDialog();
-  const parsedTripId = tripId ? parseInt(tripId) : undefined;
+  const parsedTripId = tripId ? parseInt(tripId, 10) : undefined;
+  const parsedAlbumId = albumId ? parseInt(albumId, 10) : NaN;
   const { canEdit: canEditTrip } = useTripEditAccess(parsedTripId);
   const { getLinkSummary, invalidate: invalidateLinkSummary } = useTripLinkSummary(parsedTripId);
-  const [album, setAlbum] = useState<AlbumWithPhotos | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
   const [albumName, setAlbumName] = useState("");
   const [albumDescription, setAlbumDescription] = useState("");
-  const [trip, setTrip] = useState<Trip | null>(null);
   const [showPhotoSelector, setShowPhotoSelector] = useState(false);
   const [availablePhotos, setAvailablePhotos] = useState<Photo[]>([]);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<number>>(new Set());
@@ -43,6 +43,29 @@ export default function AlbumDetailPage() {
   const blobUrlsRef = useRef<string[]>([]);
   const thumbnailCacheRef = useRef(thumbnailCache);
   thumbnailCacheRef.current = thumbnailCache;
+
+  const { data: trip = null } = useQuery({
+    queryKey: queryKeys.trips.detail(parsedTripId ?? 0),
+    queryFn: () => tripService.getTripById(parsedTripId!),
+    enabled: parsedTripId !== undefined && Number.isFinite(parsedTripId),
+  });
+
+  const { data: album = null, isLoading } = useQuery({
+    queryKey: queryKeys.albums.detail(parsedAlbumId, {
+      skip: 0,
+      take: 40,
+      sortBy: "date",
+      sortOrder: "desc",
+    }),
+    queryFn: () =>
+      photoService.getAlbumById(parsedAlbumId, {
+        skip: 0,
+        take: 40,
+        sortBy: "date",
+        sortOrder: "desc",
+      }),
+    enabled: Number.isFinite(parsedAlbumId),
+  });
 
   useEffect(() => {
     const loadThumbnails = async () => {
@@ -102,16 +125,20 @@ export default function AlbumDetailPage() {
   const sortByRef = useRef<PhotoSortField>("date");
   const sortOrderRef = useRef<PhotoSortOrder>("desc");
 
-  // Paged pagination hook for album photos - replaces items instead of accumulating
+  // Paged pagination hook for album photos - reuses React Query cache so initial load isn't fetched twice
   const photosPagination = usePagedPagination<Photo>(
     async (skip, take) => {
-      if (!albumId) return { items: [], total: 0, hasMore: false };
+      if (!Number.isFinite(parsedAlbumId)) return { items: [], total: 0, hasMore: false };
 
-      const data = await photoService.getAlbumById(parseInt(albumId), {
+      const params = {
         skip,
         take,
         sortBy: sortByRef.current,
         sortOrder: sortOrderRef.current,
+      };
+      const data = await queryClient.fetchQuery({
+        queryKey: queryKeys.albums.detail(parsedAlbumId, params),
+        queryFn: () => photoService.getAlbumById(parsedAlbumId, params),
       });
 
       return {
@@ -126,43 +153,22 @@ export default function AlbumDetailPage() {
   const paginationRef = useRef(photosPagination);
   paginationRef.current = photosPagination;
 
-  const loadTripData = useCallback(async () => {
-    if (!tripId) return;
-    try {
-      const tripData = await tripService.getTripById(parseInt(tripId));
-      setTrip(tripData);
-    } catch (err) {
-      console.error("Failed to load trip data:", err);
-    }
-  }, [tripId]);
-
   const loadAlbum = useCallback(async () => {
-    if (!albumId) return;
-
-    setIsLoading(true);
-
-    try {
-      const data = await photoService.getAlbumById(parseInt(albumId), {
-        skip: 0,
-        take: 40,
-      });
-
-      setAlbum(data);
-      setAlbumName(data.name);
-      setAlbumDescription(data.description || "");
-    } catch (err) {
-      console.error("Failed to load album:", err);
-    } finally {
-      setIsLoading(false);
-      paginationRef.current.loadInitial();
+    if (!Number.isFinite(parsedAlbumId)) return;
+    await queryClient.invalidateQueries({ queryKey: queryKeys.albums.detail(parsedAlbumId) });
+    if (parsedTripId !== undefined && Number.isFinite(parsedTripId)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.albums(parsedTripId) });
     }
-  }, [albumId]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.albums.all });
+    await paginationRef.current.loadInitial();
+  }, [queryClient, parsedAlbumId, parsedTripId]);
 
   useEffect(() => {
     paginationRef.current.clear();
-    loadTripData();
-    loadAlbum();
-  }, [loadTripData, loadAlbum]);
+    if (Number.isFinite(parsedAlbumId)) {
+      paginationRef.current.loadInitial();
+    }
+  }, [parsedAlbumId]);
 
   const handleUpdateAlbum = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -419,7 +425,11 @@ export default function AlbumDetailPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsEditMode(true)}
+                  onClick={() => {
+                    setAlbumName(album.name);
+                    setAlbumDescription(album.description || "");
+                    setIsEditMode(true);
+                  }}
                   className="btn-ghost-sm w-full sm:w-auto"
                 >
                   Edit album
@@ -429,7 +439,11 @@ export default function AlbumDetailPage() {
           </div>
         )}
 
-        {photosPagination.items.length === 0 ? (
+        {photosPagination.loading && photosPagination.items.length === 0 ? (
+          <div className="panel py-10">
+            <LoadingSpinner label="Loading photos…" />
+          </div>
+        ) : photosPagination.items.length === 0 ? (
           <div className="panel text-center py-10">
             <EmptyState.Compact icon="photo" message="No photos in this album yet" />
             <div className="flex gap-3 justify-center">

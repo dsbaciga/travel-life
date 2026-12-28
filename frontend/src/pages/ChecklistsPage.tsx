@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIBRARY_BACK_LINK } from '../components/LibraryBackLink';
 import { Link } from 'react-router';
-import type { Checklist, DefaultChecklistStatus, ChecklistType } from '../types/checklist';
-import type { Trip } from '../types/trip';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ChecklistType } from '../types/checklist';
 import checklistService from '../services/checklist.service';
 import tripService from '../services/trip.service';
+import { queryKeys } from '../lib/queryKeys';
 import ChecklistSelectorModal from '../components/ChecklistSelectorModal';
 import toast from 'react-hot-toast';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -16,9 +17,7 @@ import PageHeader from '../components/PageHeader';
 import Icon, { type IconName } from '../components/ui/Icon';
 
 export default function ChecklistsPage() {
-  const [checklists, setChecklists] = useState<Checklist[]>([]);
-  const [trips, setTrips] = useState<Trip[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newChecklistName, setNewChecklistName] = useState('');
   const [newChecklistDescription, setNewChecklistDescription] = useState('');
@@ -27,44 +26,42 @@ export default function ChecklistsPage() {
   const [isAutoChecking, setIsAutoChecking] = useState(false);
   const [showSelectorModal, setShowSelectorModal] = useState(false);
   const [selectorMode, setSelectorMode] = useState<'add' | 'remove'>('add');
-  const [defaultChecklistsStatus, setDefaultChecklistsStatus] = useState<DefaultChecklistStatus[]>([]);
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
+  const {
+    data: checklists = [],
+    isLoading,
+    isError: checklistsError,
+    errorUpdatedAt: checklistsErrorAt,
+  } = useQuery({
+    queryKey: queryKeys.checklists.all,
+    queryFn: () => checklistService.getChecklists(),
+  });
+
+  const lastErrorAtRef = useRef(0);
   useEffect(() => {
-    loadChecklists();
-    loadDefaultsStatus();
-    loadTrips();
-  }, []);
-
-  const loadChecklists = async () => {
-    try {
-      const data = await checklistService.getChecklists();
-      setChecklists(data);
-    } catch (err) {
-      console.error('Failed to load checklists:', err);
+    if (checklistsError && checklistsErrorAt > lastErrorAtRef.current) {
+      lastErrorAtRef.current = checklistsErrorAt;
       toast.error("Couldn't load checklists. Try again.");
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [checklistsError, checklistsErrorAt]);
 
-  const loadDefaultsStatus = async () => {
-    try {
-      const status = await checklistService.getDefaultsStatus();
-      setDefaultChecklistsStatus(status);
-    } catch (err) {
-      console.error('Failed to load defaults status:', err);
-    }
-  };
+  const { data: defaultChecklistsStatus = [] } = useQuery({
+    queryKey: queryKeys.checklists.defaultsStatus(),
+    queryFn: () => checklistService.getDefaultsStatus(),
+  });
 
-  const loadTrips = async () => {
-    try {
-      const data = await tripService.getTrips({ limit: 1000, sort: 'title-asc' });
-      setTrips(data.trips);
-    } catch (err) {
-      console.error('Failed to load trips:', err);
-    }
-  };
+  const { data: tripsData } = useQuery({
+    queryKey: queryKeys.trips.list({ limit: 1000, sort: 'title-asc' }),
+    queryFn: () => tripService.getTrips({ limit: 1000, sort: 'title-asc' }),
+  });
+  const trips = tripsData?.trips ?? [];
+
+  const invalidateChecklists = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.checklists.detailAll }),
+    ]);
 
   const handleInitializeDefaults = async () => {
     const confirmed = await confirm({
@@ -80,7 +77,7 @@ export default function ChecklistsPage() {
     setIsInitializing(true);
     try {
       await checklistService.initializeDefaults();
-      await loadChecklists();
+      await invalidateChecklists();
       toast.success('Default checklists initialized');
     } catch (err) {
       console.error('Failed to initialize defaults:', err);
@@ -94,7 +91,7 @@ export default function ChecklistsPage() {
     setIsAutoChecking(true);
     try {
       const result = await checklistService.autoCheckFromTrips();
-      await loadChecklists();
+      await invalidateChecklists();
       let message = `Checked off ${result.updated} item${result.updated === 1 ? '' : 's'} from your trips.`;
       if (result.added > 0) {
         message += ` Added ${result.added} new airport${result.added === 1 ? '' : 's'} from your trips to the Airports list.`;
@@ -124,7 +121,7 @@ export default function ChecklistsPage() {
       setNewChecklistDescription('');
       setNewChecklistTripId(null);
       setShowCreateForm(false);
-      await loadChecklists();
+      await invalidateChecklists();
     } catch (err) {
       console.error('Failed to create checklist:', err);
       toast.error("Couldn't create checklist. Try again.");
@@ -144,7 +141,7 @@ export default function ChecklistsPage() {
 
     try {
       await checklistService.deleteChecklist(id);
-      await loadChecklists();
+      await invalidateChecklists();
     } catch (err) {
       console.error('Failed to delete checklist:', err);
       toast.error("Couldn't delete checklist. Try again.");
@@ -164,13 +161,11 @@ export default function ChecklistsPage() {
   const handleSelectorConfirm = async (selectedTypes: ChecklistType[]) => {
     if (selectorMode === 'add') {
       const result = await checklistService.addDefaults(selectedTypes);
-      await loadChecklists();
-      await loadDefaultsStatus();
+      await invalidateChecklists();
       toast.success(`Added ${result.added} default checklists`);
     } else {
       const result = await checklistService.removeDefaultsByType(selectedTypes);
-      await loadChecklists();
-      await loadDefaultsStatus();
+      await invalidateChecklists();
       toast.success(`Removed ${result.removed} default checklists`);
     }
   };

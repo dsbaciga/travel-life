@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useCurrentUser } from "../hooks/useCurrentUser";
 import checklistService from "../services/checklist.service";
+import { queryKeys } from "../lib/queryKeys";
 import TripSeriesNav from "../components/TripSeriesNav";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "../components/ErrorBoundary";
@@ -71,7 +72,7 @@ export default function TripDetailPage() {
   const tripHeaderRef = useRef<HTMLDivElement>(null);
 
   const handleToggleChecklistItem = async (
-    _checklistId: number,
+    checklistId: number,
     itemId: number,
     completed: boolean
   ) => {
@@ -79,7 +80,8 @@ export default function TripDetailPage() {
       await checklistService.updateChecklistItem(itemId, {
         isChecked: completed,
       });
-      queryClient.invalidateQueries({ queryKey: ["checklists", tripId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.checklists.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.checklists.detail(checklistId) });
     } catch (error) {
       console.error("Failed to update checklist item:", error);
       toast.error("Couldn't update checklist item. Try again.");
@@ -183,9 +185,10 @@ export default function TripDetailPage() {
               tripId={trip.id}
               onClose={() => setShowTagsModal(false)}
               onTagsUpdated={() => {
-                queryClient.invalidateQueries({ queryKey: ["tags", tripId] });
-                queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-                queryClient.invalidateQueries({ queryKey: ["trips"] });
+                void queryClient.invalidateQueries({ queryKey: ["tags"] });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.albums.all });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
               }}
             />
           </Suspense>
