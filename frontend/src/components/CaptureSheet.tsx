@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -17,7 +17,13 @@ import {
 import quickCaptureService from '../services/quickCapture.service';
 import savedLinkService from '../services/savedLink.service';
 import { getApiErrorMessage } from '../lib/errors';
-import TripItemComposerModal, { type ComposerItemType } from './chronicle/TripItemComposerModal';
+import LazyDialog from './shared/LazyDialog';
+import type { ComposerItemType } from './chronicle/TripItemComposerModal';
+
+// This sheet is part of the navbar, so a static import would put the whole composer (Markdown,
+// Immich browser, every item form) in the bundle each page loads, the sign-in page included.
+const importComposer = () => import('./chronicle/TripItemComposerModal');
+const TripItemComposerModal = lazy(importComposer);
 
 interface CaptureSheetProps {
   isOpen: boolean;
@@ -133,6 +139,12 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     [quickInput, todayKey, entryCurrency]
   );
 
+  // Fetch the composer while the traveller is choosing, so picking an item opens it at once.
+  // A failure here is not reported: opening the composer asks again and reports its own.
+  useEffect(() => {
+    if (isOpen) importComposer().catch(() => {});
+  }, [isOpen]);
+
   // Reset quick input on close
   useEffect(() => {
     if (!isOpen) {
@@ -192,6 +204,11 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     setInlinePrefill(prefill);
     setInlineComposerType(type);
     onClose();
+  };
+
+  const closeComposer = () => {
+    setInlineComposerType(null);
+    setInlinePrefill(null);
   };
 
   const handleCapture = (option: CaptureOption) => {
@@ -417,24 +434,23 @@ export default function CaptureSheet({ isOpen, onClose }: CaptureSheetProps) {
     </div>
     )}
     {trip && inlineComposerType !== null && (
-      <TripItemComposerModal
-        isOpen
-        onClose={() => {
-          setInlineComposerType(null);
-          setInlinePrefill(null);
-        }}
-        tripId={trip.id}
-        tripTimezone={tripTimezone}
-        dayKey={inlinePrefill?.dayKey ?? todayKey}
-        initialType={inlineComposerType}
-        initialTitle={inlinePrefill?.title ?? ''}
-        initialNotes={inlinePrefill?.notes ?? ''}
-        initialCost={inlinePrefill?.cost}
-        initialCurrency={inlinePrefill?.currency}
-        defaultCurrency={entryCurrency}
-        initialTime={inlinePrefill?.time}
-        initialTransportType={inlinePrefill?.transportType}
-      />
+      <LazyDialog onError={closeComposer}>
+        <TripItemComposerModal
+          isOpen
+          onClose={closeComposer}
+          tripId={trip.id}
+          tripTimezone={tripTimezone}
+          dayKey={inlinePrefill?.dayKey ?? todayKey}
+          initialType={inlineComposerType}
+          initialTitle={inlinePrefill?.title ?? ''}
+          initialNotes={inlinePrefill?.notes ?? ''}
+          initialCost={inlinePrefill?.cost}
+          initialCurrency={inlinePrefill?.currency}
+          defaultCurrency={entryCurrency}
+          initialTime={inlinePrefill?.time}
+          initialTransportType={inlinePrefill?.transportType}
+        />
+      </LazyDialog>
     )}
     </>
   );

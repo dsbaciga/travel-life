@@ -11,6 +11,39 @@ const packageJson = JSON.parse(
   readFileSync(resolve(__dirname, 'package.json'), 'utf-8')
 )
 
+// Large libraries that get their own long-cached chunk, by package name. Every package here must
+// be imported by the app: a chunk for an unused one is built, preloaded and precached empty.
+const VENDOR_CHUNKS: Record<string, string[]> = {
+  'vendor-react': ['react', 'react-dom', 'scheduler', 'react-router'],
+  'vendor-leaflet': [
+    'leaflet',
+    'react-leaflet',
+    '@react-leaflet/core',
+    'leaflet.markercluster',
+    '@changey/react-leaflet-markercluster',
+  ],
+  'vendor-markdown': ['react-markdown', 'remark-gfm'],
+  'vendor-query': ['@tanstack/react-query', '@tanstack/react-query-persist-client'],
+  // No vendor-emoji: emoji-picker-react is lazy-loaded via React.lazy
+  'vendor-dnd': ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
+}
+
+/**
+ * Matches by path rather than by module name so that a package's subpaths and internals go with
+ * it. Listed by name, `react-dom/client` (most of React) fell into the entry chunk, which changes
+ * every release, and other parts of React fell into vendor-leaflet and vendor-markdown, so every
+ * page, sign-in included, had to download the map and Markdown libraries to start.
+ */
+function vendorChunk(id: string): string | undefined {
+  // Stylesheets stay with the module that imports them, so their cascade order does not change.
+  if (/\.css($|\?)/.test(id)) return undefined
+  // Helpers the bundler injects everywhere; left to float they create the same false dependencies.
+  if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'vendor-react'
+  const packageName = id.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]
+  if (!packageName) return undefined
+  return Object.keys(VENDOR_CHUNKS).find((chunk) => VENDOR_CHUNKS[chunk].includes(packageName))
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -180,24 +213,7 @@ export default defineConfig({
         entryFileNames: `assets/[name].[hash].js`,
         chunkFileNames: `assets/[name].[hash].js`,
         assetFileNames: `assets/[name].[hash].[ext]`,
-        manualChunks: {
-          // Split large vendor libraries into separate cacheable chunks
-          'vendor-react': ['react', 'react-dom', 'react-router'],
-          'vendor-leaflet': [
-            'leaflet',
-            'react-leaflet',
-            '@react-leaflet/core',
-            'leaflet.markercluster',
-            '@changey/react-leaflet-markercluster',
-          ],
-          'vendor-date': ['date-fns'],
-          // 'vendor-tiptap': ['@tiptap/react', '@tiptap/starter-kit'], // Not yet installed
-          'vendor-markdown': ['react-markdown', 'remark-gfm'],
-          'vendor-query': ['@tanstack/react-query', '@tanstack/react-query-persist-client'],
-          // vendor-emoji removed: emoji-picker-react is lazy-loaded via React.lazy
-          'vendor-dnd': ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
-          'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
-        },
+        manualChunks: vendorChunk,
       }
     }
   }

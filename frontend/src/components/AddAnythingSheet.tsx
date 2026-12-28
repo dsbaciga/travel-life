@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -6,7 +6,7 @@ import Modal from './Modal';
 import Icon from './ui/Icon';
 import Notice from './ui/Notice';
 import SegmentedControl from './ui/SegmentedControl';
-import BulkImportModal from './BulkImportModal';
+import LazyDialog from './shared/LazyDialog';
 import pdfImportService from '../services/pdfImport.service';
 import savedLinkService from '../services/savedLink.service';
 import tripService from '../services/trip.service';
@@ -27,6 +27,10 @@ import {
   urlFromUriList,
   type AddKind,
 } from '../utils/addAnything';
+
+// The CSV wizard brings its own parser, and this sheet is mounted on every page.
+const importCsvWizard = () => import('./BulkImportModal');
+const BulkImportModal = lazy(importCsvWizard);
 
 const KIND_LABEL: Record<AddKind, string> = {
   booking: 'Booking',
@@ -75,16 +79,18 @@ export default function AddAnythingSheet() {
         />
       </Modal>
       {csv && (
-        <BulkImportModal
-          isOpen
-          onClose={() => setCsv(null)}
-          tripId={csv.tripId}
-          initialFile={csv.file}
-          onComplete={() => {
-            queryClient.invalidateQueries({ queryKey: ['trip', csv.tripId] });
-            queryClient.invalidateQueries({ queryKey: ['trips'] });
-          }}
-        />
+        <LazyDialog onError={() => setCsv(null)}>
+          <BulkImportModal
+            isOpen
+            onClose={() => setCsv(null)}
+            tripId={csv.tripId}
+            initialFile={csv.file}
+            onComplete={() => {
+              queryClient.invalidateQueries({ queryKey: ['trip', csv.tripId] });
+              queryClient.invalidateQueries({ queryKey: ['trips'] });
+            }}
+          />
+        </LazyDialog>
       )}
     </>
   );
@@ -140,6 +146,12 @@ function SheetBody({
 
   const tripId = tripChoice ? Number(tripChoice) : undefined;
   const needsTrip = kind === 'csv';
+
+  // Recognised a CSV: fetch the wizard while they pick the trip. A failure is reported when it opens.
+  useEffect(() => {
+    if (kind === 'csv') importCsvWizard().catch(() => {});
+  }, [kind]);
+
   const canSubmit =
     kind !== null &&
     !classification.problem &&

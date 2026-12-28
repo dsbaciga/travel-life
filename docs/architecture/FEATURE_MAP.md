@@ -181,6 +181,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Currency input / formatting | `CurrencySelect`, `formatCurrency` | `components/`, `utils/` |
 | Distance/temperature display in the user's units | `useUnits`, `utils/units` | `hooks/`, `utils/` |
 | Modals and form footers | `Modal`, `FormModal`, `shared/FormModalFooter`, `ConfirmDialog`, `useConfirmDialog` | `components/` |
+| Dialog loaded on demand from the navbar or a header (load failure closes it with a toast) | `LazyDialog` | `components/shared/LazyDialog.tsx` |
 | Where to portal a full-screen overlay (so sticky or blurred parents, or the photo lightbox, don't hide it) | `useOverlayRoot`, `useCloseOverlay` (call before navigating away) | `hooks/useOverlayRoot.ts` |
 | Bulk select / actions | `useBulkSelection`, `BulkActionBar` | `hooks/`, `components/` |
 | Toasts | `react-hot-toast`, `components/AppToaster` (the app's Toaster: tap to dismiss, no touch pause) | `components/AppToaster.tsx` |
