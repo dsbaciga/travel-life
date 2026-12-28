@@ -4,7 +4,7 @@
   "short_name": "Travel Life",
   "description": "Save links to your Travel Life Inbox or to a trip as you find them.",
   "version": "1.0.0",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "123",
   "permissions": ["storage", "activeTab", "contextMenus"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "src/background.js", "type": "module" },

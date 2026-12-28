@@ -11,9 +11,9 @@ const client = (routes, options) => {
 const link = { url: 'https://example.com/a', tripId: null };
 
 test('sends the token and never the cookie', async () => {
-  const { server, api } = client({ 'GET context': () => success({ username: 'dana', trips: TRIPS }) });
+  const { server, api } = client({ 'GET context': () => success({ userId: 1, username: 'dana', trips: TRIPS }) });
 
-  assert.deepEqual(await api.getContext(), { username: 'dana', trips: TRIPS });
+  assert.deepEqual(await api.getContext(), { userId: 1, username: 'dana', trips: TRIPS });
   const [call] = server.calls;
   assert.equal(call.url, `${ORIGIN}/api/browser-extension/context`);
   assert.equal(call.headers.Authorization, `Bearer ${TOKEN}`);
@@ -42,6 +42,8 @@ test('does not count a page from something else as saved', async () => {
   }
 });
 
+const OWN = { status: 'error', message: 'x' };
+
 test('maps failures to something a person can act on', async () => {
   const cases = [
     [400, null, 'invalid_url'],
@@ -52,10 +54,53 @@ test('maps failures to something a person can act on', async () => {
     [500, null, 'server'],
   ];
   for (const [status, tripId, kind] of cases) {
-    const { api } = client({ 'POST links': () => reply(status, { status: 'error', message: 'x' }) });
+    const { api } = client({ 'POST links': () => reply(status, OWN) });
     await assert.rejects(api.saveLink({ ...link, tripId }), { kind }, `${status}`);
   }
-  assert.equal(errorForStatus(403).kind, 'server');
+  assert.equal(errorForStatus(403, { body: JSON.stringify(OWN) }).kind, 'server');
+});
+
+test("does not take a proxy's refusal for Travel Life's", async () => {
+  for (const status of [401, 403, 404]) {
+    for (const body of ['<html>Sign in</html>', '', '{"message":"Unauthorized"}']) {
+      const { api } = client({ 'POST links': () => reply(status, body) });
+      await assert.rejects(api.saveLink({ ...link, tripId: 7 }), { kind: 'server' }, `${status} ${body}`);
+    }
+  }
+});
+
+test('knows a server from before the extension by its missing route', async () => {
+  const page = (method, path) => `<!DOCTYPE html><pre>Cannot ${method} /api/browser-extension/${path}</pre>`;
+  const { api } = client({
+    'GET context': () => reply(404, page('GET', 'context')),
+    'POST links': () => reply(404, page('POST', 'links')),
+  });
+  await assert.rejects(api.getContext(), { kind: 'outdated_server' });
+  await assert.rejects(api.saveLink({ ...link, tripId: 7 }), { kind: 'outdated_server' });
+});
+
+test('is not sure a link was lost when the answer is', async () => {
+  for (const status of [502, 504]) {
+    const { api } = client({ 'POST links': () => reply(status, 'Bad gateway'), 'GET context': () => reply(status, '') });
+    await assert.rejects(api.saveLink(link), { kind: 'unconfirmed' }, `${status}`);
+    await assert.rejects(api.getContext(), { kind: 'server' });
+  }
+  // The connection drops after the request has gone.
+  const dropped = client({
+    'POST links': () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  await assert.rejects(dropped.api.saveLink(link), { kind: 'unconfirmed', message: /Check Travel Life/ });
+  const unreadable = client({
+    'POST links': () => ({ ok: true, status: 201, text: () => Promise.reject(new TypeError('network error')) }),
+  });
+  await assert.rejects(unreadable.api.saveLink(link), { kind: 'unconfirmed' });
+});
+
+test('requires the user id', async () => {
+  const { api } = client({ 'GET context': () => success({ username: 'dana', trips: [] }) });
+  await assert.rejects(api.getContext(), { kind: 'server' });
 });
 
 test('copes with a rate limit answered in plain text', async () => {

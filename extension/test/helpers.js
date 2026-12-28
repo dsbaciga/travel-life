@@ -24,7 +24,7 @@ export function memoryStore(initial = {}) {
 
 export function connected(extra = {}) {
   return {
-    connection: { origin: ORIGIN, username: 'dana', token: TOKEN },
+    connection: { origin: ORIGIN, userId: 1, username: 'dana', token: TOKEN },
     trips: TRIPS,
     ...extra,
   };

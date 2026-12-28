@@ -16,10 +16,20 @@ test('keeps the same address for two destinations', () => {
   assert.equal(list.length, 2);
 });
 
-test('is bounded', () => {
+test('never drops a link to make room', () => {
   let list = [];
-  for (let i = 0; i < MAX_UNSAVED + 5; i += 1) list = upsert(list, entry(String(i)));
-  assert.equal(list.length, MAX_UNSAVED);
+  for (let i = 0; i <= MAX_UNSAVED; i += 1) list = upsert(list, entry(String(i)));
+  assert.equal(list.length, MAX_UNSAVED + 1);
+  assert.equal(list[0].id, '0');
+});
+
+test('only replaces a note with the same note', () => {
+  const noted = entry('1', { notes: 'keep' });
+  const again = (id, extra) => entry(id, { url: noted.url, ...extra });
+  assert.equal(upsert([noted], again('2')).length, 2);
+  assert.equal(upsert([noted], again('3', { notes: 'other' })).length, 2);
+  assert.equal(upsert([noted], again('4', { notes: 'keep' })).length, 1);
+  assert.equal(upsert([again('5')], noted).length, 1);
 });
 
 test('shows a send only once it has clearly been interrupted', () => {

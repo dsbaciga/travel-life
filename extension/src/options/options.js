@@ -1,7 +1,7 @@
 // @ts-check
 import { chromeStore } from '../lib/chromeStore.js';
 import { parseConnectionCode, permissionPattern } from '../lib/connectionCode.js';
-import { visibleUnsaved } from '../lib/unsaved.js';
+import { optionsView } from '../lib/view.js';
 
 /** @param {string} id */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -9,6 +9,8 @@ const form = /** @type {HTMLFormElement} */ (byId('form'));
 const input = /** @type {HTMLInputElement} */ (byId('code'));
 const connect = /** @type {HTMLButtonElement} */ (byId('connect'));
 const disconnect = /** @type {HTMLButtonElement} */ (byId('disconnect'));
+
+const allow = /** @type {HTMLButtonElement} */ (byId('allow'));
 
 /** @type {import('../lib/controller.js').State} */
 let state = {};
@@ -25,20 +27,20 @@ function setStatus(text, tone = 'info') {
 async function render() {
   state = await chromeStore.read();
   const { connection } = state;
-  const connected = Boolean(connection?.token);
-  byId('connected').hidden = !connected;
-  form.hidden = connected;
-  byId('revoked').hidden = !connection || connected;
+  const hasAccess = connection
+    ? await chrome.permissions.contains({ origins: [permissionPattern(connection.origin)] })
+    : true;
+  const view = optionsView(state, hasAccess, Date.now());
+
+  byId('connected').hidden = !view.connected;
+  form.hidden = view.connected;
+  byId('access').hidden = !view.needsAccess;
+  byId('revoked').hidden = !view.revoked;
   byId('revoked').textContent = 'The connection was turned off in Travel Life. Connect again with a new code.';
   byId('username').textContent = connection?.username ?? '';
   byId('server').textContent = connection?.origin ?? '';
-
-  const waiting = visibleUnsaved(state.unsaved ?? [], Date.now()).length;
-  byId('unsaved-warning').hidden = waiting === 0;
-  byId('unsaved-warning').textContent =
-    waiting === 1
-      ? "1 link hasn't been saved yet. Disconnecting removes it."
-      : `${waiting} links haven't been saved yet. Disconnecting removes them.`;
+  byId('unsaved-warning').hidden = !view.warning;
+  byId('unsaved-warning').textContent = view.warning;
 }
 
 /**
@@ -121,5 +123,18 @@ disconnect.addEventListener('click', async () => {
   }
 });
 
+allow.addEventListener('click', () => {
+  const origin = state.connection?.origin;
+  if (!origin) return;
+  // Asked straight from the click, or Chrome won't show the prompt.
+  void chrome.permissions.request({ origins: [permissionPattern(origin)] }).then(async (granted) => {
+    await render();
+    if (granted) setStatus('Access allowed', 'success');
+    else setStatus('Chrome still blocks your server. Choose Allow access, then Allow.', 'error');
+  });
+});
+
 chrome.storage.local.onChanged.addListener(() => void render());
+chrome.permissions.onAdded.addListener(() => void render());
+chrome.permissions.onRemoved.addListener(() => void render());
 void render();

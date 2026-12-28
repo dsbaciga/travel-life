@@ -4,10 +4,10 @@ import { permissionPattern } from './connectionCode.js';
 import { INBOX, destinationName, hasTrip } from './destination.js';
 import { ApiError } from './errors.js';
 import { checkUrl, clipTitle } from './page.js';
-import { removeById, upsert, sameLink } from './unsaved.js';
+import { MAX_UNSAVED, removeById, supersedes, upsert } from './unsaved.js';
 
 /**
- * @typedef {{ origin: string, username: string, token: string | null }} Connection
+ * @typedef {{ origin: string, userId: number, username: string, token: string | null }} Connection
  *   `token: null` means the server turned the connection off.
  * @typedef {import('./destination.js').Destination} Destination
  * @typedef {import('./unsaved.js').Unsaved} Unsaved
@@ -29,7 +29,7 @@ import { removeById, upsert, sameLink } from './unsaved.js';
 
 /** @param {Connection | undefined} connection */
 export function accountOf(connection) {
-  return connection ? `${connection.origin}|${connection.username}` : null;
+  return connection ? `${connection.origin}|${connection.userId}` : null;
 }
 
 /**
@@ -70,6 +70,8 @@ export function createController({
   let queue = Promise.resolve();
   /** @type {Map<string, Promise<Result>>} */
   const inFlight = new Map();
+  /** Goes up on disconnect, so a save still in flight writes nothing back. */
+  let generation = 0;
 
   /**
    * Runs read-then-write steps one at a time, so two saves can't drop each
@@ -84,9 +86,16 @@ export function createController({
     return run;
   }
 
-  /** @param {(list: Unsaved[]) => Unsaved[]} change */
-  function editUnsaved(change) {
+  /** Reads after any change already under way, such as a destination just chosen. */
+  const readSettled = () => exclusively(() => store.read());
+
+  /**
+   * @param {(list: Unsaved[]) => Unsaved[]} change
+   * @param {number} [since] skip the change if disconnected after this generation
+   */
+  function editUnsaved(change, since = generation) {
     return exclusively(async () => {
+      if (since !== generation) return;
       const { unsaved = [] } = await store.read();
       await store.write({ unsaved: change(unsaved) });
     });
@@ -114,7 +123,7 @@ export function createController({
    * @param {string} origin
    */
   async function explain(error, origin) {
-    if (error instanceof ApiError && error.kind === 'offline' && !(await hasPermission(permissionPattern(origin)))) {
+    if (error instanceof ApiError && (error.kind === 'offline' || error.kind === 'unconfirmed') && !(await hasPermission(permissionPattern(origin)))) {
       return new ApiError('no_permission');
     }
     return error;
@@ -132,7 +141,10 @@ export function createController({
         // Disconnected or reconnected while waiting: this answer is out of date.
         if (state.connection?.token !== token) return;
         /** @type {State} */
-        const patch = { trips: context.trips, connection: { ...state.connection, username: context.username } };
+        const patch = {
+          trips: context.trips,
+          connection: { ...state.connection, userId: context.userId, username: context.username },
+        };
         // Keep the remembered title current; never change which trip it is.
         const chosen = context.trips.find((trip) => trip.id === state.destination?.tripId);
         if (chosen) patch.destination = { tripId: chosen.id, title: chosen.title };
@@ -148,16 +160,26 @@ export function createController({
   /**
    * @param {Unsaved} entry
    * @param {State} state
+   * @param {number} since the generation the save began in
    * @returns {Promise<Result>}
    */
-  async function send(entry, state) {
+  async function send(entry, state, since) {
     const { connection, trips = [] } = state;
-    await editUnsaved((list) => upsert(list, entry));
+    // Kept before it is sent, so nothing is lost if the browser closes.
+    const full = await exclusively(async () => {
+      if (since !== generation) return false;
+      const { unsaved = [] } = await store.read();
+      const next = upsert(unsaved, entry);
+      if (next.length > MAX_UNSAVED) return true;
+      await store.write({ unsaved: next });
+      return false;
+    });
+    if (full) return failure(new ApiError('full'));
 
     /** @param {unknown} error */
     const fail = async (error) => {
       const result = failure(error);
-      await editUnsaved((list) => upsert(list, { ...entry, message: result.message, at: now() }));
+      await editUnsaved((list) => upsert(list, { ...entry, message: result.message, at: now() }), since);
       return result;
     };
 
@@ -181,20 +203,22 @@ export function createController({
       return result;
     }
 
-    await editUnsaved((list) => list.filter((item) => item.id !== entry.id && !sameLink(item, entry)));
+    await editUnsaved((list) => list.filter((item) => !supersedes(entry, item)), since);
     return { ok: true, savedTo: destinationName({ tripId: entry.tripId, title: entry.tripTitle }) };
   }
 
   /**
-   * One request per link and destination at a time.
+   * A double submit is sent once. Anything that differs, a note above all, is
+   * sent on its own.
    * @param {Unsaved} entry
    * @param {State} state
+   * @param {number} since
    */
-  function sendOnce(entry, state) {
-    const key = JSON.stringify([entry.account, entry.tripId, entry.url]);
+  function sendOnce(entry, state, since) {
+    const key = JSON.stringify([since, entry.account, entry.tripId, entry.url, entry.title, entry.notes]);
     let pending = inFlight.get(key);
     if (!pending) {
-      pending = send(entry, state).finally(() => inFlight.delete(key));
+      pending = send(entry, state, since).finally(() => inFlight.delete(key));
       inFlight.set(key, pending);
     }
     return pending;
@@ -204,6 +228,15 @@ export function createController({
     refresh,
 
     /**
+     * Remembers where to save. Queued like every other change, so a refresh
+     * can't write an older choice over it.
+     * @param {Destination} destination
+     */
+    setDestination({ tripId, title }) {
+      return exclusively(() => store.write({ destination: { tripId, title } }));
+    },
+
+    /**
      * @param {SaveRequest} request `destination` defaults to the remembered one
      * @returns {Promise<Result>}
      */
@@ -211,7 +244,8 @@ export function createController({
       const check = checkUrl(url);
       if (!check.ok) return { ok: false, kind: 'unsupported_page', message: check.message };
 
-      const state = await store.read();
+      const since = generation;
+      const state = await readSettled();
       const target = destination ?? state.destination ?? INBOX;
       return sendOnce(
         {
@@ -226,6 +260,7 @@ export function createController({
           at: now(),
         },
         state,
+        since,
       );
     },
 
@@ -235,13 +270,14 @@ export function createController({
      * @returns {Promise<Result>}
      */
     async retry(id, destination) {
-      const state = await store.read();
+      const since = generation;
+      const state = await readSettled();
       const entry = state.unsaved?.find((item) => item.id === id);
       if (!entry) return { ok: false, kind: 'server', message: 'That link is no longer waiting.' };
       const moved = destination
         ? { tripId: destination.tripId, tripTitle: destination.title, account: accountOf(state.connection) }
         : {};
-      return sendOnce({ ...entry, ...moved, message: null, at: now() }, state);
+      return sendOnce({ ...entry, ...moved, message: null, at: now() }, state, since);
     },
 
     /** @param {string} id */
@@ -263,7 +299,7 @@ export function createController({
         if (result.kind !== 'revoked') return result;
         return { ...result, message: "That code doesn't work any more. Create a new one in Travel Life Settings." };
       }
-      const connection = { origin, token, username: context.username };
+      const connection = { origin, token, userId: context.userId, username: context.username };
       await exclusively(async () => {
         const state = await store.read();
         // Trip ids mean nothing on another account.
@@ -291,7 +327,10 @@ export function createController({
           revoked = error instanceof ApiError && error.kind === 'revoked';
         }
       }
-      await exclusively(() => store.clear());
+      await exclusively(() => {
+        generation += 1;
+        return store.clear();
+      });
       return { revoked };
     },
   };

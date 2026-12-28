@@ -3,7 +3,7 @@ import { ApiError, errorForStatus } from './errors.js';
 
 /**
  * @typedef {{ id: number, title: string, startDate: string | null, endDate: string | null, status: string }} Trip
- * @typedef {{ username: string, trips: Trip[] }} Context
+ * @typedef {{ userId: number, username: string, trips: Trip[] }} Context
  * @typedef {{ url: string, tripId: number | null, title?: string, notes?: string }} LinkInput
  */
 
@@ -23,6 +23,10 @@ export function createClient({ origin, token, fetchImpl = fetch, timeoutMs = TIM
     const headers = { Authorization: `Bearer ${token}` };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
+    // Only this request creates something, so losing its answer leaves a doubt.
+    const sends = method === 'POST';
+    if (globalThis.navigator?.onLine === false) throw new ApiError('offline');
+
     let response;
     let text;
     try {
@@ -39,10 +43,10 @@ export function createClient({ origin, token, fetchImpl = fetch, timeoutMs = TIM
       text = await response.text();
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'TimeoutError';
-      throw new ApiError(timedOut ? 'timeout' : 'offline');
+      throw new ApiError(timedOut ? 'timeout' : sends ? 'unconfirmed' : 'offline');
     }
 
-    if (!response.ok) throw errorForStatus(response.status, { forTrip });
+    if (!response.ok) throw errorForStatus(response.status, { forTrip, sends, body: text });
     if (response.status === 204) return null;
 
     // A 200 from something else (a proxy sign-in page, say) is not a success.
@@ -60,7 +64,7 @@ export function createClient({ origin, token, fetchImpl = fetch, timeoutMs = TIM
     /** @returns {Promise<Context>} */
     async getContext() {
       const data = await request('context');
-      if (typeof data?.username !== 'string' || !Array.isArray(data.trips)) throw new ApiError('server');
+      if (!Number.isInteger(data?.userId) || typeof data.username !== 'string' || !Array.isArray(data.trips)) throw new ApiError('server');
       return data;
     },
     /** @param {LinkInput} link */

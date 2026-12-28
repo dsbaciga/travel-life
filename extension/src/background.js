@@ -2,6 +2,8 @@
 import { chromeStore } from './lib/chromeStore.js';
 import { createController } from './lib/controller.js';
 import { INBOX, menuTitle } from './lib/destination.js';
+import { visibleUnsaved } from './lib/unsaved.js';
+import { waitingTitle } from './lib/view.js';
 
 const BADGE_MS = 4000;
 const MENU_PAGE = 'save-page';
@@ -14,24 +16,42 @@ const controller = createController({
 });
 
 /** @type {ReturnType<typeof setTimeout> | undefined} */
-let badgeTimer;
+let flashTimer;
+/** True while the result of a save is showing over the standing badge. */
+let flashing = false;
 
-function clearBadge() {
-  clearTimeout(badgeTimer);
-  void chrome.action.setBadgeText({ text: '' });
-  void chrome.action.setTitle({ title: 'Save to Travel Life' });
+/**
+ * @param {string} text
+ * @param {string} title
+ * @param {string} [color]
+ */
+async function setBadge(text, title, color = '#b91c1c') {
+  await chrome.action.setBadgeBackgroundColor({ color });
+  await chrome.action.setBadgeTextColor({ color: '#ffffff' });
+  await chrome.action.setBadgeText({ text });
+  await chrome.action.setTitle({ title });
+}
+
+/** The standing badge: "!" for as long as a link is waiting. It comes from storage alone. */
+async function showWaiting() {
+  const { unsaved = [] } = await chromeStore.read();
+  if (flashing) return;
+  const count = visibleUnsaved(unsaved, Date.now()).length;
+  await setBadge(count ? '!' : '', waitingTitle(count));
 }
 
 /** @param {import('./lib/controller.js').Result} result */
 async function showBadge(result) {
-  clearTimeout(badgeTimer);
-  await chrome.action.setBadgeBackgroundColor({ color: result.ok ? '#15803d' : '#b91c1c' });
-  await chrome.action.setBadgeTextColor({ color: '#ffffff' });
-  await chrome.action.setBadgeText({ text: result.ok ? '✓' : '!' });
-  await chrome.action.setTitle({ title: result.ok ? `Saved to ${result.savedTo}` : result.message });
+  clearTimeout(flashTimer);
+  flashing = true;
+  if (result.ok) await setBadge('✓', `Saved to ${result.savedTo}`, '#15803d');
+  else await setBadge('!', result.message);
   // Short enough to fire before an idle worker is stopped; the call at the
   // bottom of this file catches the case where it doesn't.
-  badgeTimer = setTimeout(clearBadge, BADGE_MS);
+  flashTimer = setTimeout(() => {
+    flashing = false;
+    void showWaiting();
+  }, BADGE_MS);
 }
 
 /**
@@ -81,6 +101,7 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.storage.local.onChanged.addListener((changes) => {
   if (changes.destination || changes.trips || changes.connection) void updateMenus();
+  if (changes.unsaved) void showWaiting();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -100,6 +121,8 @@ chrome.commands.onCommand.addListener((command, tab) => {
 /** @param {any} message */
 function handle(message) {
   switch (message?.type) {
+    case 'setDestination':
+      return controller.setDestination(message.destination);
     case 'save':
       return controller.save(message.request);
     case 'retry':
@@ -128,4 +151,4 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-clearBadge();
+void showWaiting();

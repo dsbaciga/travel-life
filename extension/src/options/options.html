@@ -38,6 +38,13 @@
       <section class="card stack" id="connected" hidden>
         <h2>Connected</h2>
         <p>Signed in as <strong id="username"></strong> on <strong id="server"></strong>.</p>
+        <div class="stack" id="access" hidden>
+          <p class="error">
+            Chrome no longer lets the extension reach your server, so nothing can be saved. Your trip choice and
+            waiting links are safe.
+          </p>
+          <button type="button" class="primary" id="allow">Allow access</button>
+        </div>
         <p class="muted">
           Save from the toolbar button, the right-click menu, or Alt+Shift+S. You can change the shortcut at
           chrome://extensions/shortcuts.

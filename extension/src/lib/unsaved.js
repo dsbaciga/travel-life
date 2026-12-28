@@ -31,14 +31,24 @@ export function sameLink(a, b) {
 }
 
 /**
- * Adds an entry, replacing an earlier try of the same link.
+ * Whether sending (or keeping) `newer` leaves nothing of `older` worth keeping.
+ * A note only goes once the same note has.
+ * @param {Unsaved} newer
+ * @param {Unsaved} older
+ */
+export function supersedes(newer, older) {
+  return older.id === newer.id || (sameLink(newer, older) && (!older.notes || older.notes === newer.notes));
+}
+
+/**
+ * Adds an entry, replacing an earlier try of the same link. It never drops
+ * another to make room: check the length against `MAX_UNSAVED` first.
  * @param {Unsaved[]} list
  * @param {Unsaved} entry
  * @returns {Unsaved[]}
  */
 export function upsert(list, entry) {
-  const others = list.filter((item) => item.id !== entry.id && !sameLink(item, entry));
-  return [...others, entry].slice(-MAX_UNSAVED);
+  return [...list.filter((item) => !supersedes(entry, item)), entry];
 }
 
 /**

@@ -1,17 +1,9 @@
 // @ts-check
 import { chromeStore } from '../lib/chromeStore.js';
-import { accountOf, isForAnotherAccount } from '../lib/controller.js';
-import {
-  INBOX,
-  destinationFromValue,
-  destinationName,
-  hasTrip,
-  tripLabel,
-  valueOfDestination,
-} from '../lib/destination.js';
+import { INBOX, destinationFromValue } from '../lib/destination.js';
 import { MESSAGES } from '../lib/errors.js';
 import { checkUrl, hostOf } from '../lib/page.js';
-import { visibleUnsaved } from '../lib/unsaved.js';
+import { chosenDestination, destinationSelect, failureStatus, keptLinks } from '../lib/view.js';
 
 /** @param {string} id */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -28,6 +20,11 @@ let saving = false;
 let saved = false;
 let renderedOptions = '';
 let renderedUnsaved = '';
+/**
+ * A choice on its way to storage, shown (and saved to) until it lands.
+ * @type {import('../lib/controller.js').Destination | null}
+ */
+let choosing = null;
 
 /**
  * @param {string} text
@@ -38,40 +35,25 @@ function setStatus(text, tone = 'info') {
   byId('status').dataset.tone = tone;
 }
 
-/** The remembered destination, or null if its trip is no longer listed. */
-function chosenDestination() {
-  const destination = state.destination ?? INBOX;
-  return hasTrip(destination.tripId, state.trips ?? []) ? destination : null;
-}
-
 function renderSelect() {
-  const trips = state.trips ?? [];
-  const options = [
-    { value: 'inbox', label: 'Inbox' },
-    ...trips.map((trip) => ({ value: String(trip.id), label: tripLabel(trip) })),
-  ];
-  const chosen = chosenDestination();
-  if (!chosen) options.unshift({ value: '', label: 'Choose a trip or the Inbox' });
+  const { options, value, note } = destinationSelect(state);
 
   // Rebuilding an open list would close it, so only do it when it has changed.
   const signature = JSON.stringify(options);
   if (signature !== renderedOptions) {
     renderedOptions = signature;
     select.replaceChildren(
-      ...options.map(({ value, label }) => {
-        const option = new Option(label, value);
-        option.disabled = value === '';
+      ...options.map((item) => {
+        const option = new Option(item.label, item.value);
+        option.disabled = item.value === '';
         return option;
       }),
     );
   }
-  select.value = chosen ? valueOfDestination(chosen) : '';
+  select.value = value;
 
-  const note = byId('destination-note');
-  note.hidden = chosen !== null;
-  note.textContent = chosen
-    ? ''
-    : `“${destinationName(state.destination)}” isn't available any more. Choose where to save.`;
+  byId('destination-note').hidden = !note;
+  byId('destination-note').textContent = note;
 }
 
 function renderForm() {
@@ -86,7 +68,7 @@ function renderForm() {
   byId('page-title').textContent = tab?.title || tab?.url || '';
   byId('page-host').textContent = hostOf(tab?.url ?? '');
   renderSelect();
-  save.disabled = saving || chosenDestination() === null;
+  save.disabled = saving || chosenDestination(state) === null;
   save.textContent = saving ? 'Saving…' : 'Save';
 }
 
@@ -135,45 +117,25 @@ async function retry(message) {
 }
 
 function renderUnsaved() {
-  const entries = visibleUnsaved(state.unsaved ?? [], Date.now()).reverse();
-  const current = chosenDestination();
-  const account = accountOf(state.connection);
-  const connected = Boolean(state.connection?.token);
-
-  const signature = JSON.stringify([entries, current, state.trips, account, connected]);
+  const links = keptLinks(state, Date.now());
+  const signature = JSON.stringify(links);
   if (signature === renderedUnsaved) return;
   renderedUnsaved = signature;
 
-  byId('unsaved').hidden = entries.length === 0;
+  byId('unsaved').hidden = links.length === 0;
   byId('unsaved-list').replaceChildren(
-    ...entries.map((entry) => {
-      const name = entry.title || entry.url;
+    ...links.map(({ id, name, forText, note, message, retry: again }) => {
       const item = element('li', 'card', '');
-      item.append(element('p', 'clamp', name));
-      const foreign = isForAnotherAccount(entry, state.connection);
-      const to = destinationName({ tripId: entry.tripId, title: entry.tripTitle });
-      item.append(element('p', 'muted', foreign ? `For ${to} on another account` : `For ${to}`), element('p', 'error', entry.message));
+      item.append(element('p', 'clamp', name), element('p', 'muted', forText));
+      if (note) item.append(element('p', 'muted', note));
+      item.append(element('p', 'error', message));
 
       const actions = element('div', 'actions', '');
-      const originalWorks = !foreign && hasTrip(entry.tripId, state.trips ?? []);
-      if (connected && originalWorks) {
-        actions.append(actionButton('Try again', () => void retry({ type: 'retry', id: entry.id }), name));
-      } else if (connected && current) {
-        actions.append(
-          actionButton(
-            `Save to ${destinationName(current)}`,
-            () => void retry({ type: 'retry', id: entry.id, destination: current }),
-            name,
-          ),
-        );
+      if (again) {
+        const request = { type: 'retry', id, destination: again.destination };
+        actions.append(actionButton(again.label, () => void retry(request), name));
       }
-      actions.append(
-        actionButton(
-          'Dismiss',
-          () => void ask({ type: 'dismiss', id: entry.id }).then(reload),
-          name,
-        ),
-      );
+      actions.append(actionButton('Dismiss', () => void ask({ type: 'dismiss', id }).then(reload), name));
       item.append(actions);
       return item;
     }),
@@ -196,23 +158,29 @@ function render() {
 }
 
 async function reload() {
-  state = await chromeStore.read();
+  const stored = await chromeStore.read();
+  state = choosing ? { ...stored, destination: choosing } : stored;
   render();
 }
 
 select.addEventListener('change', () => {
   const destination = destinationFromValue(select.value, state.trips ?? []);
   if (!destination) return;
-  // Remembered the moment it is chosen, not when something is saved.
+  // Remembered the moment it is chosen, not when something is saved. The service
+  // worker writes it, so it can't be overwritten by a refresh.
+  choosing = destination;
   state = { ...state, destination };
-  void chromeStore.write({ destination });
   setStatus('');
   render();
+  void ask({ type: 'setDestination', destination }).finally(() => {
+    if (choosing === destination) choosing = null;
+    return reload();
+  });
 });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const destination = chosenDestination();
+  const destination = chosenDestination(state);
   if (saving || !destination || !tab?.url || !checkUrl(tab.url).ok) return;
   saving = true;
   setStatus('');
@@ -229,8 +197,7 @@ form.addEventListener('submit', async (event) => {
   await reload();
   if (result.ok) setStatus(`✓ Saved to ${result.savedTo}`, 'success');
   // When signed out the panel above already says why.
-  // The reason is on the kept link below, so it isn't repeated here.
-  else if (result.kind !== 'revoked') setStatus("Couldn't save. The link is kept below.", 'error');
+  else setStatus(failureStatus(result), 'error');
 });
 
 notes.addEventListener('keydown', (event) => {
@@ -257,7 +224,8 @@ async function start() {
   if (!state.connection?.token) return;
   const result = await ask({ type: 'refresh' });
   if (!result.ok && result.kind !== 'revoked') {
-    byId('stale-note').textContent = "Couldn't update your trips, so this is the last list.";
+    byId('stale-note').textContent =
+      result.kind === 'no_permission' ? MESSAGES.no_permission : "Couldn't update your trips, so this is the last list.";
     byId('stale-note').hidden = false;
   }
 }
