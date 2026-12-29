@@ -15,11 +15,7 @@ import transportationService from '../../services/transportation.service';
 import lodgingService from '../../services/lodging.service';
 import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
-import type { TripExpense } from '../../types/expense';
-import entityLinkService from '../../services/entityLink.service';
-import savedLinkService from '../../services/savedLink.service';
 import customItemService from '../../services/customItem.service';
-import bookingDeadlineService from '../../services/bookingDeadline.service';
 import journalEntryService from '../../services/journalEntry.service';
 import photoService from '../../services/photo.service';
 import type { Photo } from '../../types/photo';
@@ -27,7 +23,6 @@ import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useShowBudget } from '../../hooks/useShowBudget';
 import { useTripPhase, type TripPhase } from '../../hooks/useTripPhase';
-import { useNow } from '../../hooks/useNow';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import {
   buildDayChronicle,
@@ -56,37 +51,25 @@ import {
   removeChronicleParams,
   resolveItemBlockKey,
   type ChronicleUrlState,
-  type ChronicleView,
   type EssentialsSection,
 } from '../../utils/chronicleUrlState';
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   rectIntersection,
-  useSensor,
-  useSensors,
-  type Announcements,
-  type DragEndEvent,
-  type DragStartEvent,
 } from '@dnd-kit/core';
-import { findChronicleNextUp, findNowLinePosition } from '../../utils/chronicleNextUp';
 import { computeDayPacing } from '../../utils/chroniclePacing';
 import { findWeatherSwapSuggestions, type WeatherSwapSuggestion } from '../../utils/chroniclePlanB';
 import { buildDayRailSummaries } from '../../utils/chronicleDaySummary';
-import { buildRippleShiftPlan } from '../../utils/chronicleRippleShift';
-import { splitAlsoToday, CHRONICLE_TYPES } from './chronicleTypes';
-import ChronicleDraggable, { type ChronicleDragData } from './ChronicleDraggable';
-import ChronicleNowLine from './ChronicleNowLine';
+import { CHRONICLE_TYPES } from './chronicleTypes';
+import ChronicleDraggable from './ChronicleDraggable';
 import ChroniclePacingBar from './ChroniclePacingBar';
 import ChronicleWeatherSwapBanner from './ChronicleWeatherSwapBanner';
-import DirectionsButton from '../DirectionsButton';
-import { chronicleDirectionsDestination, chronicleDirectionsOrigin } from './chronicleDirections';
 import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
-import { planBulkMove, planCheckOutMove, type BulkMovePatch } from '../../utils/chronicleBulkMove';
-import { canUnschedule, planScheduleOnDay, planUnschedule } from '../../utils/chronicleSchedule';
+import { planBulkMove } from '../../utils/chronicleBulkMove';
+import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
 import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
@@ -114,24 +97,21 @@ import ChroniclePhaseMenu from './ChroniclePhaseMenu';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
 import ChronicleRainNotice from './ChronicleRainNotice';
-import ChronicleBlockRow, { ChronicleBlockList } from './ChronicleBlockRow';
+import ChronicleBlockRow from './ChronicleBlockRow';
 import { useGapRenderer } from './useGapRenderer';
 import { useGapExtras } from './useGapExtras';
 import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
 import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
-import ChronicleBoardView, { BOARD_TRIAGE_TARGET } from './ChronicleBoardView';
+import ChronicleBoardView from './ChronicleBoardView';
 import { boardCollisionDetection } from './boardCollision';
 import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
 import { useOpeningChecks } from '../../hooks/useOpeningChecks';
-import ChronicleWeatherChip from './ChronicleWeatherChip';
-import { ChronicleDaylightLine } from './ChronicleDaylightLine';
-import { buildDaylightMarkers, checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
+import { checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
 import { buildReplayKeyframes } from '../../utils/routeReplay';
-import type { WeatherDisplay } from '../../types/weather';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
 import { friendlyZoneLabel } from './chronicleOptions';
@@ -140,6 +120,29 @@ import { useShowHomeTime } from './useShowHomeTime';
 import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
 import { tripHasTimesAwayFromHome } from '../../utils/chronicleHomeTime';
 import type { BookingRow } from '../../utils/nextBookings';
+import {
+  DayStreamWithTimeline,
+  GoHeroCard,
+} from './ChronicleStreamParts';
+import {
+  BROWSE_OPTIONS,
+  CONTEXT_TABS,
+  MAP_SCOPES,
+  QUICK_LENS_LINKS,
+  STICKY_TOP,
+  boardToDay,
+  hideGapLines,
+  scrollBehavior,
+  scrollBoardDayIntoView,
+  type BrowseView,
+  type ChronicleUrlPatch,
+  type ContextTab,
+  type MapScope,
+  type MobileSurface,
+  type PhoneOption,
+} from './chronicleStreamUtils';
+import { useChronicleQueries } from './useChronicleQueries';
+import { useChronicleDnd } from './useChronicleDnd';
 
 const TripMap = lazy(() => import('../TripMap'));
 const RouteReplayPlayer = lazy(() => import('../map/RouteReplayPlayer'));
@@ -169,258 +172,6 @@ interface TripChronicleViewProps {
   budgetData?: BudgetSummarySlice | null;
   onToggleChecklistItem: (checklistId: number, itemId: number, completed: boolean) => Promise<void>;
   onShare: () => void;
-}
-
-/** The side panel's tabs. Named apart from the page's Budget and Essentials views. */
-type ContextTab = 'map' | 'inspector' | 'spend' | 'checklists';
-/** What a phone shows besides a browse view: the day stream, the phase panel or the map. */
-type MobileSurface = 'stream' | 'phase' | 'map';
-/** What the browse switch shows: the day stream, or one of the other views. */
-type BrowseView = 'days' | ChronicleView;
-/** An option of the phone's switch: a browse view or one of the phone-only surfaces. */
-type PhoneOption = BrowseView | Exclude<MobileSurface, 'stream'>;
-type MapScope = 'day' | 'trip' | 'photos';
-
-const CONTEXT_TABS: Array<{ value: ContextTab; label: string }> = [
-  { value: 'map', label: 'Map' },
-  { value: 'inspector', label: 'Details' },
-  { value: 'spend', label: 'Spend' },
-  { value: 'checklists', label: 'Checklists' },
-];
-
-const MAP_SCOPES: Array<{ value: MapScope; label: string }> = [
-  { value: 'day', label: 'Day' },
-  { value: 'trip', label: 'Trip' },
-  { value: 'photos', label: 'Photos' },
-];
-
-const BROWSE_OPTIONS: Array<{ value: BrowseView; label: string }> = [
-  { value: 'days', label: 'Days' },
-  { value: 'places', label: 'Places' },
-  { value: 'photos', label: 'Photos' },
-  { value: 'budget', label: 'Budget' },
-  { value: 'essentials', label: 'Essentials' },
-];
-
-/** Essentials "Quick access" entries that are a lens on the whole trip, not a place of their own. */
-const QUICK_LENS_LINKS: Array<{ lens: ChronicleLens; label: string }> = [
-  { lens: 'journal', label: 'Journal' },
-  { lens: 'food', label: 'Food log' },
-  { lens: 'custom', label: 'Custom' },
-];
-
-/** Where a sticky bar sits: just under the app header (and the trip's floating header). */
-const STICKY_TOP =
-  'top-[calc(4rem+var(--trip-floating-header-h,0px))] sm:top-[calc(5rem+var(--trip-floating-header-h,0px))]';
-
-/** Smooth scrolling unless the user asked for less motion. */
-function scrollBehavior(): ScrollBehavior {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 'auto'
-    : 'smooth';
-}
-
-/** Bring a Board column into view; a column already on screen does not move. */
-function scrollBoardDayIntoView(day: string) {
-  requestAnimationFrame(() => {
-    document
-      .querySelector<HTMLElement>(`[data-board-day="${day}"]`)
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollBehavior() });
-  });
-}
-
-/** Opening an item from outside the Board shows it in the Day view, where it opens as it normally does. */
-const boardToDay = (mode: ChronicleViewMode): ChronicleViewMode => (mode === 'board' ? 'day' : mode);
-
-type ChronicleUrlPatch = { [K in keyof ChronicleUrlState]?: ChronicleUrlState[K] };
-
-/** The Go phase's hero: what is next today. Its own component so the clock only re-renders this card. */
-function GoHeroCard({
-  eyebrow,
-  isToday,
-  blocks,
-  weather,
-  onCompose,
-}: {
-  eyebrow: string;
-  isToday: boolean;
-  blocks: ChronicleBlock[];
-  weather: WeatherDisplay | undefined;
-  onCompose: (type: ComposerItemType) => void;
-}) {
-  const showCosts = useShowBudget();
-  const now = useNow(30_000);
-  const nextUp = findChronicleNextUp(blocks, now.getTime(), isToday);
-  const nextUpDestination = nextUp.state === 'next' ? chronicleDirectionsDestination(nextUp.block) : null;
-  const headline =
-    nextUp.state === 'next'
-      ? `Next up: ${nextUp.block.title}`
-      : nextUp.state === 'done'
-        ? 'Nothing else scheduled today. Enjoy the free time.'
-        : nextUp.state === 'nothing-timed'
-          ? 'Nothing timed today.'
-          : blocks.length === 0
-            ? 'Nothing planned.'
-            : `${blocks.length} ${blocks.length === 1 ? 'item' : 'items'} planned`;
-  return (
-    <div className="panel space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="eyebrow text-primary-700 dark:text-gold">{eyebrow}</div>
-          <h3 className="mt-0.5 font-display text-xl font-semibold text-charcoal dark:text-white">{headline}</h3>
-        </div>
-        <ChronicleWeatherChip weather={weather} />
-      </div>
-      {nextUpDestination && (
-        <DirectionsButton
-          destination={nextUpDestination}
-          origin={nextUp.state === 'next' ? chronicleDirectionsOrigin(blocks, nextUp.block) : null}
-          variant="inline"
-          className="[&>button]:border [&>button]:border-primary-500/20 [&>button]:font-medium [&>button]:text-primary-700 dark:[&>button]:text-gold"
-        />
-      )}
-      <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
-        {showCosts && (
-          <button type="button" onClick={() => onCompose('expense')} className="btn-ghost-sm">
-            <Icon name="add" size={16} />
-            Expense
-          </button>
-        )}
-        <button type="button" onClick={() => onCompose('food')} className="btn-ghost-sm">
-          <Icon name="add" size={16} />
-          Meal
-        </button>
-        <button type="button" onClick={() => onCompose('journal')} className="btn-ghost-sm">
-          <Icon name="add" size={16} />
-          Quick note
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** One stable empty list, so the memos built from it hold while there is nothing to show. */
-const NO_EXPENSES: TripExpense[] = [];
-
-/** Stands in for the gap renderer while items are being selected. */
-const hideGapLines = (): React.ReactNode => null;
-
-/**
- * The day's blocks with their gap lines. During Go on today it also keeps the 30 s clock tick
- * that moves the Now-Line and dims finished items, so the rest of the page stays still.
- * The Now-Line sits between two items; a gap line, when there is one, stays inside the next
- * item's list entry directly above that item.
- */
-function DayStreamWithTimeline({
-  blocks,
-  renderGap,
-  isGoToday,
-  selectMode,
-  canEdit,
-  tripTimezone,
-  dayKey,
-  dayWeather,
-  onCompose,
-  renderRow,
-}: {
-  blocks: ChronicleBlock[];
-  renderGap: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => React.ReactNode;
-  isGoToday: boolean;
-  selectMode: boolean;
-  /** The Now-Line's quick-add buttons are editing controls. */
-  canEdit: boolean;
-  tripTimezone: string;
-  /** The Chronicle day these blocks are filed under; a sunrise or sunset from another date is ignored. */
-  dayKey: string;
-  dayWeather?: WeatherDisplay;
-  onCompose: (type: ComposerItemType) => void;
-  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
-}) {
-  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
-  const daylightMarkers = useMemo(
-    () => (selectMode ? [] : buildDaylightMarkers(dayWeather, timed, tripTimezone, dayKey)),
-    [dayWeather, timed, tripTimezone, dayKey, selectMode]
-  );
-  const renderDaylightMarker = useMemo(
-    () =>
-      selectMode
-        ? undefined
-        : (marker: ReturnType<typeof buildDaylightMarkers>[number]) => (
-            <ChronicleDaylightLine marker={marker} />
-          ),
-    [selectMode]
-  );
-
-  if (isGoToday) {
-    return (
-      <GoDayStream
-        blocks={blocks}
-        renderGap={renderGap}
-        selectMode={selectMode}
-        canEdit={canEdit}
-        tripTimezone={tripTimezone}
-        daylightMarkers={daylightMarkers}
-        renderDaylightMarker={renderDaylightMarker}
-        onCompose={onCompose}
-        renderRow={renderRow}
-      />
-    );
-  }
-  return (
-    <ChronicleBlockList
-      blocks={blocks}
-      renderGap={renderGap}
-      daylightMarkers={daylightMarkers}
-      renderDaylightMarker={renderDaylightMarker}
-      renderRow={(block) => renderRow(block, false)}
-    />
-  );
-}
-
-function GoDayStream({
-  blocks,
-  renderGap,
-  selectMode,
-  canEdit,
-  tripTimezone,
-  daylightMarkers,
-  renderDaylightMarker,
-  onCompose,
-  renderRow,
-}: {
-  blocks: ChronicleBlock[];
-  renderGap: (block: ChronicleBlock, shownKeys: ReadonlySet<string>) => React.ReactNode;
-  selectMode: boolean;
-  canEdit: boolean;
-  tripTimezone: string;
-  daylightMarkers?: ReturnType<typeof buildDaylightMarkers>;
-  renderDaylightMarker?: (marker: ReturnType<typeof buildDaylightMarkers>[number]) => React.ReactNode;
-  onCompose: (type: ComposerItemType) => void;
-  renderRow: (block: ChronicleBlock, dimmed: boolean) => React.ReactNode;
-}) {
-  const now = useNow(30_000);
-  const { timed } = useMemo(() => splitAlsoToday(blocks), [blocks]);
-  const nowPos = useMemo(
-    () => findNowLinePosition(timed, now.getTime(), !selectMode),
-    [timed, now, selectMode]
-  );
-
-  return (
-    <ChronicleBlockList
-      blocks={blocks}
-      renderGap={renderGap}
-      daylightMarkers={daylightMarkers}
-      renderDaylightMarker={renderDaylightMarker}
-      renderRow={(block) => renderRow(block, nowPos.completedKeys.has(block.key))}
-      nowLineIndex={nowPos.insertBeforeIndex}
-      nowMs={now.getTime()}
-      renderNowLine={
-        !selectMode
-          ? () => <ChronicleNowLine tripTimezone={tripTimezone} onCompose={canEdit ? onCompose : undefined} />
-          : undefined
-      }
-    />
-  );
 }
 
 export default function TripChronicleView({
@@ -578,65 +329,21 @@ export default function TripChronicleView({
   const [isBulkBusy, setIsBulkBusy] = useState(false);
 
 
-  // Shared TanStack Query keys — zero duplicate fetches when switching layouts
-  const locationLinksQuery = useQuery({
-    queryKey: ['locationLinks', trip.id],
-    queryFn: () => entityLinkService.getLinksByTargetType(trip.id, 'LOCATION'),
-  });
-  const foodLogsQuery = useQuery({
-    queryKey: ['food-log', 'trip', trip.id],
-    queryFn: () => foodLogService.getEntriesByTrip(trip.id),
-  });
-  const expensesQuery = useQuery({
-    queryKey: ['expenses', trip.id],
-    queryFn: () => expenseService.getExpensesByTrip(trip.id),
-    enabled: showBudget,
-  });
-  const savedLinksQuery = useQuery({
-    queryKey: ['savedLinks', trip.id],
-    queryFn: () => savedLinkService.getSavedLinksByTrip(trip.id),
-  });
-  // Same keys as the trip page and the Deadlines tab, so nothing is fetched twice.
-  const customItemsQuery = useQuery({
-    queryKey: ['customItems', trip.id],
-    queryFn: () => customItemService.getCustomItemsByTrip(trip.id),
-  });
-  const deadlinesQuery = useQuery({
-    queryKey: ['deadlines', 'trip', trip.id],
-    queryFn: () => bookingDeadlineService.getDeadlinesByTrip(trip.id),
-  });
-  const activityLinksQuery = useQuery({
-    queryKey: ['activityLinks', trip.id],
-    queryFn: () => entityLinkService.getLinksByTargetType(trip.id, 'ACTIVITY'),
-  });
-  const { data: locationLinks = [] } = locationLinksQuery;
-  const { data: activityLinks = [] } = activityLinksQuery;
-  const { data: foodLogs = [] } = foodLogsQuery;
-  const expenses = (showBudget ? expensesQuery.data : undefined) ?? NO_EXPENSES;
-  const { data: savedLinks = [] } = savedLinksQuery;
-  const { data: customItems = [] } = customItemsQuery;
-  const { data: deadlines = [] } = deadlinesQuery;
+  const {
+    locationLinks,
+    activityLinks,
+    foodLogs,
+    expenses,
+    savedLinks,
+    customItems,
+    deadlines,
+    dataLoading,
+    dataFailed,
+    dataReady,
+    retryFailedQueries,
+  } = useChronicleQueries(trip.id, showBudget);
   const [dismissedWeatherSwaps, setDismissedWeatherSwaps] = useState<Set<string>>(() => new Set());
   const [isWeatherSwapping, setIsWeatherSwapping] = useState(false);
-
-  // A failed or still-loading query must not read as an empty day.
-  const dataQueries = [
-    locationLinksQuery,
-    foodLogsQuery,
-    // While costs are hidden its request is off, but a cached failure would still count.
-    ...(showBudget ? [expensesQuery] : []),
-    savedLinksQuery,
-    customItemsQuery,
-    deadlinesQuery,
-  ];
-  const dataLoading = dataQueries.some((q) => q.isLoading);
-  const failedQueries = dataQueries.filter((q) => q.isError && q.data === undefined);
-  const dataFailed = failedQueries.length > 0;
-  const dataReady = !dataLoading && !dataFailed;
-  const retryFailedQueries = () => {
-    void Promise.all(failedQueries.map((q) => q.refetch()));
-  };
-
   const weatherByDisplayKey = useTripWeather(trip.id);
   const openingCheckFor = useOpeningChecks(trip.id);
 
@@ -1790,18 +1497,32 @@ export default function TripChronicleView({
     }
   };
 
-  // True while a drop is being saved (see `runExclusiveMove`).
-  const [moveBusy, setMoveBusy] = useState(false);
+  const {
+    activeDrag,
+    moveBusy,
+    dndSensors,
+    dragAnnouncements,
+    handleChronicleDragStart,
+    handleChronicleDragEnd,
+  } = useChronicleDnd({
+    tripId: trip.id,
+    activities,
+    transportation,
+    lodging,
+    foodLogs,
+    customItems,
+    days,
+    allDayBlocks,
+    unscheduledBlocks,
+    resolveEntityTz,
+    getDayLabel,
+    onScheduleOnDay: handleScheduleOnDay,
+  });
+
   // Drag-to-day (desktop) + per-day Day Rail telemetry. Deliberate: the Day view allows dragging only in
   // the Plan phase, while the Board allows it in every phase.
   const dragToDayEnabled =
     canEditTrip && isDesktop && (phase === 'plan' || isBoardView) && !selectMode && !inspectorDirty && !moveBusy;
-  const [activeDrag, setActiveDrag] = useState<ChronicleDragData | null>(null);
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 },
-    })
-  );
 
   const dayRailSummaries = useMemo(
     () =>
@@ -1812,260 +1533,6 @@ export default function TripChronicleView({
         weatherByDay,
       }),
     [days, allDayBlocks, tripOverlapsByDay, weatherByDay]
-  );
-
-  const applyBulkMovePatches = useCallback(
-    async (patches: readonly BulkMovePatch[]) => {
-      for (const patch of patches) {
-        if (patch.kind === 'activity') await activityService.updateActivity(patch.id, patch.data);
-        else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
-        else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
-        else if (patch.kind === 'custom') await customItemService.updateCustomItem(patch.id, patch.data);
-        else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
-        else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
-        else await expenseService.updateExpense(trip.id, patch.id, patch.data);
-      }
-      await invalidateTripItems(queryClient, trip.id);
-    },
-    [queryClient, trip.id]
-  );
-
-  // A card dropped on "No day yet": clear its times, with an Undo that puts them back.
-  // One save at a time: a second drop planned from data the first save has not refreshed yet would
-  // overwrite it (an all-day item ends up at midnight). The ref refuses a drop at once; the state locks
-  // the cards, and only after the drag that is ending has finished, so it cannot cut that drag short.
-  const movePending = useRef(false);
-  const runExclusiveMove = useCallback(async (work: () => Promise<void>, endingDrag = false) => {
-    if (movePending.current) {
-      toast.error('Still saving the last move. Try again in a moment.');
-      return;
-    }
-    movePending.current = true;
-    try {
-      if (endingDrag) await Promise.resolve();
-      setMoveBusy(true);
-      await work();
-      // Let the page take in the refreshed trip before the next drop plans from it.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    } finally {
-      movePending.current = false;
-      setMoveBusy(false);
-    }
-  }, []);
-
-  const undoToasts = useRef(new Map<string, { toastId: string; seen: boolean }>());
-  const handleUnscheduleDrop = useCallback(
-    async (block: ChronicleBlock) => {
-      if (!canUnschedule(block)) {
-        toast.error("That kind of item can't go to No day yet. Open it to change its day.");
-        return;
-      }
-      const plan = planUnschedule(block, { activities, transportation, customItems });
-      if (!plan) {
-        toast.error("Couldn't find that item. Reload the page and try again.");
-        return;
-      }
-      try {
-        await applyBulkMovePatches([plan.patch]);
-      } catch (err) {
-        toast.error(getApiErrorMessage(err, "Couldn't move that item to No day yet. Try again."));
-        return;
-      }
-      let undoing = false;
-      const earlier = undoToasts.current.get(block.key);
-      if (earlier) toast.dismiss(earlier.toastId);
-      const toastId = toast.success(
-        (t) => (
-          <span className="flex flex-wrap items-center gap-2">
-            <span>
-              Moved <strong>{block.title}</strong> to No day yet.
-            </span>
-            <button
-              type="button"
-              className="font-semibold underline text-primary-700 dark:text-gold"
-              onClick={() => {
-                if (undoing) return;
-                // Refused while another save runs, and then the toast stays so it can be clicked again.
-                void runExclusiveMove(async () => {
-                  undoing = true;
-                  try {
-                    await applyBulkMovePatches([plan.undo]);
-                    undoToasts.current.delete(block.key);
-                    toast.dismiss(t.id);
-                    toast.success('Put back on its day.');
-                  } catch (err) {
-                    undoing = false;
-                    toast.error(getApiErrorMessage(err, "Couldn't undo that move. Try again."));
-                  }
-                });
-              }}
-            >
-              Undo
-            </button>
-          </span>
-        ),
-        { duration: 8000 }
-      );
-      undoToasts.current.set(block.key, { toastId, seen: false });
-    },
-    [activities, transportation, customItems, applyBulkMovePatches, runExclusiveMove]
-  );
-  // An Undo only stays while the item is still where the move left it: once it is moved, scheduled,
-  // edited to a time or deleted, putting the old times back would overwrite that. It is only judged
-  // after the refetch has shown the move (`seen`), since the page can lag the save by a render.
-  useEffect(() => {
-    undoToasts.current.forEach((entry, key) => {
-      if (unscheduledBlocks.some((b) => b.key === key)) entry.seen = true;
-      else if (entry.seen) {
-        toast.dismiss(entry.toastId);
-        undoToasts.current.delete(key);
-      }
-    });
-  }, [unscheduledBlocks]);
-
-  // What a screen reader hears while dragging: the item's title and the day's name, not dnd-kit's ids.
-  const dragAnnouncements = useMemo<Announcements>(() => {
-    const titleOf = (active: { data: { current?: unknown } }) =>
-      (active.data.current as ChronicleDragData | undefined)?.block.title || 'Item';
-    // The name of the day a drop would move the item to; null when dropping there does nothing.
-    const dayOf = (active: { data: { current?: unknown } }, over: { data: { current?: unknown } } | null) => {
-      const drag = active.data.current as ChronicleDragData | undefined;
-      const day = (over?.data.current as { targetDay?: string } | undefined)?.targetDay;
-      if (!drag || !day) return null;
-      if (day === BOARD_TRIAGE_TARGET) {
-        return drag.source !== 'triage' && canUnschedule(drag.block) ? 'No day yet' : null;
-      }
-      if (drag.source !== 'triage' && (!drag.fromDay || drag.fromDay === day)) return null;
-      return getDayLabel(day);
-    };
-    return {
-      onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
-      onDragOver: ({ active, over }) => {
-        const day = dayOf(active, over);
-        if (day) return `${titleOf(active)} is over ${day}.`;
-        return over ? `${titleOf(active)} can't move there.` : `${titleOf(active)} is not over a day.`;
-      },
-      onDragEnd: ({ active, over }) => {
-        const day = dayOf(active, over);
-        return day ? `Dropped ${titleOf(active)} on ${day}.` : `Dropped ${titleOf(active)}. It was not moved.`;
-      },
-      onDragCancel: ({ active }) => `Cancelled. ${titleOf(active)} was not moved.`,
-    };
-  }, [getDayLabel]);
-
-  const handleChronicleDragStart = useCallback((event: DragStartEvent) => {
-    const data = event.active.data.current as ChronicleDragData | undefined;
-    setActiveDrag(data ?? null);
-  }, []);
-
-  const handleChronicleDragEnd = useCallback(
-    async (event: DragEndEvent) => {
-      setActiveDrag(null);
-      const dragData = event.active.data.current as ChronicleDragData | undefined;
-      const targetDay = event.over?.data.current?.targetDay as string | undefined;
-      if (!dragData || !targetDay) return;
-
-      await runExclusiveMove(async () => {
-        if (dragData.source === 'triage') {
-          if (targetDay === BOARD_TRIAGE_TARGET) return;
-          await handleScheduleOnDay(dragData.block, targetDay);
-          return;
-        }
-
-        const { block, fromDay } = dragData;
-        if (targetDay === BOARD_TRIAGE_TARGET) {
-          await handleUnscheduleDrop(block);
-          return;
-        }
-        if (!fromDay || fromDay === targetDay) return;
-
-        const entities = { activities, transportation, lodging, foodLogs, customItems };
-        let patches: BulkMovePatch[];
-        if (block.entityType === 'lodging' && block.stayRole === 'check-out') {
-          // A check-out card moves only the check-out; the check-in card moves the whole stay.
-          const plan = planCheckOutMove(block.entityId, lodging, fromDay, targetDay, resolveEntityTz);
-          if (!plan.ok && plan.reason === 'not-after-check-in') {
-            toast.error('Check-out has to come after check-in. Drop it on a later day, or move the check-in first.');
-            return;
-          }
-          patches = plan.ok ? [plan.patch] : [];
-        } else {
-          patches = planBulkMove([block], entities, fromDay, targetDay, resolveEntityTz).patches;
-        }
-        if (patches.length === 0) {
-          toast.error("Couldn't move that item to another day.");
-          return;
-        }
-
-        const ripplePlan = buildRippleShiftPlan({
-          movedBlock: block,
-          fromDay,
-          toDay: targetDay,
-          days,
-          blocksByDay: allDayBlocks,
-          entities,
-          resolveEntityTz,
-        });
-
-        try {
-          await applyBulkMovePatches(patches);
-          if (ripplePlan) {
-            const sign = ripplePlan.deltaDays > 0 ? `+${ripplePlan.deltaDays}` : `${ripplePlan.deltaDays}`;
-            const dayWord = Math.abs(ripplePlan.deltaDays) === 1 ? 'day' : 'days';
-            toast.success(
-              (t) => (
-                <span className="flex flex-wrap items-center gap-2">
-                  <span>
-                    Moved <strong>{block.title}</strong> ({sign} {dayWord}). Shift the next {ripplePlan.itemCount}{' '}
-                    {ripplePlan.itemCount === 1 ? 'item' : 'items'} too?
-                  </span>
-                  <button
-                    type="button"
-                    className="font-semibold underline text-primary-700 dark:text-gold"
-                    onClick={() =>
-                      // Refused while another save runs, and then the toast stays so it can be clicked again.
-                      void runExclusiveMove(async () => {
-                        toast.dismiss(t.id);
-                        try {
-                          await applyBulkMovePatches(ripplePlan.patches);
-                          toast.success(
-                            `Shifted ${ripplePlan.itemCount} downstream ${ripplePlan.itemCount === 1 ? 'item' : 'items'} by ${sign} ${dayWord}.`
-                          );
-                        } catch (err) {
-                          toast.error(getApiErrorMessage(err, "Couldn't shift downstream items."));
-                        }
-                      })
-                    }
-                  >
-                    Shift all
-                  </button>
-                </span>
-              ),
-              { duration: 9000 }
-            );
-          } else {
-            toast.success(`Moved ${block.title} to ${getDayLabel(targetDay)}.`);
-          }
-        } catch (err) {
-          toast.error(getApiErrorMessage(err, "Couldn't move that item. Try again."));
-        }
-      }, true);
-    },
-    [
-      activities,
-      transportation,
-      lodging,
-      foodLogs,
-      customItems,
-      days,
-      allDayBlocks,
-      resolveEntityTz,
-      applyBulkMovePatches,
-      handleScheduleOnDay,
-      handleUnscheduleDrop,
-      runExclusiveMove,
-      getDayLabel,
-    ]
   );
 
   // Bulk delete selected stream blocks

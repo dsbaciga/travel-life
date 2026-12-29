@@ -1,20 +1,16 @@
-import { forwardRef, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ChronicleBlock } from '../../utils/dayChronicle';
-import type { EntityType } from '../../types/entityLink';
 import type { UpdateActivityInput } from '../../types/activity';
 import type { UpdateTransportationInput } from '../../types/transportation';
 import type { UpdateLodgingInput } from '../../types/lodging';
 import type { UpdateFoodLogEntryInput } from '../../types/foodLog';
 import type { UpdateJournalEntryInput } from '../../types/journalEntry';
-import type { UpdateExpenseInput, ExpenseCategory } from '../../types/expense';
+import type { UpdateExpenseInput } from '../../types/expense';
 import type { Activity } from '../../types/activity';
-import { EXPENSE_CATEGORIES } from '../../types/expense';
 import type { UpdateCustomItemInput } from '../../types/customItem';
-import { isTransportationType, type FlightTracking } from '../../types/transportation';
-import flightTrackingService from '../../services/flightTracking.service';
-import FlightStatusBadge from '../FlightStatusBadge';
+import { isTransportationType } from '../../types/transportation';
 import { isLodgingType } from '../../types/lodging';
 import activityService from '../../services/activity.service';
 import transportationService from '../../services/transportation.service';
@@ -23,32 +19,23 @@ import { foodLogService } from '../../services/foodLog.service';
 import { expenseService } from '../../services/expense.service';
 import journalEntryService from '../../services/journalEntry.service';
 import customItemService from '../../services/customItem.service';
-import { convertDateTimeLocalToISO, formatTimeInTimezone } from '../../utils/timezone';
+import { convertDateTimeLocalToISO } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
-import { safeHref } from '../../utils/safeUrl';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useSubmitLock } from '../../hooks/useSubmitLock';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
 import { useShowBudget } from '../../hooks/useShowBudget';
-import formatCurrency from '../../utils/formatCurrency';
-import { tripCitiesQueryKey } from '../../hooks/usePlaces';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
 import { useMealPhotos, mealPhotoFailureMessage } from '../../hooks/useMealPhotos';
 import { buildSplitInput, emptySplitState, splitStateFromExpense, type SplitFormState } from '../../utils/expenseSplit';
-import { ratingStars } from '../../utils/foodLog';
 import {
-  ExpenseConvertedAmount,
   ExpenseReceiptField,
   ExpenseSplitSection,
-  ExpenseViewRows,
 } from './ExpenseDetailFields';
 import { useParticipantKeys } from '../../hooks/useExpenseParticipants';
-import { MealActivityField, MealDiningStopRow, MealPhotosField } from './MealDetailFields';
-import FoodLogPhotoStrip from '../FoodLogPhotoStrip';
+import { MealActivityField, MealPhotosField } from './MealDetailFields';
 import LinkPanel from '../LinkPanel';
-import LinkedEntitiesDisplay from '../LinkedEntitiesDisplay';
 import BookingDeadlinesSection from '../BookingDeadlinesSection';
-import DietaryBadges from '../DietaryBadges';
 import MarkdownEditor from '../MarkdownEditor';
 import { useCurrentUser } from '../../hooks/useCurrentUser';
 import { useBookingDeadlineDrafts } from '../../hooks/useBookingDeadlineDrafts';
@@ -60,17 +47,15 @@ import { OpeningHoursNote } from './ChronicleHoursChip';
 import { AfterSunsetNote } from './ChronicleDaylightLine';
 import type { ActivityOpeningCheck } from '../../types/openingCheck';
 import type { AfterSunsetWarning } from '../../utils/chronicleDaylight';
-import MarkdownRenderer from '../MarkdownRenderer';
 import StarRating from '../ui/StarRating';
 import EmptyState from '../EmptyState';
-import { CHRONICLE_TYPES, chronicleSubtitle } from './chronicleTypes';
+import { CHRONICLE_TYPES } from './chronicleTypes';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import { itemNoun } from './chronicleOptions';
 import { chronicleDirectionsDestination } from './chronicleDirections';
 import DirectionsButton from '../DirectionsButton';
-import { chronicleArrival, chronicleArrivalLabel } from '../../utils/chronicleArrival';
-import { placeLabel } from '../../utils/placeFromGeocode';
+import { chronicleArrival } from '../../utils/chronicleArrival';
 import {
   buildInitialForm,
   getFieldSupport,
@@ -83,7 +68,21 @@ import {
   InspectorKindFields,
   InspectorTimingFields,
 } from './InspectorExtraFields';
-import PlanBBackupField from './PlanBBackupField';
+import {
+  BadgeHeading,
+  InspectorFlightStatus,
+  InspectorReadView,
+} from './chronicleInspectorParts';
+import {
+  DEFAULT_TIMED_START,
+  FIELD_IDS,
+  LINKABLE_ENTITY_TYPE,
+  isExpenseCategory,
+  queryKeysFor,
+  sameSplit,
+  sameTags,
+  type FormErrors,
+} from './chronicleInspectorUtils';
 
 interface ChronicleInspectorProps {
   tripId: number;
@@ -119,76 +118,6 @@ interface ChronicleInspectorProps {
   /** What the place's opening hours say about this visit, shown as a note while not editing. */
   openingCheck?: ActivityOpeningCheck | null;
   afterSunsetWarning?: AfterSunsetWarning | null;
-}
-
-/** Validation messages by form field, shown next to the field. */
-type FormErrors = Partial<Record<keyof InspectorFormState, string>>;
-
-/** The id suffix of the input for each field that can show an error. */
-const FIELD_IDS: Partial<Record<keyof InspectorFormState, string>> = {
-  name: 'name',
-  date: 'day',
-  endAt: 'end',
-  arrivalAt: 'arrival',
-  cost: 'cost',
-  notes: 'notes',
-  dish: 'dish',
-};
-
-/** The time offered when an all-day item becomes a timed one, as the full form's fallback. */
-const DEFAULT_TIMED_START = '12:00';
-
-const LINKABLE_ENTITY_TYPE: Partial<Record<ChronicleBlock['entityType'], EntityType>> = {
-  activity: 'ACTIVITY',
-  transportation: 'TRANSPORTATION',
-  lodging: 'LODGING',
-  journal: 'JOURNAL_ENTRY',
-  custom: 'CUSTOM_ITEM',
-};
-
-/** Two split forms say the same thing: the same payer and method, and the same typed shares. */
-function sameSplit(a: SplitFormState, b: SplitFormState): boolean {
-  if (a.paidBy !== b.paidBy || a.method !== b.method) return false;
-  const same = <T,>(left: Record<string, T>, right: Record<string, T>, empty: T) =>
-    [...new Set([...Object.keys(left), ...Object.keys(right)])].every(
-      (key) => (left[key] ?? empty) === (right[key] ?? empty)
-    );
-  return same(a.included, b.included, false) && same(a.amounts, b.amounts, '') && same(a.percentages, b.percentages, '');
-}
-
-function sameTags(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((tag, index) => tag === b[index]);
-}
-
-function isExpenseCategory(value: string): value is ExpenseCategory {
-  return EXPENSE_CATEGORIES.some((category) => category === value);
-}
-
-/** Query keys that change when a block is saved or deleted. Matches the keys the trip page reads. */
-function queryKeysFor(entityType: ChronicleBlock['entityType'], tripId: number): unknown[][] {
-  const money: unknown[][] = [
-    ['expenses', tripId],
-    ['budget-summary', tripId],
-    ['settle-up', tripId],
-  ];
-  // An item's place decides where it sits in the Places view.
-  const cities: unknown[][] = [[...tripCitiesQueryKey(tripId)]];
-  switch (entityType) {
-    case 'activity':
-      return [['activities', tripId], ...money, ...cities];
-    case 'transportation':
-      return [['transportation', tripId], ...money, ...cities];
-    case 'lodging':
-      return [['lodging', tripId], ...money, ...cities];
-    case 'food':
-      return [['food-log'], ...cities];
-    case 'journal':
-      return [['journal', tripId], ...cities];
-    case 'expense':
-      return [...money, ['trip', tripId]];
-    case 'custom':
-      return [['customItems', tripId], ...money, ...cities];
-  }
 }
 
 /**
@@ -272,63 +201,6 @@ export default function ChronicleInspector(props: ChronicleInspectorProps) {
       )}
       <ConfirmDialogComponent />
     </>
-  );
-}
-
-type HeadingLevel = 2 | 3 | 4 | 5;
-
-/** The Details badge heading, at the level the page's outline needs. */
-const BadgeHeading = forwardRef<HTMLHeadingElement, { level: HeadingLevel; className: string; children: ReactNode }>(
-  function BadgeHeading({ level, className, children }, ref) {
-    const Tag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5';
-    return (
-      <Tag ref={ref} tabIndex={-1} className={className}>
-        {children}
-      </Tag>
-    );
-  }
-);
-
-function TitleHeading({ level, className, children }: { level: number; className: string; children: ReactNode }) {
-  const Tag = `h${Math.min(level, 6)}` as 'h3' | 'h4' | 'h5' | 'h6';
-  return <Tag className={className}>{children}</Tag>;
-}
-
-/** A flight's full status (gate, terminal, delays, baggage) with a "Refresh status" button. */
-function InspectorFlightStatus({
-  tripId,
-  flightTracking,
-}: {
-  tripId: number;
-  flightTracking: FlightTracking;
-}) {
-  const queryClient = useQueryClient();
-  const { isSubmitting, run } = useSubmitLock();
-
-  const handleRefresh = () =>
-    run(async () => {
-      try {
-        // The per-flight read can answer from a fresh cache; the trip refresh always asks the provider.
-        await flightTrackingService.refreshFlightsForTrip(tripId);
-        await queryClient.invalidateQueries({ queryKey: ['transportation', tripId] });
-      } catch (err) {
-        toast.error(getApiErrorMessage(err, "Couldn't refresh the flight status. Try again."));
-      }
-    });
-
-  return (
-    <div className="space-y-2" data-testid="inspector-flight-status">
-      <FlightStatusBadge flightTracking={flightTracking} />
-      <button
-        type="button"
-        onClick={handleRefresh}
-        disabled={isSubmitting}
-        className="btn-ghost-sm"
-      >
-        <Icon name="sync" size={16} />
-        {isSubmitting ? 'Refreshing…' : 'Refresh status'}
-      </button>
-    </div>
   );
 }
 
@@ -1213,135 +1085,19 @@ function InspectorBody({
           </div>
         </form>
       ) : (
-        <>
-          <div>
-            <TitleHeading level={headingLevel + 1} className="font-display text-xl font-semibold text-charcoal dark:text-white">
-              {block.title}
-            </TitleHeading>
-            {chronicleSubtitle(block) && (
-              <p className="mt-0.5 text-sm text-slate dark:text-dusk-400">{chronicleSubtitle(block)}</p>
-            )}
-          </div>
-
-          <dl className="grid grid-cols-2 gap-2 text-sm pt-2 border-t border-gray-100 dark:border-dusk-700">
-            <div>
-              <dt className="text-slate dark:text-dusk-400">{arrival && !block.unscheduled ? 'Departs' : 'Time'}</dt>
-              <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
-                {block.unscheduled
-                  ? 'No day yet'
-                  : block.time
-                    ? formatTimeInTimezone(block.time, block.timezone)
-                    : 'All day'}
-              </dd>
-            </div>
-            {arrival && !block.unscheduled && (
-              <div>
-                <dt className="text-slate dark:text-dusk-400">Arrives</dt>
-                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
-                  {chronicleArrivalLabel(arrival)}
-                </dd>
-              </div>
-            )}
-            {showCosts && (
-              <div>
-                <dt className="text-slate dark:text-dusk-400">Cost</dt>
-                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
-                  {displayCost != null ? formatCurrency(displayCost, displayCurrency) : 'Not set'}
-                  {expense && <ExpenseConvertedAmount expense={expense} displayCurrency={defaultCurrency} />}
-                </dd>
-              </div>
-            )}
-            {block.entityType === 'food' && block.rating != null && (
-              <div>
-                <dt className="text-slate dark:text-dusk-400">Rating</dt>
-                <dd className="mt-0.5 text-amber-500" aria-label={`${block.rating} out of 5`}>
-                  {ratingStars(block.rating)}
-                </dd>
-              </div>
-            )}
-            {meal?.activityId != null && <MealDiningStopRow tripId={tripId} activityId={meal.activityId} />}
-            {(block.place || block.endPlace) && (
-              <div className="col-span-2">
-                <dt className="text-slate dark:text-dusk-400">Place</dt>
-                <dd className="font-semibold text-charcoal dark:text-white mt-0.5">
-                  {[block.place, block.endPlace]
-                    .filter((place): place is NonNullable<typeof place> => Boolean(place))
-                    .map((place) => placeLabel(place))
-                    .join(' to ')}
-                </dd>
-              </div>
-            )}
-            {block.confirmationNumber && (
-              <div className="col-span-2">
-                <dt className="text-slate dark:text-dusk-400">Confirmation number</dt>
-                <dd className="font-semibold tabular-nums text-charcoal dark:text-white mt-0.5">
-                  {block.confirmationNumber}
-                </dd>
-              </div>
-            )}
-            {safeHref(block.raw?.bookingUrl) && (
-              <div className="col-span-2">
-                <dt className="text-slate dark:text-dusk-400">Link</dt>
-                <dd className="mt-0.5 truncate">
-                  <a
-                    href={safeHref(block.raw?.bookingUrl)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-primary-600 dark:text-gold hover:underline"
-                  >
-                    {block.raw?.bookingUrl}
-                  </a>
-                </dd>
-              </div>
-            )}
-            {expense && <ExpenseViewRows tripId={tripId} expense={expense} />}
-          </dl>
-
-          {meal && meal.photos.length > 0 && (
-            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <FoodLogPhotoStrip photos={meal.photos} label={meal.dish || meal.restaurantName} />
-            </div>
-          )}
-
-          {block.notes && (
-            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <div className="eyebrow mb-1 text-slate dark:text-dusk-400">Notes</div>
-              <div className={block.entityType === 'journal' ? 'journal-prose' : ''}>
-                <MarkdownRenderer content={block.notes} compact />
-              </div>
-            </div>
-          )}
-
-          {block.entityType === 'activity' && block.raw?.dietaryTags && block.raw.dietaryTags.length > 0 && (
-            <div className="pt-2 border-t border-gray-100 dark:border-dusk-700">
-              <DietaryBadges
-                tags={block.raw.dietaryTags}
-                userPreferences={userDietaryPreferences}
-                maxDisplay={block.raw.dietaryTags.length}
-              />
-            </div>
-          )}
-
-          {block.entityType === 'activity' && !block.unscheduled && (
-            <PlanBBackupField tripId={tripId} activityId={block.entityId} />
-          )}
-
-          {linkEntityType && (
-            <LinkedEntitiesDisplay
-              tripId={tripId}
-              entityType={linkEntityType}
-              entityId={block.entityId}
-              compact
-            />
-          )}
-
-          <div className="pt-2 border-t border-gray-100 dark:border-dusk-700 flex items-center justify-between">
-            <button type="button" onClick={handleDelete} className="btn-link-danger-sm">
-              <Icon name="delete" size={16} />
-              Delete
-            </button>
-          </div>
-        </>
+        <InspectorReadView
+          tripId={tripId}
+          block={block}
+          headingLevel={headingLevel}
+          arrival={arrival}
+          showCosts={showCosts}
+          displayCost={displayCost}
+          displayCurrency={displayCurrency}
+          defaultCurrency={defaultCurrency}
+          linkEntityType={linkEntityType}
+          userDietaryPreferences={userDietaryPreferences}
+          onDelete={handleDelete}
+        />
       )}
 
       {showLinks && linkEntityType && (
