@@ -17,14 +17,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.3.0] - 2026-12-28
+
 ### Added
 
 - **Hide costs if you don't use them.** Turn off "Show costs and budget" in Settings, under Account, and the web app no longer shows you the Budget tab, expenses, or what bookings cost, and no longer asks for a cost when you add something. It changes only your own view: nothing is deleted, and people you share trips with still see costs.
+
+### Changed
+
+- **The trip form is grouped into sections:** Basics, Details and Planning defaults.
+- **The phone menu bar is easier to read.** The page you are on is highlighted, and Log stands out in the middle.
+- **Messages that pop up match light or dark mode.**
+- **Fonts come from your own server.** The app no longer loads them from Google.
+- **A trip that is still loading shows its outline** instead of a spinner. If the trip can't be found, there is a button back to your trips.
 
 ### Fixed
 
 - **The day map pins where each trip leg ends, not just where it starts.** The last flight of the day now ends at a pin for its arrival airport. The dashed line to your next stop starts from there too. Legs that end at the same place share one pin with all their numbers.
 - **The Home map leaves out places marked "Exclude from map" under Today and This trip.** Their pins and the travel lines to them no longer show there. All trips still includes them.
+- **You can pick photos for an album with the keyboard,** and screen readers say which ones are selected.
+- **Confirmation buttons are easier to read in dark mode.**
+
+### Upgrade notes
+
+- **Back up the database before deploying.** This release adds one migration, `20261228010000_add_show_budget_preference`. It adds one column to user preferences and changes nothing else. The backend applies it as soon as the new image starts.
+- **Deploy both images.** The new "Show costs and budget" setting needs the new backend.
+- **No new settings to add to your server.**
 
 ## [9.2.2] - 2026-12-28
 
