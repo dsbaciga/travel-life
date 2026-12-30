@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import immichService from '../services/immich.service';
 import type { ImmichSettings } from '../types/immich';
@@ -21,8 +21,10 @@ export default function ImmichSettings() {
     queryFn: () => immichService.getSettings(),
   });
 
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    if (settings) {
+    if (settings && !hydratedRef.current) {
+      hydratedRef.current = true;
       setApiUrl(settings.immichApiUrl || '');
       // Don't set API key from server for security
     }

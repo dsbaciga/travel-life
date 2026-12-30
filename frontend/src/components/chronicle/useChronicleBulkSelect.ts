@@ -17,6 +17,7 @@ import { expenseService } from '../../services/expense.service';
 import customItemService from '../../services/customItem.service';
 import journalEntryService from '../../services/journalEntry.service';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
+import { QUERY_KEY_ROOTS } from '../../lib/queryKeys';
 import { planBulkMove } from '../../utils/chronicleBulkMove';
 import { formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
@@ -191,7 +192,7 @@ export function useChronicleBulkSelect({
       await Promise.all([
         invalidateTripItems(queryClient, tripId),
         // Meals are listed per trip by invalidateTripItems; this also refreshes the all-trips food log.
-        queryClient.invalidateQueries({ queryKey: ['food-log'] }),
+        queryClient.invalidateQueries({ queryKey: [QUERY_KEY_ROOTS.foodLog] }),
       ]);
       toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
       setSelectedBulkKeys(new Set());

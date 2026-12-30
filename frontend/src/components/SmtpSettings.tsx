@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import userService from '../services/user.service';
 import type { SmtpSettingsResponse } from '../services/user.service';
@@ -129,8 +129,10 @@ export default function SmtpSettings() {
     queryFn: () => userService.getSmtpSettings(),
   });
 
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    if (!settings) return;
+    if (!settings || hydratedRef.current) return;
+    hydratedRef.current = true;
     // Populate form with saved values
     const savedProvider = mapProviderFromString(settings.smtpProvider);
     setProvider(savedProvider);

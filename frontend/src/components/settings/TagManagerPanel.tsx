@@ -7,6 +7,7 @@ import type { ConfirmDialogProps } from "../ConfirmDialog";
 import Icon from "../ui/Icon";
 import SettingsPanel from "./SettingsPanel";
 import { getRandomTagColor } from "../../utils/tagColors";
+import { QUERY_KEY_ROOTS, queryKeys } from "../../lib/queryKeys";
 
 type ConfirmOptions = Omit<
   ConfirmDialogProps,
@@ -44,8 +45,8 @@ export function TagManagerPanel({
   // cached trip and trips-list queries, which are persisted offline. Invalidate
   // them so the Trips page reflects the change instead of serving stale tags.
   const invalidateTripTagCaches = () => {
-    queryClient.invalidateQueries({ queryKey: ["trips"] });
-    queryClient.invalidateQueries({ queryKey: ["trip"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
+    queryClient.invalidateQueries({ queryKey: [QUERY_KEY_ROOTS.trip] });
   };
 
   const handleCreateTag = async () => {

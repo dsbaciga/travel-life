@@ -13,6 +13,15 @@ import { extractDatePortion } from "../utils/timezone";
 import { useTimezoneResolver } from "../hooks/useTimezoneResolver";
 import ImmichBulkImportDialog from "./ImmichBulkImportDialog";
 import Icon from "./ui/Icon";
+import {
+  ITEMS_PER_PAGE,
+  requireArrayField,
+  secondaryButtonClass,
+  type ThumbnailCache,
+} from "./immich/immichBrowserHelpers";
+import { ImmichFilterBar } from "./immich/ImmichFilterBar";
+import { ImmichAlbumList } from "./immich/ImmichAlbumList";
+import { ImmichAssetGrid } from "./immich/ImmichAssetGrid";
 
 interface ImmichBrowserProps {
   onSelect: (assets: ImmichAsset[]) => Promise<void>;
@@ -36,16 +45,6 @@ interface ImmichBrowserProps {
   /** Called after a bulk import so the caller can refresh its photo lists. */
   onBulkImported?: (summary: ImmichBulkSummary) => void;
 }
-
-import {
-  ITEMS_PER_PAGE,
-  requireArrayField,
-  secondaryButtonClass,
-  type ThumbnailCache,
-} from "./immich/immichBrowserHelpers";
-import { ImmichFilterBar } from "./immich/ImmichFilterBar";
-import { ImmichAlbumList } from "./immich/ImmichAlbumList";
-import { ImmichAssetGrid } from "./immich/ImmichAssetGrid";
 
 export default function ImmichBrowser({
   onSelect,

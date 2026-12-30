@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -57,8 +57,10 @@ export default function GoogleAccountSettings() {
     ? "Couldn't load your Google account settings. Reload the page to try again."
     : null;
 
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    if (settings) {
+    if (settings && !hydratedRef.current) {
+      hydratedRef.current = true;
       setClientId(settings.clientId || '');
     }
   }, [settings]);

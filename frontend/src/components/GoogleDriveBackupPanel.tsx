@@ -153,7 +153,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
   const { refetch: refetchBackups } = backupsQuery;
   const listState: 'idle' | 'loading' | 'ready' | 'error' = !connected
     ? 'idle'
-    : backupsQuery.isLoading
+    : backupsQuery.isLoading || (backupsQuery.isFetching && !backupsQuery.data)
       ? 'loading'
       : backupsQuery.isError && !backupsQuery.data
         ? 'error'

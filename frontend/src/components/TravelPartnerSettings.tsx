@@ -81,8 +81,10 @@ export default function TravelPartnerSettings() {
 
   const isLoading = isLoadingSettings || isLoadingRequests;
 
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    if (settings) {
+    if (settings && !hydratedRef.current) {
+      hydratedRef.current = true;
       setPermission(settings.defaultPartnerPermission || 'edit');
     }
   }, [settings]);

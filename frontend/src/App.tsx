@@ -67,7 +67,15 @@ const TripSeriesListPage = lazyWithRetry('TripSeriesListPage', () => import('./p
 const TripSeriesPage = lazyWithRetry('TripSeriesPage', () => import('./pages/TripSeriesPage'));
 
 /** One piece of global chrome: if it fails, it disappears and the others keep working. */
-function ChromeBoundary({ name, children }: { name: string; children: ReactNode }) {
+function ChromeBoundary({
+  name,
+  fallback = null,
+  children,
+}: {
+  name: string;
+  fallback?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <ErrorBoundary
       fallback={null}
@@ -79,7 +87,7 @@ function ChromeBoundary({ name, children }: { name: string; children: ReactNode 
         });
       }}
     >
-      <Suspense fallback={null}>{children}</Suspense>
+      <Suspense fallback={fallback}>{children}</Suspense>
     </ErrorBoundary>
   );
 }
@@ -316,7 +324,10 @@ function App() {
             Skip to main content
           </a>
           {isAuthenticated && (
-            <ChromeBoundary name="Navbar">
+            <ChromeBoundary
+              name="Navbar"
+              fallback={<div className="h-16" aria-hidden="true" />}
+            >
               <Navbar />
             </ChromeBoundary>
           )}
