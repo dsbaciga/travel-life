@@ -20,6 +20,7 @@ import {
   type SearchResultItem,
   type GroupedSearchResults,
 } from '../lib/searchIndex';
+import { debugLogger } from '../utils/debugLogger';
 
 // ============================================
 // TYPES
@@ -290,7 +291,9 @@ export function useOfflineSearch(
       console.error('[useOfflineSearch] Online search failed:', err);
 
       // Fall back to offline search
-      console.log('[useOfflineSearch] Falling back to offline search');
+      debugLogger.log('[useOfflineSearch] Falling back to offline search', {
+        component: 'useOfflineSearch',
+      });
       await performOfflineSearchRef.current(searchQuery, generation);
     }
   }, []);

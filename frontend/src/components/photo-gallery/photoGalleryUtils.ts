@@ -1,4 +1,5 @@
 import type { PhotoSortField, PhotoSortOrder } from '../../services/photo.service';
+import { debugLogger } from '../../utils/debugLogger';
 
 /** Number of photos beyond which we enable virtual scrolling for the grid */
 export const VIRTUALIZATION_THRESHOLD = 50;
@@ -58,8 +59,9 @@ export async function fetchWithRetry(
       // If rate limited, wait and retry
       if (response.status === 429 && attempt < maxRetries) {
         const retryDelay = initialDelay * Math.pow(2, attempt);
-        console.log(
-          `[PhotoGallery] Rate limited (429). Retrying in ${retryDelay}ms (attempt ${attempt + 1}/${maxRetries})`
+        debugLogger.log(
+          `[PhotoGallery] Rate limited (429). Retrying in ${retryDelay}ms (attempt ${attempt + 1}/${maxRetries})`,
+          { component: 'PhotoGallery' }
         );
         await delay(retryDelay);
         continue;
@@ -70,8 +72,9 @@ export async function fetchWithRetry(
       lastError = error instanceof Error ? error : new Error(String(error));
       if (attempt < maxRetries) {
         const retryDelay = initialDelay * Math.pow(2, attempt);
-        console.log(
-          `[PhotoGallery] Fetch error. Retrying in ${retryDelay}ms (attempt ${attempt + 1}/${maxRetries})`
+        debugLogger.log(
+          `[PhotoGallery] Fetch error. Retrying in ${retryDelay}ms (attempt ${attempt + 1}/${maxRetries})`,
+          { component: 'PhotoGallery' }
         );
         await delay(retryDelay);
       }

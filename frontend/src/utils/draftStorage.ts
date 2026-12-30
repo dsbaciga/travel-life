@@ -6,6 +6,7 @@
  */
 
 import { cleanupExpiredDraftsFromDb, isIndexedDBAvailable } from '../lib/localStorageMigration';
+import { debugLogger } from './debugLogger';
 
 const DRAFT_PREFIX = 'travel-life-draft-';
 const DRAFT_EXPIRY_HOURS = 24;
@@ -52,7 +53,9 @@ export function cleanupExpiredDrafts(): void {
     keysToRemove.forEach(key => localStorage.removeItem(key));
 
     if (keysToRemove.length > 0) {
-      console.log(`Cleaned up ${keysToRemove.length} expired draft(s) from localStorage`);
+      debugLogger.log(`Cleaned up ${keysToRemove.length} expired draft(s) from localStorage`, {
+        component: 'draftStorage',
+      });
     }
   } catch (error) {
     console.warn('Could not cleanup expired drafts from localStorage:', error);
@@ -63,7 +66,9 @@ export function cleanupExpiredDrafts(): void {
     cleanupExpiredDraftsFromDb()
       .then(count => {
         if (count > 0) {
-          console.log(`Cleaned up ${count} expired draft(s) from IndexedDB`);
+          debugLogger.log(`Cleaned up ${count} expired draft(s) from IndexedDB`, {
+            component: 'draftStorage',
+          });
         }
       })
       .catch(error => {

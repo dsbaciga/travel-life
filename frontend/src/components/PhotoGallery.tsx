@@ -29,6 +29,7 @@ import {
 import { PhotoGridItem, PhotoListItem } from "./photo-gallery/PhotoGridItem";
 import PhotoGalleryToolbar from "./photo-gallery/PhotoGalleryToolbar";
 import AlbumSelectModal from "./photo-gallery/AlbumSelectModal";
+import { debugLogger } from "../utils/debugLogger";
 
 /**
  * PhotoGallery displays a collection of photos in grid or list view with
@@ -335,10 +336,10 @@ export default function PhotoGallery({
         (id) => !currentPhotoIds.has(id)
       );
       if (removedPhotoIds.length > 0) {
-        console.log(
-          "[PhotoGallery] Revoking blob URLs for removed photos:",
-          removedPhotoIds
-        );
+        debugLogger.log("[PhotoGallery] Revoking blob URLs for removed photos", {
+          component: "PhotoGallery",
+          data: { removedPhotoIds },
+        });
         const cacheSnapshot = thumbnailCacheRef.current;
         removedPhotoIds.forEach((id) => {
           if (cacheSnapshot[id]) {
@@ -363,7 +364,9 @@ export default function PhotoGallery({
     const loadThumbnails = async () => {
       const token = getAccessToken();
       if (!token) {
-        console.log("[PhotoGallery] No access token available");
+        debugLogger.log("[PhotoGallery] No access token available", {
+          component: "PhotoGallery",
+        });
         return;
       }
 
@@ -397,9 +400,9 @@ export default function PhotoGallery({
             continue;
           }
 
-          console.log(
-            `[PhotoGallery] Fetching thumbnail for photo ${photo.id} (attempt ${currentRetryCount + 1}/${MAX_THUMBNAIL_RETRIES}):`,
-            fullUrl
+          debugLogger.log(
+            `[PhotoGallery] Fetching thumbnail for photo ${photo.id} (attempt ${currentRetryCount + 1}/${MAX_THUMBNAIL_RETRIES})`,
+            { component: "PhotoGallery", data: { fullUrl } }
           );
 
           const response = await fetchWithRetry(fullUrl, {
@@ -427,8 +430,9 @@ export default function PhotoGallery({
           const blob = await response.blob();
           const blobUrl = URL.createObjectURL(blob);
 
-          console.log(
-            `[PhotoGallery] Successfully loaded thumbnail for photo ${photo.id}, blob URL: ${blobUrl}`
+          debugLogger.log(
+            `[PhotoGallery] Successfully loaded thumbnail for photo ${photo.id}, blob URL: ${blobUrl}`,
+            { component: "PhotoGallery" }
           );
 
           setThumbnailCache((prev) => ({
@@ -472,7 +476,9 @@ export default function PhotoGallery({
   useEffect(() => {
     const currentFetchingPhotos = fetchingPhotos.current;
     return () => {
-      console.log("[PhotoGallery] Component unmounting, revoking blob URLs");
+      debugLogger.log("[PhotoGallery] Component unmounting, revoking blob URLs", {
+        component: "PhotoGallery",
+      });
       // Use the ref to access current cache (avoids stale closure)
       Object.values(thumbnailCacheRef.current).forEach((url) =>
         URL.revokeObjectURL(url)
@@ -790,7 +796,9 @@ export default function PhotoGallery({
       return;
     }
 
-    console.log(`[PhotoGallery] Retrying ${retryablePhotos.length} failed thumbnails`);
+    debugLogger.log(`[PhotoGallery] Retrying ${retryablePhotos.length} failed thumbnails`, {
+      component: "PhotoGallery",
+    });
     setRetryTrigger((prev) => prev + 1);
     toast.success(`Retrying ${retryablePhotos.length} failed thumbnail(s)...`);
   };

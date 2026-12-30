@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/axios', () => ({
@@ -106,7 +105,7 @@ describe('PhotoService', () => {
       const mockPhoto = { id: 5, tripId: 1, immichAssetId: 'asset-123' };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockPhoto });
 
-      const result = await photoService.linkImmichPhoto(linkData as any);
+      const result = await photoService.linkImmichPhoto(linkData);
 
       expect(api.post).toHaveBeenCalledWith('/photos/immich', linkData);
       expect(result).toEqual(mockPhoto);
@@ -185,7 +184,7 @@ describe('PhotoService', () => {
       const mockPhoto = { id: 10, caption: 'Updated caption' };
       (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockPhoto });
 
-      const result = await photoService.updatePhoto(10, updateData as any);
+      const result = await photoService.updatePhoto(10, updateData);
 
       expect(api.put).toHaveBeenCalledWith('/photos/10', updateData);
       expect(result).toEqual(mockPhoto);
@@ -216,7 +215,7 @@ describe('PhotoService', () => {
       const mockAlbum = { id: 1, ...albumData };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockAlbum });
 
-      const result = await photoService.createAlbum(albumData as any);
+      const result = await photoService.createAlbum(albumData);
 
       expect(api.post).toHaveBeenCalledWith('/albums', albumData);
       expect(result).toEqual(mockAlbum);
@@ -271,7 +270,7 @@ describe('PhotoService', () => {
       const mockAlbum = { id: 1, name: 'Updated Album Name' };
       (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockAlbum });
 
-      const result = await photoService.updateAlbum(1, updateData as any);
+      const result = await photoService.updateAlbum(1, updateData);
 
       expect(api.put).toHaveBeenCalledWith('/albums/1', updateData);
       expect(result).toEqual(mockAlbum);
@@ -294,7 +293,7 @@ describe('PhotoService', () => {
       const mockResult = { success: true, addedCount: 3 };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockResult });
 
-      const result = await photoService.addPhotosToAlbum(1, addData as any);
+      const result = await photoService.addPhotosToAlbum(1, addData);
 
       expect(api.post).toHaveBeenCalledWith('/albums/1/photos', addData);
       expect(result).toEqual(mockResult);

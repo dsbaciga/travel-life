@@ -3,6 +3,7 @@ import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { getCsrfToken } from '../utils/csrf';
 import { isAuthPagePath, isCredentialEndpoint } from './authRedirect';
 import { getAccessToken, setAccessToken, triggerAuthClear } from './tokenManager';
+import { debugLogger } from '../utils/debugLogger';
 
 export { getAccessToken, setAccessToken };
 
@@ -104,7 +105,10 @@ axiosInstance.interceptors.response.use(
         // Calculate delay with exponential backoff: 1s, 2s, 4s, 8s
         const retryDelay = INITIAL_RETRY_DELAY * Math.pow(2, retryCount);
 
-        console.log(`Rate limited (429). Retrying in ${retryDelay}ms (attempt ${retryCount + 1}/${MAX_RETRIES})`);
+        debugLogger.log(
+          `Rate limited (429). Retrying in ${retryDelay}ms (attempt ${retryCount + 1}/${MAX_RETRIES})`,
+          { component: 'axios' }
+        );
 
         await delay(retryDelay);
         return axiosInstance(originalRequest);

@@ -462,9 +462,3 @@ export default function OfflineSearchResults({
     </div>
   );
 }
-
-// ============================================
-// EXPORTS
-// ============================================
-
-export { OfflineIndicator, SearchingIndicator, ErrorState, EmptyState, ResultItem, GroupHeader };

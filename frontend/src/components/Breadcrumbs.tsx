@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import { Link } from 'react-router';
 import Icon from './ui/Icon';
 
@@ -70,19 +69,4 @@ export default function Breadcrumbs({ items, className = '' }: BreadcrumbsProps)
       </ol>
     </nav>
   );
-}
-
-/**
- * Hook to build breadcrumb items for common patterns
- */
-export function useTripBreadcrumbs(
-  tripId: number | string,
-  tripTitle: string,
-  additionalItems: BreadcrumbItem[] = []
-): BreadcrumbItem[] {
-  return [
-    { label: 'Trips', href: '/trips' },
-    { label: tripTitle, href: `/trips/${tripId}` },
-    ...additionalItems,
-  ];
 }

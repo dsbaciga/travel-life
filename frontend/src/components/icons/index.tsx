@@ -41,10 +41,6 @@ export function PhotoIcon({ className = 'w-5 h-5' }: IconProps) {
   return <Icon name="photo" className={className} />;
 }
 
-export function EditIcon({ className = 'w-5 h-5' }: IconProps) {
-  return <Icon name="edit" className={className} />;
-}
-
 export function MapPinIcon({ className = 'w-5 h-5' }: IconProps) {
   return <Icon name="place" className={className} />;
 }
@@ -61,16 +57,8 @@ export function EllipsisVerticalIcon({ className = 'w-5 h-5' }: IconProps) {
   return <Icon name="moreVertical" className={className} />;
 }
 
-export function PencilIcon({ className = 'w-5 h-5' }: IconProps) {
-  return <Icon name="edit" className={className} />;
-}
-
 export function CameraIcon({ className = 'w-5 h-5' }: IconProps) {
   return <Icon name="camera" className={className} />;
-}
-
-export function ListIcon({ className = 'w-5 h-5' }: IconProps) {
-  return <Icon name="list" className={className} />;
 }
 
 /** Spinner/loading icon (spins). */

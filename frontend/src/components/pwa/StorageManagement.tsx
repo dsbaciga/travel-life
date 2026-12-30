@@ -14,6 +14,7 @@ import LoadingSpinner from '../LoadingSpinner';
 import Icon from '../ui/Icon';
 import Switch from '../ui/Switch';
 import SettingsPanel from '../settings/SettingsPanel';
+import { debugLogger } from '../../utils/debugLogger';
 
 /**
  * SVG Icons
@@ -223,7 +224,7 @@ export default function StorageManagement({
     setClearing('old');
     try {
       const freedBytes = await storageManager.clearOldData(autoCleanup.maxAgeInDays);
-      console.log(`Freed ${formatBytes(freedBytes)}`);
+      debugLogger.log(`Freed ${formatBytes(freedBytes)}`, { component: 'StorageManagement' });
       await loadData();
       onStorageCleared?.();
     } catch (error) {

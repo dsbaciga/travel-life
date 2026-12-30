@@ -8,6 +8,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb';
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
+import { debugLogger } from '../utils/debugLogger';
 
 // Database configuration
 const DB_NAME = 'travel-life-cache';
@@ -132,7 +133,9 @@ export function createIDBPersister(): Persister {
         const client = await db.get(STORE_NAME, QUERY_CLIENT_KEY);
 
         if (client) {
-          console.log('[QueryPersister] Restored query client from IndexedDB');
+          debugLogger.log('[QueryPersister] Restored query client from IndexedDB', {
+            component: 'QueryPersister',
+          });
         }
 
         return client;
@@ -154,7 +157,9 @@ export function createIDBPersister(): Persister {
       try {
         const db = await getDb();
         await db.delete(STORE_NAME, QUERY_CLIENT_KEY);
-        console.log('[QueryPersister] Removed persisted query client');
+        debugLogger.log('[QueryPersister] Removed persisted query client', {
+          component: 'QueryPersister',
+        });
       } catch (error) {
         console.error('[QueryPersister] Failed to remove query client:', error);
       }
@@ -174,7 +179,9 @@ export async function clearPersistedCache(): Promise<void> {
   try {
     const db = await getDb();
     await db.clear(STORE_NAME);
-    console.log('[QueryPersister] Cleared all persisted cache');
+    debugLogger.log('[QueryPersister] Cleared all persisted cache', {
+      component: 'QueryPersister',
+    });
   } catch (error) {
     console.error('[QueryPersister] Failed to clear cache:', error);
   }
