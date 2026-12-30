@@ -489,17 +489,23 @@ describe('trip.service — autoUpdateGlobalTripStatuses day boundary', () => {
     status: (typeof TripStatus)[keyof typeof TripStatus];
     startDate: Date | null;
     endDate: Date | null;
+    timezone: string | null;
+    user: { timezone: string | null };
   }
 
   const buildTrip = (
     id: number,
     start: string | null,
-    end: string | null
+    end: string | null,
+    timezone: string | null = null,
+    userTimezone: string | null = null
   ): TripStatusRow => ({
     id,
     status: TripStatus.PLANNING,
     startDate: start ? utcDate(start) : null,
     endDate: end ? utcDate(end) : null,
+    timezone,
+    user: { timezone: userTimezone },
   });
 
   /** Run one pass and report which trip IDs were moved to which status. */
@@ -597,6 +603,31 @@ describe('trip.service — autoUpdateGlobalTripStatuses day boundary', () => {
         });
       }
     }
+  });
+
+  it('goes by the date where the trip is, then the date where the user is', async () => {
+    // 00:30 UTC on the 15th is still the 14th in New York.
+    const west = await runPass(0, EARLY_UTC_MORNING, [
+      buildTrip(1, '2026-03-01', '2026-03-14', 'America/New_York', 'Asia/Tokyo'),
+      buildTrip(2, '2026-03-01', '2026-03-14', null, 'America/New_York'),
+      buildTrip(3, '2026-03-15', '2026-03-20', 'America/New_York'),
+    ]);
+    expect(west).toEqual({ completed: [], inProgress: [1, 2], total: 2 });
+
+    // 23:30 UTC on the 15th is already the 16th in Tokyo.
+    const east = await runPass(0, LATE_UTC_EVENING, [
+      buildTrip(4, '2026-03-01', '2026-03-15', 'Asia/Tokyo'),
+      buildTrip(5, '2026-03-16', '2026-03-20', 'Asia/Tokyo'),
+    ]);
+    expect(east).toEqual({ completed: [4], inProgress: [5], total: 2 });
+  });
+
+  it('does not let one invalid stored timezone stop the pass', async () => {
+    const result = await runPass(0, LATE_UTC_EVENING, [
+      buildTrip(1, '2026-03-01', '2026-03-14', 'Not/AZone'),
+      buildTrip(2, '2026-03-01', '2026-03-14'),
+    ]);
+    expect(result.completed).toEqual([1, 2]);
   });
 
   it('skips trips with no dates without consulting the clock', async () => {

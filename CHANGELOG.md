@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Activities on the last day of a trip are no longer flagged as outside the trip dates.** The trip health check now goes by the calendar day where the activity happens, so evening activities also count toward the right day when it looks for days with nothing planned.
+- **Late check-ins no longer show a night as missing lodging.** The trip health check counts nights by the local date of the stay.
+- **A trip is no longer marked Completed during its last evening.** Trips now start and end by the date where the trip is, and statuses update every hour instead of once a day.
+
 ## [9.3.0] - 2026-12-28
 
 ### Added

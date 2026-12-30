@@ -966,6 +966,8 @@ describe('Trip Service', () => {
         status: TripStatus.PLANNING,
         startDate: yesterday,
         endDate: tomorrow,
+        timezone: null,
+        user: { timezone: null },
       };
 
       mockPrisma.trip.findMany.mockResolvedValueOnce([tripInProgress]);
@@ -994,6 +996,8 @@ describe('Trip Service', () => {
         status: TripStatus.IN_PROGRESS,
         startDate: lastMonth,
         endDate: lastWeek,
+        timezone: null,
+        user: { timezone: null },
       };
 
       mockPrisma.trip.findMany.mockReset();

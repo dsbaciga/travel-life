@@ -5,7 +5,10 @@
  * - VAL-001: validateTrip returns 'okay' status for trip with no issues
  * - VAL-002: validateTrip detects timeline conflicts between overlapping activities
  * - VAL-003: validateTrip detects activities outside trip dates
+ * - VAL-003b: trip dates are compared as calendar days in the activity, trip, then user zone
+ * - VAL-003c: an evening activity on the last day fills that day in its own zone
  * - VAL-004: validateTrip detects missing lodging for trip nights
+ * - VAL-004c: nights are counted on the calendar where the stay is
  * - VAL-005: validateTrip detects missing transportation with multiple locations
  * - VAL-006: validateTrip detects activities without location
  * - VAL-007: validateTrip detects activities without scheduled time
@@ -42,6 +45,9 @@ jest.mock('@prisma/client', () => {
 const mockPrisma = {
   trip: {
     findFirst: jest.fn(),
+  },
+  user: {
+    findUnique: jest.fn(),
   },
   userPreferences: {
     findUnique: jest.fn(),
@@ -103,6 +109,7 @@ describe('TripValidatorService', () => {
     mockPrisma.entityLink.findMany.mockResolvedValue([]);
     mockPrisma.location.findMany.mockResolvedValue([]);
     mockPrisma.bookingDeadline.findMany.mockResolvedValue([]);
+    mockPrisma.user.findUnique.mockResolvedValue({ timezone: null });
   });
 
   // Helper to create a trip with relations
@@ -252,6 +259,45 @@ describe('TripValidatorService', () => {
       expect(invalidDates[0].message).toContain('outside trip dates');
     });
 
+    // The trip runs 2024-07-01 to 2024-07-03, stored as UTC midnights.
+    it.each([
+      ['the last day, after midnight', '2024-07-03T15:00:00Z', null, null, null, false],
+      ['the last evening, already the next day in UTC', '2024-07-04T02:00:00Z', 'America/New_York', null, null, false],
+      ['the first morning, still the day before in UTC', '2024-06-30T22:00:00Z', null, 'Asia/Tokyo', null, false],
+      ['the last evening in the user zone', '2024-07-04T02:00:00Z', null, null, 'America/New_York', false],
+      ['the day after the trip', '2024-07-04T15:00:00Z', 'America/New_York', null, null, true],
+      ['the day after in its own zone, though not in UTC', '2024-07-03T20:00:00Z', 'Asia/Tokyo', 'America/New_York', null, true],
+      ['the evening before the trip', '2024-07-01T02:00:00Z', 'America/New_York', null, null, true],
+    ])('VAL-003b: %s', async (_label, startTime, timezone, tripTimezone, userTimezone, flagged) => {
+      mockPrisma.user.findUnique.mockResolvedValue({ timezone: userTimezone });
+      mockPrisma.trip.findFirst.mockResolvedValue(
+        createTripWithRelations({
+          status: 'Dream',
+          timezone: tripTimezone,
+          activities: [{ id: 1, name: 'Dinner', startTime: new Date(startTime), endTime: null, allDay: false, timezone }],
+        })
+      );
+
+      const result = await tripValidatorService.validateTrip(1, 1);
+
+      const invalidDates = result.issuesByCategory.SCHEDULE.filter((i) => i.type === 'invalid_date');
+      expect(invalidDates).toHaveLength(flagged ? 1 : 0);
+    });
+
+    it('VAL-003c: an evening activity on the last day fills that day', async () => {
+      mockPrisma.trip.findFirst.mockResolvedValue(
+        createTripWithRelations({
+          timezone: 'America/New_York',
+          activities: [{ id: 1, name: 'Dinner', startTime: new Date('2024-07-04T02:00:00Z'), endTime: null, allDay: false }],
+        })
+      );
+
+      const result = await tripValidatorService.validateTrip(1, 1);
+
+      const emptyDays = result.issuesByCategory.COMPLETENESS.find((i) => i.type === 'empty_days');
+      expect(emptyDays?.affectedItems).toEqual(['2024-07-01', '2024-07-02']);
+    });
+
     it('VAL-004: detects missing lodging for trip nights', async () => {
       const trip = createTripWithRelations({
         // No lodging at all for a 3-day trip
@@ -302,6 +348,23 @@ describe('TripValidatorService', () => {
         if (original === undefined) delete process.env.TZ;
         else process.env.TZ = original;
       }
+    });
+
+    it.each([
+      ['late check-in west of UTC', 'America/New_York', '2024-07-02T01:00:00Z', '2024-07-03T15:00:00Z', []],
+      ['midnight to midnight east of UTC', 'Asia/Tokyo', '2024-06-30T15:00:00Z', '2024-07-02T15:00:00Z', []],
+      ['check-out a night early', 'America/New_York', '2024-07-01T19:00:00Z', '2024-07-02T15:00:00Z', ['2024-07-02']],
+    ])('VAL-004c: %s', async (_label, timezone, checkIn, checkOut, missing) => {
+      mockPrisma.trip.findFirst.mockResolvedValue(
+        createTripWithRelations({
+          lodging: [{ checkInDate: new Date(checkIn), checkOutDate: new Date(checkOut), timezone }],
+        })
+      );
+
+      const result = await tripValidatorService.validateTrip(1, 1);
+
+      const days = result.issuesByCategory.ACCOMMODATIONS.flatMap((i) => i.affectedItems);
+      expect(days).toEqual(missing);
     });
 
     it('VAL-005: detects missing transportation with multiple locations', async () => {
