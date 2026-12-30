@@ -1,6 +1,8 @@
 import prisma from '../config/database';
 import { costExpenseInclude } from './_shared/bookingCost';
 import { getUserPreferences } from './_shared/userSettings';
+import { dayKeyInTimezone } from './_shared/dayDraft';
+import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
 import travelTimeService from './travelTime.service';
 import travelDocumentService from './travelDocument.service';
 import visaRequirementService from './visaRequirement.service';
@@ -162,19 +164,21 @@ class TripValidatorService {
       )
     );
 
+    const userTimezone = await getUserTimezone(userId);
+
     let issues: ValidationIssue[] = [];
 
     // Run validation checks based on context
     if (context.checkSchedule) {
       issues.push(...this.checkTimelineConflicts(trip, dismissedSet));
-      issues.push(...this.checkInvalidDates(trip, dismissedSet));
+      issues.push(...this.checkInvalidDates(trip, dismissedSet, userTimezone));
       issues.push(...this.checkLocationClosures(trip, dismissedSet));
       issues.push(...await this.checkBookingDeadlines(trip, dismissedSet));
       issues.push(...await this.checkTravelTimeAlerts(trip, dismissedSet));
     }
 
     if (context.checkAccommodations) {
-      issues.push(...this.checkMissingLodging(trip, dismissedSet));
+      issues.push(...this.checkMissingLodging(trip, dismissedSet, userTimezone));
     }
 
     if (context.checkTransportation) {
@@ -183,7 +187,7 @@ class TripValidatorService {
 
     if (context.checkCompleteness) {
       issues.push(...await this.checkMissingInformation(trip, dismissedSet));
-      issues.push(...this.checkEmptyDays(trip, dismissedSet));
+      issues.push(...this.checkEmptyDays(trip, dismissedSet, userTimezone));
     }
 
     if (context.checkDocuments) {
@@ -342,22 +346,27 @@ class TripValidatorService {
     return issues;
   }
 
-  private checkInvalidDates(trip: TripWithRelations, dismissedSet: Set<string>): ValidationIssue[] {
+  private checkInvalidDates(trip: TripWithRelations, dismissedSet: Set<string>, userTimezone: string | null): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
 
     if (!trip.startDate || !trip.endDate) {
       return issues;
     }
 
-    const start = new Date(trip.startDate);
-    const end = new Date(trip.endDate);
+    // Trip dates are UTC-midnight calendar dates, so compare calendar days: comparing
+    // instants would put everything after 00:00 on the last day outside the trip.
+    const startKey = new Date(trip.startDate).toISOString().slice(0, 10);
+    const endKey = new Date(trip.endDate).toISOString().slice(0, 10);
 
     // Check activities outside trip dates
-    type ActivityRecord = { id: number; name: string; startTime: Date | null };
+    type ActivityRecord = { id: number; name: string; startTime: Date | null; timezone: string | null };
     (trip.activities as ActivityRecord[]).forEach((activity: ActivityRecord) => {
       if (activity.startTime) {
-        const activityDate = new Date(activity.startTime);
-        if (activityDate < start || activityDate > end) {
+        const dayKey = dayKeyInTimezone(
+          activity.startTime,
+          resolveTimezone(activity.timezone, trip.timezone, userTimezone)
+        );
+        if (dayKey && (dayKey < startKey || dayKey > endKey)) {
           const issueKey = `activity:${activity.id}`;
           const issueId = this.generateIssueId('invalid_date', issueKey);
 
@@ -504,7 +513,7 @@ class TripValidatorService {
   // ACCOMMODATIONS CHECKS
   // ===========================================================================
 
-  private checkMissingLodging(trip: TripWithRelations, dismissedSet: Set<string>): ValidationIssue[] {
+  private checkMissingLodging(trip: TripWithRelations, dismissedSet: Set<string>, userTimezone: string | null): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
 
     if (!trip.startDate || !trip.endDate) {
@@ -515,17 +524,20 @@ class TripValidatorService {
     const end = new Date(trip.endDate);
     const tripDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 
-    // Get all days covered by lodging
-    type LodgingRecord = { checkInDate: Date | null; checkOutDate: Date | null };
+    // Get all nights covered by lodging: check-in day up to, not including, check-out day,
+    // on the calendar where the stay is.
+    type LodgingRecord = { checkInDate: Date | null; checkOutDate: Date | null; timezone: string | null };
     const lodgingDays = new Set<string>();
     (trip.lodging as LodgingRecord[]).forEach((lodging: LodgingRecord) => {
-      if (lodging.checkInDate && lodging.checkOutDate) {
-        const checkIn = new Date(lodging.checkInDate);
-        const checkOut = new Date(lodging.checkOutDate);
-        const current = new Date(checkIn);
-        while (current < checkOut) {
-          lodgingDays.add(current.toISOString().split('T')[0]);
-          current.setUTCDate(current.getUTCDate() + 1);
+      const zone = resolveTimezone(lodging.timezone, trip.timezone, userTimezone);
+      const checkInKey = dayKeyInTimezone(lodging.checkInDate, zone);
+      const checkOutKey = dayKeyInTimezone(lodging.checkOutDate, zone);
+      if (checkInKey && checkOutKey) {
+        const night = new Date(`${checkInKey}T00:00:00.000Z`);
+        const checkOut = new Date(`${checkOutKey}T00:00:00.000Z`);
+        while (night < checkOut) {
+          lodgingDays.add(night.toISOString().slice(0, 10));
+          night.setUTCDate(night.getUTCDate() + 1);
         }
       }
     });
@@ -673,7 +685,7 @@ class TripValidatorService {
     return issues;
   }
 
-  private checkEmptyDays(trip: TripWithRelations, dismissedSet: Set<string>): ValidationIssue[] {
+  private checkEmptyDays(trip: TripWithRelations, dismissedSet: Set<string>, userTimezone: string | null): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
 
     if (!trip.startDate || !trip.endDate) {
@@ -684,13 +696,14 @@ class TripValidatorService {
     const end = new Date(trip.endDate);
 
     // Get all days with activities
-    type ActivityRecord = { startTime: Date | null };
+    type ActivityRecord = { startTime: Date | null; timezone: string | null };
     const daysWithActivities = new Set<string>();
     (trip.activities as ActivityRecord[]).forEach((activity: ActivityRecord) => {
-      if (activity.startTime) {
-        const activityDate = new Date(activity.startTime);
-        daysWithActivities.add(activityDate.toISOString().split('T')[0]);
-      }
+      const dayKey = dayKeyInTimezone(
+        activity.startTime,
+        resolveTimezone(activity.timezone, trip.timezone, userTimezone)
+      );
+      if (dayKey) daysWithActivities.add(dayKey);
     });
 
     // Count empty days

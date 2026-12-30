@@ -13,12 +13,14 @@ import logger from './logger';
  * Initializes all cron jobs for the application
  */
 export function initCronJobs(): void {
-  // Run trip status auto-update every day at midnight
-  cron.schedule('0 0 * * *', async () => {
-    logger.info('Running daily trip status auto-update...');
+  // Hourly trip status auto-update. Each trip starts and ends on the date where it is, and
+  // midnight comes at a different hour in each timezone.
+  cron.schedule('0 * * * *', async () => {
     try {
       const updatedCount = await tripService.autoUpdateGlobalTripStatuses();
-      logger.info(`Successfully auto-updated status for ${updatedCount} trips.`);
+      if (updatedCount > 0) {
+        logger.info(`Successfully auto-updated status for ${updatedCount} trips.`);
+      }
     } catch (error) {
       logger.error('Error during trip status auto-update cron job:', error);
     }

@@ -9,6 +9,7 @@ import { toSafePermissionLevel } from '../services/_shared/tripPermissions';
 import { buildConditionalUpdateData, tripDateTransformer } from '../services/_shared/prismaUpdateData';
 import { convertDecimals } from '../services/_shared/decimalConversion';
 import { getUserTimezone, resolveTimezone } from '../services/_shared/timezoneResolution';
+import { dayKeyInTimezone } from '../services/_shared/dayDraft';
 import { compareTripsForList, todayKeyInTimezone } from '../services/_shared/tripListOrder';
 import { deleteReceiptFiles } from './expenseReceipt.service';
 import { deriveLocationCountryCode } from './_shared/countryCodes';
@@ -296,11 +297,10 @@ export class TripService {
     let hasMore = true;
     let cursor: number | undefined;
 
-    // Trip dates are stored as UTC midnight (see tripDateTransformer), so "today" and the
-    // trip bounds must both be normalised in UTC. setHours() would use the server process's
-    // local timezone and shift the day boundary on any non-UTC deployment.
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
+    // Trip dates are calendar dates stored as UTC midnight (see tripDateTransformer). They are
+    // compared as `YYYY-MM-DD` with today's date where the trip is, so a trip does not end
+    // during its last evening. The server process's own timezone never matters.
+    const now = new Date();
 
     while (hasMore) {
       const trips = await prisma.trip.findMany({
@@ -316,6 +316,8 @@ export class TripService {
           status: true,
           startDate: true,
           endDate: true,
+          timezone: true,
+          user: { select: { timezone: true } },
         },
         take: BATCH_SIZE,
         ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
@@ -334,24 +336,23 @@ export class TripService {
       for (const trip of trips) {
         if (!trip.startDate || !trip.endDate) continue;
 
-        const startDate = new Date(trip.startDate);
-        startDate.setUTCHours(0, 0, 0, 0);
-        const endDate = new Date(trip.endDate);
-        endDate.setUTCHours(0, 0, 0, 0);
+        const todayKey = dayKeyInTimezone(now, resolveTimezone(trip.timezone, trip.user.timezone));
+        if (!todayKey) continue;
+        const startKey = trip.startDate.toISOString().slice(0, 10);
+        const endKey = trip.endDate.toISOString().slice(0, 10);
 
         // If today is after end date, mark as Completed
-        if (today > endDate && trip.status !== TripStatus.COMPLETED) {
+        if (todayKey > endKey && trip.status !== TripStatus.COMPLETED) {
           toComplete.push(trip.id);
         }
         // If today is within trip dates (inclusive), mark as In Progress
-        else if (today >= startDate && today <= endDate && trip.status !== TripStatus.IN_PROGRESS) {
+        else if (todayKey >= startKey && todayKey <= endKey && trip.status !== TripStatus.IN_PROGRESS) {
           toInProgress.push(trip.id);
         }
       }
 
       // Batch updates using updateMany instead of individual updates
       // Note: Prisma's @updatedAt doesn't auto-update with updateMany, so we set it manually
-      const now = new Date();
       if (toComplete.length > 0) {
         await prisma.trip.updateMany({
           where: { id: { in: toComplete } },
