@@ -37,54 +37,15 @@ interface ImmichBrowserProps {
   onBulkImported?: (summary: ImmichBulkSummary) => void;
 }
 
-interface ThumbnailCache {
-  [assetId: string]: string; // Maps asset ID to blob URL
-}
-
-const ITEMS_PER_PAGE = 50;
-
-// Immich's API documents `duration` as a "HH:MM:SS.sss" string, but some
-// server versions/endpoints have been observed returning it as a plain
-// number of seconds (or omitting it). Handle both defensively so a shape
-// mismatch doesn't crash the whole browser.
-function formatAssetDuration(duration: ImmichAsset["duration"]): string | null {
-  if (duration === null || duration === undefined || duration === "") {
-    return null;
-  }
-  if (typeof duration === "string") {
-    return duration.split(".")[0];
-  }
-  const totalSeconds = Number(duration);
-  if (!Number.isFinite(totalSeconds)) {
-    return null;
-  }
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-}
-
-// `assets`/`albums` are typed as required arrays, but responses are proxied
-// from Immich's API and not runtime-validated. Fail fast with a clear error
-// (caught by the surrounding try/catch, which already surfaces a user-facing
-// message) instead of silently treating a malformed response as "empty."
-function requireArrayField<T>(value: T[] | null | undefined, fieldName: string): T[] {
-  if (!value) {
-    throw new Error(`Immich API response is missing the expected "${fieldName}" field`);
-  }
-  return value;
-}
-
-const tabClass = (active: boolean) =>
-  `px-4 py-2 rounded-lg transition-colors ${
-    active
-      ? "bg-blue-600 text-white"
-      : "bg-gray-200 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-300 dark:hover:bg-dusk-600"
-  }`;
-
-const secondaryButtonClass =
-  "px-4 py-2 bg-gray-200 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-300 dark:hover:bg-dusk-600 rounded-lg transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed";
+import {
+  ITEMS_PER_PAGE,
+  requireArrayField,
+  secondaryButtonClass,
+  type ThumbnailCache,
+} from "./immich/immichBrowserHelpers";
+import { ImmichFilterBar } from "./immich/ImmichFilterBar";
+import { ImmichAlbumList } from "./immich/ImmichAlbumList";
+import { ImmichAssetGrid } from "./immich/ImmichAssetGrid";
 
 export default function ImmichBrowser({
   onSelect,
@@ -459,232 +420,40 @@ export default function ImmichBrowser({
           large, tall window the controls stay stuck to the top instead.
         */}
         <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="p-3 sm:px-6 sm:py-4 border-b border-gray-200 dark:border-dusk-700 bg-white dark:bg-dusk-800 md:[@media(min-height:700px)]:sticky md:[@media(min-height:700px)]:top-0 md:[@media(min-height:700px)]:z-10">
-          {/* View Tabs */}
-          <div className="flex gap-2 mb-3 sm:mb-4">
-            <button onClick={() => setView("assets")} type="button" className={tabClass(view === "assets")}>
-              All photos
-            </button>
-            <button onClick={() => setView("albums")} type="button" className={tabClass(view === "albums")}>
-              Albums
-            </button>
-          </div>
-
-          {/* Search and Filters */}
-          {view === "assets" && (
-            <div className="space-y-3" role="search" aria-label="Filter Immich photos">
-              <div className="flex flex-wrap sm:flex-nowrap gap-2">
-                <select
-                  value={filters.searchMode ?? "filename"}
-                  onChange={(e) =>
-                    updateFilters({ searchMode: e.target.value === "smart" ? "smart" : "filename" })
-                  }
-                  aria-label="Search mode"
-                  className="input w-auto"
-                >
-                  <option value="filename">File name</option>
-                  <option value="smart">Smart</option>
-                </select>
-                <input
-                  type="text"
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submitSearch()}
-                  maxLength={200}
-                  placeholder={
-                    filters.searchMode === "smart"
-                      ? "Describe what is in the photo, e.g. beach sunset…"
-                      : "Search by file name…"
-                  }
-                  aria-label="Search assets"
-                  className="flex-1 min-w-0 basis-40 px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white"
-                />
-                <button
-                  onClick={submitSearch}
-                  type="button"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors whitespace-nowrap"
-                >
-                  Search
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowFilters((v) => !v)}
-                  aria-expanded={showFilters}
-                  className={`md:hidden ${secondaryButtonClass}`}
-                >
-                  Filters{hasActiveFilters ? " •" : ""}
-                </button>
-              </div>
-
-              <div
-                className={`${showFilters ? "flex" : "hidden"} md:flex flex-wrap items-end gap-3`}
-              >
-                <label className="flex flex-col text-xs text-gray-600 dark:text-dusk-400">
-                  From
-                  <input
-                    type="date"
-                    value={filters.dateFrom ?? ""}
-                    max={filters.dateTo || undefined}
-                    onChange={(e) => updateFilters({ dateFrom: e.target.value || undefined })}
-                    aria-label="From date"
-                    className="input mt-1"
-                  />
-                </label>
-                <label className="flex flex-col text-xs text-gray-600 dark:text-dusk-400">
-                  To
-                  <input
-                    type="date"
-                    value={filters.dateTo ?? ""}
-                    min={filters.dateFrom || undefined}
-                    onChange={(e) => updateFilters({ dateTo: e.target.value || undefined })}
-                    aria-label="To date"
-                    className="input mt-1"
-                  />
-                </label>
-                {tripDates && (
-                  <button
-                    type="button"
-                    onClick={() => updateFilters({ dateFrom: tripDates.from, dateTo: tripDates.to })}
-                    aria-pressed={datesMatchTrip}
-                    className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-                      datesMatchTrip
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-200 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-300 dark:hover:bg-dusk-600"
-                    }`}
-                  >
-                    This trip&apos;s dates
-                  </button>
-                )}
-                <label className="flex items-center gap-2 px-3 py-2 bg-gray-200 dark:bg-dusk-700 rounded-lg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(filters.isFavorite)}
-                    onChange={(e) => updateFilters({ isFavorite: e.target.checked || undefined })}
-                    className="rounded"
-                  />
-                  <span className="text-sm text-gray-700 dark:text-dusk-300 whitespace-nowrap">
-                    Favourites only
-                  </span>
-                </label>
-                {!imagesOnly && (
-                  <label className="flex flex-col text-xs text-gray-600 dark:text-dusk-400">
-                    Type
-                    <select
-                      value={filters.type ?? ""}
-                      onChange={(e) =>
-                        updateFilters({
-                          type: e.target.value === "IMAGE" || e.target.value === "VIDEO" ? e.target.value : undefined,
-                        })
-                      }
-                      aria-label="Media type"
-                      className="input mt-1"
-                    >
-                      <option value="">Photos and videos</option>
-                      <option value="IMAGE">Photos</option>
-                      <option value="VIDEO">Videos</option>
-                    </select>
-                  </label>
-                )}
-                <label className="flex flex-col text-xs text-gray-600 dark:text-dusk-400">
-                  Immich album
-                  <select
-                    value={filters.albumId ?? ""}
-                    onChange={(e) => updateFilters({ albumId: e.target.value || undefined })}
-                    aria-label="Immich album"
-                    className="input mt-1 max-w-[14rem]"
-                  >
-                    <option value="">Any album</option>
-                    {albums.map((album) => (
-                      <option key={album.id} value={album.id}>
-                        {album.albumName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilters({});
-                      setSearchText("");
-                      setCurrentPage(1);
-                    }}
-                    className={secondaryButtonClass}
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
-              {smartActive && (
-                <p className="text-xs text-gray-600 dark:text-dusk-400">
-                  Sorted by relevance. Smart search needs Immich&apos;s machine learning.
-                </p>
-              )}
-              {filters.albumId && (
-                <p className="text-xs text-gray-600 dark:text-dusk-400">
-                  Showing album {activeAlbumName ? `"${activeAlbumName}"` : "from Immich"}
-                </p>
-              )}
-            </div>
-          )}
-          {view === "albums" && (
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={albumSearchTerm}
-                onChange={(e) => setAlbumSearchTerm(e.target.value)}
-                placeholder="Search albums…"
-                aria-label="Search albums"
-                className="flex-1 px-4 py-2 border border-gray-300 dark:border-dusk-600 rounded-lg bg-white dark:bg-dusk-700 text-gray-900 dark:text-white"
-              />
-            </div>
-          )}
-        </div>
+        <ImmichFilterBar
+          view={view}
+          onViewChange={setView}
+          filters={filters}
+          onUpdateFilters={updateFilters}
+          onClearFilters={() => {
+            setFilters({});
+            setSearchText("");
+            setCurrentPage(1);
+          }}
+          searchText={searchText}
+          onSearchTextChange={setSearchText}
+          onSubmitSearch={submitSearch}
+          showFilters={showFilters}
+          onToggleShowFilters={() => setShowFilters((v) => !v)}
+          hasActiveFilters={hasActiveFilters}
+          tripDates={tripDates}
+          datesMatchTrip={datesMatchTrip}
+          imagesOnly={imagesOnly}
+          albums={albums}
+          smartActive={smartActive}
+          activeAlbumName={activeAlbumName}
+          albumSearchTerm={albumSearchTerm}
+          onAlbumSearchTermChange={setAlbumSearchTerm}
+        />
 
         {/* Content */}
         <div className="p-3 sm:p-6">
           {view === "albums" ? (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
-                {filteredAlbums.map((album) => (
-                  <div
-                    key={album.id}
-                    className="p-4 bg-gray-100 dark:bg-dusk-700 rounded-lg transition-colors flex flex-col"
-                  >
-                    <div className="font-semibold text-gray-900 dark:text-white mb-1 break-words">
-                      {album.albumName}
-                    </div>
-                    <div className="text-sm text-gray-600 dark:text-dusk-400 mb-3 flex-grow">
-                      {album.assetCount}{" "}
-                      {album.assetCount === 1 ? "photo" : "photos"}
-                    </div>
-                    <div className="flex gap-2">
-                      {onImportAlbum && (
-                        <button
-                          onClick={() => handleImportAlbumClick(album)}
-                          type="button"
-                          className="flex-1 px-2 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs rounded transition-colors"
-                        >
-                          Import
-                        </button>
-                      )}
-                      <button
-                        onClick={() => handleBrowseAlbum(album.id)}
-                        type="button"
-                        className="flex-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition-colors"
-                      >
-                        Browse
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {filteredAlbums.length === 0 && (
-                <div className="text-center py-12">
-                  <p className="text-gray-600 dark:text-dusk-400">No albums yet</p>
-                </div>
-              )}
-            </>
+            <ImmichAlbumList
+              albums={filteredAlbums}
+              onImportAlbum={onImportAlbum ? handleImportAlbumClick : undefined}
+              onBrowseAlbum={handleBrowseAlbum}
+            />
           ) : isLoading ? (
             <div className="flex justify-center items-center py-12">
               <p className="text-gray-600 dark:text-dusk-400">Loading</p>
@@ -697,164 +466,27 @@ export default function ImmichBrowser({
               </button>
             </div>
           ) : (
-            <>
-              {/* Selection Controls */}
-              {displayAssets.length > 0 && (
-                <div className="mb-4 flex flex-wrap gap-2">
-                  <button
-                    onClick={allPageAssetsSelected ? handleDeselectAllOnPage : handleSelectAllOnPage}
-                    disabled={selectableAssets.length === 0}
-                    type="button"
-                    className={secondaryButtonClass}
-                  >
-                    {allPageAssetsSelected ? "Deselect All on Page" : "Select All on Page"}
-                  </button>
-                  {bulkEnabled && (
-                    <>
-                      <button
-                        onClick={() => setShowBulkDialog(true)}
-                        disabled={smartActive}
-                        type="button"
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Link all matching…
-                      </button>
-                      {smartActive && (
-                        <span className="self-center text-xs text-gray-600 dark:text-dusk-400">
-                          Smart search ranks your whole library, so there is no set to link; select photos individually.
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {selectedAssetsMap.size > 0 && (
-                    <>
-                      <button
-                        onClick={handleDeselectAll}
-                        type="button"
-                        className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors text-sm"
-                      >
-                        Deselect all
-                      </button>
-                      <div className="px-4 py-2 bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100 rounded-lg text-sm font-medium">
-                        {selectedAssetsMap.size} selected
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* Pagination Controls - Top */}
-              {(currentPage > 1 || hasMoreAssets) && (
-                <PaginationControls
-                  currentPage={currentPage}
-                  hasMore={hasMoreAssets}
-                  onPrevious={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  onNext={() => setCurrentPage((p) => p + 1)}
-                  className="mb-6"
-                />
-              )}
-
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-4">
-                {displayAssets.map((asset) => {
-                  const blobUrl = thumbnailCache[asset.id];
-                  const linked = isAssetLinked(asset);
-                  const selected = selectedAssetsMap.has(asset.id);
-                  return (
-                    <button
-                      key={asset.id}
-                      onClick={() => handleSelectAsset(asset)}
-                      type="button"
-                      aria-disabled={linked}
-                      aria-pressed={selected}
-                      title={linked ? "Already linked to this trip" : undefined}
-                      className={`relative aspect-square rounded-lg overflow-hidden border-4 transition-transform ${
-                        selected
-                          ? "border-blue-600 shadow-lg scale-105"
-                          : "border-transparent hover:border-gray-300 dark:hover:border-dusk-600"
-                      } ${linked ? "cursor-default" : ""}`}
-                    >
-                      {blobUrl ? (
-                        <img
-                          src={blobUrl}
-                          alt={asset.originalFileName}
-                          className={`w-full h-full object-cover ${linked ? "opacity-50" : ""}`}
-                          width={300}
-                          height={300}
-                          loading="lazy"
-                          onError={(e) =>
-                            console.error(
-                              `[ImmichBrowser] Image failed to load: ${asset.id}`,
-                              e
-                            )
-                          }
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gray-200 dark:bg-dusk-700">
-                          <div className="text-gray-400">Loading</div>
-                        </div>
-                      )}
-                      {linked && (
-                        <div className="absolute top-2 left-2 bg-green-600 text-white text-xs px-1.5 py-0.5 rounded">
-                          Linked
-                        </div>
-                      )}
-                      {asset.isFavorite && (
-                        <div
-                          className="absolute top-2 right-2 text-yellow-300 drop-shadow"
-                          aria-label="Favourite"
-                        >
-                          <Icon name="starFilled" />
-                        </div>
-                      )}
-                      {asset.type === "VIDEO" && (
-                        <>
-                          {/* Video play icon overlay */}
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <div className="bg-black/50 rounded-full p-2">
-                              <Icon name="play" size={24} className="text-white" />
-                            </div>
-                          </div>
-                          {/* Duration badge */}
-                          {formatAssetDuration(asset.duration) && (
-                            <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded font-mono">
-                              {formatAssetDuration(asset.duration)}
-                            </div>
-                          )}
-                        </>
-                      )}
-                      {selected && (
-                        <div className="absolute inset-0 bg-blue-600 bg-opacity-25 flex items-center justify-center">
-                          <Icon name="success" size={48} className="text-white" />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {displayAssets.length === 0 && (
-                <div className="text-center py-12">
-                  <p className="text-gray-600 dark:text-dusk-400">
-                    {assets.length > 0
-                      ? "Everything on this page is already on the entry"
-                      : hasActiveFilters
-                        ? "No photos match these filters"
-                        : "No photos yet"}
-                  </p>
-                </div>
-              )}
-
-              {/* Pagination Controls - Bottom */}
-              {(currentPage > 1 || hasMoreAssets) && (
-                <PaginationControls
-                  currentPage={currentPage}
-                  hasMore={hasMoreAssets}
-                  onPrevious={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  onNext={() => setCurrentPage((p) => p + 1)}
-                  className="mt-6"
-                />
-              )}
-            </>
+            <ImmichAssetGrid
+              assets={assets}
+              displayAssets={displayAssets}
+              selectableCount={selectableAssets.length}
+              selectedAssetsMap={selectedAssetsMap}
+              allPageAssetsSelected={allPageAssetsSelected}
+              thumbnailCache={thumbnailCache}
+              isAssetLinked={isAssetLinked}
+              bulkEnabled={bulkEnabled}
+              smartActive={smartActive}
+              hasActiveFilters={hasActiveFilters}
+              currentPage={currentPage}
+              hasMoreAssets={hasMoreAssets}
+              onSelectAsset={handleSelectAsset}
+              onSelectAllOnPage={handleSelectAllOnPage}
+              onDeselectAllOnPage={handleDeselectAllOnPage}
+              onDeselectAll={handleDeselectAll}
+              onOpenBulkDialog={() => setShowBulkDialog(true)}
+              onPreviousPage={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onNextPage={() => setCurrentPage((p) => p + 1)}
+            />
           )}
         </div>
         </div>
@@ -909,42 +541,6 @@ export default function ImmichBrowser({
           onClose={() => setShowBulkDialog(false)}
         />
       )}
-    </div>
-  );
-}
-
-function PaginationControls({
-  currentPage,
-  hasMore,
-  onPrevious,
-  onNext,
-  className,
-}: {
-  currentPage: number;
-  hasMore: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-  className?: string;
-}) {
-  return (
-    <div className={`flex justify-center items-center gap-4 ${className ?? ""}`}>
-      <button
-        onClick={onPrevious}
-        disabled={currentPage === 1}
-        type="button"
-        className="px-4 py-2 bg-gray-200 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-300 dark:hover:bg-dusk-600 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        Previous
-      </button>
-      <span className="text-sm text-gray-600 dark:text-dusk-400">Page {currentPage}</span>
-      <button
-        onClick={onNext}
-        disabled={!hasMore}
-        type="button"
-        className="px-4 py-2 bg-gray-200 dark:bg-dusk-700 text-gray-700 dark:text-dusk-300 hover:bg-gray-300 dark:hover:bg-dusk-600 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        Next
-      </button>
     </div>
   );
 }

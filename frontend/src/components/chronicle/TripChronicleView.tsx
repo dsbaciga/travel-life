@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { Trip } from '../../types/trip';
 import type { Activity } from '../../types/activity';
@@ -11,14 +11,6 @@ import type { JournalEntry } from '../../types/journalEntry';
 import type { Checklist } from '../../types/checklist';
 import type { Companion } from '../../types/companion';
 import activityService from '../../services/activity.service';
-import transportationService from '../../services/transportation.service';
-import lodgingService from '../../services/lodging.service';
-import { foodLogService } from '../../services/foodLog.service';
-import { expenseService } from '../../services/expense.service';
-import customItemService from '../../services/customItem.service';
-import journalEntryService from '../../services/journalEntry.service';
-import photoService from '../../services/photo.service';
-import type { Photo } from '../../types/photo';
 import { useTimezoneResolver } from '../../hooks/useTimezoneResolver';
 import { useAuthStore } from '../../store/authStore';
 import { useShowBudget } from '../../hooks/useShowBudget';
@@ -68,21 +60,16 @@ import ChronicleWeatherSwapBanner from './ChronicleWeatherSwapBanner';
 import { type CityItemRef } from '../../utils/tripCities';
 import { applySchedulePlan } from '../../lib/applySchedulePlan';
 import { invalidateTripItems } from '../../lib/invalidateTripItems';
-import { planBulkMove } from '../../utils/chronicleBulkMove';
 import { planScheduleOnDay } from '../../utils/chronicleSchedule';
 import { formatCurrencyTotals, sumByCurrency } from '../../utils/chronicleSpend';
 import { findOverlappingBlocks } from '../../utils/chronicleOverlaps';
 import { dayKeyInTimezone, formatDateOnly } from '../../utils/timezone';
 import { getApiErrorMessage } from '../../lib/errors';
-import formatCurrency from '../../utils/formatCurrency';
 import Modal from '../Modal';
 import Icon from '../ui/Icon';
-import SegmentedControl from '../ui/SegmentedControl';
-import { segmentedPanelId, segmentedTabId } from '../ui/segmentedIds';
 import EmptyState from '../EmptyState';
 import LoadingSpinner from '../LoadingSpinner';
 import ErrorBoundary from '../ErrorBoundary';
-import DayMap from './DayMap';
 import ChronicleDayList from './ChronicleDayList';
 import { useIsDesktop } from './useIsDesktop';
 import ChronicleLensFilter from './ChronicleLensFilter';
@@ -93,7 +80,6 @@ import { useAddAnythingStore } from '../../store/addAnythingStore';
 import { useDayDraftStore, useHasUnsavedDayDraft } from '../../store/dayDraftStore';
 import { useRegisterShortcuts } from '../../hooks/useKeyboardShortcuts';
 import DayPhotoStrip from './DayPhotoStrip';
-import ChroniclePhaseMenu from './ChroniclePhaseMenu';
 import ChroniclePhasePanel from './ChroniclePhasePanel';
 import ChronicleAttentionCard from './ChronicleAttentionCard';
 import ChronicleRainNotice from './ChronicleRainNotice';
@@ -102,19 +88,17 @@ import { useGapRenderer } from './useGapRenderer';
 import { useGapExtras } from './useGapExtras';
 import { useTripEditAccess } from '../../hooks/useTripEditAccess';
 import ChroniclePrintHost, { ChroniclePrintMount } from './ChroniclePrintable';
-import ChroniclePrintMenu, { type ChroniclePrintScope } from './ChroniclePrintMenu';
+import type { ChroniclePrintScope } from './ChroniclePrintMenu';
 import ChronicleTripStream from './ChronicleTripStream';
 import ChronicleBoardView from './ChronicleBoardView';
 import { boardCollisionDetection } from './boardCollision';
-import ChronicleViewModeToggle, { type ChronicleViewMode } from './ChronicleViewModeToggle';
+import type { ChronicleViewMode } from './ChronicleViewModeToggle';
 import { useTripCommands } from '../../hooks/useTripCommands';
 import { useTripWeather } from '../../hooks/useTripWeather';
 import { useOpeningChecks } from '../../hooks/useOpeningChecks';
 import { checkAfterSunset, resolveDayZone } from '../../utils/chronicleDaylight';
-import { buildReplayKeyframes } from '../../utils/routeReplay';
 import { hasWeatherTemperature, nextUpcomingFlight, weatherForChronicleDays } from '../../utils/chronicleWeather';
 import TripItemComposerModal, { type ComposerItemType } from './TripItemComposerModal';
-import { friendlyZoneLabel } from './chronicleOptions';
 import DayWeather from './DayWeather';
 import { useShowHomeTime } from './useShowHomeTime';
 import { useChronicleRecordedRoute } from './useChronicleRecordedRoute';
@@ -126,10 +110,6 @@ import {
 } from './ChronicleStreamParts';
 import {
   BROWSE_OPTIONS,
-  CONTEXT_TABS,
-  MAP_SCOPES,
-  QUICK_LENS_LINKS,
-  STICKY_TOP,
   boardToDay,
   hideGapLines,
   scrollBehavior,
@@ -143,10 +123,14 @@ import {
 } from './chronicleStreamUtils';
 import { useChronicleQueries } from './useChronicleQueries';
 import { useChronicleDnd } from './useChronicleDnd';
+import { useChronicleBulkSelect } from './useChronicleBulkSelect';
+import { useChronicleReplay } from './useChronicleReplay';
+import { ChronicleBulkBar } from './ChronicleBulkBar';
+import { ChronicleMobileDayBar, ChronicleMobileViewSwitch } from './ChronicleMobileBar';
+import { ChronicleToolbar } from './ChronicleToolbar';
+import { ChronicleActiveMap } from './ChronicleActiveMap';
+import { ChronicleContextPanel } from './ChronicleContextPanel';
 
-const TripMap = lazy(() => import('../TripMap'));
-const RouteReplayPlayer = lazy(() => import('../map/RouteReplayPlayer'));
-const PhotosMapView = lazy(() => import('../PhotosMapView'));
 const RoutePlanner = lazy(() => import('../route-planner/RoutePlanner'));
 const TripCitiesView = lazy(() => import('../cities/TripCitiesView'));
 const ChroniclePhotosView = lazy(() => import('./views/ChroniclePhotosView'));
@@ -322,13 +306,6 @@ export default function TripChronicleView({
     if (!isDesktop && viewMode === 'board' && boardInspector === null) setViewMode('day');
   }, [isDesktop, viewMode, boardInspector]);
 
-  // Bulk select state in Plan mode
-  const [selectMode, setSelectMode] = useState(false);
-  const [selectedBulkKeys, setSelectedBulkKeys] = useState<Set<string>>(new Set());
-  const [bulkMoveDay, setBulkMoveDay] = useState<string>('');
-  const [isBulkBusy, setIsBulkBusy] = useState(false);
-
-
   const {
     locationLinks,
     activityLinks,
@@ -455,49 +432,12 @@ export default function TripChronicleView({
     }
   }, [parsedUrl, urlState, searchParams, setSearchParams, showBudget]);
 
-  // `?lens=` arrives (or changes): show the whole trip narrowed to that lens, as the Essentials quick
-  // links do. Read once per value, so picking another lens by hand is not undone by the old URL.
-  const appliedUrlLens = useRef<ChronicleUrlState['lens']>(null);
-  useEffect(() => {
-    if (urlState.lens === appliedUrlLens.current) return;
-    appliedUrlLens.current = urlState.lens;
-    if (urlState.lens === null || urlState.view !== null) return;
-    if (urlState.lens === 'money' && !showBudget) return;
-    setViewMode('trip');
-    setLens(urlState.lens);
-    setSelectMode(false);
-    setSelectedBulkKeys(new Set());
-    setMobileSurface('stream');
-  }, [urlState.lens, urlState.view, showBudget]);
-
-  // ...and the other way: while a lens is on in the whole-trip stream it stays in the URL, and
-  // choosing another lens or view mode updates or clears it. Only a change made here writes, so the
-  // URL value that has not been applied yet is never cleared by the state it is about to replace.
-  const lensInUrl = isDaysView && shownMode === 'trip' && lens !== 'all' ? lens : null;
-  const lastLensInUrl = useRef<ChronicleUrlState['lens']>(lensInUrl);
-  useEffect(() => {
-    if (lensInUrl === lastLensInUrl.current) return;
-    lastLensInUrl.current = lensInUrl;
-    if (lensInUrl === urlState.lens) return;
-    appliedUrlLens.current = lensInUrl;
-    updateUrl({ lens: lensInUrl });
-  }, [lensInUrl, urlState.lens, updateUrl]);
-
   // Depend on the day keys' content, not the array identity: a background
   // refetch rebuilds `days` and must not wipe an in-progress bulk selection.
   const daysSignature = days.join(',');
   useEffect(() => {
-    setSelectedBulkKeys(new Set());
     setMobileInspectKey(null);
-    setBulkMoveDay(daysSignature.split(',').find((d) => d && d !== selectedDay) ?? selectedDay);
   }, [selectedDay, trip.id, daysSignature]);
-
-  useEffect(() => {
-    if (phase !== 'plan') {
-      setSelectMode(false);
-      setSelectedBulkKeys(new Set());
-    }
-  }, [phase]);
 
   // Runs after the day-change reset above, so the selection it makes is the one that stays.
   useEffect(() => {
@@ -561,6 +501,61 @@ export default function TripChronicleView({
       resolveEntityTz,
     ]
   );
+
+  const {
+    selectMode,
+    selectedBulkKeys,
+    bulkMoveDay,
+    setBulkMoveDay,
+    isBulkBusy,
+    bulkTargets,
+    toggleBulkKey,
+    exitSelectMode,
+    toggleSelectMode,
+    handleBulkMove,
+    handleBulkDelete,
+  } = useChronicleBulkSelect({
+    tripId: trip.id,
+    phase,
+    selectedDay,
+    daysSignature,
+    dayBlocks,
+    activities,
+    transportation,
+    lodging,
+    foodLogs,
+    customItems,
+    resolveEntityTz,
+    confirm,
+    focusStreamHeading,
+  });
+
+  // `?lens=` arrives (or changes): show the whole trip narrowed to that lens, as the Essentials quick
+  // links do. Read once per value, so picking another lens by hand is not undone by the old URL.
+  const appliedUrlLens = useRef<ChronicleUrlState['lens']>(null);
+  useEffect(() => {
+    if (urlState.lens === appliedUrlLens.current) return;
+    appliedUrlLens.current = urlState.lens;
+    if (urlState.lens === null || urlState.view !== null) return;
+    if (urlState.lens === 'money' && !showBudget) return;
+    setViewMode('trip');
+    setLens(urlState.lens);
+    exitSelectMode();
+    setMobileSurface('stream');
+  }, [urlState.lens, urlState.view, showBudget, exitSelectMode]);
+
+  // ...and the other way: while a lens is on in the whole-trip stream it stays in the URL, and
+  // choosing another lens or view mode updates or clears it. Only a change made here writes, so the
+  // URL value that has not been applied yet is never cleared by the state it is about to replace.
+  const lensInUrl = isDaysView && shownMode === 'trip' && lens !== 'all' ? lens : null;
+  const lastLensInUrl = useRef<ChronicleUrlState['lens']>(lensInUrl);
+  useEffect(() => {
+    if (lensInUrl === lastLensInUrl.current) return;
+    lastLensInUrl.current = lensInUrl;
+    if (lensInUrl === urlState.lens) return;
+    appliedUrlLens.current = lensInUrl;
+    updateUrl({ lens: lensInUrl });
+  }, [lensInUrl, urlState.lens, updateUrl]);
 
   const visibleBlocks = useMemo(() => filterChronicleBlocks(dayBlocks, lens), [dayBlocks, lens]);
   const selectedDayZone = useMemo(() => resolveDayZone(dayBlocks, tripTimezone), [dayBlocks, tripTimezone]);
@@ -839,63 +834,15 @@ export default function TripChronicleView({
   const getDayNumber = useCallback((day: string) => dayInfo(day).number, [dayInfo]);
   const getDayLabel = useCallback((day: string) => tripDayLabel(dayInfo(day)), [dayInfo]);
 
-  // Every photo of the trip, a page at a time (the backend allows up to 1000 per request), so a
-  // day late in a big trip gets its cover too. Only fetched while the replay is open.
-  const { data: replayPhotos, isPending: replayPhotosPending } = useQuery({
-    queryKey: ['replay-photos', trip.id],
-    queryFn: async () => {
-      const all: Photo[] = [];
-      const take = 1000;
-      let skip = 0;
-      let hasMore = true;
-      while (hasMore) {
-        const page = await photoService.getPhotosByTrip(trip.id, {
-          skip,
-          take,
-          sortBy: 'date',
-          sortOrder: 'asc',
-        });
-        all.push(...page.photos);
-        hasMore = page.hasMore && page.photos.length > 0;
-        skip += take;
-      }
-      return all;
-    },
-    enabled: replayOpen && totalPhotosCount > 0,
-    staleTime: 5 * 60_000,
-    // The photos shape the replay's keyframes: a refetch mid-play would restart it.
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+  const { replayPhotosReady, replayKeyframes } = useChronicleReplay({
+    tripId: trip.id,
+    tripTimezone,
+    totalPhotosCount,
+    replayOpen,
+    days,
+    allDayBlocks,
+    getDayLabel,
   });
-  // The replay waits for its photos (or for their request to fail) before it mounts, so photos
-  // arriving late never restart a replay that is already playing.
-  const replayPhotosReady = totalPhotosCount === 0 || !replayPhotosPending;
-
-  const photosByDay = useMemo(() => {
-    const map = new Map<string, string>();
-    const favoriteDays = new Set<string>();
-    for (const photo of replayPhotos ?? []) {
-      if (!photo.takenAt) continue;
-      const day = dayKeyInTimezone(photo.takenAt, tripTimezone);
-      if (!day) continue;
-      const url =
-        photo.thumbnailPath ||
-        (photo.source === 'immich' && photo.immichAssetId
-          ? `/api/immich/assets/${photo.immichAssetId}/thumbnail`
-          : photo.localPath);
-      if (!url) continue;
-      if (!map.has(day) || (photo.isFavorite && !favoriteDays.has(day))) {
-        map.set(day, url);
-        if (photo.isFavorite) favoriteDays.add(day);
-      }
-    }
-    return map;
-  }, [replayPhotos, tripTimezone]);
-
-  const replayKeyframes = useMemo(
-    () => buildReplayKeyframes({ days, blocksByDay: allDayBlocks, getDayLabel, photosByDay }),
-    [days, allDayBlocks, getDayLabel, photosByDay]
-  );
 
   // The Board's details dialog is covering the page and a link (the Links panel's, `?item=`, `?view=`)
   // has taken the URL somewhere else: take the dialog away. Returns true once it is gone. With unsaved
@@ -1005,10 +952,6 @@ export default function TripChronicleView({
     () => formatCurrencyTotals(sumByCurrency(dayBlocks, displayCurrency)),
     [dayBlocks, displayCurrency]
   );
-  const bulkTargets = useMemo(
-    () => dayBlocks.filter((b) => selectedBulkKeys.has(b.key)),
-    [dayBlocks, selectedBulkKeys]
-  );
 
   const openComposer = (
     type: ComposerItemType = 'activity',
@@ -1055,15 +998,6 @@ export default function TripChronicleView({
         dayChosen: true,
       }),
   });
-
-  const toggleBulkKey = (key: string) => {
-    setSelectedBulkKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
 
   // Select a block and record it in the URL.
   const selectKey = (key: string | null) => {
@@ -1307,8 +1241,7 @@ export default function TripChronicleView({
         setBoardInspector(null);
         setBoardDirty(false);
         if (mode !== 'day') {
-          setSelectMode(false);
-          setSelectedBulkKeys(new Set());
+          exitSelectMode();
         }
       },
       { closeInline: true, sidePanel: mode === 'board' }
@@ -1340,8 +1273,7 @@ export default function TripChronicleView({
         setMobileSurface('stream');
         if (!isDaysView) openView('days');
         setViewMode('trip');
-        setSelectMode(false);
-        setSelectedBulkKeys(new Set());
+        exitSelectMode();
         setLens(next);
       },
       { closeInline: true, sidePanel: true }
@@ -1435,68 +1367,6 @@ export default function TripChronicleView({
     }
   };
 
-  // Bulk reschedule selected blocks of this day to another day. Acts on every
-  // selected block, including ones a lens change has hidden from the stream.
-  const handleBulkMove = async () => {
-    if (!bulkMoveDay || bulkTargets.length === 0 || isBulkBusy) return;
-    if (bulkMoveDay === selectedDay) {
-      toast.error('Pick a different day to move these to');
-      return;
-    }
-    const { patches, skipped } = planBulkMove(
-      bulkTargets,
-      { activities, transportation, lodging, foodLogs, customItems },
-      selectedDay,
-      bulkMoveDay,
-      resolveEntityTz
-    );
-    if (patches.length === 0) {
-      toast.error(
-        skipped.length > 0
-          ? `${skipped.length === 1 ? 'That meal has' : 'Those meals have'} no day set, so ${skipped.length === 1 ? 'it' : 'they'} can't move. Open ${skipped.length === 1 ? 'it' : 'each'} and pick a day.`
-          : 'Nothing to move'
-      );
-      return;
-    }
-
-    setIsBulkBusy(true);
-    let moved = 0;
-    try {
-      for (const patch of patches) {
-        if (patch.kind === 'activity') await activityService.updateActivity(patch.id, patch.data);
-        else if (patch.kind === 'transportation') await transportationService.updateTransportation(patch.id, patch.data);
-        else if (patch.kind === 'lodging') await lodgingService.updateLodging(patch.id, patch.data);
-        else if (patch.kind === 'custom') await customItemService.updateCustomItem(patch.id, patch.data);
-        else if (patch.kind === 'journal') await journalEntryService.updateJournalEntry(patch.id, patch.data);
-        else if (patch.kind === 'food') await foodLogService.updateEntry(trip.id, patch.id, patch.data);
-        else await expenseService.updateExpense(trip.id, patch.id, patch.data);
-        moved += 1;
-      }
-      const skippedNote =
-        skipped.length > 0
-          ? ` ${skipped.length} meal${skipped.length === 1 ? ' has' : 's have'} no day set, so ${skipped.length === 1 ? 'it' : 'they'} stayed put.`
-          : '';
-      toast.success(
-        `Moved ${moved} item${moved === 1 ? '' : 's'} to ${formatDateOnly(bulkMoveDay)}.${skippedNote}`
-      );
-      setSelectedBulkKeys(new Set());
-      setSelectMode(false);
-      focusStreamHeading();
-    } catch (err) {
-      toast.error(
-        getApiErrorMessage(
-          err,
-          moved > 0
-            ? `Moved ${moved} of ${patches.length} items, then it stopped. Check the day and move the rest again.`
-            : "Couldn't move the selected items. Try again."
-        )
-      );
-    } finally {
-      await invalidateTripItems(queryClient, trip.id);
-      setIsBulkBusy(false);
-    }
-  };
-
   const {
     activeDrag,
     moveBusy,
@@ -1535,46 +1405,6 @@ export default function TripChronicleView({
     [days, allDayBlocks, tripOverlapsByDay, weatherByDay]
   );
 
-  // Bulk delete selected stream blocks
-  const handleBulkDelete = async () => {
-    if (bulkTargets.length === 0 || isBulkBusy) return;
-    const targets = bulkTargets;
-    const count = targets.length;
-    const confirmed = await confirm({
-      title: `Delete ${count} item${count === 1 ? '' : 's'}?`,
-      message: `${count === 1 ? 'This item is' : 'These items are'} removed from the trip. You can't undo this.`,
-      confirmLabel: `Delete ${count} item${count === 1 ? '' : 's'}`,
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-
-    setIsBulkBusy(true);
-    try {
-      for (const b of targets) {
-        if (b.entityType === 'activity') await activityService.deleteActivity(b.entityId);
-        else if (b.entityType === 'transportation') await transportationService.deleteTransportation(b.entityId);
-        else if (b.entityType === 'lodging') await lodgingService.deleteLodging(b.entityId);
-        else if (b.entityType === 'food') await foodLogService.deleteEntry(trip.id, b.entityId);
-        else if (b.entityType === 'journal') await journalEntryService.deleteJournalEntry(b.entityId);
-        else if (b.entityType === 'expense') await expenseService.deleteExpense(trip.id, b.entityId);
-        else if (b.entityType === 'custom') await customItemService.deleteCustomItem(b.entityId);
-      }
-      await Promise.all([
-        invalidateTripItems(queryClient, trip.id),
-        // Meals are listed per trip by invalidateTripItems; this also refreshes the all-trips food log.
-        queryClient.invalidateQueries({ queryKey: ['food-log'] }),
-      ]);
-      toast.success(`Deleted ${targets.length} item${targets.length === 1 ? '' : 's'}`);
-      setSelectedBulkKeys(new Set());
-      setSelectMode(false);
-      focusStreamHeading();
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't delete the selected items. Try again."));
-    } finally {
-      setIsBulkBusy(false);
-    }
-  };
-
   // "Show details" under the map: the Details tab on desktop; on a phone, back to the stream with the
   // item's inline details open and in view.
   const handleInspectFromMap = (block: ChronicleBlock) => {
@@ -1594,58 +1424,24 @@ export default function TripChronicleView({
     hasPins: agendaItems.some((item) => (item.point !== null || item.endPoint !== null) && item.number > 0),
   });
 
-  const renderActiveMap = (heightClass: string, slot: 'panel' | 'modal' = 'panel') => {
-    if (mapScope === 'trip') {
-      if (replayOpen && replayKeyframes.length >= 2) {
-        // The side panel and the expanded map both call this; only one player may be mounted.
-        if (slot === 'panel' && mapFullscreen) {
-          return (
-            <div className={`flex ${heightClass} items-center justify-center p-4 text-center text-sm text-slate dark:text-dusk-300`}>
-              The replay is playing in the expanded map.
-            </div>
-          );
-        }
-        if (!replayPhotosReady) {
-          return <LoadingSpinner label="Loading route replay…" className={heightClass} />;
-        }
-        return (
-          <Suspense fallback={<LoadingSpinner label="Loading route replay…" className={heightClass} />}>
-            <RouteReplayPlayer
-              keyframes={replayKeyframes}
-              autoPlay
-              heightClassName="h-full"
-              onClose={() => setReplayOpen(false)}
-            />
-          </Suspense>
-        );
-      }
-      return (
-        <Suspense fallback={<LoadingSpinner label="Loading the trip map…" className={heightClass} />}>
-          <TripMap transportations={transportation} height="100%">
-            {recordedRoute.layer}
-          </TripMap>
-        </Suspense>
-      );
-    }
-    if (mapScope === 'photos') {
-      return (
-        <Suspense fallback={<LoadingSpinner label="Loading the photo map…" className={heightClass} />}>
-          <PhotosMapView tripId={trip.id} fetchAllPhotos fill />
-        </Suspense>
-      );
-    }
-    return (
-      <DayMap
-        heightClass={heightClass}
-        items={agendaItems}
-        activeKey={selectedBlock?.key ?? null}
-        onSelect={handleSelectBlock}
-        className="h-full"
-      >
-        {recordedRoute.layer}
-      </DayMap>
-    );
-  };
+  const renderActiveMap = (heightClass: string, slot: 'panel' | 'modal' = 'panel') => (
+    <ChronicleActiveMap
+      tripId={trip.id}
+      mapScope={mapScope}
+      heightClass={heightClass}
+      slot={slot}
+      mapFullscreen={mapFullscreen}
+      replayOpen={replayOpen}
+      replayPhotosReady={replayPhotosReady}
+      replayKeyframes={replayKeyframes}
+      onCloseReplay={() => setReplayOpen(false)}
+      transportation={transportation}
+      agendaItems={agendaItems}
+      activeKey={selectedBlock?.key ?? null}
+      onSelectBlock={handleSelectBlock}
+      recordedRouteLayer={recordedRoute.layer}
+    />
+  );
 
   // The "After sunset" note for a block on the day it is filed under, with that day's weather and
   // zone. The Board's dialog can show an item from any day, so the day is passed, not assumed.
@@ -1694,204 +1490,6 @@ export default function TripChronicleView({
   // Under a row in the day stream Details sits below the stream's h2; in the whole-trip stream it sits below a day's h3.
   const renderInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline', 3);
   const renderTripInlineInspector = (block: ChronicleBlock) => renderInspector(block, 'inline', 4);
-
-  const renderContextBody = (tab: ContextTab) => {
-    if (tab === 'map') {
-      return (
-        <div className="space-y-3">
-          {/* Map scope + Route planner + Expand */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl
-              ariaLabel="Map shows"
-              size="sm"
-              value={mapScope}
-              onChange={setMapScope}
-              options={MAP_SCOPES}
-            />
-            <div className="flex items-center gap-2">
-              {mapScope === 'trip' && replayKeyframes.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => setReplayOpen((open) => !open)}
-                  aria-pressed={replayOpen}
-                  className="btn-ghost-sm"
-                  title={replayOpen ? 'Return to static map' : 'Play animated route replay'}
-                >
-                  <Icon name={replayOpen ? 'map' : 'play'} size={16} />
-                  {replayOpen ? 'Static map' : 'Replay'}
-                </button>
-              )}
-              <button type="button" onClick={() => setRoutePlannerOpen(true)} className="btn-ghost-sm">
-                <Icon name="route" size={16} />
-                Route planner
-              </button>
-              <button
-                type="button"
-                onClick={() => setMapFullscreen(true)}
-                className="btn-ghost-sm"
-                title="Expand map"
-              >
-                <Icon name="fitAll" size={16} />
-                Expand
-              </button>
-            </div>
-          </div>
-
-          <div className="h-[340px] overflow-hidden rounded-2xl border border-gray-200 dark:border-dusk-700 lg:h-[400px]">
-            {renderActiveMap('h-full')}
-          </div>
-
-          {recordedRoute.controls}
-
-          {mapScope === 'day' && selectedBlock && (
-            <div className="panel-tight flex items-center justify-between gap-2 text-sm">
-              <div className="min-w-0">
-                <div className="truncate font-display text-base font-semibold text-charcoal dark:text-white">
-                  {selectedBlock.point || selectedBlock.endPoint ? `${selectedBlock.number}. ` : ''}
-                  {selectedBlock.title}
-                </div>
-                <p className="mt-0.5 text-slate dark:text-dusk-400">
-                  {selectedBlock.point || selectedBlock.endPoint
-                    ? `Shown on the map as pin ${selectedBlock.number}.`
-                    : 'No place on the map for this item yet.'}
-                </p>
-              </div>
-              <button type="button" onClick={() => handleInspectFromMap(selectedBlock)} className="btn-link-sm shrink-0">
-                Show details
-                <Icon name="chevronRight" size={16} />
-              </button>
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    if (tab === 'inspector') {
-      return renderInspector(selectedBlock);
-    }
-
-    if (tab === 'spend') {
-      const totalSpent = budgetData?.spent ?? 0;
-      const totalBudget = budgetData?.budget ?? null;
-      const currency = displayCurrency;
-      const pct = totalBudget && totalBudget > 0 ? Math.min(100, Math.round((totalSpent / totalBudget) * 100)) : 0;
-
-      return (
-        <div className="panel space-y-3 text-sm">
-          <div className="flex items-baseline justify-between">
-            <span className="font-semibold text-slate dark:text-dusk-400">Day spend</span>
-            <span className="text-lg font-semibold tabular-nums text-charcoal dark:text-white">
-              {daySpendLabel || formatCurrency(0, currency)}
-            </span>
-          </div>
-          {totalBudget != null && (
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-slate dark:text-dusk-400">
-                <span>Trip total</span>
-                <span className="font-semibold tabular-nums text-charcoal dark:text-white">
-                  {formatCurrency(totalSpent, currency)} / {formatCurrency(totalBudget, currency)}
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Share of the trip budget spent"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={pct}
-                className="h-2 w-full overflow-hidden rounded-full bg-cream dark:bg-navy-900"
-              >
-                <div className="h-full bg-primary-600 transition-all dark:bg-gold" style={{ width: `${pct}%` }} />
-              </div>
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-dusk-700">
-            <button type="button" onClick={() => openComposer('expense')} className="btn btn-secondary btn-sm">
-              <Icon name="add" size={16} />
-              Log expense
-            </button>
-            <button type="button" onClick={() => handleChangeBrowse('budget')} className="btn-link-sm">
-              Full budget and settle-up
-              <Icon name="chevronRight" size={16} />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // Checklists tab: the first checklists and quick access
-    return (
-      <div className="space-y-3 text-sm">
-        <div className="panel space-y-2.5">
-          <div className="eyebrow text-slate dark:text-dusk-400">Trip checklists</div>
-          {checklists.length === 0 ? (
-            <p className="text-slate dark:text-dusk-400">No checklists on this trip yet.</p>
-          ) : (
-            checklists.slice(0, 2).map((cl) => (
-              <div key={cl.id} className="space-y-1.5">
-                <div className="font-semibold text-primary-700 dark:text-gold">{cl.name}</div>
-                {(cl.items ?? []).slice(0, 5).map((item) => (
-                  <label key={item.id} className="flex cursor-pointer items-center gap-2 py-0.5">
-                    <input
-                      type="checkbox"
-                      checked={item.isChecked}
-                      onChange={(e) => onToggleChecklistItem(cl.id, item.id, e.target.checked)}
-                      className="focus-ring rounded accent-primary-600 dark:accent-gold"
-                    />
-                    <span
-                      className={
-                        item.isChecked
-                          ? 'line-through text-slate dark:text-dusk-400'
-                          : 'text-charcoal dark:text-warm-gray'
-                      }
-                    >
-                      {item.name}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="panel space-y-2">
-          <div className="eyebrow text-slate dark:text-dusk-400">Quick access</div>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                { section: 'deadlines', label: 'Deadlines' },
-                { section: 'links', label: `Links (${savedLinks.length})` },
-                { section: 'companions', label: `Companions (${companions.length})` },
-                { section: 'emergency', label: 'Emergency' },
-                { section: 'local-norms', label: 'Local norms' },
-              ] as Array<{ section: EssentialsSection; label: string }>
-            ).map((link) => (
-              <button
-                key={link.section}
-                type="button"
-                onClick={() => handleChangeBrowse('essentials', link.section)}
-                className="btn-ghost-sm justify-start"
-              >
-                {link.label}
-              </button>
-            ))}
-            {QUICK_LENS_LINKS.map((link) => (
-              <button
-                key={link.lens}
-                type="button"
-                onClick={() => handleShowLens(link.lens)}
-                className="btn-ghost-sm justify-start"
-              >
-                {link.label}
-              </button>
-            ))}
-            <button type="button" onClick={() => handleChangeBrowse('photos')} className="btn-ghost-sm justify-start">
-              Photo timeline
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   const phasePanel = (
     <ChroniclePhasePanel
@@ -1964,233 +1562,105 @@ export default function TripChronicleView({
   const activeContextTab: ContextTab =
     mobileSurface === 'map' ? 'map' : !showBudget && rightTab === 'spend' ? 'map' : rightTab;
   const canJumpToToday = Boolean(todayKey && days.includes(todayKey) && todayKey !== selectedDay);
-  const bulkStickyTop = `top-[calc(7.5rem+var(--trip-floating-header-h,0px))] sm:top-[calc(8.5rem+var(--trip-floating-header-h,0px))] lg:top-[calc(5rem+var(--trip-floating-header-h,0px))]`;
+
+  const handleSelectPhoneOption = (option: PhoneOption) => {
+    if (option === 'days' || option === 'places' || option === 'photos' || option === 'budget' || option === 'essentials') {
+      if (option === activeView && (option !== 'days' || mobileSurface === 'stream')) return;
+      if (option === 'days') {
+        void guardDetailsEdits(
+          () => {
+            openView('days');
+            setMobileSurface('stream');
+          },
+          { closeInline: true, sidePanel: true }
+        );
+      } else {
+        handleChangeBrowse(option);
+      }
+      return;
+    }
+    // The phase panel and the map are surfaces of the Days view.
+    if (option === mobileSurface && isDaysView) return;
+    void guardDetailsEdits(
+      () => {
+        openView('days');
+        setMobileSurface(option);
+      },
+      { closeInline: true, sidePanel: true }
+    );
+  };
 
   return (
     <div className="space-y-4">
       {/* Phone: the page's view switch comes first, as it does on desktop */}
-      <div className="lg:hidden">
-        {/* Seven options do not fit across 375px, so this control scrolls sideways (see SegmentedControl) */}
-        <SegmentedControl
-          ariaLabel="Show on this screen"
-          size="sm"
-          fullWidth
-          scrollable
-          value={(isDaysView ? (mobileSurface === 'stream' ? 'days' : mobileSurface) : activeView) as PhoneOption}
-          onChange={(option) => {
-            if (option === 'days' || option === 'places' || option === 'photos' || option === 'budget' || option === 'essentials') {
-              if (option === activeView && (option !== 'days' || mobileSurface === 'stream')) return;
-              if (option === 'days') {
-                void guardDetailsEdits(
-                  () => {
-                    openView('days');
-                    setMobileSurface('stream');
-                  },
-                  { closeInline: true, sidePanel: true }
-                );
-              } else {
-                handleChangeBrowse(option);
-              }
-              return;
-            }
-            // The phase panel and the map are surfaces of the Days view.
-            if (option === mobileSurface && isDaysView) return;
-            void guardDetailsEdits(
-              () => {
-                openView('days');
-                setMobileSurface(option);
-              },
-              { closeInline: true, sidePanel: true }
-            );
-          }}
-          options={(
-            [
-              { value: 'days', label: 'Days' },
-              { value: 'places', label: 'Places' },
-              { value: 'photos', label: 'Photos' },
-              { value: 'budget', label: 'Budget' },
-              { value: 'essentials', label: 'Essentials' },
-              { value: 'phase', label: phaseSurfaceLabel },
-              { value: 'map', label: 'Map' },
-            ] as Array<{ value: PhoneOption; label: string }>
-          ).filter((option) => showBudget || option.value !== 'budget')}
-        />
-      </div>
+      <ChronicleMobileViewSwitch
+        isDaysView={isDaysView}
+        activeView={activeView}
+        mobileSurface={mobileSurface}
+        phaseSurfaceLabel={phaseSurfaceLabel}
+        showBudget={showBudget}
+        onSelectOption={handleSelectPhoneOption}
+      />
 
       {/* Toolbar: the page's view switch (desktop), Day / Board / Whole trip, then the phase menu and the actions. "Add to Day N" is the one solid-gold control. */}
-      <div
-        className={`panel-tight flex-wrap items-center gap-x-1.5 gap-y-2 max-sm:!p-1.5 sm:gap-x-3 lg:!mt-0 lg:flex ${
-          // On a phone only Print would be left in it, and Print is about the days.
-          isFullWidthView ? 'hidden' : 'flex'
-        }`}
-      >
-        {/* A phone has its own switch above, with the phase panel and the map in it */}
-        <div className="hidden lg:block">
-          <SegmentedControl
-            ariaLabel="Browse the trip by"
-            look="underline"
-            value={activeView}
-            onChange={(value) => handleChangeBrowse(value)}
-            options={browseOptions}
-          />
-        </div>
-        {isDaysView && (
-          <div className="hidden lg:block">
-            <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} showBoard />
-          </div>
-        )}
-        {days.length > 0 && isDaysView && (
-          <div className="lg:hidden">
-            <ChronicleViewModeToggle value={shownMode} onChange={handleChangeViewMode} />
-          </div>
-        )}
-
-        <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* The phase follows the trip's dates; this overrides it. Photos, Budget and Essentials look the same in every phase. */}
-          {!isFullWidthView && (
-            <ChroniclePhaseMenu phase={phase} defaultPhase={defaultPhase} onChange={handleChangePhase} />
-          )}
-          {isDaysView && phase === 'plan' && shownMode === 'day' && visibleBlocks.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                void guardDetailsEdits(
-                  () => {
-                    setSelectMode((v) => !v);
-                    setSelectedBulkKeys(new Set());
-                  },
-                  { closeInline: true }
-                );
-              }}
-              className={`btn-ghost-sm ${
-                selectMode
-                  ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
-                  : ''
-              }`}
-            >
-              <Icon name="checklist" size={16} />
-              <span className={selectMode ? undefined : 'max-sm:sr-only'}>{selectMode ? 'Done' : 'Select'}</span>
-            </button>
-          )}
-          {isDaysView && showHomeTimeToggle && (
-            <button
-              type="button"
-              onClick={() => setShowHomeTimePref(!showHomeTimePref)}
-              aria-pressed={showHomeTimePref}
-              title={`Also show each time on your home clock (${friendlyZoneLabel(homeTimezone)})`}
-              className={`btn-ghost-sm ${
-                showHomeTimePref
-                  ? '!border-primary-500/50 !bg-primary-50 !text-primary-700 dark:!border-gold/40 dark:!bg-gold/15 dark:!text-gold'
-                  : ''
-              }`}
-            >
-              <Icon name="timezone" size={16} />
-              {/* The label needs the room; the icon, tooltip and name are there at every width. */}
-              <span className="max-xl:sr-only">Show home time</span>
-            </button>
-          )}
-          <ChroniclePrintMenu
-            dayLabel={activeDayShortLabel}
-            onPrint={(scope, withMaps = false) => setPrintRequest({ scope, id: Date.now(), withMaps })}
-          />
-          {isDesktop && !isFullWidthView && addButton}
-        </div>
-      </div>
+      <ChronicleToolbar
+        isFullWidthView={isFullWidthView}
+        isDaysView={isDaysView}
+        isDesktop={isDesktop}
+        activeView={activeView}
+        browseOptions={browseOptions}
+        onChangeBrowse={(value) => handleChangeBrowse(value)}
+        shownMode={shownMode}
+        onChangeViewMode={handleChangeViewMode}
+        daysCount={days.length}
+        phase={phase}
+        defaultPhase={defaultPhase}
+        onChangePhase={handleChangePhase}
+        canShowSelect={isDaysView && phase === 'plan' && shownMode === 'day' && visibleBlocks.length > 0}
+        selectMode={selectMode}
+        onToggleSelectMode={() => {
+          void guardDetailsEdits(() => toggleSelectMode(), { closeInline: true });
+        }}
+        showHomeTimeToggle={showHomeTimeToggle}
+        showHomeTimePref={showHomeTimePref}
+        onToggleHomeTime={() => setShowHomeTimePref(!showHomeTimePref)}
+        homeTimezone={homeTimezone}
+        activeDayShortLabel={activeDayShortLabel}
+        onPrint={(scope, withMaps = false) => setPrintRequest({ scope, id: Date.now(), withMaps })}
+        addButton={addButton}
+      />
 
       {/* Bulk action bar: stays in view while Select is on */}
       {selectMode && (
-        <div
-          role="region"
-          aria-label="Bulk actions"
-          className={`panel-tight sticky z-20 flex flex-wrap items-center justify-between gap-3 text-sm shadow-sm ${bulkStickyTop}`}
-        >
-          <span role="status" className="font-semibold text-charcoal dark:text-white">
-            {bulkTargets.length > 0 ? `${bulkTargets.length} selected` : 'Tick the items to move or delete.'}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {days.length > 1 && (
-              <>
-                <select
-                  aria-label="Move selected items to day"
-                  value={bulkMoveDay}
-                  onChange={(e) => setBulkMoveDay(e.target.value)}
-                  className="input w-auto py-1 text-sm"
-                >
-                  {days.map((d) => (
-                    <option key={d} value={d}>
-                      {getDayLabel(d)} · {formatDateOnly(d)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleBulkMove}
-                  disabled={isBulkBusy || bulkTargets.length === 0}
-                  className="btn btn-secondary btn-sm"
-                >
-                  Move
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={handleBulkDelete}
-              disabled={isBulkBusy || bulkTargets.length === 0}
-              className="btn-link-danger-sm"
-            >
-              <Icon name="delete" size={16} />
-              Delete
-            </button>
-          </div>
-        </div>
+        <ChronicleBulkBar
+          selectedCount={bulkTargets.length}
+          days={days}
+          bulkMoveDay={bulkMoveDay}
+          onBulkMoveDayChange={setBulkMoveDay}
+          getDayLabel={getDayLabel}
+          isBulkBusy={isBulkBusy}
+          onBulkMove={handleBulkMove}
+          onBulkDelete={handleBulkDelete}
+        />
       )}
 
       {/* Phone: the day stepper and Add stay under the app header while the day scrolls */}
-      <div
-        className={`sticky z-20 -mx-1 items-center gap-2 bg-cream/95 px-1 py-2 backdrop-blur dark:bg-navy-900/95 lg:hidden ${STICKY_TOP} ${
-          isFullWidthView ? 'hidden' : 'flex'
-        }`}
-      >
-        {days.length > 0 && isDaysView && shownMode === 'day' && (
-          <div className="panel-tight flex min-w-0 flex-1 items-center justify-between gap-1 !p-1.5">
-            <button
-              type="button"
-              disabled={activeDayIndex <= 0}
-              onClick={() => requestDay(days[Math.max(0, activeDayIndex - 1)])}
-              className="btn-ghost-sm min-w-[44px] !px-2"
-              aria-label="Previous day"
-            >
-              <Icon name="chevronLeft" size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDayPickerOpen(true)}
-              aria-haspopup="dialog"
-              className="focus-ring min-w-0 flex-1 rounded-lg px-1 text-center"
-            >
-              <div className="truncate text-sm font-semibold text-charcoal dark:text-white">
-                {tripDayCountLabel(activeDayInfo)}
-              </div>
-              <div className="truncate text-xs text-slate dark:text-dusk-400">{formatDateOnly(selectedDay)}</div>
-            </button>
-            <button
-              type="button"
-              disabled={activeDayIndex >= days.length - 1}
-              onClick={() => requestDay(days[Math.min(days.length - 1, activeDayIndex + 1)])}
-              className="btn-ghost-sm min-w-[44px] !px-2"
-              aria-label="Next day"
-            >
-              <Icon name="chevronRight" size={20} />
-            </button>
-          </div>
-        )}
-        {canJumpToToday && isDaysView && (
-          <button type="button" onClick={() => todayKey && handleJumpToDay(todayKey)} className="btn-ghost-sm shrink-0">
-            Today
-          </button>
-        )}
-        {!isDesktop && !isFullWidthView && <div className="ml-auto shrink-0">{addButton}</div>}
-      </div>
+      <ChronicleMobileDayBar
+        isFullWidthView={isFullWidthView}
+        isDaysView={isDaysView}
+        isDesktop={isDesktop}
+        shownMode={shownMode}
+        days={days}
+        activeDayIndex={activeDayIndex}
+        selectedDay={selectedDay}
+        dayCountLabel={tripDayCountLabel(activeDayInfo)}
+        canJumpToToday={canJumpToToday}
+        todayKey={todayKey}
+        onRequestDay={requestDay}
+        onOpenDayPicker={() => setDayPickerOpen(true)}
+        onJumpToToday={handleJumpToDay}
+        addButton={addButton}
+      />
 
       {/* Main 3-pane workspace */}
       <DndContext
@@ -2542,48 +2012,45 @@ export default function TripChronicleView({
 
         {/* RIGHT PANE: the side panel (desktop) and the phone's map surface */}
         {isDaysView && !isBoardView && (
-          <aside
-            aria-label={showBudget ? 'Details, map, spend and checklists' : 'Details, map and checklists'}
-            className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
-              mobileSurface === 'map' ? '' : 'hidden lg:block'
-            }`}
-          >
-            <div className="hidden lg:block">
-              <SegmentedControl
-                variant="tabs"
-                idBase="chronicle-context"
-                ariaLabel="Side panel"
-                size="sm"
-                fullWidth
-                value={activeContextTab}
-                onChange={(tab) => {
-                  if (tab === activeContextTab) return;
-                  // Leaving the Details tab unmounts the form, so unsaved edits there are asked about.
-                  void guardDetailsEdits(
-                    () => {
-                      setRightTab(tab);
-                      setMobileSurface('stream');
-                    },
-                    { sidePanel: activeContextTab === 'inspector' }
-                  );
-                }}
-                options={CONTEXT_TABS.filter((tab) => showBudget || tab.value !== 'spend')}
-              />
-            </div>
-
-            <div
-              data-chronicle-details=""
-              {...(isDesktop
-                ? {
-                    role: 'tabpanel',
-                    id: segmentedPanelId('chronicle-context', activeContextTab),
-                    'aria-labelledby': segmentedTabId('chronicle-context', activeContextTab),
-                  }
-                : {})}
-            >
-              {renderContextBody(activeContextTab)}
-            </div>
-          </aside>
+          <ChronicleContextPanel
+            isDesktop={isDesktop}
+            showBudget={showBudget}
+            mobileSurface={mobileSurface}
+            activeContextTab={activeContextTab}
+            onSelectContextTab={(tab) => {
+              if (tab === activeContextTab) return;
+              // Leaving the Details tab unmounts the form, so unsaved edits there are asked about.
+              void guardDetailsEdits(
+                () => {
+                  setRightTab(tab);
+                  setMobileSurface('stream');
+                },
+                { sidePanel: activeContextTab === 'inspector' }
+              );
+            }}
+            mapScope={mapScope}
+            onChangeMapScope={setMapScope}
+            replayOpen={replayOpen}
+            replayKeyframesCount={replayKeyframes.length}
+            onToggleReplay={() => setReplayOpen((open) => !open)}
+            onOpenRoutePlanner={() => setRoutePlannerOpen(true)}
+            onOpenMapFullscreen={() => setMapFullscreen(true)}
+            activeMap={renderActiveMap('h-full')}
+            recordedRouteControls={recordedRoute.controls}
+            selectedBlock={selectedBlock}
+            onInspectFromMap={handleInspectFromMap}
+            inspectorContent={renderInspector(selectedBlock)}
+            budgetData={budgetData}
+            displayCurrency={displayCurrency}
+            daySpendLabel={daySpendLabel}
+            onLogExpense={() => openComposer('expense')}
+            onChangeBrowse={handleChangeBrowse}
+            checklists={checklists}
+            onToggleChecklistItem={onToggleChecklistItem}
+            savedLinks={savedLinks}
+            companions={companions}
+            onShowLens={handleShowLens}
+          />
         )}
       </div>
       <DragOverlay dropAnimation={null}>
