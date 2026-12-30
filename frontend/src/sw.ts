@@ -137,6 +137,45 @@ registerRoute(
 
 // --- Runtime caching (translated 1:1 from the previous workbox.runtimeCaching) ---
 
+// Static hashed font subsets excluded from install-time precache (e.g. non-Latin
+// unicode-range subsets). Filenames are content-hashed so CacheFirst is safe.
+registerRoute(
+  ({ url, request }) =>
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/assets/') &&
+    (request.destination === 'font' || url.pathname.endsWith('.woff2')),
+  new CacheFirst({
+    cacheName: 'static-fonts',
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      new ExpirationPlugin({
+        maxEntries: 60,
+        maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year (content-hashed)
+      }),
+    ],
+  })
+);
+
+// Lazy-loaded hashed JS/CSS chunks excluded from install-time precache.
+// Workbox precacheAndRoute runs first, so this only handles non-precached chunks
+// and caches them on first visit for offline reuse.
+registerRoute(
+  ({ url }) =>
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/assets/') &&
+    /\.(js|css)$/.test(url.pathname),
+  new CacheFirst({
+    cacheName: 'lazy-assets',
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      new ExpirationPlugin({
+        maxEntries: 100,
+        maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+      }),
+    ],
+  })
+);
+
 // API responses - Network first, fallback to cache
 registerRoute(
   /^.*\/api\/(trips|locations|activities|transportation|lodging|journal|photos|albums)/,

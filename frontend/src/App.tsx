@@ -5,12 +5,8 @@ import LoadingSpinner from './components/LoadingSpinner';
 import Icon from './components/ui/Icon';
 import ProtectedRoute from './components/ProtectedRoute';
 import LegacyInboxRedirect from './components/LegacyInboxRedirect';
-import Navbar from './components/Navbar';
-import HomeTimezonePrompt from './components/HomeTimezonePrompt';
-import MobileBottomNav from './components/MobileBottomNav';
 import ScrollToTop from './components/ScrollToTop';
 import ErrorBoundary from './components/ErrorBoundary';
-import PwaStatusLayer from './components/pwa/PwaStatusLayer';
 import { debugLogger } from './utils/debugLogger';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { migrateFromLocalStorage } from './utils/authMigration';
@@ -19,6 +15,7 @@ import {
   useInitializeAuth,
   useIsAuthInitialized,
   useIsAuthenticated,
+  useUser,
 } from './store/authStore';
 import {
   getQueryClient,
@@ -29,6 +26,10 @@ import {
 } from './lib/queryClientSetup';
 
 // Lazy-loaded authenticated global chrome (kept out of the entry chunk for public/login routes)
+const Navbar = lazyWithRetry('Navbar', () => import('./components/Navbar'));
+const MobileBottomNav = lazyWithRetry('MobileBottomNav', () => import('./components/MobileBottomNav'));
+const HomeTimezonePrompt = lazyWithRetry('HomeTimezonePrompt', () => import('./components/HomeTimezonePrompt'));
+const PwaStatusLayer = lazyWithRetry('PwaStatusLayer', () => import('./components/pwa/PwaStatusLayer'));
 const PdfImportWatcher = lazyWithRetry('PdfImportWatcher', () => import('./components/PdfImportWatcher'));
 const AddAnythingSheet = lazyWithRetry('AddAnythingSheet', () => import('./components/AddAnythingSheet'));
 const GlobalDropTarget = lazyWithRetry('GlobalDropTarget', () => import('./components/GlobalDropTarget'));
@@ -187,6 +188,7 @@ function App() {
   const initializeAuth = useInitializeAuth();
   const isInitialized = useIsAuthInitialized();
   const isAuthenticated = useIsAuthenticated();
+  const user = useUser();
   // Toasts sit below the 64px top bar on phones so they never cover its controls.
   const [isPhone, setIsPhone] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
@@ -313,8 +315,16 @@ function App() {
           <a href="#main-content" className="skip-link">
             Skip to main content
           </a>
-          <Navbar />
-          <HomeTimezonePrompt />
+          {isAuthenticated && (
+            <ChromeBoundary name="Navbar">
+              <Navbar />
+            </ChromeBoundary>
+          )}
+          {isAuthenticated && user && !user.timezone && (
+            <ChromeBoundary name="HomeTimezonePrompt">
+              <HomeTimezonePrompt />
+            </ChromeBoundary>
+          )}
           {/* Bottom padding clears MobileBottomNav, which is h-16 plus a 2px top
               border plus its own safe-area-inset-bottom. A flat pb-16 was 2px
               short on every phone and ~36px short on one with a home indicator,
@@ -582,14 +592,18 @@ function App() {
             </Routes>
             </Suspense>
           </main>
-          <MobileBottomNav />
+          {isAuthenticated && (
+            <ChromeBoundary name="MobileBottomNav">
+              <MobileBottomNav />
+            </ChromeBoundary>
+          )}
           {/* Global offline banner + the only route to sync-conflict
               resolution. Signed-in only: both read the current user's
               offline queue. */}
           {isAuthenticated && (
-            <ErrorBoundary>
+            <ChromeBoundary name="PwaStatusLayer">
               <PwaStatusLayer />
-            </ErrorBoundary>
+            </ChromeBoundary>
           )}
         </ErrorBoundary>
       </BrowserRouter>

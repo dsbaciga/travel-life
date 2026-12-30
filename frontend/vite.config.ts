@@ -15,6 +15,7 @@ const packageJson = JSON.parse(
 // be imported by the app: a chunk for an unused one is built, preloaded and precached empty.
 const VENDOR_CHUNKS: Record<string, string[]> = {
   'vendor-react': ['react', 'react-dom', 'scheduler', 'react-router'],
+  'vendor-core': ['axios', 'zustand', 'idb', 'react-hot-toast'],
   'vendor-leaflet': [
     'leaflet',
     'react-leaflet',
@@ -167,6 +168,22 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Keep install-time precache lean: rarely used non-Latin font subsets
+        // (loaded lazily via unicode-range) and large lazy-only chunks are cached
+        // on first visit by the runtime CacheFirst routes in src/sw.ts instead.
+        globIgnores: [
+          '**/assets/*vietnamese*.woff2',
+          '**/assets/*greek*.woff2',
+          '**/assets/*cyrillic*.woff2',
+          '**/assets/emoji-picker-react*.js',
+          '**/assets/vendor-leaflet*.js',
+          '**/assets/vendor-markdown*.js',
+          '**/assets/vendor-dnd*.js',
+          '**/assets/countryFacts*.js',
+          '**/assets/BulkImportModal*.js',
+          '**/assets/ImmichBrowser*.js',
+          '**/assets/MobilePairingSettings*.js',
+        ],
       },
       devOptions: {
         enabled: false, // Disable in development to avoid confusion
