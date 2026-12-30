@@ -150,4 +150,10 @@ describe('parseRentalCost', () => {
   it.each(['free', '-5', '- $5', '1e3', '999999999', '1.245', '12,34,56'])('RENT-006: refuses %p', (raw) => {
     expect(() => parseRentalCost(raw, 'USD')).toThrow('Enter the cost as a number');
   });
+
+  it('RENT-006: refuses a very long text at once', () => {
+    const started = performance.now();
+    expect(() => parseRentalCost(`1-${' '.repeat(200_000)}x`, 'USD')).toThrow('Enter the cost as a number');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });

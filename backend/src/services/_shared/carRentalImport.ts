@@ -91,13 +91,17 @@ function currencyIn(value: string): string {
   return code ?? CURRENCY_SYMBOLS.find(([symbol]) => value.includes(symbol))?.[1] ?? '';
 }
 
+/** Longer than any cost; the text comes from a document or a request, so matching it is bounded. */
+const MAX_COST_TEXT = 100;
+
 /**
  * The one amount in a text: "245.10", "245,10", "1.245,10", "$1,245.10", "245.10 total". Null when
  * there is none, more than one, a negative one, or one that reads two ways ("1.245").
  */
 function amountIn(value: string): number | null {
+  if (value.length > MAX_COST_TEXT) return null;
   const numbers = value.match(/\d(?:[.,]?\d|[' \u00a0](?=\d{3}(?!\d))\d)*/g) ?? [];
-  if (numbers.length !== 1 || /[-\u2212]\s*[^\d\s]?\s*\d/.test(value)) return null;
+  if (numbers.length !== 1 || /[-\u2212]\s*(?:[^\d\s]\s*)?\d/.test(value)) return null;
   const digits = numbers[0].replace(/[' \u00a0]/g, '');
 
   // The last separator is the decimal point when one or two digits follow it.
