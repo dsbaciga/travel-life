@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import googleAuthService from '../services/googleAuth.service';
 import googleDriveService from '../services/googleDrive.service';
@@ -7,9 +13,11 @@ import type { RestoreOptions } from '../types/backup';
 import type {
   GoogleDriveBackup,
   GoogleDriveBackupFrequency,
+  GoogleDriveBackupPage,
   GoogleDriveSettings,
 } from '../types/googleDrive';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import { formatBytes } from '../lib/tileUtils';
 import { useGoogleAuthCallback } from '../hooks/useGoogleAuthCallback';
 import { useSubmitLock } from '../hooks/useSubmitLock';
@@ -67,12 +75,10 @@ const safeLink = (url: string | null | undefined) => (url && url.startsWith('htt
 const LINK_CLASSES = 'focus-ring font-semibold text-primary-700 underline dark:text-gold';
 
 export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPanelProps) {
+  const queryClient = useQueryClient();
   const resolveTz = useTimezoneResolver();
   const { feedback, dismiss } = useGoogleAuthCallback('backup');
   const { isSubmitting: isWorking, run } = useSubmitLock();
-  const [settings, setSettings] = useState<GoogleDriveSettings | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<ScheduleForm | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
   // Set once the page is about to go away (Google sign-in, or the reload after a restore).
@@ -82,13 +88,76 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
     importPhotos: true,
   });
 
-  const [backups, setBackups] = useState<GoogleDriveBackup[]>([]);
-  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
-  const [listState, setListState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [loadingMore, setLoadingMore] = useState(false);
+  const {
+    data: settings = null,
+    isLoading,
+    error: settingsError,
+    refetch: refetchSettings,
+  } = useQuery<GoogleDriveSettings>({
+    queryKey: queryKeys.settings.googleDrive(),
+    queryFn: () => googleDriveService.getSettings(),
+  });
+
+  const loadError = settingsError
+    ? getApiErrorMessage(settingsError, "Couldn't load your Google Drive settings.")
+    : null;
+
+  useEffect(() => {
+    if (settings) {
+      // Keep schedule edits that are not saved yet when this is only a refresh.
+      setForm((current) => current ?? formFromSettings(settings));
+    }
+  }, [settings]);
 
   const busy = isWorking || leaving !== null;
   const connected = settings?.connected ?? false;
+
+  const backupsQuery = useInfiniteQuery<
+    GoogleDriveBackupPage,
+    Error,
+    InfiniteData<GoogleDriveBackupPage>,
+    ReturnType<typeof queryKeys.settings.googleDriveBackups>,
+    string | undefined
+  >({
+    queryKey: queryKeys.settings.googleDriveBackups(),
+    queryFn: ({ pageParam }) =>
+      pageParam ? googleDriveService.listBackups(pageParam) : googleDriveService.listBackups(),
+    initialPageParam: undefined,
+    getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
+    enabled: connected,
+  });
+
+  useEffect(() => {
+    if (backupsQuery.isError) {
+      // Google access may have run out: the settings then say to reconnect.
+      void refetchSettings();
+    }
+  }, [backupsQuery.isError, refetchSettings]);
+
+  const backups = useMemo(() => {
+    const seen = new Set<string>();
+    const list: GoogleDriveBackup[] = [];
+    for (const page of backupsQuery.data?.pages ?? []) {
+      for (const item of page.backups) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          list.push(item);
+        }
+      }
+    }
+    return list;
+  }, [backupsQuery.data]);
+
+  const nextPageToken = backupsQuery.hasNextPage ? 'more' : null;
+  const loadingMore = backupsQuery.isFetchingNextPage;
+  const { refetch: refetchBackups } = backupsQuery;
+  const listState: 'idle' | 'loading' | 'ready' | 'error' = !connected
+    ? 'idle'
+    : backupsQuery.isLoading
+      ? 'loading'
+      : backupsQuery.isError && !backupsQuery.data
+        ? 'error'
+        : 'ready';
 
   const formatTime = useCallback(
     (iso: string, format: 'medium' | 'long' = 'long') =>
@@ -96,57 +165,14 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
     [resolveTz]
   );
 
-  const loadSettings = useCallback(async () => {
-    try {
-      const data = await googleDriveService.getSettings();
-      setSettings(data);
-      // Keep schedule edits that are not saved yet when this is only a refresh.
-      setForm((current) => current ?? formFromSettings(data));
-      setLoadError(null);
-      return data;
-    } catch (error) {
-      console.error('Failed to load Google Drive settings:', error);
-      setLoadError(getApiErrorMessage(error, "Couldn't load your Google Drive settings."));
-      return null;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const loadBackups = useCallback(async () => {
-    setListState('loading');
-    try {
-      const page = await googleDriveService.listBackups();
-      setBackups(page.backups);
-      setNextPageToken(page.nextPageToken);
-      setListState('ready');
-    } catch (error) {
-      console.error('Failed to list Google Drive backups:', error);
-      setListState('error');
-      // Google access may have run out: the settings then say to reconnect.
-      void loadSettings();
-    }
-  }, [loadSettings]);
-
-  useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
-
-  useEffect(() => {
-    if (connected) void loadBackups();
-  }, [connected, loadBackups]);
+  const loadSettings = useCallback(() => refetchSettings(), [refetchSettings]);
+  const loadBackups = useCallback(() => refetchBackups(), [refetchBackups]);
 
   const handleShowMore = async () => {
-    if (!nextPageToken) return;
-    setLoadingMore(true);
-    try {
-      const page = await googleDriveService.listBackups(nextPageToken);
-      setBackups((prev) => [...prev, ...page.backups.filter((b) => !prev.some((p) => p.id === b.id))]);
-      setNextPageToken(page.nextPageToken);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Couldn't load more backups. Try again."));
-    } finally {
-      setLoadingMore(false);
+    if (!backupsQuery.hasNextPage) return;
+    const result = await backupsQuery.fetchNextPage();
+    if (result.isError) {
+      toast.error(getApiErrorMessage(result.error, "Couldn't load more backups. Try again."));
     }
   };
 
@@ -181,7 +207,7 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
           dayOfWeek: form.dayOfWeek,
           retentionCount: form.retentionCount,
         });
-        setSettings(updated);
+        queryClient.setQueryData(queryKeys.settings.googleDrive(), updated);
         setForm(formFromSettings(updated));
         toast.success('Backup schedule saved');
       } catch (error) {
@@ -251,7 +277,19 @@ export default function GoogleDriveBackupPanel({ confirm }: GoogleDriveBackupPan
       setActivity({ kind: 'delete', id: backup.id });
       try {
         await googleDriveService.deleteBackup(backup.id);
-        setBackups((prev) => prev.filter((b) => b.id !== backup.id));
+        queryClient.setQueryData<InfiniteData<GoogleDriveBackupPage>>(
+          queryKeys.settings.googleDriveBackups(),
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              pages: prev.pages.map((page) => ({
+                ...page,
+                backups: page.backups.filter((b) => b.id !== backup.id),
+              })),
+            };
+          }
+        );
         toast.success('Backup moved to Google Drive Trash');
       } catch (error) {
         toast.error(getApiErrorMessage(error, "Couldn't move that backup to the Trash. Try again."));

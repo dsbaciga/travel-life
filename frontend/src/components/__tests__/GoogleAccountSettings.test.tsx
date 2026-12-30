@@ -12,6 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { GoogleAuthSettings } from '../../types/googleAuth';
 
 const h = vi.hoisted(() => ({
@@ -43,13 +44,19 @@ const connectedBoth = base({
 function Search() {
   return <div data-testid="search">{useLocation().search}</div>;
 }
-const renderAt = (url = '/settings?tab=integrations') =>
-  render(
-    <MemoryRouter initialEntries={[url]}>
-      <GoogleAccountSettings />
-      <Search />
-    </MemoryRouter>
+const renderAt = (url = '/settings?tab=integrations') => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[url]}>
+        <GoogleAccountSettings />
+        <Search />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+};
 
 beforeEach(() => {
   vi.clearAllMocks();

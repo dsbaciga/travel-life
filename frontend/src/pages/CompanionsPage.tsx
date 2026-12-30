@@ -51,7 +51,7 @@ export default function CompanionsPage() {
   const queryClient = useQueryClient();
   // Shared-travel dossiers count trips and places, so any companion change makes them stale.
   const invalidateDossiers = () =>
-    queryClient.invalidateQueries({ queryKey: ["companion-dossier"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.companions.dossierAll });
   const invalidateCompanions = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.companions.all });
 

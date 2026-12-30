@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { getApiErrorMessage } from "../lib/errors";
+import { queryKeys } from "../lib/queryKeys";
 import { safeHref } from "../utils/safeUrl";
 import savedLinkService from "../services/savedLink.service";
 import tripService from "../services/trip.service";
@@ -49,7 +50,7 @@ export default function SavedLinksInboxPage() {
   const openAddAnything = useAddAnythingStore((state) => state.open);
 
   const { data: links, isLoading } = useQuery({
-    queryKey: ["savedLinks", "inbox"],
+    queryKey: queryKeys.savedLinks.inbox(),
     queryFn: () => savedLinkService.getSavedLinks("none"),
     // Nothing pushes to the client: emailed links land whenever the backend's
     // IMAP poll runs, and previews are scraped in the background after a save.
@@ -66,14 +67,14 @@ export default function SavedLinksInboxPage() {
 
   // Include archived trips: a link may well belong to a past trip.
   const { data: tripsResponse } = useQuery({
-    queryKey: ["trips", "savedLinkPicker"],
+    queryKey: queryKeys.trips.savedLinkPicker(),
     queryFn: () => tripService.getTrips({ archived: "all", limit: 200 }),
   });
   const trips = tripsResponse?.trips;
 
   const refreshData = () => {
-    queryClient.invalidateQueries({ queryKey: ["savedLinks"] });
-    queryClient.invalidateQueries({ queryKey: ["savedLinksInboxCount"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.savedLinks.all });
+    queryClient.invalidateQueries({ queryKey: queryKeys.savedLinks.inboxCount() });
   };
 
   const handleAdd = async () => {

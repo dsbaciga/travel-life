@@ -11,6 +11,7 @@ import type { TripTag } from '../types/tag';
 import { TripStatus } from '../types/trip';
 import toast from 'react-hot-toast';
 import { resolveTripCoverUrl } from '../lib/tripCover';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -139,7 +140,7 @@ export default function TripsPage() {
   };
 
   const { data: tripsData, isLoading: loading } = useQuery({
-    queryKey: ['trips', queryParams],
+    queryKey: queryKeys.trips.list(queryParams),
     queryFn: () => tripService.getTrips(queryParams),
     placeholderData: (previousData) => previousData,
   });
@@ -219,11 +220,11 @@ export default function TripsPage() {
   const deleteTripMutation = useMutation({
     mutationFn: tripService.deleteTrip,
     onMutate: async (deletedTripId: number) => {
-      await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const tripsKey = ['trips', queryParams] as const;
+      await queryClient.cancelQueries({ queryKey: queryKeys.trips.all });
+      const tripsKey = queryKeys.trips.list(queryParams);
       const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
-      queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
+      queryClient.setQueryData(tripsKey, (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
         return {
           ...oldData,
@@ -246,7 +247,7 @@ export default function TripsPage() {
       });
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trips'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
     },
   });
 
@@ -256,11 +257,11 @@ export default function TripsPage() {
       return tripService.updateTrip(tripId, { status });
     },
     onMutate: async ({ tripId, status }) => {
-      await queryClient.cancelQueries({ queryKey: ['trips'] });
-      const tripsKey = ['trips', queryParams] as const;
+      await queryClient.cancelQueries({ queryKey: queryKeys.trips.all });
+      const tripsKey = queryKeys.trips.list(queryParams);
       const previousTripsData = queryClient.getQueryData<TripListResponse>(tripsKey);
 
-      queryClient.setQueryData(['trips', queryParams], (oldData: TripListResponse | undefined) => {
+      queryClient.setQueryData(tripsKey, (oldData: TripListResponse | undefined) => {
         if (!oldData) return oldData;
         return {
           ...oldData,
@@ -282,9 +283,9 @@ export default function TripsPage() {
       toast.success('Trip status updated.');
     },
     onSettled: (_data, _error, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['trips'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       // Also invalidate the individual trip query so TripDetailPage gets updated
-      queryClient.invalidateQueries({ queryKey: ['trip', variables.tripId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(variables.tripId) });
     },
   });
 
@@ -305,7 +306,7 @@ export default function TripsPage() {
       toast.success(archived ? 'Trip archived.' : 'Trip unarchived.');
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trips'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
     },
   });
 

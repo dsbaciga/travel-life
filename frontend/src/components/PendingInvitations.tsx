@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import collaborationService from '../services/collaboration.service';
 import type { TripInvitation, PermissionLevel } from '../types/collaboration';
 import { getFullAssetUrl } from '../lib/config';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router';
 import Icon from './ui/Icon';
@@ -19,32 +21,24 @@ interface PendingInvitationsProps {
 }
 
 export default function PendingInvitations({ onUpdate }: PendingInvitationsProps) {
-  const [invitations, setInvitations] = useState<TripInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [processingId, setProcessingId] = useState<number | null>(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    loadInvitations();
-  }, []);
-
-  const loadInvitations = async () => {
-    try {
-      const data = await collaborationService.getMyInvitations();
-      setInvitations(data);
-    } catch (err) {
-      console.error('Failed to load invitations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: invitations = [], isLoading: loading } = useQuery<TripInvitation[]>({
+    queryKey: queryKeys.invitations.mine(),
+    queryFn: () => collaborationService.getMyInvitations(),
+  });
 
   const handleAccept = async (invitation: TripInvitation) => {
     setProcessingId(invitation.id);
     try {
       const collaborator = await collaborationService.acceptInvitation(invitation.id);
       toast.success(`You're now a collaborator on "${invitation.trip.title}"`);
-      setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
+      queryClient.setQueryData<TripInvitation[]>(queryKeys.invitations.mine(), (prev) =>
+        (prev ?? []).filter((i) => i.id !== invitation.id)
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       onUpdate?.();
       // Navigate to the trip
       navigate(`/trips/${collaborator.tripId}`);
@@ -60,7 +54,9 @@ export default function PendingInvitations({ onUpdate }: PendingInvitationsProps
     try {
       await collaborationService.declineInvitation(invitation.id);
       toast.success('Invitation declined');
-      setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
+      queryClient.setQueryData<TripInvitation[]>(queryKeys.invitations.mine(), (prev) =>
+        (prev ?? []).filter((i) => i.id !== invitation.id)
+      );
       onUpdate?.();
     } catch (err: unknown) {
       console.error('Failed to decline invitation:', err);

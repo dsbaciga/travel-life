@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import pdfImportService from '../services/pdfImport.service';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import {
   usePdfImportTrackerStore,
   type TrackedPdfImport,
@@ -24,7 +25,7 @@ export function useCancelPdfImport() {
       try {
         await pdfImportService.deletePdfImport(item.id);
         untrack(item.id);
-        queryClient.removeQueries({ queryKey: ['pdfImport', item.id] });
+        queryClient.removeQueries({ queryKey: queryKeys.pdfImport.detail(item.id) });
         toast.dismiss(`pdf-import-${item.id}`);
         toast.success(`Stopped reading ${item.name}`);
         return true;

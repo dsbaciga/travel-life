@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import photoService from "../services/photo.service";
 import tripService from "../services/trip.service";
-import { QUERY_KEY_ROOTS, queryKeys } from "../lib/queryKeys";
+import { queryKeys } from "../lib/queryKeys";
 import type { AlbumWithTrip } from "../types/photo";
 import toast from "react-hot-toast";
 import { getFullAssetUrl } from "../lib/config";
@@ -70,7 +70,7 @@ export default function GlobalAlbumsPage() {
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
 
   const { data: allTags = [] } = useQuery({
-    queryKey: [QUERY_KEY_ROOTS.tags],
+    queryKey: queryKeys.tags.all,
     queryFn: () => tagService.getAllTags(),
   });
 

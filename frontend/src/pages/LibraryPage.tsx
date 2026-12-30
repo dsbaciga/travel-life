@@ -7,6 +7,7 @@ import libraryService, { type LibrarySummary } from '../services/library.service
 import type { MemoryPhoto } from '../services/memories.service';
 import { formatDateOnly } from '../utils/timezone';
 import { buildTripItemUrl, buildTripPlaceUrl } from '../utils/tripLinks';
+import { queryKeys } from '../lib/queryKeys';
 
 interface LibraryEntry {
   path: string;
@@ -175,7 +176,7 @@ export default function LibraryPage() {
   // Only decorates the page: while it loads, or when it fails (offline, an older server), the
   // cards still work as plain links.
   const { data: summary, isLoading } = useQuery({
-    queryKey: ['library-summary'],
+    queryKey: queryKeys.library.summary(),
     queryFn: () => libraryService.getSummary(),
     staleTime: 60 * 1000,
   });

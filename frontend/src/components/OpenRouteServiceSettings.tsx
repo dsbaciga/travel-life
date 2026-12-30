@@ -1,32 +1,22 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import userService from '../services/user.service';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import SettingsPanel from './settings/SettingsPanel';
 import Notice from './ui/Notice';
 
 export default function OpenRouteServiceSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [settings, setSettings] = useState<{ openrouteserviceApiKeySet: boolean } | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const loadSettings = async () => {
-    try {
-      const data = await userService.getOpenrouteserviceSettings();
-      setSettings(data);
-      // Don't set API key from server for security
-    } catch (error) {
-      console.error('Failed to load OpenRouteService settings:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { data: settings = null, isLoading } = useQuery({
+    queryKey: queryKeys.settings.openRouteService(),
+    queryFn: () => userService.getOpenrouteserviceSettings(),
+  });
 
   const handleSave = async () => {
     if (!apiKey) {
@@ -43,7 +33,7 @@ export default function OpenRouteServiceSettings() {
       });
 
       setMessage({ type: 'success', text: result.message });
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.openRouteService() });
       setApiKey(''); // Clear the input after successful save
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
@@ -74,7 +64,7 @@ export default function OpenRouteServiceSettings() {
 
       setApiKey('');
       setMessage({ type: 'success', text: 'OpenRouteService API key removed' });
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.openRouteService() });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({ type: 'error', text: error.response?.data?.message || "Couldn't clear settings. Try again." });

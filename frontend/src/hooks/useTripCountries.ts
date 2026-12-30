@@ -7,6 +7,7 @@ import {
   type CountryFacts,
 } from '../constants/countryFacts';
 import tripService from '../services/trip.service';
+import { queryKeys } from '../lib/queryKeys';
 
 /** A country the trip visits, plus how strongly the addresses point at it. */
 export interface DetectedCountry {
@@ -123,8 +124,8 @@ export function useTripCountries(
       // Drop any local view so the freshly stored country is what shows.
       setViewCode(null);
       // Both cards read the trip, so one invalidation refreshes both.
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
-      await queryClient.invalidateQueries({ queryKey: ['emergency-card', tripId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.emergencyCard(tripId) });
     },
     [tripId, queryClient]
   );

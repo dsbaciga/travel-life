@@ -6,6 +6,7 @@ import emergencyInfoService from "../services/emergencyInfo.service";
 import companionService from "../services/companion.service";
 import tripService from "../services/trip.service";
 import { useEmergencyCard, emergencyCardQueryKey } from "../hooks/useEmergencyCard";
+import { queryKeys } from "../lib/queryKeys";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { listEmergencyNumbers, telHref } from "../utils/emergencyCountry";
 import { COUNTRY_FACTS } from "../constants/countryFacts";
@@ -140,7 +141,7 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
     // The country override lives on the trip, so the trip query has to go stale
     // too — otherwise the local-norms card keeps showing the old country until a
     // reload, which is exactly the disagreement this shared column removes.
-    queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
     onUpdate?.();
   }, [queryClient, tripId, onUpdate]);
 
@@ -218,7 +219,7 @@ export default function EmergencyCard({ tripId, onUpdate }: EmergencyCardProps) 
       });
       toast.success("Medical details saved");
       setEditingCompanionId(null);
-      queryClient.invalidateQueries({ queryKey: ["companions"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companions.all });
       invalidate();
     } catch {
       toast.error("Couldn't save medical details. Try again.");

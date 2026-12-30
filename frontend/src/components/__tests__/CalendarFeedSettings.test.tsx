@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../services/calendarFeed.service', () => {
   const mockService = {
@@ -19,6 +20,17 @@ vi.mock('../../services/calendarFeed.service', () => {
 
 import CalendarFeedSettings from '../CalendarFeedSettings';
 
+const renderSettings = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <CalendarFeedSettings />
+    </QueryClientProvider>
+  );
+};
+
 const feedUrl = async () =>
   ((await screen.findByLabelText('Your secret feed URL')) as HTMLInputElement).value;
 
@@ -29,14 +41,14 @@ describe('CalendarFeedSettings', () => {
 
   it('CAL-UI-001: keeps an absolute API URL sub-path', async () => {
     vi.stubEnv('VITE_API_URL', 'https://host.example/travel/api');
-    render(<CalendarFeedSettings />);
+    renderSettings();
 
     expect(await feedUrl()).toBe('https://host.example/travel/api/calendar/abc.ics');
   });
 
   it('CAL-UI-002: uses the page origin when the API URL is relative', async () => {
     vi.stubEnv('VITE_API_URL', '/api');
-    render(<CalendarFeedSettings />);
+    renderSettings();
 
     expect(await feedUrl()).toBe(`${window.location.origin}/api/calendar/abc.ics`);
   });

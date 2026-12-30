@@ -16,6 +16,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { GoogleDriveBackup, GoogleDriveSettings } from '../../types/googleDrive';
 
 const h = vi.hoisted(() => ({
@@ -75,12 +76,18 @@ const stats = {
 };
 
 const confirm = vi.fn();
-const renderPanel = () =>
-  render(
-    <MemoryRouter initialEntries={['/settings?tab=backup']}>
-      <GoogleDriveBackupPanel confirm={confirm} />
-    </MemoryRouter>
+const renderPanel = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/settings?tab=backup']}>
+        <GoogleDriveBackupPanel confirm={confirm} />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+};
 
 beforeEach(() => {
   vi.resetAllMocks();

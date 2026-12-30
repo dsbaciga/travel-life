@@ -10,6 +10,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import tripService from '../services/trip.service';
 import collaborationService from '../services/collaboration.service';
 import tripComparisonService from '../services/tripComparison.service';
+import { queryKeys } from '../lib/queryKeys';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PageHeader from '../components/PageHeader';
 import ComparisonTable from '../components/trip-comparison/ComparisonTable';
@@ -42,7 +43,7 @@ export default function TripComparisonPage() {
   const selectedIds = useMemo(() => parseIdsParam(searchParams.get('ids')), [searchParams]);
 
   const { data: pickerTrips = [], isLoading: loadingTrips } = useQuery({
-    queryKey: ['trip-comparison', 'picker'],
+    queryKey: queryKeys.tripComparison.picker(),
     queryFn: async (): Promise<PickerTrip[]> => {
       const [own, shared] = await Promise.all([
         tripService.getTrips({ limit: 1000, archived: 'all', sort: 'startDate-desc' }),
@@ -77,7 +78,7 @@ export default function TripComparisonPage() {
     isLoading: loadingComparison,
     error,
   } = useQuery({
-    queryKey: ['trip-comparison', selectedIds],
+    queryKey: queryKeys.tripComparison.selected(selectedIds),
     queryFn: () => tripComparisonService.compare(selectedIds),
     enabled: canCompare,
     retry: false,

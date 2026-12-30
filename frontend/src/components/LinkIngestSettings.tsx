@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import userService, {
   type LinkIngestSettingsResponse,
 } from "../services/user.service";
+import { queryKeys } from "../lib/queryKeys";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import SettingsPanel from "./settings/SettingsPanel";
 import Notice from "./ui/Notice";
@@ -17,40 +19,32 @@ import Notice from "./ui/Notice";
  * The mailbox itself is server-level config (IMAP_USER) and is shown read-only.
  */
 export default function LinkIngestSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
 
-  const [settings, setSettings] = useState<LinkIngestSettingsResponse | null>(
-    null
-  );
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [newSender, setNewSender] = useState("");
 
+  const {
+    data: settings = null,
+    isLoading: loading,
+    isError,
+  } = useQuery<LinkIngestSettingsResponse>({
+    queryKey: queryKeys.settings.linkIngest(),
+    queryFn: () => userService.getLinkIngestSettings(),
+  });
+
   useEffect(() => {
-    let active = true;
-
-    const load = async () => {
-      try {
-        const data = await userService.getLinkIngestSettings();
-        if (active) setSettings(data);
-      } catch {
-        if (active) toast.error("Couldn't load link ingest settings. Try again.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (isError) {
+      toast.error("Couldn't load link ingest settings. Try again.");
+    }
+  }, [isError]);
 
   const persist = async (senders: string[]) => {
     setSaving(true);
     try {
       const updated = await userService.updateLinkIngestSettings(senders);
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.settings.linkIngest(), updated);
       return true;
     } catch (err) {
       toast.error(

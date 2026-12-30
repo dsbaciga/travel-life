@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import googleAuthService from '../services/googleAuth.service';
 import type { GoogleAuthSettings, GoogleOAuthFeature } from '../types/googleAuth';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useGoogleAuthCallback } from '../hooks/useGoogleAuthCallback';
 import { useSubmitLock } from '../hooks/useSubmitLock';
@@ -31,12 +33,10 @@ function FeatureBadge({ label, tone }: { label: string; tone: 'on' | 'off' | 'wa
 }
 
 export default function GoogleAccountSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const { feedback, dismiss, cameBack } = useGoogleAuthCallback('integrations');
   const { isSubmitting, run } = useSubmitLock();
-  const [settings, setSettings] = useState<GoogleAuthSettings | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [clientId, setClientId] = useState('');
@@ -44,29 +44,24 @@ export default function GoogleAccountSettings() {
   const [showSecret, setShowSecret] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const {
+    data: settings = null,
+    isLoading,
+    isError,
+  } = useQuery<GoogleAuthSettings>({
+    queryKey: queryKeys.settings.googleAccount(),
+    queryFn: () => googleAuthService.getSettings(),
+  });
+
+  const loadError = isError
+    ? "Couldn't load your Google account settings. Reload the page to try again."
+    : null;
+
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const data = await googleAuthService.getSettings();
-        if (cancelled) return;
-        setSettings(data);
-        setClientId(data.clientId || '');
-        setLoadError(null);
-      } catch (error) {
-        console.error('Failed to load Google account settings:', error);
-        if (!cancelled) {
-          setLoadError("Couldn't load your Google account settings. Reload the page to try again.");
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (settings) {
+      setClientId(settings.clientId || '');
+    }
+  }, [settings]);
 
   const photosConnected = settings?.features.photos.connected ?? false;
   const driveConnected = settings?.features.drive.connected ?? false;
@@ -112,7 +107,8 @@ export default function GoogleAccountSettings() {
           clientId: clientId.trim(),
           ...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
         });
-        setSettings(updated);
+        queryClient.setQueryData(queryKeys.settings.googleAccount(), updated);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.settings.googleDrive() });
         setClientSecret('');
         setMessage({ type: 'success', text: 'Google credentials saved.' });
         toast.success('Google credentials saved');
@@ -151,7 +147,8 @@ export default function GoogleAccountSettings() {
       setMessage(null);
       try {
         const updated = await googleAuthService.disconnect();
-        setSettings(updated);
+        queryClient.setQueryData(queryKeys.settings.googleAccount(), updated);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.settings.googleDrive() });
         setMessage({ type: 'success', text: 'Google account disconnected.' });
         toast.success('Google account disconnected');
       } catch (err) {
@@ -177,7 +174,8 @@ export default function GoogleAccountSettings() {
           clientId: null,
           clientSecret: null,
         });
-        setSettings(updated);
+        queryClient.setQueryData(queryKeys.settings.googleAccount(), updated);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.settings.googleDrive() });
         setClientId('');
         setClientSecret('');
         setMessage({ type: 'success', text: 'Google credentials removed.' });

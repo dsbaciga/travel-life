@@ -5,6 +5,7 @@ import bookingDeadlineService from '../services/bookingDeadline.service';
 import { DEADLINE_KIND_LABELS, type DeadlineEntityType, type DeadlineKind } from '../types/bookingDeadline';
 import { useTimezoneResolver } from './useTimezoneResolver';
 import { convertDateTimeLocalToISO, convertISOToDateTimeLocal } from '../utils/timezone';
+import { queryKeys } from '../lib/queryKeys';
 
 /** One deadline row in a booking form. It has an `id` once it exists on the server. */
 export interface DeadlineDraft {
@@ -123,7 +124,7 @@ export function useBookingDeadlineDrafts({
     let cancelled = false;
     queryClient
       .fetchQuery({
-        queryKey: ['deadlines', 'trip', tripId],
+        queryKey: queryKeys.deadlines.byTrip(tripId),
         queryFn: () => bookingDeadlineService.getDeadlinesByTrip(tripId),
         staleTime: 0,
       })
@@ -238,8 +239,8 @@ export function useBookingDeadlineDrafts({
         }
       }
 
-      queryClient.invalidateQueries({ queryKey: ['deadlines'] });
-      queryClient.invalidateQueries({ queryKey: ['tripValidation', tripId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.deadlines.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tripItems.validation(tripId) });
       onUpdateRef.current?.();
       if (failed.length > 0) {
         toast.error(

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import tripSeriesService from '../services/tripSeries.service';
 import type { TripSeries } from '../types/tripSeries';
+import { queryKeys } from '../lib/queryKeys';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
@@ -46,7 +47,7 @@ export default function TripSeriesListPage() {
   const { run } = useSubmitLock();
 
   const { data: seriesList = [], isLoading } = useQuery({
-    queryKey: ['tripSeries'],
+    queryKey: queryKeys.tripSeries.all,
     queryFn: () => tripSeriesService.getAll(),
   });
 
@@ -69,7 +70,7 @@ export default function TripSeriesListPage() {
           name: newName.trim(),
           description: newDescription.trim() || null,
         });
-        await queryClient.invalidateQueries({ queryKey: ['tripSeries'] });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.all });
         closeCreateModal();
         toast.success('Series created');
       } catch {
