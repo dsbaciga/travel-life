@@ -15,6 +15,58 @@ export const ENTITY_FIELDS: Record<PendingEntityType, string[]> = {
   LOCATION: ['name', 'address'],
 };
 
+/** Half of a car rental: the import makes one activity for the pick-up and one for the drop-off. */
+export const isRental = (data: Record<string, unknown>) => data.rental === 'pickup' || data.rental === 'dropoff';
+
+const RENTAL_FIELDS = ['name', 'locationName', 'address', 'startTime', 'timezone', 'bookingReference', 'cost', 'currency', 'notes'];
+const RENTAL_COST_FIELDS = ['cost', 'currency'];
+
+const RENTAL_LABELS: Record<string, string> = {
+  name: 'Name',
+  locationName: 'Place',
+  address: 'Address',
+  cost: 'Cost',
+  currency: 'Currency',
+  notes: 'Notes',
+  timezone: 'Time zone',
+  bookingReference: 'Confirmation number',
+};
+
+/**
+ * The fields to show for a booking: those the import has a value for. A rental also carries its
+ * missing details as empty text, so they show as empty fields to fill in. `showCosts` is the
+ * user's "Show costs and budget" setting.
+ */
+export function reviewFields(entityType: PendingEntityType, data: Record<string, unknown>, showCosts: boolean): string[] {
+  const fields = entityType === 'ACTIVITY' && isRental(data) ? RENTAL_FIELDS : ENTITY_FIELDS[entityType];
+  return fields.filter(
+    (field) => data[field] !== undefined && data[field] !== null && (showCosts || !RENTAL_COST_FIELDS.includes(field))
+  );
+}
+
+/** Whether a field gets date and time pickers: a rental's time, which is often left to fill in. */
+export function hasDateTimePicker(field: string, data: Record<string, unknown>): boolean {
+  return field === 'startTime' && isRental(data);
+}
+
+/** `2027-05-18T10:00:00` as the values of a date and a time input; empty when missing or unreadable. */
+export function splitDateTime(value: unknown): { date: string; time: string } {
+  const match = typeof value === 'string' ? value.trim().match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/) : null;
+  return { date: match?.[1] ?? '', time: match?.[2] ?? '' };
+}
+
+/** The reverse of `splitDateTime`. A time needs a date; a date alone is an all-day item. */
+export function joinDateTime(date: string, time: string): string {
+  if (!date) return '';
+  return time ? `${date}T${time}` : date;
+}
+
+/** The label of a field in the review: sentence case for a rental, else its name in words. */
+export function reviewFieldLabel(field: string, data: Record<string, unknown>): string {
+  if (isRental(data) && RENTAL_LABELS[field]) return RENTAL_LABELS[field];
+  return field.replace(/([A-Z])/g, ' $1').trim();
+}
+
 /** A short name for a booking, e.g. the hotel, or the carrier and route. */
 export function describeEntity(data: Record<string, unknown>): string | null {
   const text = (key: string) => (typeof data[key] === 'string' && data[key] ? (data[key] as string) : null);

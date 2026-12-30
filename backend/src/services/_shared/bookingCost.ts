@@ -418,7 +418,8 @@ async function syncBookingCostRow(
 
 /**
  * Inserts the cost row of a booking that already exists (trip duplication, restore of an older
- * backup). `fx` copies a frozen snapshot verbatim.
+ * backup). `fx` copies a frozen snapshot verbatim. Pass `category` to keep the one the source cost
+ * had, which need not be the booking kind's own (a rental car's activity is a transportation cost).
  */
 export async function insertBookingCost(
   db: Pick<Db, 'tripExpense' | 'trip'>,
@@ -428,6 +429,7 @@ export async function insertBookingCost(
   fields: BookingFields,
   cost: {
     amount: Prisma.Decimal | number | string;
+    category?: string;
     currency?: string | null;
     exchangeRate?: Prisma.Decimal | null;
     baseAmount?: Prisma.Decimal | null;
@@ -440,7 +442,7 @@ export async function insertBookingCost(
     data: {
       tripId,
       description,
-      category: BOOKING_EXPENSE_CATEGORY[kind],
+      category: cost.category ?? BOOKING_EXPENSE_CATEGORY[kind],
       amount: cost.amount,
       currency: normaliseCurrency(cost.currency),
       exchangeRate: cost.exchangeRate ?? null,

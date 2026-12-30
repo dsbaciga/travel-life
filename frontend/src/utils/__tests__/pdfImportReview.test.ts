@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickDefaultTripId, summariseAccept, validateNewTrip, describeEntity, formatBookingWhen, describeBookingWhen } from '../pdfImportReview';
+import { pickDefaultTripId, summariseAccept, validateNewTrip, describeEntity, formatBookingWhen, describeBookingWhen, reviewFields, reviewFieldLabel, splitDateTime, joinDateTime } from '../pdfImportReview';
 
 describe('pickDefaultTripId', () => {
   it('returns the trip most items matched', () => {
@@ -78,5 +78,38 @@ describe('describeBookingWhen', () => {
 
   it('has no line for a place', () => {
     expect(describeBookingWhen('LOCATION', { name: 'Cafe' })).toBeNull();
+  });
+});
+
+describe('splitDateTime and joinDateTime', () => {
+  it('round-trips a time, a bare date and nothing', () => {
+    expect(splitDateTime('2027-05-18T10:00:00')).toEqual({ date: '2027-05-18', time: '10:00' });
+    expect(splitDateTime('2027-05-18')).toEqual({ date: '2027-05-18', time: '' });
+    expect(splitDateTime('soon')).toEqual({ date: '', time: '' });
+    expect(joinDateTime('2027-05-18', '10:00')).toBe('2027-05-18T10:00');
+    expect(joinDateTime('2027-05-18', '')).toBe('2027-05-18');
+    expect(joinDateTime('', '10:00')).toBe('');
+  });
+});
+
+describe('reviewFields', () => {
+  const dropoff = { rental: 'dropoff', name: 'Drop off rental car', locationName: '', startTime: '', timezone: '' };
+
+  it('shows the empty details of a rental so they can be filled in', () => {
+    expect(reviewFields('ACTIVITY', dropoff, true)).toEqual(['name', 'locationName', 'startTime', 'timezone']);
+    expect(reviewFieldLabel('locationName', dropoff)).toBe('Place');
+  });
+
+  it('shows the cost of a rental unless costs are hidden', () => {
+    const pickup = { ...dropoff, rental: 'pickup', cost: '245.10', currency: 'USD' };
+    expect(reviewFields('ACTIVITY', pickup, true)).toEqual(expect.arrayContaining(['cost', 'currency']));
+    expect(reviewFields('ACTIVITY', pickup, false)).not.toContain('cost');
+    expect(reviewFields('ACTIVITY', pickup, false)).not.toContain('currency');
+  });
+
+  it('leaves an ordinary activity as it was', () => {
+    const tour = { name: 'Tour', startTime: '2027-04-12', timezone: 'Europe/Lisbon', cost: 5 };
+    expect(reviewFields('ACTIVITY', tour, true)).toEqual(['name', 'startTime']);
+    expect(reviewFieldLabel('startTime', tour)).toBe('start Time');
   });
 });

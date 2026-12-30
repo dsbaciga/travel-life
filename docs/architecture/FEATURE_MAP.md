@@ -92,7 +92,7 @@ For layering rules see [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) and
 | Feature | Backend | Frontend |
 | ------- | ------- | -------- |
 | LLM client + prompt safety | `llm`, `security/promptSafety` | `LlmSettings` |
-| Booking import (PDFs, JPEG/PNG/WebP/HEIC screenshots, pasted text; review all at once, accept all, create a trip from an import) | `pdfImport`, `pdfParser`, `pdfImportReview` (suggest a trip, accept all), `services/_shared/importSource` | `AddAnythingSheet` (opened from the trip page with `open({ tripId })`), `PdfReviewModal`, `PendingImportsPanel`, `ImportsInProgressPanel` (Inbox list of imports being read), `PdfImportWatcher`, `useCancelPdfImport`, `usePdfImportPolling`, `utils/pdfImportReview` |
+| Booking import (PDFs, JPEG/PNG/WebP/HEIC screenshots, pasted text; review all at once, accept all, create a trip from an import) | `pdfImport`, `pdfParser`, `pdfImportReview` (suggest a trip, accept all), `services/_shared/importSource`, `services/_shared/carRentalImport` | `AddAnythingSheet` (opened from the trip page with `open({ tripId })`), `PdfReviewModal`, `PendingImportsPanel`, `ImportsInProgressPanel` (Inbox list of imports being read), `PdfImportWatcher`, `useCancelPdfImport`, `usePdfImportPolling`, `utils/pdfImportReview` |
 | AI suggestions (links, packing, albums) | `aiSuggestion`, `packingSuggestion` | `AlbumSuggestions` |
 | Push notifications | `pushNotification`, `push.routes`, `config/cron` | `PushNotificationSettings`, `push.service`, `sw.ts` |
 | On This Day / Year in Review | `memories` | `widgets/OnThisDayWidget`, `YearInReviewPage` |
@@ -163,6 +163,7 @@ Trip tint: `TripDto.coverColor` arrives with the trip list, shared trips and `mo
 | Scheduled jobs | `cron` | `config/cron.ts` |
 | Where a GPS track went (a simplified route, or the stops where it paused) | `trackRoute`, `trackVisits` | `services/_shared/trackRoute.ts`, `trackVisits.ts` |
 | What an import came from (PDF, image or pasted text) and how it is read | `importSource` | `services/_shared/importSource.ts` |
+| Split an imported car rental into a pick-up and a drop-off activity | `carRentalImport` (`splitCarRental`) | `services/_shared/carRentalImport.ts` |
 
 ### Frontend
 

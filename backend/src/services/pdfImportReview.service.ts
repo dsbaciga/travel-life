@@ -9,6 +9,7 @@ import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
 import { dayKeyInTimezone } from './_shared/dayDraft';
 import { deriveLocationCity } from './_shared/cityFromAddress';
 import { isValidTimezone } from './_shared/bulkImportRows';
+import { isRentalActivity } from './_shared/carRentalImport';
 import type { NewTripFromImportInput } from '../types/pdfImport.types';
 
 export interface TripSuggestion {
@@ -168,6 +169,7 @@ export function suggestTripFromEntities(
   };
   let location: string | undefined;
   let lodgingCity: string | undefined;
+  let rentalPlace: string | undefined;
   const legs: TransportLeg[] = [];
 
   for (const entity of entities) {
@@ -197,6 +199,10 @@ export function suggestTripFromEntities(
         const zone = zoneOf(data.timezone);
         add(localDay(data.startTime, zone, userZone, '00:00'));
         add(localDay(data.endTime, zone, userZone, '00:00'));
+        if (isRentalActivity(data)) {
+          rentalPlace ??=
+            deriveLocationCity(null, str(data.address)) ?? (cleanPlaceName(str(data.locationName) ?? '') || undefined);
+        }
         break;
       }
       case PendingEntityType.LOCATION:
@@ -209,7 +215,7 @@ export function suggestTripFromEntities(
 
   days.sort();
   return {
-    title: lodgingCity ?? location ?? pickDestination(legs) ?? 'New trip',
+    title: lodgingCity ?? location ?? pickDestination(legs) ?? rentalPlace ?? 'New trip',
     startDate: days[0] ?? null,
     endDate: days[days.length - 1] ?? null,
   };
@@ -227,7 +233,7 @@ class PdfImportReviewService {
     const entities = await prisma.pendingEntity.findMany({
       where: { pdfImportId: importId, userId, status: PendingEntityStatus.PENDING },
       select: { entityType: true, parsedData: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return suggestTripFromEntities(entities, await getUserTimezone(userId));
   }
@@ -273,7 +279,7 @@ class PdfImportReviewService {
         userId,
         ...(items ? { id: { in: items.map((item) => item.id) } } : {}),
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const overridesById = new Map((items ?? []).map((item) => [item.id, item.overrides]));
 

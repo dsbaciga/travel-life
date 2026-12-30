@@ -1,6 +1,7 @@
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 
 jest.mock('@prisma/client', () => ({
+  Prisma: jest.requireActual<typeof import('@prisma/client')>('@prisma/client').Prisma,
   PendingEntityType: { TRANSPORTATION: 'TRANSPORTATION', LODGING: 'LODGING', ACTIVITY: 'ACTIVITY', LOCATION: 'LOCATION' },
   PendingEntityStatus: { PENDING: 'PENDING', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' },
   PdfImportStatus: {},
@@ -387,5 +388,24 @@ describe('suggested trip destination from transport legs', () => {
     expect(samePlace('New York (JFK)', 'Newark (EWR)')).toBe(false);
     expect(samePlace(null, 'Lisbon')).toBe(false);
     expect(placeKey('Lisbon Humberto Delgado Airport (LIS)')).toBe('lisbon humberto delgado');
+  });
+});
+
+describe('suggestTripFromEntities with a car rental', () => {
+  const half = (rental: string, startTime: string) => ({
+    entityType: 'ACTIVITY',
+    parsedData: { rental, name: 'x', locationName: 'Lisbon Airport', address: '', startTime, timezone: 'Europe/Lisbon' },
+  });
+  const rental = [half('pickup', '2027-05-15T12:30:00'), half('dropoff', '2027-05-18T10:00:00')];
+
+  it('covers pick-up to drop-off and names the trip after the pick-up place', () => {
+    expect(suggestTripFromEntities(rental, 'America/New_York')).toEqual({
+      title: 'Lisbon', startDate: '2027-05-15', endDate: '2027-05-18',
+    });
+  });
+
+  it('manages without a place or a drop-off time', () => {
+    const bare = { entityType: 'ACTIVITY', parsedData: { rental: 'dropoff', name: 'x', locationName: '', address: '', startTime: '' } };
+    expect(suggestTripFromEntities([bare], null)).toEqual({ title: 'New trip', startDate: null, endDate: null });
   });
 });

@@ -12,6 +12,7 @@ const mockPdfImportFindFirst = jest.fn();
 const mockPdfImportDelete = jest.fn();
 const mockTripFindFirst = jest.fn();
 const mockPendingFindMany = jest.fn();
+const mockPendingCreate = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 const mockWriteFileSync = jest.fn();
 const mockUnlinkSync = jest.fn();
 const mockReadFile = jest.fn<(path: string, enc?: string) => Promise<Buffer | string>>();
@@ -26,7 +27,7 @@ jest.mock('../../config/database', () => ({
       findFirst: (...a: unknown[]) => mockPdfImportFindFirst(...a),
       findMany: jest.fn(async () => []),
     },
-    pendingEntity: { deleteMany: jest.fn(async () => ({ count: 0 })), create: jest.fn(), findMany: (...a: unknown[]) => mockPendingFindMany(...a) },
+    pendingEntity: { deleteMany: jest.fn(async () => ({ count: 0 })), create: (...a: unknown[]) => mockPendingCreate(...a), findMany: (...a: unknown[]) => mockPendingFindMany(...a) },
     trip: { findFirst: (...a: unknown[]) => mockTripFindFirst(...a), findMany: jest.fn() },
     entityLink: { findMany: jest.fn(async () => []) },
     $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
@@ -267,5 +268,28 @@ describe('getPendingEntities', () => {
     const found = await pdfImportService.getPendingEntities(1, {});
     expect(found.map((e) => e.matchedTripId)).toEqual([3, null]);
     expect(mockTripFindFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('saving what was read', () => {
+  it('saves items one at a time in the order read, and carries on after one fails', async () => {
+    const saved: string[] = [];
+    let running = 0;
+    mockPendingCreate.mockImplementation(async (args) => {
+      expect(++running).toBe(1);
+      const { name } = (args as { data: { parsedData: { name: string } } }).data.parsedData;
+      if (name === 'first') await flush();
+      running--;
+      if (name === 'broken') throw new Error('db');
+      saved.push(name);
+    });
+    const entities = ['first', 'broken', 'last'].map((name) => ({ type: 'ACTIVITY', confidence: 1, data: { name } }));
+    mockParseText.mockResolvedValue({ entities } as never);
+    await pdfImportService.submitText(1, 'x', 7);
+    await settle();
+    expect(saved).toEqual(['first', 'last']);
+    expect(mockPdfImportUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'PARSED' }) })
+    );
   });
 });

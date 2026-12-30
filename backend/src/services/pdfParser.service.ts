@@ -5,6 +5,7 @@ import { AppError } from '../errors/errors';
 import logger from '../config/logger';
 import { z } from 'zod';
 import { sanitizeForPrompt } from '../security/promptSafety';
+import { rentalFromTransportation, splitCarRental } from './_shared/carRentalImport';
 
 const MAX_TEXT_CHARS = 30000;
 /** Pasted text is the whole input rather than an extract, so it gets a bigger allowance. */
@@ -17,11 +18,24 @@ const normalizedEntitySchema = z.object({
   data: z.record(z.string(), z.unknown()),
 });
 
+/** What the model may answer: the types above, plus a rental, which is never stored as such. */
+const llmEntitySchema = normalizedEntitySchema.extend({
+  type: z.enum([...normalizedEntitySchema.shape.type.options, 'CAR_RENTAL']),
+});
+
 const llmResponseSchema = z.object({
-  entities: z.array(normalizedEntitySchema),
+  entities: z.array(llmEntitySchema),
 });
 
 export type NormalizedEntity = z.infer<typeof normalizedEntitySchema>;
+
+/** Turns a car rental into its pick-up and drop-off activities; anything else passes through. */
+function normalizeEntity({ type, confidence, data }: z.infer<typeof llmEntitySchema>): NormalizedEntity[] {
+  const rental =
+    type === 'CAR_RENTAL' ? data : type === 'TRANSPORTATION' ? rentalFromTransportation(data) : null;
+  if (rental) return splitCarRental(rental).map((half) => ({ type: 'ACTIVITY', confidence, data: half }));
+  return type === 'CAR_RENTAL' ? [] : [{ type, confidence, data }];
+}
 
 class PdfParserService {
   async isConfigured(userId?: number): Promise<boolean> {
@@ -171,6 +185,25 @@ Respond ONLY with valid JSON in this exact format:
       }
     },
     {
+      "type": "CAR_RENTAL",
+      "confidence": 0.93,
+      "data": {
+        "company": "Hertz",
+        "pickupLocationName": "Hertz Los Angeles Airport",
+        "pickupAddress": "9000 Airport Blvd, Los Angeles, CA",
+        "pickupTime": "2026-05-15T12:30:00",
+        "pickupTimezone": "America/Los_Angeles",
+        "dropoffLocationName": "Hertz San Francisco Airport",
+        "dropoffAddress": "780 McDonnell Rd, San Francisco, CA",
+        "dropoffTime": "2026-05-18T10:00:00",
+        "dropoffTimezone": "America/Los_Angeles",
+        "confirmationNumber": "CAR321",
+        "cost": 245.10,
+        "currency": "USD",
+        "notes": "Compact SUV"
+      }
+    },
+    {
       "type": "LODGING",
       "confidence": 0.92,
       "data": {
@@ -209,6 +242,8 @@ Rules:
 - Only extract entities clearly present in the document
 - Use ISO 8601 date/time format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)
 - For TRANSPORTATION type field use one of: flight, train, bus, car, ferry, bicycle, walk, other
+- For a rental car use CAR_RENTAL, never TRANSPORTATION: one entity per rental, covering both pick-up and drop-off. If the car goes back to the same place, repeat the pick-up place for the drop-off. Leave out any detail the document does not give
+- For CAR_RENTAL, cost is the total price as a plain number, currency is its three-letter code, and the time zones are the IANA names for the pick-up and drop-off places
 - For LODGING type field use one of: hotel, hostel, airbnb, vacation_rental, camping, resort, motel, bed_and_breakfast, apartment, friends_family, other
 - If no entities found, return {"entities": []}
 - Do not invent data not present in the document`;
@@ -223,7 +258,7 @@ Rules:
         logger.warn('PDF parser LLM response failed schema validation', parsed.error);
         return { entities: [] };
       }
-      return { entities: parsed.data.entities };
+      return { entities: parsed.data.entities.flatMap(normalizeEntity) };
     } catch (err) {
       logger.warn('PDF parser failed to parse LLM response', err);
       return { entities: [] };

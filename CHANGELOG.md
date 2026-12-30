@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A car rental you import is now a pick-up and a drop-off.** Each is its own activity with its own place, time and time zone, so the rental no longer shows as a drive between the two. Check and edit both before you add them; details the booking leaves out show as empty fields. The rental company and confirmation number are on both, and the cost is on the pick-up, so your budget counts it once, under transportation. A cost or time we can't read goes in the notes, so you can still add the booking. Rentals you already imported stay as they are.
+- **A copied trip keeps the budget category of each booking's cost.** Costs you had moved to another category used to go back to the default in the copy.
+
 ### Fixed
 
 - **Imported bookings show up for review in the phone app again.** The review list on the trip screen was always empty. It now lists each booking by name, accepting one adds it to the trip you are looking at, and if that doesn't work the app tells you why.

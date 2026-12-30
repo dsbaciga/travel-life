@@ -80,3 +80,33 @@ describe('parseImage', () => {
     await expect(pdfParserService.parseImage('QUJD', 'x')).resolves.toEqual({ entities: [] });
   });
 });
+
+describe('car rentals', () => {
+  const read = async (...entities: unknown[]) => {
+    mockChat.mockResolvedValue(JSON.stringify({ entities }));
+    return (await pdfParserService.parseText('booking', 'x', { userId: 1 })).entities;
+  };
+
+  it('asks for a rental as one CAR_RENTAL and returns a pick-up and a drop-off', async () => {
+    const entities = await read({
+      type: 'CAR_RENTAL',
+      confidence: 0.9,
+      data: { company: 'Hertz', pickupLocationName: 'LAX', dropoffLocationName: 'LAX', cost: 100, currency: 'USD' },
+    });
+    expect(mockChat.mock.calls[0][0]).toContain('CAR_RENTAL, never TRANSPORTATION');
+    expect(entities.map((e) => [e.type, e.confidence, e.data.rental])).toEqual([
+      ['ACTIVITY', 0.9, 'pickup'],
+      ['ACTIVITY', 0.9, 'dropoff'],
+    ]);
+    expect(entities.filter((e) => e.data.cost)).toHaveLength(1);
+  });
+
+  it('leaves flights, trains and other car transport exactly as read', async () => {
+    const legs = [
+      { type: 'TRANSPORTATION', confidence: 0.9, data: { type: 'flight', fromLocationName: 'JFK', toLocationName: 'LIS' } },
+      { type: 'TRANSPORTATION', confidence: 0.9, data: { type: 'train', fromLocationName: 'Lisbon', toLocationName: 'Porto' } },
+      { type: 'TRANSPORTATION', confidence: 0.9, data: { type: 'car', fromLocationName: 'LIS', toLocationName: 'Hotel' } },
+    ];
+    expect(await read(...legs)).toEqual(legs);
+  });
+});
