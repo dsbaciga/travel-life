@@ -161,6 +161,7 @@ const mockPrisma = {
   },
   tripExpense: {
     findMany: jest.fn(),
+    create: jest.fn(),
   },
   $transaction: jest.fn(),
 };
@@ -1463,6 +1464,28 @@ describe('Trip Service', () => {
 
       expect(result.id).toBe(999);
       expect(result.id).not.toBe(mockTripId);
+    });
+
+    it('should keep the budget category of a copied booking cost', async () => {
+      mockPrisma.trip.findFirst.mockResolvedValue({
+        ...mockTrip,
+        activities: [
+          { id: 5, tripId: mockTripId, name: 'Pick up rental car: Hertz', parentId: null, locationId: null, timezone: null },
+        ],
+      });
+      mockPrisma.trip.create.mockResolvedValue({ ...mockTrip, id: 200 });
+      mockPrisma.trip.findUnique.mockResolvedValue({ ...mockTrip, id: 200 });
+      mockPrisma.entityLink.findMany.mockResolvedValue([]);
+      mockPrisma.activity.create.mockResolvedValue({ id: 55 });
+      mockPrisma.tripExpense.findMany.mockResolvedValueOnce([
+        { activityId: 5, transportationId: null, lodgingId: null, customItemId: null, amount: 245.1, currency: 'USD', category: 'transportation' },
+      ]);
+
+      await tripService.duplicateTrip(mockUserId, mockTripId, { title: 'Copy', copyEntities: { activities: true } });
+
+      expect(mockPrisma.tripExpense.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ activityId: 55, category: 'transportation', amount: 245.1 }),
+      });
     });
 
     it('should create duplicated trip with Dream status', async () => {

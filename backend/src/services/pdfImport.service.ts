@@ -24,6 +24,8 @@ import { deriveLocationCountryCode } from './_shared/countryCodes';
 import { deriveLocationCity } from './_shared/cityFromAddress';
 import { getUserTimezone, resolveTimezone } from './_shared/timezoneResolution';
 import { isValidTimezone } from './_shared/bulkImportRows';
+import { buildBookingCostCreate } from './_shared/bookingCost';
+import { isRentalActivity, parseRentalCost } from './_shared/carRentalImport';
 import { fromZonedTime } from 'date-fns-tz';
 import type { UpdatePendingEntityInput } from '../types/pdfImport.types';
 import {
@@ -70,6 +72,16 @@ function optZone(raw: unknown): string | undefined {
   return zone && isValidTimezone(zone) ? zone : undefined;
 }
 
+/** What the user is told a date field is, when it cannot be read. */
+const DATE_FIELD_LABELS: Readonly<Record<string, string>> = {
+  departureTime: 'departure time',
+  arrivalTime: 'arrival time',
+  checkInDate: 'check-in date',
+  checkOutDate: 'check-out date',
+  startTime: 'start time',
+  endTime: 'end time',
+};
+
 const PARSED_OFFSET = /(Z|[+-]\d{2}(?::?\d{2})?)$/i;
 const PARSED_WALL_CLOCK = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$/;
 const PARSED_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -110,7 +122,10 @@ export function parseBookingDateTime(
   }
 
   if (Number.isNaN(date.getTime())) {
-    throw new AppError(`${field} "${value}" is not a valid date`, 400);
+    throw new AppError(
+      `We can't read the ${DATE_FIELD_LABELS[field] ?? 'date'} “${value}”. Use a date like 2027-03-14, or 2027-03-14 10:30 with a time.`,
+      400
+    );
   }
   return { date, dateOnly };
 }
@@ -119,6 +134,54 @@ export function parseBookingDateTime(
 const DEFAULT_CHECK_IN_TIME = '15:00';
 const DEFAULT_CHECK_OUT_TIME = '11:00';
 const START_OF_DAY = '00:00';
+
+/**
+ * The trip's place for a rental counter, so a car returned where it was picked up gives one place.
+ * Among the trip's places with this name: the one at this address, else one with no address yet
+ * (which gets this one), else a new place. Null when the booking names no place.
+ */
+async function findOrCreateRentalPlace(
+  tx: Prisma.TransactionClient,
+  tripId: number,
+  data: Record<string, unknown>
+): Promise<number | null> {
+  const address = optStr(data.address)?.trim() || null;
+  const name = optStr(data.locationName)?.trim() || address;
+  if (!name) return null;
+
+  const named = await tx.location.findMany({
+    where: { tripId, name: { equals: name, mode: 'insensitive' } },
+    orderBy: { id: 'asc' },
+    select: { id: true, address: true, countryCode: true, city: true },
+  });
+  if (!address && named.length > 0) return named[0].id;
+  const atAddress = named.find((place) => place.address?.trim().toLowerCase() === address?.toLowerCase());
+  if (atAddress) return atAddress.id;
+  const withoutAddress = named.find((place) => !place.address?.trim());
+  if (withoutAddress) {
+    await tx.location.update({
+      where: { id: withoutAddress.id },
+      data: {
+        address,
+        countryCode: withoutAddress.countryCode ?? deriveLocationCountryCode(null, address),
+        city: withoutAddress.city ?? deriveLocationCity(null, address),
+      },
+    });
+    return withoutAddress.id;
+  }
+
+  const created = await tx.location.create({
+    data: {
+      tripId,
+      name,
+      address,
+      countryCode: deriveLocationCountryCode(null, address),
+      city: deriveLocationCity(null, address),
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
 
 /**
  * Validate that storedPath does not escape the uploads directory.
@@ -339,21 +402,25 @@ class PdfImportService {
       // Match trip for each entity or use hint. Use allSettled so a single
       // DB write failure does not lose every parsed entity — partial success
       // is preferred over throwing away all of the LLM's work.
-      const results = await Promise.allSettled(
-        entities.map(async (entity) => {
-          const matchedTripId = hintTripId ?? (await this.matchTrip(userId, entity.data))?.id ?? null;
-          return prisma.pendingEntity.create({
-            data: {
-              pdfImportId,
-              userId,
-              entityType: entity.type as PendingEntityType,
-              parsedData: entity.data as Prisma.InputJsonObject,
-              confidence: entity.confidence,
-              matchedTripId: matchedTripId ?? null,
-            },
-          });
-        })
-      );
+      // One at a time, so the review lists them in this order (a rental's
+      // pick-up before its drop-off).
+      const savePending = async (entity: (typeof entities)[number]) => {
+        const matchedTripId = hintTripId ?? (await this.matchTrip(userId, entity.data))?.id ?? null;
+        return prisma.pendingEntity.create({
+          data: {
+            pdfImportId,
+            userId,
+            entityType: entity.type as PendingEntityType,
+            parsedData: entity.data as Prisma.InputJsonObject,
+            confidence: entity.confidence,
+            matchedTripId: matchedTripId ?? null,
+          },
+        });
+      };
+      const results: PromiseSettledResult<unknown>[] = [];
+      for (const entity of entities) {
+        results.push(...(await Promise.allSettled([savePending(entity)])));
+      }
 
       const succeeded = results.filter((r) => r.status === 'fulfilled').length;
       const rejected = results.filter(
@@ -495,7 +562,7 @@ class PdfImportService {
         ...(opts.entityType ? { entityType: opts.entityType as PendingEntityType } : {}),
       },
       include: { matchedTrip: { select: { id: true, title: true } } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
     // The stored match dates from when the import was read. A trip created since then may
@@ -647,6 +714,21 @@ class PdfImportService {
           const activityZone = zoneFor(activityTimezone);
           const start = parseBookingDateTime(data.startTime, activityZone, START_OF_DAY, 'startTime');
           const end = parseBookingDateTime(data.endTime, activityZone, START_OF_DAY, 'endTime');
+          const rental = isRentalActivity(data);
+          const costExpense = rental
+            ? await buildBookingCostCreate(
+                tx,
+                tripId,
+                {
+                  kind: 'activity',
+                  name: data.name,
+                  startTime: start?.date ?? null,
+                  timezone: activityTimezone ?? null,
+                },
+                parseRentalCost(data.cost, data.currency),
+                [trip.timezone, userTimezone]
+              )
+            : undefined;
           const created = await tx.activity.create({
             data: {
               tripId,
@@ -658,7 +740,12 @@ class PdfImportService {
               startTime: start?.date ?? null,
               endTime: end?.date ?? null,
               timezone: activityTimezone ?? null,
-              bookingReference: optStr(data.bookingReference) ?? null,
+              ...(rental ? { locationId: await findOrCreateRentalPlace(tx, tripId, data) } : {}),
+              // A rental is a travel cost in the budget, though the item is an activity.
+              ...(costExpense
+                ? { costExpense: { create: { ...costExpense.create, category: 'transportation' } } }
+                : {}),
+              bookingReference: optStr(data.bookingReference) || null,
               notes: optStr(data.notes) ?? null,
             },
             select: { id: true },

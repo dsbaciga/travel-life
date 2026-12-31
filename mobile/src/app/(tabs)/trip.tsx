@@ -18,6 +18,13 @@ import MapToButton from '@/components/MapToButton';
 import { SkeletonList } from '@/components/Skeleton';
 import { AppText, Banner, Button, Card, Chip, EmptyState, IconButton, PendingDot, Row, Screen } from '@/components/ui';
 import {
+  PENDING_REVIEW_REQUEST,
+  pendingForTrip,
+  pendingTitle,
+  reviewRequest,
+  type PendingEntity,
+} from '@/domain/bookingReview';
+import {
   adjustTime,
   promoteSavedLink,
   reorderActivities,
@@ -28,6 +35,7 @@ import { tripDayLabel, transportCarrierLine, transportRowTitle, UNTITLED_JOURNAL
 import { buildTripDays, unscheduledItems, type TimelineItem } from '@/domain/timeline';
 import { getDb } from '@/lib/db';
 import { successFeedback, tapFeedback, warningFeedback } from '@/lib/feedback';
+import { friendlyMessage } from '@/lib/errors';
 import { ENTITY_FORMS, type FormKind } from '@/lib/entityForms';
 import {
   useActiveTrip,
@@ -59,13 +67,6 @@ const TYPE_TABS: readonly { kind: FormKind; label: string; empty: string }[] = [
 
 /** Kinds whose rows show the place they are at. */
 const PLACE_KINDS: ReadonlySet<FormKind> = new Set(['ACTIVITY', 'LODGING', 'CUSTOM_ITEM', 'FOOD_LOG', 'JOURNAL_ENTRY']);
-
-interface PendingEntity {
-  id: number;
-  entityType: string;
-  tripId: number | null;
-  data: Record<string, unknown> | null;
-}
 
 type DayRow =
   | { type: 'header'; key: string; dayKey: string; count: number }
@@ -149,9 +150,9 @@ export default function TripScreen() {
     queryKey: ['pending-entities', trip?.id, version],
     enabled: Boolean(trip) && mode === 'review',
     queryFn: async (): Promise<PendingEntity[]> => {
-      const result = await api.request<PendingEntity[] | { entities?: PendingEntity[] }>('/pdf-imports/pending');
-      const list = Array.isArray(result) ? result : (result?.entities ?? []);
-      return list.filter((entity) => entity.tripId === null || entity.tripId === trip?.id);
+      if (!trip) return [];
+      const { path, query } = PENDING_REVIEW_REQUEST;
+      return pendingForTrip(await api.request<PendingEntity[]>(path, { query }), trip.id);
     },
   });
 
@@ -227,8 +228,20 @@ export default function TripScreen() {
 
   const reviewPending = useCallback(
     (entity: PendingEntity) => {
+      if (!trip) return;
       const decide = (verb: 'accept' | 'reject') => async () => {
-        await api.request(`/pdf-imports/pending/${entity.id}/${verb}`, { method: 'POST', body: {} });
+        const { path, options } = reviewRequest(verb, entity.id, trip.id);
+        try {
+          await api.request(path, options);
+        } catch (error) {
+          warningFeedback();
+          showToast(
+            friendlyMessage(error, verb === 'accept' ? "Couldn't add this. Try again." : "Couldn't dismiss this. Try again.")
+          );
+          // It may have been reviewed on another device: show what is really still waiting.
+          void refetchPending();
+          return;
+        }
         if (verb === 'accept') successFeedback();
         else warningFeedback();
         showToast(verb === 'accept' ? 'Added to the trip' : 'Dismissed');
@@ -236,12 +249,12 @@ export default function TripScreen() {
         // Accepting creates a real entity server-side; pull it into the mirror.
         if (verb === 'accept') void syncNow();
       };
-      showActionSheet(String(entity.data?.name ?? entity.data?.title ?? entityTypeLabel(entity.entityType)), [
+      showActionSheet(pendingTitle(entity), [
         { label: 'Accept and add to trip', onPress: decide('accept') },
         { label: 'Reject', destructive: true, onPress: decide('reject') },
       ]);
     },
-    [refetchPending]
+    [trip, refetchPending]
   );
 
   if (tripLoading) {
@@ -507,11 +520,11 @@ export default function TripScreen() {
           <Card
             key={entity.id}
             onPress={() => reviewPending(entity)}
-            accessibilityLabel={`Review ${entityTypeLabel(entity.entityType).toLowerCase()}`}>
+            accessibilityLabel={`Review ${entityTypeLabel(entity.entityType).toLowerCase()}: ${pendingTitle(entity)}`}>
             <AppText variant="label" muted>
               {entityTypeLabel(entity.entityType)}
             </AppText>
-            <AppText variant="heading">{String(entity.data?.name ?? entity.data?.title ?? 'Extracted item')}</AppText>
+            <AppText variant="heading">{pendingTitle(entity)}</AppText>
             <AppText muted>Tap to accept or reject</AppText>
           </Card>
         ))

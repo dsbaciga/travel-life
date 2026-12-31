@@ -23,6 +23,8 @@ vi.mock('../../services/trip.service', () => ({
 vi.mock('../../hooks/usePdfImportPolling', () => ({
   usePdfImportPolling: () => ({ data: { id: 9, status: 'PARSED', queuePosition: null }, timedOut: false }),
 }));
+const mockShowBudget = vi.fn(() => true);
+vi.mock('../../hooks/useShowBudget', () => ({ useShowBudget: () => mockShowBudget() }));
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
 import PdfReviewModal from '../PdfReviewModal';
@@ -69,6 +71,7 @@ async function enabledButton(name: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockShowBudget.mockReturnValue(true);
   service.getPendingEntities.mockResolvedValue([entity(1), entity(2), entity(3, { entityType: 'TRANSPORTATION', parsedData: { carrier: 'TAP', fromLocationName: 'JFK', toLocationName: 'LIS' } })]);
   service.getTripSuggestion.mockResolvedValue({ title: 'Lisbon', startDate: '2027-03-12', endDate: '2027-03-14' });
 });
@@ -269,5 +272,58 @@ describe('PdfReviewModal', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit details' })[0]);
     fireEvent.change(screen.getByLabelText('check Out Date'), { target: { value: '2027-04-16' } });
     expect(screen.getAllByTestId('review-item-when')[0]).toHaveTextContent('Apr 11 to Apr 16, 2027');
+  });
+
+  it('shows a car rental as a pick-up and a drop-off, and sends details filled in by hand', async () => {
+    const half = { locationName: 'Hertz LAX', address: '', timezone: 'America/Los_Angeles', bookingReference: 'CAR321' };
+    service.getPendingEntities.mockResolvedValue([
+      entity(1, {
+        matchedTripId: 5, entityType: 'ACTIVITY',
+        parsedData: { ...half, rental: 'pickup', name: 'Pick up rental car: Hertz', startTime: '2027-05-15T12:30:00', cost: '245.10', currency: 'USD' },
+      }),
+      entity(2, {
+        matchedTripId: 5, entityType: 'ACTIVITY',
+        parsedData: { ...half, rental: 'dropoff', name: 'Drop off rental car: Hertz', startTime: '' },
+      }),
+    ]);
+    service.acceptAll.mockResolvedValue({ tripId: 5, tripCreated: false, accepted: 2, failed: 0, results: [] });
+    renderModal();
+    await screen.findByText('Pick up rental car: Hertz');
+    expect(screen.getByText('Drop off rental car: Hertz')).toBeInTheDocument();
+    const lines = screen.getAllByTestId('review-item-when');
+    expect(lines[0]).toHaveTextContent('May 15, 2027, 12:30 PM · Confirmation CAR321');
+    expect(lines[1]).toHaveTextContent('No date found');
+
+    screen.getAllByRole('button', { name: 'Edit details' }).forEach((button) => fireEvent.click(button));
+    expect(screen.getAllByLabelText('Cost')).toHaveLength(1);
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveValue('USD');
+    expect(screen.getAllByRole('combobox', { name: 'Time zone' })).toHaveLength(2);
+    expect(screen.getAllByLabelText('Date')[0]).toHaveValue('2027-05-15');
+    expect(screen.getAllByLabelText('Time')[0]).toHaveValue('12:30');
+    expect(screen.getAllByLabelText('Time')[1]).toBeDisabled();
+    fireEvent.change(screen.getAllByLabelText('Date')[1], { target: { value: '2027-05-18' } });
+    fireEvent.change(screen.getAllByLabelText('Time')[1], { target: { value: '10:00' } });
+    fireEvent.click(await enabledButton('Add all (2)'));
+    await waitFor(() => expect(service.acceptAll).toHaveBeenCalled());
+    expect(service.acceptAll.mock.calls[0][1].items?.[1]).toEqual({
+      id: 2,
+      overrides: expect.objectContaining({ rental: 'dropoff', startTime: '2027-05-18T10:00' }),
+    });
+  });
+
+  it('shows an unreadable rental cost in the notes when the user hides costs', async () => {
+    mockShowBudget.mockReturnValue(false);
+    service.getPendingEntities.mockResolvedValue([
+      entity(1, {
+        matchedTripId: 5, entityType: 'ACTIVITY',
+        parsedData: { rental: 'pickup', name: 'Pick up rental car: Hertz', cost: '', currency: '', notes: 'Cost on the booking: 200-245' },
+      }),
+    ]);
+    renderModal();
+    // The only item, so it opens by itself.
+    await screen.findByRole('button', { name: 'Hide details' });
+    expect(screen.queryByLabelText('Cost')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Currency' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Notes')).toHaveValue('Cost on the booking: 200-245');
   });
 });

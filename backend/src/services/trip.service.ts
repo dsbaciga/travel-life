@@ -841,7 +841,7 @@ export class TripService {
             newActivity.id,
             newTrip.id,
             { kind: 'activity', name: activity.name, startTime: null, timezone: activity.timezone },
-            { amount: cost.amount, currency: cost.currency }
+            { amount: cost.amount, category: cost.category, currency: cost.currency }
           );
         }
       }
@@ -877,7 +877,7 @@ export class TripService {
             newActivity.id,
             newTrip.id,
             { kind: 'activity', name: activity.name, startTime: null, timezone: activity.timezone },
-            { amount: cost.amount, currency: cost.currency }
+            { amount: cost.amount, category: cost.category, currency: cost.currency }
           );
         }
       }
@@ -949,7 +949,7 @@ export class TripService {
               scheduledStart: null,
               startTimezone: transport.startTimezone,
             },
-            { amount: cost.amount, currency: cost.currency }
+            { amount: cost.amount, category: cost.category, currency: cost.currency }
           );
         }
       }
@@ -995,7 +995,7 @@ export class TripService {
             newId,
             newTrip.id,
             { kind: 'lodging', name: lodging.name, checkInDate: new Date(), timezone: lodging.timezone },
-            { amount: cost.amount, currency: cost.currency }
+            { amount: cost.amount, category: cost.category, currency: cost.currency }
           );
         }
       }
@@ -1243,6 +1243,7 @@ export class TripService {
           { kind: 'customItem', name: item.name, startTime: item.startTime, timezone: item.timezone },
           {
             amount: cost.amount,
+            category: cost.category,
             currency: cost.currency,
             exchangeRate: cost.exchangeRate,
             baseAmount: cost.baseAmount,

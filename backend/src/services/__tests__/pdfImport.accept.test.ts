@@ -7,6 +7,7 @@
  */
 
 jest.mock('@prisma/client', () => ({
+  Prisma: jest.requireActual<typeof import('@prisma/client')>('@prisma/client').Prisma,
   PdfImportStatus: { PENDING: 'PENDING', PROCESSING: 'PROCESSING', COMPLETED: 'COMPLETED', FAILED: 'FAILED', NO_ENTITIES: 'NO_ENTITIES' },
   PendingEntityType: { TRANSPORTATION: 'TRANSPORTATION', LODGING: 'LODGING', ACTIVITY: 'ACTIVITY', LOCATION: 'LOCATION' },
   PendingEntityStatus: { PENDING: 'PENDING', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' },
@@ -19,7 +20,7 @@ const mockTx = {
   transportation: { create: jest.fn() },
   lodging: { create: jest.fn() },
   activity: { create: jest.fn() },
-  location: { create: jest.fn() },
+  location: { create: jest.fn(), findMany: jest.fn(), update: jest.fn() },
   entityLink: { create: jest.fn() },
 };
 
@@ -194,5 +195,93 @@ describe('parseBookingDateTime', () => {
 
   it('throws AppError for garbage', () => {
     expect(() => parseBookingDateTime('soon', 'UTC', '00:00', 'x')).toThrow(AppError);
+  });
+});
+
+describe('pdfImportService.acceptPendingEntity car rentals', () => {
+  const pickup = {
+    rental: 'pickup',
+    name: 'Pick up rental car: Hertz',
+    locationName: 'Hertz LAX',
+    address: '9000 Airport Blvd, Los Angeles, CA',
+    startTime: '2027-05-15T20:30:00',
+    timezone: 'America/Los_Angeles',
+    bookingReference: 'CAR321',
+    cost: '245.10',
+    currency: 'USD',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockTx.location.findMany.mockResolvedValue([]);
+  });
+
+  const place = (id: number, address: string | null) => ({ id, address, countryCode: null, city: null });
+
+  const accept = async (parsedData: Record<string, unknown>) => {
+    setup({ entityType: 'ACTIVITY', parsedData, tripTimezone: 'America/New_York' });
+    mockTx.location.create.mockResolvedValue({ id: 42 });
+    const result = await pdfImportService.acceptPendingEntity(USER_ID, 5, TRIP_ID);
+    return { result, data: createdData(mockTx.activity) };
+  };
+
+  it('creates an activity at its place, on its own clock, with the cost under transportation', async () => {
+    const { result, data } = await accept(pickup);
+    expect(result).toEqual({ createdEntityId: 99, createdEntityType: 'ACTIVITY' });
+    expect(mockTx.transportation.create).not.toHaveBeenCalled();
+    expect(data).toMatchObject({ name: pickup.name, locationId: 42, timezone: 'America/Los_Angeles', bookingReference: 'CAR321' });
+    expect(data.startTime.toISOString()).toBe('2027-05-16T03:30:00.000Z');
+    expect(createdData(mockTx.location)).toMatchObject({ name: 'Hertz LAX', address: pickup.address });
+    // The expense falls on the local day of the pick-up, not the UTC one.
+    expect(data.costExpense.create).toMatchObject({
+      amount: 245.1, currency: 'USD', category: 'transportation', date: new Date('2027-05-15T00:00:00.000Z'),
+    });
+  });
+
+  it('reuses the place the trip already has when the car goes back to it, and adds no second cost', async () => {
+    mockTx.location.findMany.mockResolvedValue([place(6, null), place(7, pickup.address.toUpperCase())]);
+    const { data } = await accept({ ...pickup, rental: 'dropoff', cost: undefined, currency: undefined });
+    expect(mockTx.location.findMany.mock.calls[0][0].where).toEqual({
+      tripId: TRIP_ID, name: { equals: 'Hertz LAX', mode: 'insensitive' },
+    });
+    expect(data.locationId).toBe(7);
+    expect(mockTx.location.update).not.toHaveBeenCalled();
+    expect(mockTx.location.create).not.toHaveBeenCalled();
+    expect(data).not.toHaveProperty('costExpense');
+  });
+
+  it('fills in the address of a place that has none, keeping what it already knows', async () => {
+    mockTx.location.findMany.mockResolvedValue([{ ...place(6, null), city: 'LA' }]);
+    const { data } = await accept(pickup);
+    expect(data.locationId).toBe(6);
+    expect(mockTx.location.update).toHaveBeenCalledWith({
+      where: { id: 6 }, data: expect.objectContaining({ address: pickup.address, city: 'LA' }),
+    });
+  });
+
+  it('makes a new place for another branch with the same name', async () => {
+    mockTx.location.findMany.mockResolvedValue([place(6, 'Denver, CO')]);
+    const { data } = await accept(pickup);
+    expect(data.locationId).toBe(42);
+    expect(mockTx.location.update).not.toHaveBeenCalled();
+  });
+
+  it('accepts a drop-off with no place or time', async () => {
+    const { data } = await accept({
+      rental: 'dropoff', name: 'Drop off rental car', locationName: '', address: '', startTime: '', timezone: '', bookingReference: '',
+    });
+    expect(data).toMatchObject({ startTime: null, allDay: false, locationId: null, timezone: null, bookingReference: null });
+    expect(mockTx.location.create).not.toHaveBeenCalled();
+  });
+
+  it('asks for a usable cost instead of dropping it', async () => {
+    await expect(accept({ ...pickup, cost: 'free' })).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockTx.activity.create).not.toHaveBeenCalled();
+  });
+
+  it('does not add a place or a cost to an ordinary activity', async () => {
+    const { data } = await accept({ ...pickup, rental: undefined });
+    expect(data).not.toHaveProperty('locationId');
+    expect(data).not.toHaveProperty('costExpense');
   });
 });

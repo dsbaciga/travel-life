@@ -1,13 +1,61 @@
 import { useId, useState } from 'react';
 import Icon from './ui/Icon';
+import CurrencySelect from './CurrencySelect';
+import TimezoneSelect from './TimezoneSelect';
+import { useShowBudget } from '../hooks/useShowBudget';
 import type { PendingEntity } from '../types/pdfImport';
-import { ENTITY_FIELDS, ENTITY_TYPE_LABELS, describeBookingWhen, describeEntity } from '../utils/pdfImportReview';
+import {
+  ENTITY_TYPE_LABELS,
+  describeBookingWhen,
+  describeEntity,
+  hasDateTimePicker,
+  isRental,
+  joinDateTime,
+  reviewFieldLabel,
+  reviewFields,
+  splitDateTime,
+} from '../utils/pdfImportReview';
 
 export type ReviewItemState =
   | { kind: 'pending' }
   | { kind: 'accepted' }
   | { kind: 'rejected' }
   | { kind: 'failed'; message: string };
+
+const INPUT_CLASSES =
+  'w-full rounded border border-stone-300 dark:border-dusk-600 bg-white dark:bg-dusk-800 text-stone-800 dark:text-dusk-200 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500';
+
+const LABEL_CLASSES = 'block text-xs font-medium text-stone-600 dark:text-dusk-400 mb-1';
+
+/** A date and a time, side by side. Without a time the item is on that day with no set hour. */
+function DateTimeFields({ id, value, onChange }: { id: string; value: unknown; onChange: (value: string) => void }) {
+  const { date, time } = splitDateTime(value);
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <div>
+        <label htmlFor={`${id}-date`} className={LABEL_CLASSES}>Date</label>
+        <input
+          id={`${id}-date`}
+          type="date"
+          value={date}
+          onChange={(e) => onChange(joinDateTime(e.target.value, time))}
+          className={INPUT_CLASSES}
+        />
+      </div>
+      <div>
+        <label htmlFor={`${id}-time`} className={LABEL_CLASSES}>Time</label>
+        <input
+          id={`${id}-time`}
+          type="time"
+          value={time}
+          disabled={!date}
+          onChange={(e) => onChange(joinDateTime(date, e.target.value))}
+          className={`${INPUT_CLASSES} disabled:opacity-50`}
+        />
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   entity: PendingEntity;
@@ -45,7 +93,7 @@ export default function PdfReviewItem({
   const label = ENTITY_TYPE_LABELS[entity.entityType];
   const title = describeEntity(data) ?? label;
   const when = describeBookingWhen(entity.entityType, data);
-  const fields = ENTITY_FIELDS[entity.entityType].filter((f) => data[f] !== undefined && data[f] !== null);
+  const fields = reviewFields(entity.entityType, data, useShowBudget());
   const settled = state.kind === 'accepted' || state.kind === 'rejected';
 
   return (
@@ -114,21 +162,47 @@ export default function PdfReviewItem({
             {open ? 'Hide details' : 'Edit details'}
           </button>
           <div id={panelId} hidden={!open} className="mt-2 space-y-3">
-            {fields.map((field) => (
+            {fields.map((field) => field === 'timezone' ? (
+              <TimezoneSelect
+                key={field}
+                id={`${panelId}-${field}`}
+                value={String(data[field])}
+                onChange={(value) => onChange(field, value)}
+                label={reviewFieldLabel(field, data)}
+                helpText=""
+                compact
+              />
+            ) : hasDateTimePicker(field, data) ? (
+              <DateTimeFields
+                key={field}
+                id={`${panelId}-${field}`}
+                value={data[field]}
+                onChange={(value) => onChange(field, value)}
+              />
+            ) : (
               <div key={field}>
                 <label
                   htmlFor={`${panelId}-${field}`}
-                  className="block text-xs font-medium text-stone-600 dark:text-dusk-400 mb-1 capitalize"
+                  className={`${LABEL_CLASSES} ${isRental(data) ? '' : 'capitalize'}`}
                 >
-                  {field.replace(/([A-Z])/g, ' $1').trim()}
+                  {reviewFieldLabel(field, data)}
                 </label>
-                <input
-                  id={`${panelId}-${field}`}
-                  type="text"
-                  value={String(data[field])}
-                  onChange={(e) => onChange(field, e.target.value)}
-                  className="w-full rounded border border-stone-300 dark:border-dusk-600 bg-white dark:bg-dusk-800 text-stone-800 dark:text-dusk-200 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
-                />
+                {field === 'currency' ? (
+                  <CurrencySelect
+                    id={`${panelId}-${field}`}
+                    value={String(data[field])}
+                    onChange={(value) => onChange(field, value)}
+                    className={INPUT_CLASSES}
+                  />
+                ) : (
+                  <input
+                    id={`${panelId}-${field}`}
+                    type="text"
+                    value={String(data[field])}
+                    onChange={(e) => onChange(field, e.target.value)}
+                    className={INPUT_CLASSES}
+                  />
+                )}
               </div>
             ))}
           </div>
