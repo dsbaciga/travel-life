@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.3.1] - 2026-12-31
+
 ### Changed
 
 - **A car rental you import is now a pick-up and a drop-off.** Each is its own activity with its own place, time and time zone, so the rental no longer shows as a drive between the two. Check and edit both before you add them; details the booking leaves out show as empty fields. The rental company and confirmation number are on both, and the cost is on the pick-up, so your budget counts it once, under transportation. A cost or time we can't read goes in the notes, so you can still add the booking. Rentals you already imported stay as they are.
@@ -28,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Activities on the last day of a trip are no longer flagged as outside the trip dates.** The trip health check now goes by the calendar day where the activity happens, so evening activities also count toward the right day when it looks for days with nothing planned.
 - **Late check-ins no longer show a night as missing lodging.** The trip health check counts nights by the local date of the stay.
 - **A trip is no longer marked Completed during its last evening.** Trips now start and end by the date where the trip is, and statuses update every hour instead of once a day.
+
+### Upgrade notes
+
+- **Deploy both images.** The car rental import needs the new backend and the new review screen.
+- **Install the new Android APK** from this release to review imported bookings on your phone.
+- **Nothing else to do.** There are no database migrations and no new settings since v9.3.0. Coming from an older version, follow the upgrade notes for each version in between first.
 
 ## [9.3.0] - 2026-12-28
 
