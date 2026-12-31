@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import tripSeriesService from '../services/tripSeries.service';
 import tripService from '../services/trip.service';
 import type { TripSeriesTrip } from '../types/tripSeries';
+import { queryKeys } from '../lib/queryKeys';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumbs from '../components/Breadcrumbs';
@@ -29,14 +30,14 @@ export default function TripSeriesPage() {
   const [reordering, setReordering] = useState(false);
 
   const { data: series, isLoading } = useQuery({
-    queryKey: ['tripSeries', seriesId],
+    queryKey: queryKeys.tripSeries.detail(seriesId),
     queryFn: () => tripSeriesService.getById(seriesId),
     enabled: !!seriesId,
   });
 
   // Fetch all user trips to allow adding ones not in any series
   const { data: tripsData } = useQuery({
-    queryKey: ['trips', { limit: 500 }],
+    queryKey: queryKeys.trips.list({ limit: 500 }),
     queryFn: () => tripService.getTrips({ limit: 500 }),
   });
 
@@ -79,7 +80,7 @@ export default function TripSeriesPage() {
     try {
       setSaving(true);
       await tripSeriesService.update(seriesId, { name: nameValue.trim() });
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
       setEditingName(false);
       toast.success('Name updated');
     } catch {
@@ -93,7 +94,7 @@ export default function TripSeriesPage() {
     try {
       setSaving(true);
       await tripSeriesService.update(seriesId, { description: descriptionValue.trim() || null });
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
       setEditingDescription(false);
       toast.success('Description updated');
     } catch {
@@ -110,7 +111,7 @@ export default function TripSeriesPage() {
     try {
       setReordering(true);
       await tripSeriesService.reorderTrips(seriesId, newOrder.map((t) => t.id));
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
     } catch {
       toast.error("Couldn't reorder trips. Try again.");
     } finally {
@@ -125,7 +126,7 @@ export default function TripSeriesPage() {
     try {
       setReordering(true);
       await tripSeriesService.reorderTrips(seriesId, newOrder.map((t) => t.id));
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
     } catch {
       toast.error("Couldn't reorder trips. Try again.");
     } finally {
@@ -143,8 +144,8 @@ export default function TripSeriesPage() {
     if (!confirmed) return;
     try {
       await tripSeriesService.removeTrip(seriesId, trip.id);
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
-      await queryClient.invalidateQueries({ queryKey: ['trips'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       toast.success('Trip removed from series');
     } catch {
       toast.error("Couldn't remove trip. Try again.");
@@ -156,8 +157,8 @@ export default function TripSeriesPage() {
     try {
       setAddingTrip(true);
       await tripSeriesService.addTrip(seriesId, parseInt(selectedTripToAdd));
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries', seriesId] });
-      await queryClient.invalidateQueries({ queryKey: ['trips'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.detail(seriesId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       setSelectedTripToAdd('');
       toast.success('Trip added to series');
     } catch {
@@ -177,8 +178,8 @@ export default function TripSeriesPage() {
     if (!confirmed) return;
     try {
       await tripSeriesService.delete(seriesId);
-      await queryClient.invalidateQueries({ queryKey: ['tripSeries'] });
-      await queryClient.invalidateQueries({ queryKey: ['trips'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.tripSeries.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       toast.success('Series deleted');
       navigate('/trip-series');
     } catch {

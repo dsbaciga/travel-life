@@ -9,7 +9,7 @@ import type { Trip } from '../../../types/trip';
  * teal 2.49:1, emerald 2.54:1 …). Every `-700` here clears 4.5:1 against white
  * while keeping the hues just as easy to tell apart.
  */
-export const TRIP_COLORS = [
+const TRIP_COLORS = [
   '#1d4ed8', // blue
   '#047857', // emerald
   '#b45309', // amber
@@ -63,16 +63,6 @@ export function getFirstDayOfMonth(year: number, month: number): number {
 }
 
 /**
- * Format date as YYYY-MM-DD for comparison
- */
-export function formatDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/**
  * Check if a trip is active on a specific date
  */
 export function isTripActiveOnDate(trip: Trip, date: Date): boolean {
@@ -88,7 +78,7 @@ export function isTripActiveOnDate(trip: Trip, date: Date): boolean {
 /**
  * Check if a trip overlaps with a given month
  */
-export function tripOverlapsMonth(trip: Trip, year: number, month: number): boolean {
+function tripOverlapsMonth(trip: Trip, year: number, month: number): boolean {
   if (!trip.startDate || !trip.endDate) return false;
 
   const tripStart = parseDate(trip.startDate);

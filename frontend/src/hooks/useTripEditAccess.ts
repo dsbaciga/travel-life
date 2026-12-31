@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import collaborationService from "../services/collaboration.service";
+import { queryKeys } from "../lib/queryKeys";
 
 /**
  * Whether the signed-in user may edit a trip, built on the existing
@@ -21,7 +22,7 @@ export function useTripEditAccess(tripId: number | undefined): {
 } {
   const enabled = typeof tripId === "number" && tripId > 0;
   const { data, isLoading } = useQuery({
-    queryKey: ["trip-permission", tripId],
+    queryKey: queryKeys.trips.permission(tripId),
     queryFn: () => collaborationService.getPermissionLevel(tripId as number),
     enabled,
     staleTime: 5 * 60 * 1000,

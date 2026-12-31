@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const h = vi.hoisted(() => ({ getSettings: vi.fn() }));
 
@@ -12,6 +13,17 @@ vi.mock('../../hooks/useConfirmDialog', () => ({
 }));
 
 import GoogleMapsSettings from '../GoogleMapsSettings';
+
+const renderSettings = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <GoogleMapsSettings />
+    </QueryClientProvider>
+  );
+};
 
 const settings = (over: Record<string, unknown>) => ({
   apiKeySet: false,
@@ -27,7 +39,7 @@ describe('GoogleMapsSettings provider dropdowns', () => {
     h.getSettings.mockResolvedValue(
       settings({ mapProvider: 'google', geocodingProvider: 'google', routingProvider: 'google' })
     );
-    render(<GoogleMapsSettings />);
+    renderSettings();
     await waitFor(() => expect(screen.getByLabelText('Interactive maps')).toBeTruthy());
     expect((screen.getByLabelText('Interactive maps') as HTMLSelectElement).disabled).toBe(false);
     expect((document.getElementById('google-maps-geocoding-provider') as HTMLSelectElement).disabled).toBe(false);
@@ -36,7 +48,7 @@ describe('GoogleMapsSettings provider dropdowns', () => {
 
   it('keeps the dropdowns disabled when there is no key and the default is saved', async () => {
     h.getSettings.mockResolvedValue(settings({}));
-    render(<GoogleMapsSettings />);
+    renderSettings();
     await waitFor(() => expect(screen.getByLabelText('Interactive maps')).toBeTruthy());
     expect((screen.getByLabelText('Interactive maps') as HTMLSelectElement).disabled).toBe(true);
   });

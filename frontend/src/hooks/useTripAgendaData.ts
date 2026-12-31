@@ -9,6 +9,7 @@ import journalService from '../services/journalEntry.service';
 import foodLogService from '../services/foodLog.service';
 import { useShowBudget } from './useShowBudget';
 import expenseService from '../services/expense.service';
+import { queryKeys } from '../lib/queryKeys';
 
 /**
  * Whether the trip's places are in. Only they say which are marked "exclude from map", so a map must
@@ -29,49 +30,49 @@ export function useTripAgendaData(tripId: number | null | undefined) {
   const showCosts = useShowBudget();
 
   const activities = useQuery({
-    queryKey: ['activities', id],
+    queryKey: queryKeys.tripItems.activities(id),
     queryFn: () => activityService.getActivitiesByTrip(id),
     enabled,
   });
   const transportation = useQuery({
-    queryKey: ['transportation', id],
+    queryKey: queryKeys.tripItems.transportation(id),
     queryFn: () => transportationService.getTransportationByTrip(id),
     enabled,
   });
   const lodging = useQuery({
-    queryKey: ['lodging', id],
+    queryKey: queryKeys.tripItems.lodging(id),
     queryFn: () => lodgingService.getLodgingByTrip(id),
     enabled,
   });
   const locations = useQuery({
-    queryKey: ['locations', id],
+    queryKey: queryKeys.tripItems.locations(id),
     queryFn: () => locationService.getLocationsByTrip(id),
     enabled,
   });
   const locationLinks = useQuery({
-    queryKey: ['locationLinks', id],
+    queryKey: queryKeys.tripItems.locationLinks(id),
     queryFn: () => entityLinkService.getLinksByTargetType(id, 'LOCATION'),
     enabled,
   });
 
   // The rest of what a day holds in the Chronicle. Same keys as the Chronicle and the trip page.
   const customItems = useQuery({
-    queryKey: ['customItems', id],
+    queryKey: queryKeys.tripItems.customItems(id),
     queryFn: () => customItemService.getCustomItemsByTrip(id),
     enabled,
   });
   const journalEntries = useQuery({
-    queryKey: ['journal', id],
+    queryKey: queryKeys.tripItems.journal(id),
     queryFn: () => journalService.getJournalEntriesByTrip(id),
     enabled,
   });
   const foodLogs = useQuery({
-    queryKey: ['food-log', 'trip', id],
+    queryKey: queryKeys.tripItems.foodLog(id),
     queryFn: () => foodLogService.getEntriesByTrip(id),
     enabled,
   });
   const expenses = useQuery({
-    queryKey: ['expenses', id],
+    queryKey: queryKeys.tripItems.expenses(id),
     queryFn: () => expenseService.getExpensesByTrip(id),
     enabled: enabled && showCosts,
   });

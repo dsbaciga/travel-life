@@ -3,6 +3,7 @@ import { timezoneOptionsFor } from '../utils/timezone';
 import TripLanguageSelector from '../components/TripLanguageSelector';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../lib/queryKeys';
 import tripService from '../services/trip.service';
 import userService from '../services/user.service';
 import companionService from '../services/companion.service';
@@ -186,9 +187,9 @@ export default function TripFormPage() {
       coverImageThumbnailPath: updatedTrip.coverImageThumbnailPath,
       coverPhoto: updatedTrip.coverPhoto,
     });
-    queryClient.invalidateQueries({ queryKey: ['trips'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
     if (id) {
-      queryClient.invalidateQueries({ queryKey: ['trip', parseInt(id)] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(parseInt(id)) });
     }
   };
 
@@ -269,8 +270,8 @@ export default function TripFormPage() {
     try {
       await companionService.linkCompanionToTrip(tripId, companionId);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['companion-dossier'] }),
-        queryClient.invalidateQueries({ queryKey: ['companions'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.companions.dossierAll }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.companions.all }),
       ]);
       return true;
     } catch {
@@ -339,12 +340,14 @@ export default function TripFormPage() {
       }
 
       // Invalidate trips cache so the list refreshes
-      await queryClient.invalidateQueries({ queryKey: ['trips'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
       // Also invalidate the specific trip detail cache so header/dates update
       if (isEdit && id) {
-        await queryClient.invalidateQueries({ queryKey: ['trip', parseInt(id)] });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(parseInt(id)) });
         // The trip's currency can decide what its totals are shown in
-        await queryClient.invalidateQueries({ queryKey: ['budget-summary', parseInt(id)] });
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.tripItems.budgetSummary(parseInt(id)),
+        });
       }
       // When editing, restore trips page position; when creating, start fresh
       if (isEdit) {

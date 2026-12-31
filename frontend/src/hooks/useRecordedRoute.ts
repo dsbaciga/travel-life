@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import tripTrackService from '../services/tripTrack.service';
 import type { RecordedRoute, TrackSummary } from '../types/tripTrack';
+import { queryKeys } from '../lib/queryKeys';
 
 /** One key per signed-in user, so a shared browser keeps each person's choice. */
 export const recordedRouteStorageKey = (userId: number | null | undefined) =>
@@ -54,7 +55,7 @@ export function useRecordedRoute(
   timezone: string
 ): UseRecordedRoute {
   const { data: summary } = useQuery({
-    queryKey: ['trackSummary', tripId, timezone],
+    queryKey: queryKeys.tripItems.trackSummary(tripId, timezone),
     queryFn: () => tripTrackService.getSummary(tripId, timezone),
     staleTime: 5 * 60 * 1000,
     retry: false,
@@ -64,7 +65,7 @@ export function useRecordedRoute(
     scope === 'trip' ? (summary?.days.length ?? 0) > 0 : !!dayKey && !!summary?.days.some((d) => d.date === dayKey);
 
   const { data: route } = useQuery({
-    queryKey: ['trackRoute', tripId, scope === 'day' ? dayKey : 'trip', timezone],
+    queryKey: queryKeys.tripItems.trackRoute(tripId, scope === 'day' ? dayKey : 'trip', timezone),
     queryFn: () => tripTrackService.getRoute(tripId, scope === 'day' ? (dayKey ?? undefined) : undefined, timezone),
     enabled: hasTrack,
     staleTime: 5 * 60 * 1000,

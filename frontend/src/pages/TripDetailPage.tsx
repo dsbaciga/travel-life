@@ -229,7 +229,7 @@ export default function TripDetailPage() {
               tripId={trip.id}
               onClose={() => setShowTagsModal(false)}
               onTagsUpdated={() => {
-                void queryClient.invalidateQueries({ queryKey: ["tags"] });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.tags.all });
                 void queryClient.invalidateQueries({ queryKey: queryKeys.albums.all });
                 void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
                 void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/axios', () => ({
@@ -31,7 +30,9 @@ describe('LodgingService', () => {
       const mockLodging = { id: 1, ...lodgingData };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockLodging });
 
-      const result = await lodgingService.createLodging(lodgingData as any);
+      const result = await lodgingService.createLodging(
+        lodgingData as unknown as Parameters<typeof lodgingService.createLodging>[0]
+      );
 
       expect(api.post).toHaveBeenCalledWith('/lodging', lodgingData);
       expect(api.post).toHaveBeenCalledTimes(1);
@@ -42,7 +43,9 @@ describe('LodgingService', () => {
       const error = new Error('Validation error');
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(lodgingService.createLodging({} as any)).rejects.toThrow('Validation error');
+      await expect(
+        lodgingService.createLodging({} as unknown as Parameters<typeof lodgingService.createLodging>[0])
+      ).rejects.toThrow('Validation error');
     });
   });
 
@@ -95,7 +98,10 @@ describe('LodgingService', () => {
       const mockLodging = { id: 2, ...updateData };
       (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockLodging });
 
-      const result = await lodgingService.updateLodging(2, updateData as any);
+      const result = await lodgingService.updateLodging(
+        2,
+        updateData as unknown as Parameters<typeof lodgingService.updateLodging>[1]
+      );
 
       expect(api.put).toHaveBeenCalledWith('/lodging/2', updateData);
       expect(api.put).toHaveBeenCalledTimes(1);
@@ -106,7 +112,7 @@ describe('LodgingService', () => {
       const error = new Error('Forbidden');
       (api.put as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(lodgingService.updateLodging(2, {} as any)).rejects.toThrow('Forbidden');
+      await expect(lodgingService.updateLodging(2, {})).rejects.toThrow('Forbidden');
     });
   });
 

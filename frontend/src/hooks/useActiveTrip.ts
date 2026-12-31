@@ -5,6 +5,7 @@ import { TripStatus } from '../types/trip';
 import type { Trip } from '../types/trip';
 import { dayKeyInTimezone, resolveTimezone } from '../utils/timezone';
 import { getTripDayInfo } from '../utils/tripDayNumber';
+import { queryKeys } from '../lib/queryKeys';
 
 /**
  * Rank a trip by how likely it is to be the one the user wants to log against.
@@ -100,7 +101,7 @@ export function useActiveTrip(
   const routeTripId = pathname.match(/^\/trips\/(\d+)(?:\/|$)/)?.[1] ?? null;
 
   const { data: trips, isLoading: isListLoading } = useQuery({
-    queryKey: ['trips', 'active-candidates'],
+    queryKey: queryKeys.trips.activeCandidates(),
     queryFn: async () => {
       const response = await tripService.getTrips({ limit: 50, sort: 'startDate-asc' });
       return response.trips;
@@ -118,7 +119,7 @@ export function useActiveTrip(
   // the sheet still names the right target.
   const needsDirectFetch = enabled && Boolean(routeTripId) && !fromRoute && !isListLoading;
   const { data: routeTrip, isLoading: isRouteLoading } = useQuery({
-    queryKey: ['trip', Number(routeTripId)],
+    queryKey: queryKeys.trips.detail(Number(routeTripId)),
     queryFn: () => tripService.getTripById(Number(routeTripId)),
     enabled: needsDirectFetch && Number.isFinite(Number(routeTripId)),
   });

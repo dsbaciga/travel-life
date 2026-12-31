@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../lib/queryKeys';
 import { useUser } from '../store/authStore';
 import Icon from '../components/ui/Icon';
 import OnThisDayWidget from '../components/widgets/OnThisDayWidget';
@@ -69,7 +70,7 @@ export default function DashboardPage() {
 
   // Shares the exact query key and fetch as useActiveTrip and RecentlyViewedWidget.
   const { data: allTrips = [], isSuccess: tripsLoaded } = useQuery<Trip[]>({
-    queryKey: ['trips', 'active-candidates'],
+    queryKey: queryKeys.trips.activeCandidates(),
     queryFn: async () => {
       const response = await tripService.getTrips({ limit: 50, sort: 'startDate-asc' });
       return response.trips;
@@ -175,12 +176,12 @@ export default function DashboardPage() {
 
   // Same keys as the navigation bars, so these cost no extra request.
   const { data: inboxLinks } = useQuery({
-    queryKey: ['savedLinksInboxCount'],
+    queryKey: queryKeys.savedLinks.inboxCount(),
     queryFn: () => savedLinkService.getInboxCount(),
     enabled: !!user,
   });
   const { data: pendingImports } = useQuery({
-    queryKey: ['pendingCount'],
+    queryKey: queryKeys.pdfImport.pendingCount(),
     queryFn: () => pdfImportService.getPendingCount(),
     enabled: !!user,
   });

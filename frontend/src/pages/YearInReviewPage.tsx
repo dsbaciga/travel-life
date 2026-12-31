@@ -12,6 +12,7 @@ import memoriesService from '../services/memories.service';
 import type { YearInReview } from '../services/memories.service';
 import locationService from '../services/location.service';
 import transportationService from '../services/transportation.service';
+import { queryKeys } from '../lib/queryKeys';
 import { useImmichThumbnailCache } from '../hooks/useImmichThumbnail';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
@@ -59,7 +60,7 @@ export default function YearInReviewPage() {
   const [includePlanning, setIncludePlanning] = useState(false);
 
   const { data: review, isLoading, isError, isPlaceholderData } = useQuery<YearInReview>({
-    queryKey: ['memories', 'year-in-review', year, includePlanning],
+    queryKey: queryKeys.memories.yearInReview(year, includePlanning),
     queryFn: () => memoriesService.getYearInReview(year, includePlanning),
     // Keep the page up while another year loads.
     placeholderData: keepPreviousData,
@@ -100,7 +101,7 @@ export default function YearInReviewPage() {
   // Map data: reuse the Places Visited data sources, scoped to this year's trips
   const tripIds = useMemo(() => new Set((review?.trips ?? []).map((t) => t.id)), [review]);
   const { data: mapData } = useQuery({
-    queryKey: ['memories', 'year-in-review-map'],
+    queryKey: queryKeys.memories.yearInReviewMap(),
     queryFn: async () => {
       const [locations, transportation] = await Promise.all([
         locationService.getAllVisitedLocations(),

@@ -11,6 +11,7 @@ import '../utils/mapUtils';
 import toast from 'react-hot-toast';
 import companionService from '../services/companion.service';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import type {
   CompanionDossier,
   CompanionDossierPhoto,
@@ -112,7 +113,7 @@ export default function CompanionDossierPage() {
     refetch,
     isRefetching,
   } = useQuery<CompanionDossier>({
-    queryKey: ['companion-dossier', companionId],
+    queryKey: queryKeys.companions.dossier(companionId),
     queryFn: () => companionService.getCompanionDossier(companionId),
     enabled: validId,
     // Trips and places change from many screens, so always check again on arrival.
@@ -190,8 +191,8 @@ export default function CompanionDossierPage() {
       toast.success('Companion updated');
       setEditOpen(false);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['companion-dossier'] }),
-        queryClient.invalidateQueries({ queryKey: ['companions'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.companions.dossierAll }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.companions.all }),
       ]);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Couldn't update companion. Try again."));

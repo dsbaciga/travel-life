@@ -8,6 +8,7 @@ import { useTripEditAccess } from '../hooks/useTripEditAccess';
 import { useTripCoverPhotoUrl } from '../hooks/useTripCoverPhotoUrl';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import foodLogService from '../services/foodLog.service';
+import { queryKeys } from '../lib/queryKeys';
 import StoryView from '../components/story/StoryView';
 import StoryPrompts from '../components/story/StoryPrompts';
 import TripIntroEditor from '../components/story/TripIntroEditor';
@@ -55,17 +56,17 @@ export default function TripStoryPage() {
   const { canEdit } = useTripEditAccess(valid ? tripId : undefined);
 
   const tripQuery = useQuery({
-    queryKey: ['trip', tripId],
+    queryKey: queryKeys.trips.detail(tripId),
     queryFn: () => tripService.getTripById(tripId),
     enabled: valid,
   });
   const photosQuery = useQuery({
-    queryKey: ['story-photos', tripId],
+    queryKey: queryKeys.trips.storyPhotos(tripId),
     queryFn: () => fetchAllTripPhotos(tripId),
     enabled: valid,
   });
   const foodQuery = useQuery({
-    queryKey: ['food-log', 'trip', tripId],
+    queryKey: queryKeys.tripItems.foodLog(tripId),
     queryFn: () => foodLogService.getEntriesByTrip(tripId),
     enabled: valid,
   });

@@ -1,6 +1,7 @@
 import { useContext, useMemo } from 'react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { dayTravelTimeService } from '../services/dayTravelTime.service';
+import { queryKeys } from '../lib/queryKeys';
 import {
   gapTravelKey,
   gapTravelPair,
@@ -43,7 +44,7 @@ export function useDayTravelTimes(tripId: number | undefined, gaps: DayGap[]): M
   const client = useContext(QueryClientContext) ?? FALLBACK_CLIENT;
   const { data } = useQuery(
     {
-      queryKey: ['dayTravelTimes', tripId, keys],
+      queryKey: queryKeys.tripItems.dayTravelTimes(tripId, keys),
       queryFn: () => dayTravelTimeService.getTravelTimes(tripId as number, Array.from(wanted.unique.values())),
       enabled: tripId != null && keys.length > 0,
       // Real routes keep for a day; a fallback estimate is retried soon.

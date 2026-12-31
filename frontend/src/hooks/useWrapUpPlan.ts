@@ -7,6 +7,7 @@ import checklistService from '../services/checklist.service';
 import collaborationService from '../services/collaboration.service';
 import { useShowBudget } from './useShowBudget';
 import { usePlaces } from './usePlaces';
+import { queryKeys } from '../lib/queryKeys';
 import {
   countUndismissedAlbumSuggestions,
   hasAutoCheckChecklists,
@@ -25,23 +26,23 @@ export function useWrapUpPlan(tripId: number, enabled: boolean) {
   const opts = { enabled, staleTime: 0, gcTime: 0, retry: false } as const;
 
   const photos = useQuery({
-    queryKey: ['wrapUp', 'photoSuggestions', tripId],
+    queryKey: queryKeys.wrapUp.photoSuggestions(tripId),
     queryFn: () => entityLinkService.getPhotoActivitySuggestions(tripId),
     ...opts,
   });
   const albums = useQuery({
-    queryKey: ['wrapUp', 'albumSuggestions', tripId],
+    queryKey: queryKeys.wrapUp.albumSuggestions(tripId),
     queryFn: () => photoService.getAlbumSuggestions(tripId),
     ...opts,
   });
   const settle = useQuery({
-    queryKey: ['settle-up', tripId],
+    queryKey: queryKeys.tripItems.settleUp(tripId),
     queryFn: () => expenseService.getSettleUp(tripId),
     ...opts,
     enabled: enabled && showCosts,
   });
   const permission = useQuery({
-    queryKey: ['trip-permission', tripId],
+    queryKey: queryKeys.trips.permission(tripId),
     queryFn: () => collaborationService.getPermissionLevel(tripId),
     enabled,
     staleTime: 5 * 60 * 1000,
@@ -49,7 +50,7 @@ export function useWrapUpPlan(tripId: number, enabled: boolean) {
   });
   const isOwner = permission.data?.isOwner === true;
   const checklists = useQuery({
-    queryKey: ['wrapUp', 'checklists'],
+    queryKey: queryKeys.wrapUp.checklists(),
     queryFn: () => checklistService.getChecklists(),
     // The auto-check works on the signed-in user's own lists and trips, so only the owner gets it.
     enabled: enabled && isOwner,

@@ -16,6 +16,7 @@ import Icon from "./ui/Icon";
 import Modal from "./Modal";
 import PlacePicker from "./PlacePicker";
 import { useInvalidatePlaces } from "../hooks/usePlaces";
+import { debugLogger } from "../utils/debugLogger";
 
 /**
  * A pending file paired with a stable id. The id is used as the React key so
@@ -194,7 +195,9 @@ export default function PhotoUpload({
 
       if (assets.length >= USE_BATCH_API_THRESHOLD) {
         // Use batch endpoint for large selections with chunking
-        console.log(`[PhotoUpload] Using batch endpoint for ${assets.length} assets`);
+        debugLogger.log(`[PhotoUpload] Using batch endpoint for ${assets.length} assets`, {
+          component: "PhotoUpload",
+        });
 
         const batchData = assets.map((asset) => ({
           immichAssetId: asset.id,
@@ -212,7 +215,10 @@ export default function PhotoUpload({
           chunks.push(batchData.slice(i, i + MAX_PHOTOS_PER_REQUEST));
         }
 
-        console.log(`[PhotoUpload] Split ${assets.length} photos into ${chunks.length} chunks of up to ${MAX_PHOTOS_PER_REQUEST}`);
+        debugLogger.log(
+          `[PhotoUpload] Split ${assets.length} photos into ${chunks.length} chunks of up to ${MAX_PHOTOS_PER_REQUEST}`,
+          { component: "PhotoUpload" }
+        );
 
         // Process chunks sequentially with progress tracking
         let totalSuccessful = 0;
@@ -223,7 +229,10 @@ export default function PhotoUpload({
           const chunk = chunks[i];
           const chunkNumber = i + 1;
 
-          console.log(`[PhotoUpload] Processing chunk ${chunkNumber}/${chunks.length} (${chunk.length} photos)`);
+          debugLogger.log(
+            `[PhotoUpload] Processing chunk ${chunkNumber}/${chunks.length} (${chunk.length} photos)`,
+            { component: "PhotoUpload" }
+          );
           toast.loading(
             `Linking photos: chunk ${chunkNumber}/${chunks.length} (${totalSuccessful + totalFailed}/${assets.length})`,
             { id: 'batch-progress' }
@@ -244,7 +253,10 @@ export default function PhotoUpload({
             const progress = ((i + 1) / chunks.length) * 100;
             setUploadProgress(progress);
 
-            console.log(`[PhotoUpload] Chunk ${chunkNumber} complete: ${result.successful} successful, ${result.failed} failed`);
+            debugLogger.log(
+              `[PhotoUpload] Chunk ${chunkNumber} complete: ${result.successful} successful, ${result.failed} failed`,
+              { component: "PhotoUpload" }
+            );
           } catch (chunkErr) {
             console.error(`[PhotoUpload] Chunk ${chunkNumber} failed:`, chunkErr);
             totalFailed += chunk.length;
@@ -254,7 +266,10 @@ export default function PhotoUpload({
 
         toast.dismiss('batch-progress');
 
-        console.log(`[PhotoUpload] Batch linking complete: ${totalSuccessful} successful, ${totalFailed} failed out of ${assets.length}`);
+        debugLogger.log(
+          `[PhotoUpload] Batch linking complete: ${totalSuccessful} successful, ${totalFailed} failed out of ${assets.length}`,
+          { component: "PhotoUpload" }
+        );
 
         if (totalFailed > 0) {
           toast.error(
@@ -269,7 +284,9 @@ export default function PhotoUpload({
         }
       } else {
         // Use individual linking for smaller selections
-        console.log(`[PhotoUpload] Using individual linking for ${assets.length} assets`);
+        debugLogger.log(`[PhotoUpload] Using individual linking for ${assets.length} assets`, {
+          component: "PhotoUpload",
+        });
         for (let i = 0; i < assets.length; i++) {
           const asset = assets[i];
           const takenAt = asset.exifInfo?.dateTimeOriginal || asset.fileCreatedAt;
@@ -342,7 +359,10 @@ export default function PhotoUpload({
         chunks.push(batchData.slice(i, i + MAX_PHOTOS_PER_REQUEST));
       }
 
-      console.log(`[PhotoUpload] Album import: Split ${assets.length} photos into ${chunks.length} chunks`);
+      debugLogger.log(
+        `[PhotoUpload] Album import: Split ${assets.length} photos into ${chunks.length} chunks`,
+        { component: "PhotoUpload" }
+      );
 
       // Process chunks sequentially with progress tracking
       const allPhotoIds: number[] = [];
@@ -354,7 +374,10 @@ export default function PhotoUpload({
         const chunk = chunks[i];
         const chunkNumber = i + 1;
 
-        console.log(`[PhotoUpload] Processing chunk ${chunkNumber}/${chunks.length} (${chunk.length} photos)`);
+        debugLogger.log(
+          `[PhotoUpload] Processing chunk ${chunkNumber}/${chunks.length} (${chunk.length} photos)`,
+          { component: "PhotoUpload" }
+        );
         toast.loading(
           `Importing "${album.albumName}": chunk ${chunkNumber}/${chunks.length} (${totalSuccessful}/${assets.length})`,
           { id: 'album-import' }
@@ -376,7 +399,10 @@ export default function PhotoUpload({
           const progress = ((i + 1) / chunks.length) * 90; // Reserve 10% for album assignment
           setUploadProgress(progress);
 
-          console.log(`[PhotoUpload] Chunk ${chunkNumber} complete: ${result.successful} successful, ${(result.photoIds || []).length} IDs`);
+          debugLogger.log(
+            `[PhotoUpload] Chunk ${chunkNumber} complete: ${result.successful} successful, ${(result.photoIds || []).length} IDs`,
+            { component: "PhotoUpload" }
+          );
         } catch (chunkErr) {
           console.error(`[PhotoUpload] Chunk ${chunkNumber} failed:`, chunkErr);
           totalFailed += chunk.length;

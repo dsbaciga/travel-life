@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import pdfImportService from '../services/pdfImport.service';
+import { queryKeys } from '../lib/queryKeys';
 import {
   PDF_IMPORT_GIVE_UP_MS,
   isPdfImportFinished,
@@ -23,7 +24,7 @@ export function usePdfImportPolling(importId: number | null) {
   }, [importId]);
 
   const query = useQuery({
-    queryKey: ['pdfImport', importId],
+    queryKey: queryKeys.pdfImport.detail(importId),
     queryFn: () => pdfImportService.getPdfImportById(importId!),
     enabled: importId !== null && !timedOut,
     refetchInterval: (query) => {

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/axios', () => ({
@@ -158,7 +157,11 @@ describe('collaborationService', () => {
       const mockCollaborator = { id: 1, userId: 5, tripId: 10, permission: 'editor' };
       (api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockCollaborator });
 
-      const result = await collaborationService.updateCollaborator(10, 5, updateData as any);
+      const result = await collaborationService.updateCollaborator(
+        10,
+        5,
+        updateData as unknown as Parameters<typeof collaborationService.updateCollaborator>[2]
+      );
 
       expect(api.patch).toHaveBeenCalledWith('/trips/10/collaborators/5', updateData);
       expect(api.patch).toHaveBeenCalledTimes(1);
@@ -222,7 +225,10 @@ describe('collaborationService', () => {
       const mockInvitation = { id: 3, tripId: 10, ...invitationData, status: 'pending' };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockInvitation });
 
-      const result = await collaborationService.sendInvitation(10, invitationData as any);
+      const result = await collaborationService.sendInvitation(
+        10,
+        invitationData as unknown as Parameters<typeof collaborationService.sendInvitation>[1]
+      );
 
       expect(api.post).toHaveBeenCalledWith('/trips/10/invitations', invitationData);
       expect(api.post).toHaveBeenCalledTimes(1);
@@ -233,7 +239,12 @@ describe('collaborationService', () => {
       const error = new Error('User not found');
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(collaborationService.sendInvitation(10, {} as any)).rejects.toThrow('User not found');
+      await expect(
+        collaborationService.sendInvitation(
+          10,
+          {} as unknown as Parameters<typeof collaborationService.sendInvitation>[1]
+        )
+      ).rejects.toThrow('User not found');
     });
   });
 

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import googleMapsService from '../services/googleMaps.service';
+import { queryKeys } from '../lib/queryKeys';
 import { useUpdateUser } from '../store/authStore';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import SettingsPanel from './settings/SettingsPanel';
@@ -45,11 +47,9 @@ function statusPill(status: GoogleApiProbeStatus) {
 }
 
 export default function GoogleMapsSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const updateUser = useUpdateUser();
-  const [settings, setSettings] = useState<GoogleMapsSettingsData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSavingKey, setIsSavingKey] = useState(false);
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
@@ -58,41 +58,36 @@ export default function GoogleMapsSettings() {
   const [testResult, setTestResult] = useState<GoogleMapsTestResult | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const syncUserStore = (data: GoogleMapsSettingsData) => {
-    updateUser({
-      mapProvider: data.mapProvider,
-      googleMapType: data.googleMapType,
-      geocodingProvider: data.geocodingProvider,
-      routingProvider: data.routingProvider,
-    });
-  };
+  const syncUserStore = useCallback(
+    (data: GoogleMapsSettingsData) => {
+      updateUser({
+        mapProvider: data.mapProvider,
+        googleMapType: data.googleMapType,
+        geocodingProvider: data.geocodingProvider,
+        routingProvider: data.routingProvider,
+      });
+    },
+    [updateUser]
+  );
+
+  const {
+    data: settings = null,
+    isLoading,
+    isError,
+  } = useQuery<GoogleMapsSettingsData>({
+    queryKey: queryKeys.settings.googleMaps(),
+    queryFn: () => googleMapsService.getSettings(),
+  });
+
+  const loadError = isError
+    ? "Couldn't load Google Maps settings. Reload the page to try again."
+    : null;
 
   useEffect(() => {
-    let cancelled = false;
-    googleMapsService
-      .getSettings()
-      .then((data) => {
-        if (!cancelled) {
-          setSettings(data);
-          syncUserStore(data);
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to load Google Maps settings:', error);
-        if (!cancelled) {
-          setLoadError("Couldn't load Google Maps settings. Reload the page to try again.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (settings) {
+      syncUserStore(settings);
+    }
+  }, [settings, syncUserStore]);
 
   const handleSaveKey = async () => {
     if (!apiKeyInput.trim()) {
@@ -104,7 +99,7 @@ export default function GoogleMapsSettings() {
     setMessage(null);
     try {
       const updated = await googleMapsService.updateSettings({ apiKey: apiKeyInput.trim() });
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.settings.googleMaps(), updated);
       syncUserStore(updated);
       setApiKeyInput('');
       setMessage({ type: 'success', text: 'Google Maps API key saved.' });
@@ -135,7 +130,7 @@ export default function GoogleMapsSettings() {
     setTestResult(null);
     try {
       const updated = await googleMapsService.clearKey();
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.settings.googleMaps(), updated);
       syncUserStore(updated);
       setApiKeyInput('');
       setMessage({ type: 'success', text: 'Google Maps API key removed.' });
@@ -183,16 +178,16 @@ export default function GoogleMapsSettings() {
   ) => {
     if (!settings) return;
     const previous = settings;
-    setSettings({ ...settings, ...patch });
+    queryClient.setQueryData(queryKeys.settings.googleMaps(), { ...settings, ...patch });
     setIsSavingPrefs(true);
     setMessage(null);
     try {
       const updated = await googleMapsService.updateSettings(patch);
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.settings.googleMaps(), updated);
       syncUserStore(updated);
       toast.success('Google Maps preferences saved');
     } catch (err: unknown) {
-      setSettings(previous);
+      queryClient.setQueryData(queryKeys.settings.googleMaps(), previous);
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({
         type: 'error',

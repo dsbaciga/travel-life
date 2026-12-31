@@ -6,6 +6,7 @@
  */
 
 import { openDatabaseWithStore } from './openIndexedDb';
+import { debugLogger } from '../utils/debugLogger';
 
 // IndexedDB configuration
 const DB_NAME = 'travel-life-offline';
@@ -278,8 +279,9 @@ export async function initializePWAMigration(): Promise<MigrationResult | null> 
     const result = await migrateFromLocalStorage();
 
     if (result.draftsMigrated > 0) {
-      console.log(
-        `PWA Migration: Migrated ${result.draftsMigrated} of ${result.draftsFound} drafts to IndexedDB`
+      debugLogger.log(
+        `PWA Migration: Migrated ${result.draftsMigrated} of ${result.draftsFound} drafts to IndexedDB`,
+        { component: 'localStorageMigration' }
       );
     }
 

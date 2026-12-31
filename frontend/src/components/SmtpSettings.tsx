@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import userService from '../services/user.service';
 import type { SmtpSettingsResponse } from '../services/user.service';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import SettingsPanel from './settings/SettingsPanel';
 import Notice from './ui/Notice';
@@ -104,9 +106,8 @@ function mapProviderFromString(provider: string | null): SmtpProvider {
 }
 
 export default function SmtpSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [settings, setSettings] = useState<SmtpSettingsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -123,31 +124,27 @@ export default function SmtpSettings() {
   const preset = PROVIDER_PRESETS[provider];
   const isOther = provider === 'other';
 
-  const loadSettings = useCallback(async () => {
-    try {
-      const data = await userService.getSmtpSettings();
-      setSettings(data);
-      // Populate form with saved values
-      const savedProvider = mapProviderFromString(data.smtpProvider);
-      setProvider(savedProvider);
-      if (savedProvider === 'other') {
-        setHost(data.smtpHost || '');
-        setPort(data.smtpPort ?? 587);
-        setSecure(data.smtpSecure ?? false);
-      }
-      setUser(data.smtpUser || '');
-      setFrom(data.smtpFrom || '');
-      // Don't set password from server for security
-    } catch (error) {
-      console.error('Failed to load SMTP settings:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const { data: settings = null, isLoading } = useQuery<SmtpSettingsResponse>({
+    queryKey: queryKeys.settings.smtp(),
+    queryFn: () => userService.getSmtpSettings(),
+  });
 
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    loadSettings();
-  }, [loadSettings]);
+    if (!settings || hydratedRef.current) return;
+    hydratedRef.current = true;
+    // Populate form with saved values
+    const savedProvider = mapProviderFromString(settings.smtpProvider);
+    setProvider(savedProvider);
+    if (savedProvider === 'other') {
+      setHost(settings.smtpHost || '');
+      setPort(settings.smtpPort ?? 587);
+      setSecure(settings.smtpSecure ?? false);
+    }
+    setUser(settings.smtpUser || '');
+    setFrom(settings.smtpFrom || '');
+    // Don't set password from server for security
+  }, [settings]);
 
   const handleProviderChange = (newProvider: SmtpProvider) => {
     setProvider(newProvider);
@@ -201,7 +198,7 @@ export default function SmtpSettings() {
       const result = await userService.updateSmtpSettings(data);
       setMessage({ type: 'success', text: result.message });
       setPassword(''); // Clear password input after save
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.smtp() });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({ type: 'error', text: error.response?.data?.message || "Couldn't save SMTP settings. Try again." });
@@ -256,7 +253,7 @@ export default function SmtpSettings() {
       setPassword('');
       setFrom('');
       setMessage({ type: 'success', text: 'SMTP settings removed' });
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.smtp() });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({ type: 'error', text: error.response?.data?.message || "Couldn't clear SMTP settings. Try again." });

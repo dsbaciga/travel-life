@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import userService from '../services/user.service';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { isPartnerPermission } from '../types/user';
 import type {
@@ -40,10 +42,8 @@ function UserAvatar({ user, size = 'md' }: { user: UserSearchResult; size?: 'sm'
 }
 
 export default function TravelPartnerSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [settings, setSettings] = useState<TravelPartnerSettingsType | null>(null);
-  const [requests, setRequests] = useState<TravelPartnerRequests>(EMPTY_REQUESTS);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingRequestId, setPendingRequestId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -61,9 +61,41 @@ export default function TravelPartnerSettings() {
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const {
+    data: settings = null,
+    isLoading: isLoadingSettings,
+    isError: isSettingsError,
+  } = useQuery<TravelPartnerSettingsType>({
+    queryKey: queryKeys.settings.travelPartner(),
+    queryFn: () => userService.getTravelPartnerSettings(),
+  });
+
+  const {
+    data: requests = EMPTY_REQUESTS,
+    isLoading: isLoadingRequests,
+    isError: isRequestsError,
+  } = useQuery<TravelPartnerRequests>({
+    queryKey: queryKeys.settings.travelPartnerRequests(),
+    queryFn: () => userService.getTravelPartnerRequests(),
+  });
+
+  const isLoading = isLoadingSettings || isLoadingRequests;
+
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    loadSettings();
-  }, []);
+    if (settings && !hydratedRef.current) {
+      hydratedRef.current = true;
+      setPermission(settings.defaultPartnerPermission || 'edit');
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    if (isSettingsError || isRequestsError) {
+      toast.error("Couldn't load travel partner settings. Try again.", {
+        id: 'travel-partner-load-error',
+      });
+    }
+  }, [isSettingsError, isRequestsError]);
 
   // Cleanup timeout and abort controller on unmount
   useEffect(() => {
@@ -89,29 +121,8 @@ export default function TravelPartnerSettings() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const loadSettings = async () => {
-    try {
-      const [data, partnerRequests] = await Promise.all([
-        userService.getTravelPartnerSettings(),
-        userService.getTravelPartnerRequests(),
-      ]);
-      setSettings(data);
-      setRequests(partnerRequests);
-      setPermission(data.defaultPartnerPermission || 'edit');
-    } catch (error) {
-      console.error('Failed to load travel partner settings:', error);
-      toast.error("Couldn't load travel partner settings. Try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const reloadRequests = async () => {
-    try {
-      setRequests(await userService.getTravelPartnerRequests());
-    } catch (error) {
-      console.error('Failed to load travel partner requests:', error);
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settings.travelPartnerRequests() });
   };
 
   const handleSearch = useCallback(async (query: string) => {
@@ -195,7 +206,7 @@ export default function TravelPartnerSettings() {
       const result = await userService.acceptTravelPartnerRequest(request.id, {
         shareExistingTrips: shareOnAccept[request.id] ?? false,
       });
-      setSettings({
+      queryClient.setQueryData<TravelPartnerSettingsType>(queryKeys.settings.travelPartner(), {
         travelPartnerId: result.travelPartnerId,
         defaultPartnerPermission: result.defaultPartnerPermission,
         travelPartner: result.travelPartner,
@@ -266,7 +277,7 @@ export default function TravelPartnerSettings() {
       const result = await userService.updateTravelPartnerSettings({
         travelPartnerId: null,
       });
-      setSettings(result);
+      queryClient.setQueryData(queryKeys.settings.travelPartner(), result);
       toast.success('Travel partner removed');
     } catch (err: unknown) {
       toast.error(errorMessage(err, "Couldn't remove travel partner. Try again."));
@@ -286,7 +297,7 @@ export default function TravelPartnerSettings() {
       const result = await userService.updateTravelPartnerSettings({
         defaultPartnerPermission: newPermission,
       });
-      setSettings(result);
+      queryClient.setQueryData(queryKeys.settings.travelPartner(), result);
       toast.success('Permission level updated');
     } catch (err: unknown) {
       toast.error(errorMessage(err, "Couldn't update permission. Try again."));

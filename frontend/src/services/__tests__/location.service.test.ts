@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/axios', () => ({
@@ -25,7 +24,7 @@ describe('LocationService', () => {
       const mockLocation = { id: 1, ...locationData };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockLocation });
 
-      const result = await locationService.createLocation(locationData as any);
+      const result = await locationService.createLocation(locationData);
 
       expect(api.post).toHaveBeenCalledWith('/locations', locationData);
       expect(api.post).toHaveBeenCalledTimes(1);
@@ -36,7 +35,9 @@ describe('LocationService', () => {
       const error = new Error('Validation error');
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(locationService.createLocation({} as any)).rejects.toThrow('Validation error');
+      await expect(
+        locationService.createLocation({} as unknown as Parameters<typeof locationService.createLocation>[0])
+      ).rejects.toThrow('Validation error');
     });
   });
 
@@ -163,7 +164,7 @@ describe('LocationService', () => {
       const mockLocation = { id: 2, name: 'Updated Location' };
       (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockLocation });
 
-      const result = await locationService.updateLocation(2, updateData as any);
+      const result = await locationService.updateLocation(2, updateData);
 
       expect(api.put).toHaveBeenCalledWith('/locations/2', updateData);
       expect(api.put).toHaveBeenCalledTimes(1);
@@ -174,7 +175,7 @@ describe('LocationService', () => {
       const error = new Error('Forbidden');
       (api.put as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(locationService.updateLocation(2, {} as any)).rejects.toThrow('Forbidden');
+      await expect(locationService.updateLocation(2, {})).rejects.toThrow('Forbidden');
     });
   });
 

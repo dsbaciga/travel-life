@@ -1,36 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import immichService from '../services/immich.service';
 import type { ImmichSettings } from '../types/immich';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import SettingsPanel from './settings/SettingsPanel';
 import Notice from './ui/Notice';
 
 export default function ImmichSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [settings, setSettings] = useState<ImmichSettings | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [apiUrl, setApiUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
+  const { data: settings = null, isLoading } = useQuery<ImmichSettings>({
+    queryKey: queryKeys.settings.immich(),
+    queryFn: () => immichService.getSettings(),
+  });
 
-  const loadSettings = async () => {
-    try {
-      const data = await immichService.getSettings();
-      setSettings(data);
-      setApiUrl(data.immichApiUrl || '');
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    if (settings && !hydratedRef.current) {
+      hydratedRef.current = true;
+      setApiUrl(settings.immichApiUrl || '');
       // Don't set API key from server for security
-    } catch (error) {
-      console.error('Failed to load Immich settings:', error);
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [settings]);
 
   const handleTestConnection = async () => {
     if (!apiUrl || !apiKey) {
@@ -72,7 +70,7 @@ export default function ImmichSettings() {
       });
 
       setMessage({ type: 'success', text: result.message });
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.immich() });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({ type: 'error', text: error.response?.data?.message || "Couldn't save settings. Try again." });
@@ -104,7 +102,7 @@ export default function ImmichSettings() {
       setApiUrl('');
       setApiKey('');
       setMessage({ type: 'success', text: 'Immich integration removed' });
-      await loadSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.immich() });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setMessage({ type: 'error', text: error.response?.data?.message || "Couldn't clear settings. Try again." });

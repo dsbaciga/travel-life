@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import calendarFeedService from '../services/calendarFeed.service';
 import type { CalendarTokenInfo } from '../services/calendarFeed.service';
 import { getAssetBaseUrl } from '../lib/config';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getApiErrorMessage } from '../lib/errors';
 import SettingsPanel from './settings/SettingsPanel';
@@ -21,27 +23,16 @@ function buildFeedUrl(feedPath: string | null): string | null {
 }
 
 export default function CalendarFeedSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-  const [tokenInfo, setTokenInfo] = useState<CalendarTokenInfo | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    loadToken();
-  }, []);
-
-  const loadToken = async () => {
-    try {
-      const data = await calendarFeedService.getToken();
-      setTokenInfo(data);
-    } catch (error) {
-      console.error('Failed to load calendar feed settings:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { data: tokenInfo = null, isLoading } = useQuery<CalendarTokenInfo>({
+    queryKey: queryKeys.settings.calendarFeed(),
+    queryFn: () => calendarFeedService.getToken(),
+  });
 
   const feedUrl = buildFeedUrl(tokenInfo?.feedPath ?? null);
   const hasFeed = !!tokenInfo?.token;
@@ -63,7 +54,7 @@ export default function CalendarFeedSettings() {
     setCopied(false);
     try {
       const data = await calendarFeedService.rotateToken();
-      setTokenInfo(data);
+      queryClient.setQueryData(queryKeys.settings.calendarFeed(), data);
       setMessage({
         type: 'success',
         text: hasFeed
@@ -95,7 +86,7 @@ export default function CalendarFeedSettings() {
     setCopied(false);
     try {
       await calendarFeedService.revokeToken();
-      setTokenInfo({ token: null, feedPath: null });
+      queryClient.setQueryData(queryKeys.settings.calendarFeed(), { token: null, feedPath: null });
       setMessage({ type: 'success', text: 'Calendar feed disabled' });
     } catch (err: unknown) {
       setMessage({

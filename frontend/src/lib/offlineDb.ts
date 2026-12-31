@@ -11,6 +11,7 @@
 
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase, OpenDBCallbacks } from 'idb';
+import { debugLogger } from '../utils/debugLogger';
 import type {
   TripStoreValue,
   LocationStoreValue,
@@ -489,7 +490,9 @@ export async function getDb(): Promise<IDBPDatabase<TravelLifeDB>> {
     // leaves existing stores and their data untouched.
     const callbacks: OpenDBCallbacks<TravelLifeDB> = {
       upgrade(db, oldVersion, newVersion) {
-        console.log(`[OfflineDB] Upgrading from v${oldVersion} to v${newVersion}`);
+        debugLogger.log(`[OfflineDB] Upgrading from v${oldVersion} to v${newVersion}`, {
+          component: 'OfflineDB',
+        });
 
         // ========================================
         // CORE TRIP DATA (6 stores)
@@ -733,7 +736,10 @@ export async function getDb(): Promise<IDBPDatabase<TravelLifeDB>> {
           draftStore.createIndex('by-status', 'status');
         }
 
-        console.log(`[OfflineDB] Upgrade complete. Created ${db.objectStoreNames.length} stores.`);
+        debugLogger.log(
+          `[OfflineDB] Upgrade complete. Created ${db.objectStoreNames.length} stores.`,
+          { component: 'OfflineDB' }
+        );
       },
 
       blocked(currentVersion, blockedVersion) {
@@ -814,7 +820,9 @@ export async function getDb(): Promise<IDBPDatabase<TravelLifeDB>> {
     }
     openCallbacks.length = 0;
 
-    console.log(`[OfflineDB] Database opened successfully. Version: ${db.version}`);
+    debugLogger.log(`[OfflineDB] Database opened successfully. Version: ${db.version}`, {
+      component: 'OfflineDB',
+    });
     return db;
   } catch (error) {
     // Reject any waiting callbacks
@@ -838,7 +846,7 @@ export function closeDb(): void {
   if (dbInstance) {
     dbInstance.close();
     dbInstance = null;
-    console.log('[OfflineDB] Database connection closed.');
+    debugLogger.log('[OfflineDB] Database connection closed.', { component: 'OfflineDB' });
   }
 }
 
@@ -855,7 +863,7 @@ export async function deleteDb(): Promise<void> {
     const request = indexedDB.deleteDatabase(DB_NAME);
 
     request.onsuccess = () => {
-      console.log('[OfflineDB] Database deleted successfully.');
+      debugLogger.log('[OfflineDB] Database deleted successfully.', { component: 'OfflineDB' });
       resolve();
     };
 
@@ -916,7 +924,9 @@ export async function requestPersistentStorage(): Promise<boolean> {
   if (navigator.storage && navigator.storage.persist) {
     try {
       const isPersisted = await navigator.storage.persist();
-      console.log(`[OfflineDB] Persistent storage ${isPersisted ? 'granted' : 'denied'}.`);
+      debugLogger.log(`[OfflineDB] Persistent storage ${isPersisted ? 'granted' : 'denied'}.`, {
+        component: 'OfflineDB',
+      });
       return isPersisted;
     } catch (error) {
       console.error('[OfflineDB] Failed to request persistent storage:', error);
@@ -965,7 +975,7 @@ export async function getAllStoreCounts(): Promise<Record<string, number>> {
 export async function clearStore(storeName: StoreNames): Promise<void> {
   const db = await getDb();
   await db.clear(storeName);
-  console.log(`[OfflineDB] Cleared store: ${storeName}`);
+  debugLogger.log(`[OfflineDB] Cleared store: ${storeName}`, { component: 'OfflineDB' });
 }
 
 /**
@@ -982,7 +992,7 @@ export async function clearAllStores(): Promise<void> {
     tx.done,
   ]);
 
-  console.log('[OfflineDB] Cleared all stores.');
+  debugLogger.log('[OfflineDB] Cleared all stores.', { component: 'OfflineDB' });
 }
 
 /**

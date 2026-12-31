@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/axios', () => ({
@@ -25,7 +24,9 @@ describe('TripService', () => {
       const mockTrip = { id: 1, ...tripData };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockTrip });
 
-      const result = await tripService.createTrip(tripData as any);
+      const result = await tripService.createTrip(
+        tripData as unknown as Parameters<typeof tripService.createTrip>[0]
+      );
 
       expect(api.post).toHaveBeenCalledWith('/trips', tripData);
       expect(api.post).toHaveBeenCalledTimes(1);
@@ -36,7 +37,9 @@ describe('TripService', () => {
       const error = new Error('Validation error');
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(tripService.createTrip({} as any)).rejects.toThrow('Validation error');
+      await expect(
+        tripService.createTrip({} as unknown as Parameters<typeof tripService.createTrip>[0])
+      ).rejects.toThrow('Validation error');
     });
   });
 
@@ -100,7 +103,10 @@ describe('TripService', () => {
       const mockTrip = { id: 3, name: 'Updated Trip Name' };
       (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockTrip });
 
-      const result = await tripService.updateTrip(3, updateData as any);
+      const result = await tripService.updateTrip(
+        3,
+        updateData as unknown as Parameters<typeof tripService.updateTrip>[1]
+      );
 
       expect(api.put).toHaveBeenCalledWith('/trips/3', updateData);
       expect(api.put).toHaveBeenCalledTimes(1);
@@ -111,7 +117,9 @@ describe('TripService', () => {
       const error = new Error('Forbidden');
       (api.put as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(tripService.updateTrip(3, {} as any)).rejects.toThrow('Forbidden');
+      await expect(
+        tripService.updateTrip(3, {} as Parameters<typeof tripService.updateTrip>[1])
+      ).rejects.toThrow('Forbidden');
     });
   });
 
@@ -183,7 +191,12 @@ describe('TripService', () => {
     it('should call POST /trips/:tripId/validation/dismiss with issue details', async () => {
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null });
 
-      await tripService.dismissValidationIssue(1, 'missing_dates', 'key1', 'warning' as any);
+      await tripService.dismissValidationIssue(
+        1,
+        'missing_dates',
+        'key1',
+        'warning' as unknown as Parameters<typeof tripService.dismissValidationIssue>[3]
+      );
 
       expect(api.post).toHaveBeenCalledWith('/trips/1/validation/dismiss', {
         issueType: 'missing_dates',
@@ -212,7 +225,10 @@ describe('TripService', () => {
       const mockTrip = { id: 10, name: 'Trip Copy' };
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: mockTrip });
 
-      const result = await tripService.duplicateTrip(5, duplicateData as any);
+      const result = await tripService.duplicateTrip(
+        5,
+        duplicateData as unknown as Parameters<typeof tripService.duplicateTrip>[1]
+      );
 
       expect(api.post).toHaveBeenCalledWith('/trips/5/duplicate', duplicateData);
       expect(result).toEqual(mockTrip);
@@ -222,7 +238,9 @@ describe('TripService', () => {
       const error = new Error('Trip not found');
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValue(error);
 
-      await expect(tripService.duplicateTrip(999, {} as any)).rejects.toThrow('Trip not found');
+      await expect(
+        tripService.duplicateTrip(999, {} as unknown as Parameters<typeof tripService.duplicateTrip>[1])
+      ).rejects.toThrow('Trip not found');
     });
   });
 });

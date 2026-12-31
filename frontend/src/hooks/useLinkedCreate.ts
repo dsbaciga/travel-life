@@ -6,6 +6,7 @@ import activityService from '../services/activity.service';
 import lodgingService from '../services/lodging.service';
 import { useInvalidateEntityLinks } from './useInvalidateEntityLinks';
 import { placesQueryKey, useAddPlaceToCache } from './usePlaces';
+import { queryKeys } from '../lib/queryKeys';
 import type { Location } from '../types/location';
 
 /** What a new Place can bring along with it. */
@@ -74,7 +75,10 @@ export function useLinkedCreate(tripId: number) {
           });
         }
         queryClient.invalidateQueries({
-          queryKey: [kind === 'activity' ? 'activities' : 'lodging', tripId],
+          queryKey:
+            kind === 'activity'
+              ? queryKeys.tripItems.activities(tripId)
+              : queryKeys.tripItems.lodging(tripId),
         });
         invalidateEntityLinks(tripId);
         toast.success(`Also added ${label} "${place.name}"`);

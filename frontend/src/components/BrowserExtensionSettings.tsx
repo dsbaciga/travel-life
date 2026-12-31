@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import browserExtensionService from '../services/browserExtension.service';
 import type {
   BrowserExtensionConnection,
@@ -6,6 +7,7 @@ import type {
 } from '../services/browserExtension.service';
 import { getServerOrigin } from '../lib/config';
 import { getApiErrorMessage } from '../lib/errors';
+import { queryKeys } from '../lib/queryKeys';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useTimezoneResolver } from '../hooks/useTimezoneResolver';
 import { useSubmitLock } from '../hooks/useSubmitLock';
@@ -19,10 +21,9 @@ const DESCRIPTION =
   'Save the page or link you are looking at to your inbox, or to a trip, without leaving the site.';
 
 export default function BrowserExtensionSettings() {
+  const queryClient = useQueryClient();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const resolveTz = useTimezoneResolver();
-  const [connections, setConnections] = useState<BrowserExtensionConnection[] | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   // A double click must not create two credentials.
   const { isSubmitting: isConnecting, run } = useSubmitLock();
   const [isDisconnecting, setIsDisconnecting] = useState(false);
@@ -30,19 +31,14 @@ export default function BrowserExtensionSettings() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadConnections = useCallback(async () => {
-    try {
-      setConnections(await browserExtensionService.getConnections());
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Couldn't load your connected browsers. Reload the page."));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadConnections();
-  }, [loadConnections]);
+  const {
+    data: connections,
+    isLoading,
+    error: loadError,
+  } = useQuery<BrowserExtensionConnection[]>({
+    queryKey: queryKeys.settings.browserExtensions(),
+    queryFn: () => browserExtensionService.getConnections(),
+  });
 
   const connectionCode = created ? `${getServerOrigin()}#${created.token}` : null;
   const formatDay = (value: string) => formatDateInTimezone(value, resolveTz());
@@ -56,7 +52,7 @@ export default function BrowserExtensionSettings() {
           describeBrowser(navigator.userAgent)
         );
         setCreated(connection);
-        await loadConnections();
+        await queryClient.invalidateQueries({ queryKey: queryKeys.settings.browserExtensions() });
       } catch (err: unknown) {
         setError(getApiErrorMessage(err, "Couldn't connect a browser. Try again."));
       }
@@ -81,7 +77,7 @@ export default function BrowserExtensionSettings() {
       setError(getApiErrorMessage(err, "Couldn't disconnect that browser. Try again."));
     } finally {
       // Reload either way: the extension may have disconnected itself meanwhile.
-      await loadConnections();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings.browserExtensions() });
       setIsDisconnecting(false);
     }
   };
@@ -105,6 +101,12 @@ export default function BrowserExtensionSettings() {
     );
   }
 
+  const displayError =
+    error ??
+    (loadError
+      ? getApiErrorMessage(loadError, "Couldn't load your connected browsers. Reload the page.")
+      : null);
+
   const status = connections
     ? connections.length > 0
       ? ({ label: 'On', tone: 'on' } as const)
@@ -113,9 +115,9 @@ export default function BrowserExtensionSettings() {
 
   return (
     <SettingsPanel title={TITLE} description={DESCRIPTION} status={status}>
-      {error && (
+      {displayError && (
         <Notice tone="error" className="mb-4">
-          {error}
+          {displayError}
         </Notice>
       )}
 
