@@ -7,6 +7,10 @@
  * - PP-003: Keyboard: arrows and Enter choose, Escape closes
  * - PP-004: "Add a new place" searches the geocoder and creates the place with its city
  * - PP-005: Clear removes the place
+ * - PP-006: Enter picks the first search result, and does nothing while the search runs
+ * - PP-007: Pressing the mouse on the list (its scrollbar) keeps it open
+ * - PP-008: Text left without choosing stays, with a note that nothing is linked
+ * - PP-009: Leaving a picker that has a place puts that place's name back
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -158,5 +162,61 @@ describe('PlacePicker', () => {
     await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('Louvre · Paris'));
     fireEvent.click(screen.getByRole('button', { name: 'Clear place' }));
     expect(onChange).toHaveBeenCalledWith(null, null);
+  });
+
+  it('PP-006: Enter picks the first search result, and does nothing while the search runs', async () => {
+    h.searchPlaces.mockResolvedValue([
+      { place_id: 7, display_name: 'Tokyo Station, Chiyoda, Japan', lat: '35.68', lon: '139.76' },
+    ]);
+    const created = place({ id: 7, name: 'Tokyo Station', city: 'Chiyoda' });
+    h.createLocation.mockResolvedValue(created);
+    const { onChange } = renderPicker();
+    const input = screen.getByRole('combobox', { name: 'Place' });
+    fireEvent.focus(input);
+    await screen.findByRole('option', { name: /Louvre/ });
+    fireEvent.change(input, { target: { value: 'Tokyo Station' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    // Still searching: the typed text must survive a second Enter.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('Tokyo Station');
+
+    await screen.findByRole('option', { name: /Tokyo Station/ }, { timeout: 2000 });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(7, created));
+  });
+
+  it('PP-007: pressing the mouse on the list does not take focus from the input', async () => {
+    renderPicker();
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Place' }));
+    const list = await screen.findByRole('listbox');
+    // fireEvent returns false when the default (moving focus) was prevented.
+    expect(fireEvent.mouseDown(list)).toBe(false);
+  });
+
+  it('PP-008: keeps text that was not chosen and says nothing is linked', async () => {
+    const { onChange } = renderPicker();
+    const input = screen.getByRole('combobox', { name: 'Place' });
+    await userEvent.type(input, 'Narita');
+    await userEvent.tab();
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(input).toHaveValue('Narita');
+    expect(screen.getByRole('status')).toHaveTextContent('No place linked yet');
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(input);
+    expect(screen.getByRole('option', { name: 'Add a new place' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('PP-009: leaving a picker that has a place puts its name back', async () => {
+    renderPicker({ value: 1 });
+    const input = screen.getByRole('combobox', { name: 'Place' });
+    await waitFor(() => expect(input).toHaveValue('Louvre · Paris'));
+    await userEvent.type(input, 'xyz');
+    fireEvent.blur(input);
+    expect(input).toHaveValue('Louvre · Paris');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
