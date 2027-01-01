@@ -17,10 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.3.2] - 2027-01-01
+
 ### Changed
 
 - **The browser tab icon is now the Travel Life logo.** It is the gold symbol from the top of the app, without the orange tile, and it suits light and dark browser themes.
-- **The logo is a slightly yellower gold** in the web app, the Chrome extension and the phone app. The new icon on your phone comes with the next Android APK.
+- **The logo is a slightly yellower gold** in the web app, the Chrome extension and the phone app. The new icon on your phone comes with this release's Android APK.
 
 ### Fixed
 
@@ -29,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Places you pick for transport fill in the From and To names** when those are still blank, including places you just added.
 - **Trains, cars and other transport with only one place now show on the whole trip map.** A leg used to need both a From place and a To place to get a marker there. The map also moves to fit when you add a place.
 - **The Expand button above the trip map is no longer cut off** when the side panel is narrow.
+
+### Upgrade notes
+
+- **Install the new Android APK** from this release if you want the new icon on your phone. Nothing else in the phone app changed.
+- **Nothing else to do.** There are no database migrations and no new settings since v9.3.1. Coming from an older version, follow the upgrade notes for each version in between first.
 
 ## [9.3.1] - 2026-12-31
 
