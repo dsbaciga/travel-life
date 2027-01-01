@@ -1008,8 +1008,13 @@ are in `branding/logo`; the copies the app serves are in
 dotted bar is `M14 22H70.2`, not `M14 22H70`: browsers do not draw a zero-length
 dash that lands exactly on the end of a path, and the last dot goes missing. Keep
 that when refreshing the artwork. The browser tab icon (`frontend/public/favicon.svg`)
-is the mark in a square with both color sets in one file; raise `?v=` in
-`frontend/index.html` when it changes, because nginx caches it as immutable.
+is the mark in a square with both color sets in one file. When an icon changes, raise
+`?v=` in `frontend/index.html`, `frontend/vite.config.ts` and `frontend/src/sw.ts`, because
+nginx caches icons as immutable.
+
+The logo's gold is `#E38B06`, a little yellower than `primary-500` on purpose, and "Life"
+on light is `#B25D08`. Use them only in the logo and icons; everything else keeps the
+palette above.
 
 ---
 

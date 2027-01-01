@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The browser tab icon is now the Travel Life logo.** It is the gold symbol from the top of the app, without the orange tile, and it suits light and dark browser themes.
+- **The logo is a slightly yellower gold** in the web app, the Chrome extension and the phone app. The new icon on your phone comes with the next Android APK.
 
 ### Fixed
 

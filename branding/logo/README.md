@@ -2,11 +2,11 @@
 
 A dotted T bar (the plan) becomes a solid L path (the trip) that ends in a map pin (where you've been).
 
-## Colors (from frontend/tailwind.config.js)
-- Compass Gold `#D97706` — mark on light backgrounds, app icon tile
+## Colors
+- Logo Gold `#E38B06` — mark on light backgrounds, app icon tile. Yellower than the app's `primary-500` (`#D97706`) on purpose
 - Dark-mode gold `#FBBF24` — mark and "Life" on dark backgrounds
 - Charcoal `#1C1917` — pin, "Travel" on light
-- Amber 700 `#B45309` — "Life" on light (readable on white)
+- Dark gold `#B25D08` — "Life" on light (readable on white)
 - Cream `#F8FAFC` — reversed text / pin on dark
 
 ## Type

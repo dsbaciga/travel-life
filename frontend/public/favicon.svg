@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="6 6.75 88 88">
   <!-- The logo's symbol (branding/logo/travel-life-mark*.svg) in a square. It follows the browser's light or dark theme. -->
   <style>
-    .path { stroke: #D97706; }
+    .path { stroke: #E38B06; }
     .pin { fill: #1C1917; }
     @media (prefers-color-scheme: dark) {
       .path { stroke: #FBBF24; }
