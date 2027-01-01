@@ -366,3 +366,35 @@ describe('Composer: Markdown notes and item types', () => {
     expect(await screen.findByRole('heading', { name: 'Manage item types' })).toBeInTheDocument();
   });
 });
+
+describe('Composer: places picked for transport', () => {
+  it('fills blank From and To names from the places and sends both ends', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'transportation', initialTransportType: 'car' }, { legs: [] });
+    await user.click(screen.getByLabelText('From place (optional)'));
+    await user.click(await screen.findByRole('option', { name: /Colosseum/ }));
+    await user.click(screen.getByLabelText('To place (optional)'));
+    await user.click(await screen.findByRole('option', { name: /Colosseum/ }));
+    expect(screen.getByLabelText(/From \(origin/)).toHaveValue('Colosseum');
+    expect(screen.getByLabelText(/^To \(destination/)).toHaveValue('Colosseum');
+    await save();
+    await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+    expect(mocks.createTransportation.mock.calls[0][0]).toMatchObject({
+      type: 'car',
+      fromLocationId: 2,
+      toLocationId: 2,
+      fromLocationName: 'Colosseum',
+      toLocationName: 'Colosseum',
+    });
+  });
+
+  it('drops text typed in a picker after "Save & Add Another"', async () => {
+    const user = userEvent.setup();
+    renderComposer({ initialType: 'transportation' }, { legs: [] });
+    await user.type(screen.getByLabelText(/From \(origin/), 'Rome');
+    await user.type(screen.getByLabelText('To place (optional)'), 'Nowhere');
+    await user.click(screen.getByRole('button', { name: /Save & Add Another/i }));
+    await waitFor(() => expect(mocks.createTransportation).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByLabelText('To place (optional)')).toHaveValue(''));
+  });
+});

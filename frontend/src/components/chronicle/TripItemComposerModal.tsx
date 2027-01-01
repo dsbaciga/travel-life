@@ -42,6 +42,7 @@ import { buildSplitInput, emptySplitState, type SplitFormState } from '../../uti
 import { receiptToExpenseForm, type ScannedField } from '../../utils/receiptPrefill';
 import type { ReceiptScanResult } from '../../services/receiptScan.service';
 import type { Activity } from '../../types/activity';
+import type { Location } from '../../types/location';
 import FieldError from './FieldError';
 import { fieldErrorProps } from './fieldErrorProps';
 import StarRating from '../ui/StarRating';
@@ -194,6 +195,8 @@ export default function TripItemComposerModal({
   // The item's place (a transport's start) and, for transport, where it ends.
   const [placeId, setPlaceId] = useState<number | null>(null);
   const [endPlaceId, setEndPlaceId] = useState<number | null>(null);
+  // Goes up when the form is cleared, so the place pickers drop text typed for the last item.
+  const [formRound, setFormRound] = useState(0);
   // "More details": the item's own time zone (empty follows the trip), category and booking reference.
   const [showMore, setShowMore] = useState(false);
   const [timezone, setTimezone] = useState('');
@@ -626,6 +629,7 @@ export default function TripItemComposerModal({
   };
 
   const resetFields = () => {
+    setFormRound((round) => round + 1);
     setActivityId(null);
     setOrderAgain(false);
     mealPhotos.reset();
@@ -689,10 +693,17 @@ export default function TripItemComposerModal({
   const isScanned = (field: ScannedField) => itemType === 'expense' && scanned.includes(field);
 
   // A place picked for a stop, meal or stay names it when the title is still blank.
-  const handlePlaceChange = (nextId: number | null) => {
+  const handlePlaceChange = (nextId: number | null, place: Location | null) => {
     setPlaceId(nextId);
-    const place = nextId != null ? places.find((p) => p.id === nextId) : undefined;
-    if (place && !title.trim() && itemType !== 'journal') setTitle(place.name);
+    if (place && !title.trim() && itemType !== 'journal') {
+      setTitle(place.name);
+      clearError('title');
+    }
+  };
+  // The same for where a leg ends.
+  const handleEndPlaceChange = (nextId: number | null, place: Location | null) => {
+    setEndPlaceId(nextId);
+    if (place && !secondary.trim()) setSecondary(place.name);
   };
 
   /** Shows the problems next to their fields and moves focus to the first one. */
@@ -979,17 +990,24 @@ export default function TripItemComposerModal({
                 <label htmlFor="composer-place" className={labelClass}>
                   From place (optional)
                 </label>
-                <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+                <PlacePicker
+                  key={`from-${formRound}`}
+                  id="composer-place"
+                  tripId={tripId}
+                  value={placeId}
+                  onChange={handlePlaceChange}
+                />
               </div>
               <div>
                 <label htmlFor="composer-end-place" className={labelClass}>
                   To place (optional)
                 </label>
                 <PlacePicker
+                  key={`to-${formRound}`}
                   id="composer-end-place"
                   tripId={tripId}
                   value={endPlaceId}
-                  onChange={(next) => setEndPlaceId(next)}
+                  onChange={handleEndPlaceChange}
                 />
               </div>
             </div>
@@ -998,7 +1016,13 @@ export default function TripItemComposerModal({
               <label htmlFor="composer-place" className={labelClass}>
                 Place (optional)
               </label>
-              <PlacePicker id="composer-place" tripId={tripId} value={placeId} onChange={handlePlaceChange} />
+              <PlacePicker
+                key={`${itemType}-${formRound}`}
+                id="composer-place"
+                tripId={tripId}
+                value={placeId}
+                onChange={handlePlaceChange}
+              />
               {(itemType === 'activity' || itemType === 'lodging') && !placeId && (
                 <div className="mt-2">
                   <AlsoCreatePlaceOption

@@ -107,7 +107,7 @@ export function ChronicleContextPanel({
               onChange={onChangeMapScope}
               options={MAP_SCOPES}
             />
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {mapScope === 'trip' && replayKeyframesCount >= 2 && (
                 <button
                   type="button"

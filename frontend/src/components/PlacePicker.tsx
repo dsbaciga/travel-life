@@ -26,6 +26,8 @@ type Mode = 'pick' | 'add';
 
 const SEARCH_DEBOUNCE_MS = 400;
 const MIN_SEARCH_LENGTH = 3;
+/** While a search for a new place runs no row is active, so Enter never picks an old result or goes back. */
+const NO_ACTIVE_ROW = -1;
 
 function matchesQuery(place: Location, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -37,7 +39,8 @@ function matchesQuery(place: Location, query: string): boolean {
  * Chooses the one place an item (activity, stay, meal, journal entry, photo, transport end...)
  * is at. Lists the trip's existing places with their city, searchable by name or city, and
  * offers "Add a new place": a geocoder search that creates the place (with its city) and picks
- * it. A combobox: type to filter, arrow keys and Enter to choose, Escape to close.
+ * it. A combobox: type to filter, arrow keys and Enter to choose, Escape to close. Text left in
+ * the field without choosing a place stays there with a note that nothing is linked yet.
  */
 export default function PlacePicker({
   tripId,
@@ -76,7 +79,7 @@ export default function PlacePicker({
     [places, query]
   );
 
-  // Row order: matching places then the "add" row, or in add mode the "back" row then results.
+  // Row order: matching places then the "add" row, or in add mode the results then the "back" row.
   type Row =
     | { kind: 'place'; place: Location }
     | { kind: 'add' }
@@ -84,7 +87,7 @@ export default function PlacePicker({
     | { kind: 'result'; result: GeocodingResult };
   const rows: Row[] = useMemo(() => {
     if (mode === 'add') {
-      return [{ kind: 'back' }, ...results.map((result): Row => ({ kind: 'result', result }))];
+      return [...results.map((result): Row => ({ kind: 'result', result })), { kind: 'back' }];
     }
     return [...filtered.map((place): Row => ({ kind: 'place', place })), { kind: 'add' }];
   }, [mode, filtered, results]);
@@ -103,7 +106,10 @@ export default function PlacePicker({
     const timer = setTimeout(async () => {
       try {
         const found = await geocodingService.searchPlaces(trimmed);
-        if (latestQueryRef.current === trimmed) setResults(found);
+        if (latestQueryRef.current === trimmed) {
+          setResults(found);
+          setActiveIndex(found.length > 0 ? 0 : NO_ACTIVE_ROW);
+        }
       } catch (error) {
         console.error('Place search error:', error);
         if (latestQueryRef.current === trimmed) {
@@ -154,7 +160,7 @@ export default function PlacePicker({
       case 'add':
         setMode('add');
         setResults([]);
-        setActiveIndex(0);
+        setActiveIndex(NO_ACTIVE_ROW);
         inputRef.current?.focus();
         break;
       case 'back':
@@ -197,12 +203,17 @@ export default function PlacePicker({
   };
 
   const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-    if (!containerRef.current?.contains(e.relatedTarget as Node | null)) close();
+    if (containerRef.current?.contains(e.relatedTarget as Node | null)) return;
+    // Text that was typed but never chosen stays, so it does not vanish as if it had been linked.
+    if (value == null && query.trim()) setOpen(false);
+    else close();
   };
 
   const optionId = (index: number) => `${listId}-opt-${index}`;
   const trimmedQuery = query.trim();
-  const inputValue = open ? query : selected ? placeLabel(selected) : value != null ? 'Selected place' : '';
+  const notLinked = !open && !creating && value == null && trimmedQuery !== '';
+  const noteId = `${inputId}-not-linked`;
+  const inputValue = open ? query : selected ? placeLabel(selected) : value != null ? 'Selected place' : query;
 
   return (
     <div ref={containerRef} className={`relative ${className}`} onBlur={handleBlur}>
@@ -218,6 +229,7 @@ export default function PlacePicker({
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={open && rows[activeIndex] ? optionId(activeIndex) : undefined}
+            aria-describedby={notLinked ? noteId : undefined}
             autoComplete="off"
             disabled={disabled}
             value={inputValue}
@@ -231,7 +243,7 @@ export default function PlacePicker({
             onChange={(e) => {
               setOpen(true);
               setQuery(e.target.value);
-              setActiveIndex(0);
+              setActiveIndex(mode === 'add' ? NO_ACTIVE_ROW : 0);
             }}
             onKeyDown={handleKeyDown}
             className="input w-full pr-9"
@@ -254,11 +266,19 @@ export default function PlacePicker({
         )}
       </div>
 
+      {notLinked && (
+        <p id={noteId} role="status" className="mt-1 text-xs text-amber-700 dark:text-gold">
+          No place linked yet. Choose one from the list, or select “Add a new place”.
+        </p>
+      )}
+
       {open && (
         <ul
           id={listId}
           role="listbox"
           aria-label={mode === 'add' ? 'Places to add' : 'Places'}
+          // Keeps focus in the input, so dragging the list's scrollbar does not close it.
+          onMouseDown={(e) => e.preventDefault()}
           className="mt-1 max-h-60 overflow-y-auto rounded-xl border border-gray-200 dark:border-dusk-700 bg-white dark:bg-navy-800 shadow-sm"
         >
           {rows.map((row, index) => {
@@ -273,7 +293,6 @@ export default function PlacePicker({
                   id={optionId(index)}
                   role="option"
                   aria-selected={row.place.id === value}
-                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => activateRow(row)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -297,7 +316,6 @@ export default function PlacePicker({
                   id={optionId(index)}
                   role="option"
                   aria-selected={false}
-                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => activateRow(row)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -318,7 +336,6 @@ export default function PlacePicker({
                 id={optionId(index)}
                 role="option"
                 aria-selected={false}
-                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => activateRow(row)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

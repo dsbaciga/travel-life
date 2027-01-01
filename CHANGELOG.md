@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The side columns of a trip scroll on their own.** With the mouse over the side panel or the day list, scrolling moves that column first instead of the middle of the page.
+- **Choosing a place for an item is more reliable.** Scrolling through the search results no longer closes the list, and Enter picks the first result instead of throwing the search away. If you type a name and move on without choosing a place, the text stays and a note says nothing is linked yet.
+- **Places you pick for transport fill in the From and To names** when those are still blank, including places you just added.
+- **Trains, cars and other transport with only one place now show on the whole trip map.** A leg used to need both a From place and a To place to get a marker there. The map also moves to fit when you add a place.
+- **The Expand button above the trip map is no longer cut off** when the side panel is narrow.
 
 ## [9.3.1] - 2026-12-31
 
