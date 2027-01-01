@@ -110,6 +110,8 @@ import {
 } from './ChronicleStreamParts';
 import {
   BROWSE_OPTIONS,
+  SIDE_COLUMN_MAX_HEIGHT,
+  SIDE_COLUMN_SCROLL,
   boardToDay,
   hideGapLines,
   scrollBehavior,
@@ -1675,7 +1677,7 @@ export default function TripChronicleView({
         {!isFullWidthView && !isBoardView && (
           <aside
             aria-label="Days and trip essentials"
-            className="sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block"
+            className={`sticky top-[calc(6rem+var(--trip-floating-header-h,0px))] hidden space-y-4 lg:col-span-3 lg:block ${SIDE_COLUMN_MAX_HEIGHT} ${SIDE_COLUMN_SCROLL}`}
           >
             <div className="panel space-y-3">
               <h2 className="eyebrow text-slate dark:text-dusk-400">Days</h2>
@@ -2037,6 +2039,7 @@ export default function TripChronicleView({
             onOpenMapFullscreen={() => setMapFullscreen(true)}
             activeMap={renderActiveMap('h-full')}
             recordedRouteControls={recordedRoute.controls}
+            selectedDay={selectedDay}
             selectedBlock={selectedBlock}
             onInspectFromMap={handleInspectFromMap}
             inspectorContent={renderInspector(selectedBlock)}

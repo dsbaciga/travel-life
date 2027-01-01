@@ -46,6 +46,20 @@ export const QUICK_LENS_LINKS: Array<{ lens: ChronicleLens; label: string }> = [
 export const STICKY_TOP =
   'top-[calc(4rem+var(--trip-floating-header-h,0px))] sm:top-[calc(5rem+var(--trip-floating-header-h,0px))]';
 
+/**
+ * Keeps a side column of the trip page inside the window (its 6rem sticky offset plus a 1rem gap
+ * below), so it scrolls by itself when the mouse is over it.
+ */
+export const SIDE_COLUMN_MAX_HEIGHT = 'lg:max-h-[calc(100vh-7rem-var(--trip-floating-header-h,0px))]';
+
+/**
+ * The scrolling part of a side column. The padding, cancelled by the margin, leaves room for shadows
+ * and focus rings. Scrolling carries on to the page at either end on purpose: before the column has
+ * stuck, its bottom is below the window and only the page can bring it up.
+ */
+export const SIDE_COLUMN_SCROLL =
+  'lg:-mx-2 lg:overflow-y-auto lg:px-2 lg:pb-2 lg:[scrollbar-width:thin]';
+
 /** Smooth scrolling unless the user asked for less motion. */
 export function scrollBehavior(): ScrollBehavior {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches

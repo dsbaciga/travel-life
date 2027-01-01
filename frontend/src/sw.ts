@@ -276,8 +276,8 @@ self.addEventListener('push', (event: PushEvent) => {
     body: payload.body || '',
     data: { url: payload.url || '/' },
     tag: payload.tag,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-96.png',
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/icon-96.png?v=2',
   };
 
   event.waitUntil(self.registration.showNotification(title, options));

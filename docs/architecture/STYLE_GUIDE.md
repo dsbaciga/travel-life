@@ -1004,11 +1004,17 @@ collection-style page goes under Library.
 Use `components/BrandLogo.tsx` (`variant="full"` or `"mark"`). It renders the
 light and on-dark artwork and lets the theme class choose. The source files
 are in `branding/logo`; the copies the app serves are in
-`frontend/src/assets/brand` and `frontend/public`. The app copies differ from
-the source in one path: the dotted bar is `M14 22H70.2` instead of `M14 22H70`,
-because browsers do not draw a zero-length dash that lands exactly on the end
-of a path and the last dot went missing. Keep that change when refreshing the
-artwork.
+`frontend/src/assets/brand` and `frontend/public`. In all of them the
+dotted bar is `M14 22H70.2`, not `M14 22H70`: browsers do not draw a zero-length
+dash that lands exactly on the end of a path, and the last dot goes missing. Keep
+that when refreshing the artwork. The browser tab icon (`frontend/public/favicon.svg`)
+is the mark in a square with both color sets in one file. When an icon changes, raise
+`?v=` in `frontend/index.html`, `frontend/vite.config.ts` and `frontend/src/sw.ts`, because
+nginx caches icons as immutable.
+
+The logo's gold is `#E38B06`, a little yellower than `primary-500` on purpose, and "Life"
+on light is `#B25D08`. Use them only in the logo and icons; everything else keeps the
+palette above.
 
 ---
 
