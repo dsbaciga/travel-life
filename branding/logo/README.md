@@ -15,5 +15,6 @@ Crimson Pro (the app's display font): "Travel" SemiBold 600, "Life" Italic 400. 
 ## Files
 - `travel-life-logo-horizontal*.svg` — full logo (light, on-dark, mono black, mono white)
 - `travel-life-mark*.svg` — symbol only
+- `frontend/public/favicon.svg` — browser tab icon: the mark in a square, with its light and dark colors in one file
 - `travel-life-app-icon.svg` — 1024 app icon (rounded gold tile)
 - `png/` — app icon at 1024/512/192/180/32, mark and horizontal logo PNGs (transparent)

@@ -1004,11 +1004,12 @@ collection-style page goes under Library.
 Use `components/BrandLogo.tsx` (`variant="full"` or `"mark"`). It renders the
 light and on-dark artwork and lets the theme class choose. The source files
 are in `branding/logo`; the copies the app serves are in
-`frontend/src/assets/brand` and `frontend/public`. The app copies differ from
-the source in one path: the dotted bar is `M14 22H70.2` instead of `M14 22H70`,
-because browsers do not draw a zero-length dash that lands exactly on the end
-of a path and the last dot went missing. Keep that change when refreshing the
-artwork.
+`frontend/src/assets/brand` and `frontend/public`. In all of them the
+dotted bar is `M14 22H70.2`, not `M14 22H70`: browsers do not draw a zero-length
+dash that lands exactly on the end of a path, and the last dot goes missing. Keep
+that when refreshing the artwork. The browser tab icon (`frontend/public/favicon.svg`)
+is the mark in a square with both color sets in one file; raise `?v=` in
+`frontend/index.html` when it changes, because nginx caches it as immutable.
 
 ---
 

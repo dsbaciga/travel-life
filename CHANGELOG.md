@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The browser tab icon is now the Travel Life logo.** It is the gold symbol from the top of the app, without the orange tile, and it suits light and dark browser themes.
+
 ### Fixed
 
 - **The side columns of a trip scroll on their own.** With the mouse over the side panel or the day list, scrolling moves that column first instead of the middle of the page.
