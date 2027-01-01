@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The side columns of a trip scroll on their own.** With the mouse over the side panel or the day list, scrolling moves that column first instead of the middle of the page.
+
 ## [9.3.1] - 2026-12-31
 
 ### Changed

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Checklist } from '../../types/checklist';
 import type { Companion } from '../../types/companion';
 import type { SavedLink } from '../../types/savedLink';
@@ -12,6 +12,8 @@ import {
   CONTEXT_TABS,
   MAP_SCOPES,
   QUICK_LENS_LINKS,
+  SIDE_COLUMN_MAX_HEIGHT,
+  SIDE_COLUMN_SCROLL,
   type BrowseView,
   type ContextTab,
   type MapScope,
@@ -39,6 +41,7 @@ interface ChronicleContextPanelProps {
   onOpenMapFullscreen: () => void;
   activeMap: ReactNode;
   recordedRouteControls: ReactNode;
+  selectedDay: string;
   selectedBlock: ChronicleBlock | null;
   onInspectFromMap: (block: ChronicleBlock) => void;
   inspectorContent: ReactNode;
@@ -69,6 +72,7 @@ export function ChronicleContextPanel({
   onOpenMapFullscreen,
   activeMap,
   recordedRouteControls,
+  selectedDay,
   selectedBlock,
   onInspectFromMap,
   inspectorContent,
@@ -83,6 +87,13 @@ export function ChronicleContextPanel({
   companions,
   onShowLens,
 }: ChronicleContextPanelProps) {
+  // The panel scrolls by itself, so another tab, item or day would otherwise open part-way down.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const shownItemKey = selectedBlock?.key;
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [activeContextTab, shownItemKey, selectedDay]);
+
   const renderContextBody = (tab: ContextTab) => {
     if (tab === 'map') {
       return (
@@ -284,11 +295,11 @@ export function ChronicleContextPanel({
   return (
     <aside
       aria-label={showBudget ? 'Details, map, spend and checklists' : 'Details, map and checklists'}
-      className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 ${
-        mobileSurface === 'map' ? '' : 'hidden lg:block'
+      className={`space-y-3 lg:sticky lg:top-[calc(6rem+var(--trip-floating-header-h,0px))] lg:col-span-4 lg:flex lg:flex-col ${SIDE_COLUMN_MAX_HEIGHT} ${
+        mobileSurface === 'map' ? '' : 'hidden'
       }`}
     >
-      <div className="hidden lg:block">
+      <div className="hidden shrink-0 lg:block">
         <SegmentedControl
           variant="tabs"
           idBase="chronicle-context"
@@ -302,7 +313,9 @@ export function ChronicleContextPanel({
       </div>
 
       <div
+        ref={bodyRef}
         data-chronicle-details=""
+        className={`lg:min-h-0 ${SIDE_COLUMN_SCROLL}`}
         {...(isDesktop
           ? {
               role: 'tabpanel',
